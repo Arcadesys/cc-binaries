@@ -32,10 +32,17 @@ local SIDE = { front = 0, right = 1, back = 2, left = 3 }
 local world, tslots, sel, facing, floor, crystalUses, drops, ground, brokenPush
 
 local function newChest(size) return { size = size or 108, items = {} } end
-local function addTo(list, size, name, n, first, slotMax)
+-- `merge`: like a Sophisticated Storage chest, fill matching stacks
+-- anywhere before empty slots.
+local function addTo(list, size, name, n, first, slotMax, merge)
     local order = {}
     if first then order[#order + 1] = first end
-    for i = 1, size do if i ~= first then order[#order + 1] = i end end
+    if merge then
+        for i = 1, size do if i ~= first and list[i] and list[i].name == name then order[#order + 1] = i end end
+        for i = 1, size do if i ~= first and not list[i] then order[#order + 1] = i end end
+    else
+        for i = 1, size do if i ~= first then order[#order + 1] = i end end
+    end
     local cap = (name == MASTER or name == CRYSTAL) and 1 or (slotMax or MAX)
     for _, i in ipairs(order) do
         if n == 0 then break end
@@ -73,17 +80,27 @@ local function wrapChest(side)
         pushItems = function(to, from, limit, toSlot)
             if brokenPush then return 0 end
             local dest = at(to)
-            assert(dest == c, "mock only moves within the same chest")
+            if not dest or dest.tube then error("Target '" .. to .. "' is not an inventory") end
             local s = c.items[from]
             if not s then return 0 end
-            local d = c.items[toSlot]
-            if d and d.name ~= s.name then return 0 end
             -- One stack per call, like a real item handler.
-            local k = math.min(limit or MAX, MAX, s.count, (c.slotMax or MAX) - (d and d.count or 0))
-            if k <= 0 then return 0 end
-            if not d then c.items[toSlot] = { name = s.name, count = 0 }; d = c.items[toSlot] end
-            d.count = d.count + k; s.count = s.count - k
-            if s.count == 0 then c.items[from] = nil end
+            local k = math.min(limit or MAX, MAX, s.count)
+            if toSlot and not dest.merge then
+                local d = dest.items[toSlot]
+                if d and d.name ~= s.name then return 0 end
+                local cap = (s.name == MASTER or s.name == CRYSTAL) and 1 or (dest.slotMax or MAX)
+                k = math.min(k, cap - (d and d.count or 0))
+                if k <= 0 then return 0 end
+                if not d then dest.items[toSlot] = { name = s.name, count = 0 }; d = dest.items[toSlot] end
+                d.count = d.count + k
+            else
+                -- A merging chest ignores the slot asked for.
+                k = k - addTo(dest.items, dest.size, s.name, k, nil, dest.slotMax, dest.merge)
+                if k <= 0 then return 0 end
+            end
+            s = c.items[from] -- may be the same table we just added to
+            s.count = s.count - k
+            if s.count <= 0 then c.items[from] = nil end
             return k
         end,
     }
@@ -117,7 +134,7 @@ local function drop(side)
         tslots[sel] = nil
         return true
     end
-    local left = addTo(c.items, c.size, s.name, s.count, nil, c.slotMax)
+    local left = addTo(c.items, c.size, s.name, s.count, nil, c.slotMax, c.merge)
     local moved = s.count - left
     s.count = left; if s.count == 0 then tslots[sel] = nil end
     return moved > 0
@@ -260,7 +277,9 @@ end
 -- Absolute layout: turtle faces north (0). Chest WEST = turtle's left,
 -- tube EAST = turtle's right, like Austen's setup.
 local function newWorld(startFacing)
-    world = { [3] = newChest(108), [1] = { tube = true } }
+    -- The empty buffer chest sits on top (the default).
+    world = { [3] = newChest(108), [1] = { tube = true }, up = newChest(9) }
+    world.buffer = world.up
     tslots, sel, facing, floor, crystalUses, drops, ground, brokenPush = {}, 1, startFacing or 0, 0, 100, {}, {}, false
     files = {}
 end
@@ -290,6 +309,7 @@ local function run(label, opts, waits, keepTurtle)
     if not keepTurtle then expect(label .. ": turtle empty", next(tslots) == nil) end
     -- The crystal rule: never sent out, never on the ground, never in
     -- the turtle when the job ends. Only a worn-out one may disappear.
+    expect(label .. ": buffer left empty", not world.buffer or next(world.buffer.items) == nil)
     for _, c in ipairs({ MASTER, CRYSTAL }) do
         expect(label .. ": no crystal sent out", not drops[c])
         expect(label .. ": no crystal on the ground", not ground[c])
@@ -358,18 +378,19 @@ expect("aluminum kept", chestHas(E("aluminum")) == 40)
 expect("logged once", #logs5 == 1 and logs5[1]:find("Aluminum didn't craft", 1, true) ~= nil)
 expect("diamond still made", drops[DIAMOND] == 1)
 
--- 6. Full chest, stack not in slot 1: asks for an empty slot.
+-- 6. Full chest with no empty slot: still works through the buffer.
 newWorld()
 world[3].size = 3
 put(1, GLASS, 64); put(2, GLASS, 64); put(3, E("diamond"), 9)
-local ok6, res6 = run("full chest")
-expect("asks for an empty slot", not ok6 and res6:find("Empty a few slots", 1, true) ~= nil)
+run("full chest")
+expect("full chest: diamond made", drops[DIAMOND] == 1 and chestHas(GLASS) == 128)
 
 -- 7. Other outputs: supremium up into a chest, crafted items back in the chest.
 newWorld()
-world.up = newChest(27)
+world.up, world[2] = newChest(27), newChest(9)
+world.buffer = world[2]
 fill(INF, 256); fill(MASTER, 1); fill(E("diamond"), 18)
-run("outputs up and chest", { supremiumTo = "up", craftedTo = "chest" })
+run("outputs up and chest", { supremiumTo = "up", craftedTo = "chest", buffer = "back" })
 expect("supremium in the top chest", count(world.up.items, SUP) == 1)
 expect("diamonds back in the chest", chestHas(DIAMOND) == 2 and not drops[DIAMOND])
 
@@ -404,13 +425,28 @@ local ok11, res11 = pcall(loadJob().run, { chest = "left", tube = "right", wait 
     wait = function() end })
 expect("no chest errors", not ok11 and res11:find("No chest", 1, true) ~= nil)
 
--- 13. Master crystal sits in chest slot 1 and the chest can't sort
--- (pushItems does nothing): the turtle must not send the crystal out.
+-- 13. The chest won't push anything (pushItems moves 0): nothing is
+-- taken, nothing goes out, the crystal stays put.
 newWorld()
-put(1, MASTER, 1); put(2, GLASS, 3); put(3, E("diamond"), 9); put(4, INF, 64); put(5, FERT, 10)
+put(1, MASTER, 1); put(2, GLASS, 3); put(3, E("diamond"), 9); put(4, INF, 300); put(5, FERT, 10)
 brokenPush = true
-local ok13, res13 = run("chest can't sort, crystal in slot 1")
-expect("stops with a clear message", not ok13 and res13:find("Couldn't", 1, true) ~= nil)
+run("chest won't push")
+expect("nothing sent", next(drops) == nil and chestHas(INF) == 300 and chestHas(MASTER) == 1)
+
+-- 13b. Something was left in the buffer: it goes to the main chest first.
+newWorld()
+world.up.items[1] = { name = GLASS, count = 5 }
+fill(E("diamond"), 9)
+run("junk in the buffer")
+expect("junk moved to the main chest", chestHas(GLASS) == 5 and drops[DIAMOND] == 1)
+
+-- 13c. No buffer chest: says what to do, takes nothing.
+newWorld()
+world.up, world.buffer = nil, nil
+fill(E("diamond"), 9); fill(MASTER, 1)
+local ok13c, res13c = run("no buffer")
+expect("asks for an empty chest on top", not ok13c and res13c:find("EMPTY chest on the turtle's top", 1, true) ~= nil)
+expect("nothing taken", chestHas(E("diamond")) == 9 and chestHas(MASTER) == 1)
 
 -- 14. Tube side is empty air: error, nothing thrown on the ground.
 newWorld()
@@ -434,9 +470,10 @@ end
 -- 16. Crafted output to up and down chests, and back to the chest.
 for _, where in ipairs({ "up", "down", "chest" }) do
     newWorld()
-    world.up, world.down = newChest(27), newChest(27)
+    world.up, world.down, world[2] = newChest(27), newChest(27), newChest(9)
+    world.buffer = world[2]
     fill(INF, 256); fill(MASTER, 1); fill(E("diamond"), 9); fill(FERT, 2)
-    run("outputs to " .. where, { supremiumTo = where, craftedTo = where })
+    run("outputs to " .. where, { supremiumTo = where, craftedTo = where, buffer = "back" })
     local box = where == "chest" and world[3] or world[where]
     expect("supremium in " .. where, count(box.items, SUP) == 1)
     expect("no crystal in " .. where, where == "chest" or count(box.items, MASTER) == 0)
@@ -451,12 +488,13 @@ expect("normal crystal still in chest", chestHas(CRYSTAL) == 1)
 
 -- 18. Essence spread over several chests: main (left), front, top, bottom.
 newWorld()
-world[0], world.up, world.down = newChest(27), newChest(27), newChest(27)
+world[0], world.up, world.down, world[2] = newChest(27), newChest(27), newChest(27), newChest(9)
+world.buffer = world[2]
 fill(INF, 128); fill(E("diamond"), 4)
 addTo(world[0].items, 27, INF, 128); addTo(world[0].items, 27, MASTER, 1)
 addTo(world.up.items, 27, E("diamond"), 14)
 addTo(world.down.items, 27, E("refined_obsidian"), 17)
-run("every chest beside")
+run("every chest beside", { buffer = "back" })
 expect("supremium from two chests", drops[SUP] == 1 and chestHas(INF) + count(world[0].items, INF) == 0)
 expect("master crystal back in the front chest", count(world[0].items, MASTER) == 1)
 expect("2 diamonds from main + top", drops[DIAMOND] == 2)
@@ -474,10 +512,11 @@ expect("only the main chest used", drops[DIAMOND] == 1 and count(world[0].items,
 
 -- 20. A chest used for output is never a source.
 newWorld()
-world.up = newChest(27)
+world.up, world[2] = newChest(27), newChest(9)
+world.buffer = world[2]
 addTo(world.up.items, 27, INF, 256); addTo(world.up.items, 27, MASTER, 1)
 fill(E("diamond"), 9)
-run("output chest is not a source", { supremiumTo = "up" })
+run("output chest is not a source", { supremiumTo = "up", buffer = "back" })
 expect("inferium on top untouched", count(world.up.items, INF) == 256 and not drops[SUP])
 expect("crystal on top untouched", count(world.up.items, MASTER) == 1)
 
@@ -495,25 +534,22 @@ run("after a reboot facing the tube")
 expect("crafts again from the front chest", drops[DIAMOND] == 1 and count(world[0].items, E("diamond")) == 0)
 expect("faces the main chest", facing == 3)
 
--- 22. Sophisticated Storage chest with stack upgrades: 403 Inferium in
--- slot 1, and only a stack moves per pushItems. Before the fix this
--- stopped with "Couldn't sort the left chest".
+-- 22. Austen's chest: Sophisticated Storage with stack upgrades. Up to
+-- 1,024 in a slot, one stack moves per call, and anything put in merges
+-- into a matching stack first (so slot 1 can never be emptied: the old
+-- "Couldn't clear the first slot" bug).
 newWorld()
-world[3].slotMax = 512
-put(1, INF, 403); put(2, E("diamond"), 186); put(3, FERT, 13); put(4, GLASS, 88); put(5, MASTER, 1)
-run("stack-upgraded chest")
-expect("SS: fertilized sent", drops[FERT] == 13)
-expect("SS: supremium made", drops[SUP] == 1 and chestHas(INF) == 147)
-expect("SS: 20 diamonds", drops[DIAMOND] == 20 and chestHas(E("diamond")) == 6)
-expect("SS: glass untouched", chestHas(GLASS) == 88)
-
--- 23. Same chest, nearly full: says so instead of taking the wrong thing.
-newWorld()
-world[3].slotMax, world[3].size = 512, 3
-put(1, INF, 403); put(2, E("diamond"), 9); put(3, GLASS, 5)
-local ok23, res23 = run("stack-upgraded chest, no room")
-expect("asks for empty slots", not ok23 and res23:find("Empty a few slots", 1, true) ~= nil)
-expect("nothing taken", chestHas(INF) == 403 and chestHas(E("diamond")) == 9)
+world[3].slotMax, world[3].merge = 1024, true
+put(1, E("redstone"), 56); put(2, E("diamond"), 136); put(3, E("emerald"), 49)
+put(9, INF, 1024); put(10, INF, 1024); put(12, E("quartz"), 694)
+put(13, E("coal"), 448); put(19, INF, 324); put(20, GLASS, 30); put(21, MASTER, 1)
+put(22, FERT, 54)
+run("stack-upgraded merging chest", nil, 1)
+expect("SS: fertilized sent", drops[FERT] == 54)
+expect("SS: 9 supremium", drops[SUP] == 9 and chestHas(INF) == 2372 - 9 * 256)
+expect("SS: 15 diamonds, 1 essence left", drops[DIAMOND] == 15 and chestHas(E("diamond")) == 1)
+expect("SS: red essence untouched", chestHas(E("redstone")) == 56)
+expect("SS: glass untouched", chestHas(GLASS) == 30)
 
 -- 11. Run as a program (no TurtleOS): sleep stops it.
 newWorld()

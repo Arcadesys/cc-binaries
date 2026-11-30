@@ -185,12 +185,13 @@ If one recipe's result is another's input, like compressed cobble into double co
 For a Mystical Agriculture farm that collects essence in one big chest.
 
 1. **Make a Crafting Turtle**: craft a turtle together with a crafting table. It needs no fuel. It never moves; it only turns.
-2. **Big essence chest on the turtle's left.** Keep **a few slots empty**: the turtle uses them to sort out the stack it wants. Chests with stack upgrades (like Sophisticated Storage) work; they need one empty slot for every 64 items in the chest's first slot.
+2. **Big essence chest on the turtle's left.** Chests with stack upgrades (like Sophisticated Storage) are fine.
 3. **A tube or pipe on the turtle's right** that carries items into your storage system.
-4. **Put an Infusion Crystal in the chest.** A Master Infusion Crystal never wears out. The turtle takes it out for each Supremium and puts it back. It never sends a crystal into the tube or anywhere else: if anything goes wrong, or you stop the job, everything in the turtle goes back into the chest.
-5. In TurtleOS, pick **Crafter › Essence crafter**. If your chest or tube is on another side, change **Chest is on the** and **Tube is on the**. Turn on **Start on boot**.
+4. **An empty chest on top** of the turtle, connected to nothing. This is the buffer. A turtle can't pick one item out of a big chest, so the big chest pushes the exact stack into the buffer and the turtle takes it from there. The buffer is always left empty. If yours has to go elsewhere, change **Empty buffer chest is**.
+5. **Put an Infusion Crystal in the chest.** A Master Infusion Crystal never wears out. The turtle takes it out for each Supremium and puts it back. It never sends a crystal into the tube or anywhere else: if anything goes wrong, or you stop the job, everything in the turtle goes back into the chest.
+6. In TurtleOS, pick **Crafter › Essence crafter**. If your chest or tube is on another side, change **Chest is on the** and **Tube is on the**. Turn on **Start on boot**.
 
-**More chests.** Any other chest beside, above or below the turtle is used too: the turtle takes essence from all of them, so 128 Inferium in one chest and 128 in another still make a Supremium. Leftovers go back to the chest they came from. It never takes from the tube side, or from a chest above or below that you picked as an output. To use only the main chest, set **Take essence from** to **main chest only**.
+**More chests.** Any other chest beside, above or below the turtle is used too: the turtle takes essence from all of them, so 128 Inferium in one chest and 128 in another still make a Supremium. Leftovers go back to the chest they came from. It never takes from the tube side, the buffer, or a chest above or below that you picked as an output. To use only the main chest, set **Take essence from** to **main chest only**.
 
 Every 10 seconds (the **Seconds between checks** option) it:
 
@@ -198,7 +199,7 @@ Every 10 seconds (the **Seconds between checks** option) it:
 - makes **Supremium** whenever the chest holds 256 Inferium Essence: 256 Inferium, 64 Prudentium, 16 Tertium, 4 Imperium, 1 Supremium. The Supremium goes into the tube (option **Supremium goes to**).
 - crafts **resource essence into items** whenever there is enough for a craft, for example 9 Diamond Essence into 1 Diamond, 8 Iron Essence into 6 Iron Ingots, or 8 Refined Obsidian Essence into 2 Mekanism Refined Obsidian Ingots. The items go into the tube (option **Crafted items go to**). Leftover essence stays in the chest.
 
-If the turtle says **Couldn't clear the first slot** or **Couldn't sort the chest**, it stopped instead of taking the wrong item. Empty a few slots in that chest. It also stops if nothing is on the tube side, so it never drops items on the ground.
+If something is left in the buffer, the turtle moves it into the main chest first. It stops if nothing is on the tube side, so it never drops items on the ground.
 
 The recipes come from Mystical Agriculture's own recipe files. If a crop is turned off in your pack, the turtle says "didn't craft" once and leaves that essence alone. Essences that can make several things (Nature, Dye, Wood, Fish, Mystical Flower) are off; for the others with a choice, it makes the common one (Skeleton makes bones, Cow makes leather, and so on). Each choice is one line in the `RECIPES` table at the top of the file.
 
