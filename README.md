@@ -107,12 +107,51 @@ Pick a role, then a job. Each job has a **How to set up** page, options you can 
 | Job | What it does |
 | --- | --- |
 | Builder › Arcade console | Builds a 5x4 advanced monitor screen with the computer in the floor under it, three button pedestals 3 blocks in front, and redstone in floor grooves from each button to its own side of the computer |
+| Crafter › Essence crafter | A Crafting Turtle between a big chest of Mystical Agriculture essence and a tube into storage. Sends Fertilized Essence into the tube, makes Supremium from every 256 Inferium, and crafts resource essence into items (9 diamond essence into a diamond) |
 | Farmer › Crop farm | Harvests ripe wheat, carrots, potatoes and beetroot, replants, and fills empty farmland |
 | Farmer › Sugar cane farm | Cuts cane (or cactus) down to the bottom block so it regrows |
 | Farmer › Tree farm | Chops and replants a 4x4 grid of trees |
 | Miner › Branch miner | Main tunnel with side branches, follows ore veins, tosses stone, places torches, unloads at a chest when full, and resumes after a reboot |
 
-Every job drops its output in a chest behind the turtle's start spot and takes fuel from the turtle's inventory or a chest under that spot. Writing a new job: see [`cc-turtleos/agents.md`](./cc-turtleos/agents.md).
+Every moving job drops its output in a chest behind the turtle's start spot and takes fuel from the turtle's inventory or a chest under that spot. The Essence crafter is different: it never moves and needs no fuel. See [Essence crafter setup](#essence-crafter-setup) below. Writing a new job: see [`cc-turtleos/agents.md`](./cc-turtleos/agents.md).
+
+### Essence crafter setup
+
+For a Mystical Agriculture farm that collects essence in one big chest.
+
+1. **Make a Crafting Turtle**: craft a turtle together with a crafting table. It needs no fuel. It never moves; it only turns.
+2. **Big essence chest on the turtle's left.** Keep **one slot empty**: the turtle uses it to sort out the stack it wants.
+3. **A tube or pipe on the turtle's right** that carries items into your storage system.
+4. **Put an Infusion Crystal in the chest.** A Master Infusion Crystal never wears out. The turtle takes it out for each Supremium and puts it back.
+5. In TurtleOS, pick **Crafter › Essence crafter**. If your chest or tube is on another side, change **Chest is on the** and **Tube is on the**. Turn on **Start on boot**.
+
+Every 10 seconds (the **Seconds between checks** option) it:
+
+- sends all **Fertilized Essence** into the tube.
+- makes **Supremium** whenever the chest holds 256 Inferium Essence: 256 Inferium, 64 Prudentium, 16 Tertium, 4 Imperium, 1 Supremium. The Supremium goes into the tube (option **Supremium goes to**).
+- crafts **resource essence into items** whenever there is enough for a craft, for example 9 Diamond Essence into 1 Diamond, or 8 Iron Essence into 6 Iron Ingots. The items go into the tube (option **Crafted items go to**). Leftover essence stays in the chest.
+
+The recipes come from Mystical Agriculture's own recipe files. If a crop is turned off in your pack, the turtle says "didn't craft" once and leaves that essence alone. Essences that can make several things (Nature, Dye, Wood, Fish, Mystical Flower) are off; for the others with a choice, it makes the common one (Skeleton makes bones, Cow makes leather, and so on). Each choice is one line in the `RECIPES` table at the top of the file.
+
+**Without TurtleOS.** The job file also runs as a program on its own, with the default sides:
+
+```
+wget https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/cc-turtleos/turtleos/strategies/crafter/essence.lua essence
+essence
+```
+
+**Adding recipes.** Run `edit /essence_recipes.lua`. Each line is the essence, the crafting pattern (rows split by `|`, `E` for essence, a space for an empty cell), how many items one craft makes, and a label:
+
+```lua
+return {
+    -- Check the pattern in JEI. "diamond" means mysticalagriculture:diamond_essence.
+    { "diamond", "EEE|EEE|EEE", 1, "minecraft:diamond" },
+    -- An essence from another mod: use its full ID (F3+H shows IDs).
+    -- { "somemod:something_essence", "EEE|E E|EEE", 8, "label" },
+}
+```
+
+A line here replaces the built-in line for the same essence.
 
 ## Testing turtle scripts without Minecraft
 
