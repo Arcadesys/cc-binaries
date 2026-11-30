@@ -32,11 +32,11 @@ local SIDE = { front = 0, right = 1, back = 2, left = 3 }
 local world, tslots, sel, facing, floor, crystalUses, drops, ground, brokenPush
 
 local function newChest(size) return { size = size or 108, items = {} } end
-local function addTo(list, size, name, n, first)
+local function addTo(list, size, name, n, first, slotMax)
     local order = {}
     if first then order[#order + 1] = first end
     for i = 1, size do if i ~= first then order[#order + 1] = i end end
-    local cap = (name == MASTER or name == CRYSTAL) and 1 or MAX
+    local cap = (name == MASTER or name == CRYSTAL) and 1 or (slotMax or MAX)
     for _, i in ipairs(order) do
         if n == 0 then break end
         local s = list[i]
@@ -78,7 +78,8 @@ local function wrapChest(side)
             if not s then return 0 end
             local d = c.items[toSlot]
             if d and d.name ~= s.name then return 0 end
-            local k = math.min(limit or s.count, s.count, MAX - (d and d.count or 0))
+            -- One stack per call, like a real item handler.
+            local k = math.min(limit or MAX, MAX, s.count, (c.slotMax or MAX) - (d and d.count or 0))
             if k <= 0 then return 0 end
             if not d then c.items[toSlot] = { name = s.name, count = 0 }; d = c.items[toSlot] end
             d.count = d.count + k; s.count = s.count - k
@@ -116,7 +117,7 @@ local function drop(side)
         tslots[sel] = nil
         return true
     end
-    local left = addTo(c.items, c.size, s.name, s.count)
+    local left = addTo(c.items, c.size, s.name, s.count, nil, c.slotMax)
     local moved = s.count - left
     s.count = left; if s.count == 0 then tslots[sel] = nil end
     return moved > 0
@@ -362,7 +363,7 @@ newWorld()
 world[3].size = 3
 put(1, GLASS, 64); put(2, GLASS, 64); put(3, E("diamond"), 9)
 local ok6, res6 = run("full chest")
-expect("asks for an empty slot", not ok6 and res6:find("Empty one slot", 1, true) ~= nil)
+expect("asks for an empty slot", not ok6 and res6:find("Empty a few slots", 1, true) ~= nil)
 
 -- 7. Other outputs: supremium up into a chest, crafted items back in the chest.
 newWorld()
@@ -409,7 +410,7 @@ newWorld()
 put(1, MASTER, 1); put(2, GLASS, 3); put(3, E("diamond"), 9); put(4, INF, 64); put(5, FERT, 10)
 brokenPush = true
 local ok13, res13 = run("chest can't sort, crystal in slot 1")
-expect("stops with a clear message", not ok13 and res13:find("Couldn't sort", 1, true) ~= nil)
+expect("stops with a clear message", not ok13 and res13:find("Couldn't", 1, true) ~= nil)
 
 -- 14. Tube side is empty air: error, nothing thrown on the ground.
 newWorld()
@@ -493,6 +494,26 @@ drops = {}
 run("after a reboot facing the tube")
 expect("crafts again from the front chest", drops[DIAMOND] == 1 and count(world[0].items, E("diamond")) == 0)
 expect("faces the main chest", facing == 3)
+
+-- 22. Sophisticated Storage chest with stack upgrades: 403 Inferium in
+-- slot 1, and only a stack moves per pushItems. Before the fix this
+-- stopped with "Couldn't sort the left chest".
+newWorld()
+world[3].slotMax = 512
+put(1, INF, 403); put(2, E("diamond"), 186); put(3, FERT, 13); put(4, GLASS, 88); put(5, MASTER, 1)
+run("stack-upgraded chest")
+expect("SS: fertilized sent", drops[FERT] == 13)
+expect("SS: supremium made", drops[SUP] == 1 and chestHas(INF) == 147)
+expect("SS: 20 diamonds", drops[DIAMOND] == 20 and chestHas(E("diamond")) == 6)
+expect("SS: glass untouched", chestHas(GLASS) == 88)
+
+-- 23. Same chest, nearly full: says so instead of taking the wrong thing.
+newWorld()
+world[3].slotMax, world[3].size = 512, 3
+put(1, INF, 403); put(2, E("diamond"), 9); put(3, GLASS, 5)
+local ok23, res23 = run("stack-upgraded chest, no room")
+expect("asks for empty slots", not ok23 and res23:find("Empty a few slots", 1, true) ~= nil)
+expect("nothing taken", chestHas(INF) == 403 and chestHas(E("diamond")) == 9)
 
 -- 11. Run as a program (no TurtleOS): sleep stops it.
 newWorld()

@@ -19,7 +19,7 @@
 --
 -- To pick one stack out of the chest, it moves that stack to the chest's
 -- first slot (pushItems within the chest) and sucks it. So the chest
--- needs ONE empty slot.
+-- needs a few empty slots.
 --
 -- Recipes: the RECIPES table below (from the Mystical Agriculture 1.21
 -- recipe files) plus /essence_recipes.lua on the turtle, which survives
@@ -561,16 +561,32 @@ local function newWorker(opts, recipes, io)
                 end
                 if not src then break end
                 if src ~= 1 then
-                    local first = list[1]
-                    if first and first.name ~= name then
+                    -- Clear the first slot completely. Chests with stack
+                    -- upgrades (Sophisticated Storage) hold hundreds in one
+                    -- slot but move only a stack at a time, so keep going.
+                    for _ = 1, 64 do
+                        local first = list[1]
+                        if not first or first.name == name then break end
                         local empty
                         for i = 2, chest.size() do
                             if not list[i] then empty = i break end
                         end
-                        if not empty then error("The " .. s.label .. " chest is full. Empty one slot.", 0) end
-                        chest.pushItems(me, 1, nil, empty)
+                        if not empty then error("The " .. s.label .. " chest is full. Empty a few slots.", 0) end
+                        if chest.pushItems(me, 1, nil, empty) == 0 then break end
+                        list = chest.list()
                     end
-                    chest.pushItems(me, src, want, 1)
+                    local first = list[1]
+                    if first and first.name ~= name then
+                        error("Couldn't clear the first slot of the " .. s.label .. " chest. Empty a few slots.", 0)
+                    end
+                    if not first then
+                        src = nil
+                        for i, item in pairs(list) do
+                            if item.name == name and (not src or i < src) then src = i end
+                        end
+                        if not src then break end
+                        chest.pushItems(me, src, want, 1)
+                    end
                 end
                 turtle.select(slot)
                 local before = {}
