@@ -107,7 +107,7 @@ Pick a role, then a job. Each job has a **How to set up** page, options you can 
 | Job | What it does |
 | --- | --- |
 | Builder › Arcade console | Builds a 5x4 advanced monitor screen with the computer in the floor under it, three button pedestals 3 blocks in front, and redstone in floor grooves from each button to its own side of the computer |
-| Crafter › Autocrafter | A Crafting Turtle that crafts from a chest whenever it holds enough for a recipe. Comes with Mystical Agriculture obsidian; add your own grid recipes in `/recipes.lua` |
+| Crafter › Autocrafter | A Crafting Turtle that crafts from a chest whenever it holds enough for a recipe. Comes with Mystical Agriculture essence tier-ups (Inferium to Supremium) and obsidian; add your own grid recipes in `/recipes.lua` |
 | Farmer › Crop farm | Harvests ripe wheat, carrots, potatoes and beetroot, replants, and fills empty farmland |
 | Farmer › Sugar cane farm | Cuts cane (or cactus) down to the bottom block so it regrows |
 | Farmer › Tree farm | Chops and replants a 4x4 grid of trees |
@@ -123,7 +123,9 @@ Use this when a storage system won't autocraft something, but the recipe works i
 2. **Input chest in front** of the turtle. Pipe, transport or export the ingredients into it.
 3. **Empty chest on top** of the turtle. Connect nothing to it. A turtle can't pick one item out of a chest, so it moves each ingredient into this chest first and then takes it into the right crafting slot.
 4. **Output chest below** the turtle. Pull the results out of it.
-5. In TurtleOS, pick **Crafter › Autocrafter**, choose a recipe (or **Every recipe**), and turn on **Start on boot**.
+5. In TurtleOS, pick **Crafter › Autocrafter**, choose a recipe, and turn on **Start on boot**.
+
+**Mystical Agriculture essence.** Built-in recipes turn 4 essence around an Infusion Crystal into 1 essence of the next tier: Prudentium, Tertium, Imperium and Supremium. Put one Infusion Crystal (or a Master Infusion Crystal) in the input chest along with the essence. The turtle uses it and puts it back in the input chest after each craft, so it never goes to the output. A regular crystal wears out, so a Master Infusion Crystal is best. **Every recipe** keeps upgrading essence all the way to Supremium, so pick the one tier you want unless that's what you're after.
 
 It checks the input chest every few seconds (the **Seconds between checks** option) and crafts up to **Crafts at a time** batches at once. If a recipe doesn't craft, the turtle puts the items back, logs "didn't craft", and skips that recipe until it restarts.
 
@@ -144,7 +146,7 @@ return {
 }
 ```
 
-A key is an item ID, a tag starting with `#`, or a list of either. To find an item's ID, turn on advanced tooltips with F3+H and hover over the item. Restart the job after editing so it reads the file again. Obsidian (MA) is built in: 8 Obsidian Essence in a ring makes 8 Obsidian.
+A key is an item ID, a tag starting with `#`, or a list of either. Add `keep = "X"` for a tool that stays after crafting, as the Infusion Crystal does. To find an item's ID, turn on advanced tooltips with F3+H and hover over the item. Restart the job after editing so it reads the file again. Obsidian (MA) is also built in: 8 Obsidian Essence in a ring makes 8 Obsidian.
 
 ## Testing turtle scripts without Minecraft
 

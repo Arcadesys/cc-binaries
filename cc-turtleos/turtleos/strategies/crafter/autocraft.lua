@@ -21,19 +21,39 @@
 --   }
 --
 -- A key can be an item name, a tag ("#c:ingots/iron"), or a list of either.
+-- `keep = "X"` marks letters whose item is a tool that survives the craft,
+-- like an Infusion Crystal. The turtle puts just one in its cell, crafts
+-- as many times as the other cells allow, then returns the tool to the
+-- input chest instead of the output.
 -- Only crafting-grid (shaped) recipes work. A turtle can't use machines
 -- or altars, such as the Mystical Agriculture Infusion Altar.
 
 local INPUT, BUFFER, OUTPUT = "front", "top", "bottom"
 local USER_FILE = "/recipes.lua"
 
-local RECIPES = {
-    {
-        -- 8 Obsidian Essence in a ring makes 8 Obsidian.
-        name = "Obsidian (MA)",
-        pattern = { "EEE", "E E", "EEE" },
-        key = { E = "mysticalagriculture:obsidian_essence" },
-    },
+local RECIPES = {}
+
+-- Essence tier-ups: 4 essence around an Infusion Crystal (or Master
+-- Infusion Crystal) makes 1 of the next tier. The crystal stays.
+local TIERS = { "inferium", "prudentium", "tertium", "imperium", "supremium" }
+for i = 1, #TIERS - 1 do
+    local from, to = TIERS[i], TIERS[i + 1]
+    RECIPES[#RECIPES + 1] = {
+        name = to:sub(1, 1):upper() .. to:sub(2) .. " (MA)",
+        pattern = { " E ", "EXE", " E " },
+        key = {
+            E = "mysticalagriculture:" .. from .. "_essence",
+            X = "#mysticalagriculture:infusion_crystals",
+        },
+        keep = "X",
+    }
+end
+
+-- 8 Obsidian Essence in a ring makes 8 Obsidian.
+RECIPES[#RECIPES + 1] = {
+    name = "Obsidian (MA)",
+    pattern = { "EEE", "E E", "EEE" },
+    key = { E = "mysticalagriculture:obsidian_essence" },
 }
 
 local ALL = "Every recipe"
@@ -125,6 +145,10 @@ local function slotsFor(spec, items, chest, tagCache)
     return out, total
 end
 
+local function kept(recipe, letter)
+    return type(recipe.keep) == "string" and recipe.keep:find(letter, 1, true) ~= nil
+end
+
 -- How many times the chest's contents could make the recipe right now.
 local function possible(recipe, items, chest, tagCache)
     local uses = {}
@@ -132,9 +156,21 @@ local function possible(recipe, items, chest, tagCache)
     local n = math.huge
     for letter, count in pairs(uses) do
         local _, total = slotsFor(recipe.key[letter], items, chest, tagCache)
-        n = math.min(n, math.floor(total / count))
+        if kept(recipe, letter) then
+            if total < count then return 0 end
+        else
+            n = math.min(n, math.floor(total / count))
+        end
     end
     return n
+end
+
+-- Does the item in turtle `slot` fit `spec`?
+local function turtleMatches(spec, slot)
+    local d = turtle.getItemDetail(slot, true)
+    if not d then return false end
+    local fake = { getItemDetail = function() return d end }
+    return matches(spec, d.name, fake, slot, {})
 end
 
 local function dropAll(drop)
@@ -177,7 +213,8 @@ local function fillGrid(recipe, n, chest)
     local filled = n
     for _, c in ipairs(cells(recipe)) do
         local spec = recipe.key[c.key]
-        local need = n
+        local tool = kept(recipe, c.key)
+        local need = tool and 1 or n
         local items = chest.list()
         for _, slot in ipairs((slotsFor(spec, items, chest, tagCache))) do
             if need <= 0 then break end
@@ -192,7 +229,7 @@ local function fillGrid(recipe, n, chest)
         if have == 0 then
             return nil, "couldn't move " .. (type(spec) == "table" and spec[1] or spec)
         end
-        filled = math.min(filled, have)
+        if not tool then filled = math.min(filled, have) end
     end
     turtle.select(1)
     -- Anything outside the grid came from a buffer chest that wasn't empty.
@@ -211,7 +248,7 @@ for _, r in ipairs(recipes) do choices[#choices + 1] = r.name end
 return {
     title = "Autocrafter",
     summary = "Crafts from a chest when it can",
-    description = "Needs a Crafting Turtle (a turtle with a crafting table). Watches a chest in front of it, and whenever the chest holds enough for a recipe, crafts it and drops the result into a chest below. Comes with Mystical Agriculture obsidian (8 Obsidian Essence makes 8 Obsidian). Add your own recipes in /recipes.lua. Grid recipes only: no machines or Infusion Altar.",
+    description = "Needs a Crafting Turtle (a turtle with a crafting table). Watches a chest in front of it, and whenever the chest holds enough for a recipe, crafts it and drops the result into a chest below. Comes with Mystical Agriculture essence tier-ups (Inferium to Supremium, using an Infusion Crystal) and obsidian. Add your own recipes in /recipes.lua. Grid recipes only: no machines or Infusion Altar.",
     setup = {
         "1. Make a Crafting Turtle: craft a turtle with a crafting table. It needs no fuel and never moves.",
         "2. Put the INPUT chest in FRONT of the turtle. Pipe or export ingredients into it.",
@@ -267,6 +304,14 @@ return {
                 ctx.log(recipe.name .. ": " .. why)
             elseif turtle.craft(got) then
                 crafted = true
+                -- Tools that survive the craft go back for next time.
+                for _, c in ipairs(cells(recipe)) do
+                    if kept(recipe, c.key) and turtleMatches(recipe.key[c.key], c.slot) then
+                        turtle.select(c.slot)
+                        turtle.drop()
+                    end
+                end
+                turtle.select(1)
                 ctx.count("Crafts", got)
                 local made = 0
                 for slot = 1, 16 do made = made + turtle.getItemCount(slot) end

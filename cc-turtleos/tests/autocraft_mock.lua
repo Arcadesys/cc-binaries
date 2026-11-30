@@ -3,6 +3,7 @@
 --   lua tests/autocraft_mock.lua
 -- Mock CC environment for autocraft.lua
 local MAX = 64
+CRYSTAL_NAME = "mysticalagriculture:infusion_crystal"
 local function newChest(size) return { size = size or 27, items = {} } end
 local chests = { front = newChest(), top = newChest(), bottom = newChest() }
 local tslots, sel = {}, 1
@@ -22,7 +23,7 @@ local function wrapChest(side)
   local c = chests[side]
   local p = {}
   function p.list() local o={} for k,v in pairs(c.items) do o[k]={name=v.name,count=v.count} end return o end
-  function p.getItemDetail(slot) local s=c.items[slot]; return s and {name=s.name,count=s.count,tags={}} end
+  function p.getItemDetail(slot) local s=c.items[slot]; return s and {name=s.name,count=s.count,tags={["mysticalagriculture:infusion_crystals"]=s.name==CRYSTAL_NAME}} end
   function p.pushItems(to, slot, limit)
     local dst = chests[to]; assert(dst, "bad target "..tostring(to))
     local s = c.items[slot]; if not s then return 0 end
@@ -50,26 +51,39 @@ local function drop(side, n)
   s.count = s.count-(k-left); if s.count==0 then tslots[sel]=nil end
   return k-left > 0
 end
--- real recipe the "game" knows: obsidian ring
+-- Recipes the mock "game" knows: { cells = {slot = name}, out, count, tool }.
+-- A tool (Infusion Crystal) stays in its cell, as in Minecraft.
+local CRYSTAL = "mysticalagriculture:infusion_crystal"
+local GAME = {
+  { cells = {}, out = "minecraft:obsidian", count = 8 },
+  { cells = { [2]="mysticalagriculture:inferium_essence", [5]="mysticalagriculture:inferium_essence",
+              [7]="mysticalagriculture:inferium_essence", [10]="mysticalagriculture:inferium_essence",
+              [6]=CRYSTAL }, out = "mysticalagriculture:prudentium_essence", count = 1, tool = 6 },
+}
+for _, r in ipairs({1,2,3,5,7,9,10,11}) do GAME[1].cells[r] = "mysticalagriculture:obsidian_essence" end
 local function craft(limit)
-  local ring = {1,2,3,5,7,9,10,11}
-  for i=1,16 do local s=tslots[i]
-    local inRing=false for _,r in ipairs(ring) do if r==i then inRing=true end end
-    if inRing then if not s or s.name~="mysticalagriculture:obsidian_essence" then return false end
-    elseif s then return false end
+  for _, g in ipairs(GAME) do
+    local ok = true
+    for i=1,16 do local s=tslots[i]
+      if g.cells[i] then if not s or s.name~=g.cells[i] then ok=false end
+      elseif s then ok=false end
+    end
+    if ok then
+      local n = limit or 64
+      for i in pairs(g.cells) do if i ~= g.tool then n = math.min(n, tslots[i].count) end end
+      for i in pairs(g.cells) do if i ~= g.tool then tslots[i].count=tslots[i].count-n; if tslots[i].count==0 then tslots[i]=nil end end end
+      addTo(tslots, 16, g.out, n*g.count, sel)
+      return true
+    end
   end
-  local n = limit or 64
-  for _,r in ipairs(ring) do n = math.min(n, tslots[r].count) end
-  for _,r in ipairs(ring) do tslots[r].count=tslots[r].count-n; if tslots[r].count==0 then tslots[r]=nil end end
-  addTo(tslots, 16, "minecraft:obsidian", n*8, sel)
-  return true
+  return false
 end
 turtle = {
   craft = craft,
   select = function(i) sel=i return true end,
   getSelectedSlot = function() return sel end,
   getItemCount = function(i) return tslots[i] and tslots[i].count or 0 end,
-  getItemDetail = function(i) local s=tslots[i]; return s and {name=s.name,count=s.count} end,
+  getItemDetail = function(i) local s=tslots[i]; return s and {name=s.name,count=s.count,tags={["mysticalagriculture:infusion_crystals"]=s.name==CRYSTAL_NAME}} end,
   suck = function(n) return suck("front",n) end,
   suckUp = function(n) return suck("top",n) end,
   drop = function(n) return drop("front",n) end,
@@ -104,16 +118,24 @@ local function run(label, setupFn, opts, waits)
   return job
 end
 
+run("inferium + 1 crystal -> prudentium", function(c)
+  c.front.items[1] = {name="mysticalagriculture:inferium_essence", count=64}
+  c.front.items[2] = {name="mysticalagriculture:inferium_essence", count=55}
+  c.front.items[9] = {name=CRYSTAL_NAME, count=1}
+end, {batch=16})
+print(string.format("  crystal back in input=%s  prudentium out=%d", tostring(total(chests.front, CRYSTAL_NAME)==1), total(chests.bottom,"mysticalagriculture:prudentium_essence")))
+run("inferium, no crystal", function(c) c.front.items[1] = {name="mysticalagriculture:inferium_essence", count=64} end)
 local job = run("100 essence, batch 8", function(c)
   c.front.items[3] = {name="mysticalagriculture:obsidian_essence", count=64}
   c.front.items[7] = {name="mysticalagriculture:obsidian_essence", count=36}
   c.front.items[1] = {name="minecraft:dirt", count=5}
-end)
+end, {recipe="Obsidian (MA)"})
 print("choices:", table.concat(job.options[1].choices, " | "))
-run("7 essence: not enough", function(c) c.front.items[1]={name="mysticalagriculture:obsidian_essence",count=7} end)
+run("7 essence: not enough", function(c) c.front.items[1]={name="mysticalagriculture:obsidian_essence",count=7} end, {recipe="Obsidian (MA)"})
 USER_RECIPES = [[return { { name = "Bad shape", pattern = { "EE", "EE" }, key = { E = "mysticalagriculture:obsidian_essence" } }, { name="Broken", pattern={"X"}, key={} } }]]
 run("wrong user recipe", function(c) c.front.items[1]={name="mysticalagriculture:obsidian_essence",count=64} end, {recipe="Bad shape"})
 run("every recipe", function(c) c.front.items[1]={name="mysticalagriculture:obsidian_essence",count=64} end, {recipe="Every recipe", batch=64})
+USER_RECIPES = nil
 USER_RECIPES = "return {"
 run("syntax error in recipes.lua", function(c) end, {}, 1)
 turtle.craft = nil
