@@ -13,15 +13,20 @@ local C2 = "allthecompressed:cobblestone_2x"
 local C3, C4 = "allthecompressed:cobblestone_3x", "allthecompressed:cobblestone_4x"
 local DEEP2, DEEP3 = "allthecompressed:cobbled_deepslate_2x", "allthecompressed:cobbled_deepslate_3x"
 local DEEP4 = "allthecompressed:cobbled_deepslate_4x"
+local DARK, DARK1, DARK2 = "forbidden_arcanus:darkstone", "allthecompressed:darkstone_1x", "allthecompressed:darkstone_2x"
+local SOIL, SOIL1 = "minecraft:dirt", "allthecompressed:dirt_1x"
+local SAND, SAND1 = "minecraft:sand", "allthecompressed:sand_1x"
 local QUARTZ, QBLOCK = "minecraft:quartz", "minecraft:quartz_block"
 local NUGGET = "mekanism:nugget_refined_obsidian"
 local INGOT = "mekanism:ingot_refined_obsidian"
 local OBLOCK = "mekanism:block_refined_obsidian"
-local DIAMOND, DIRT = "minecraft:diamond", "minecraft:dirt"
+local DIAMOND, DIRT = "minecraft:diamond", "minecraft:stick" -- DIRT: an item nothing compresses
+local STICK = DIRT
 local GAME = { -- input -> { size, result }
     [COBBLE] = { 3, C1 }, [DEEP] = { 3, DEEP1 }, [C1] = { 3, C2 }, [C2] = { 3, C3 }, [C3] = { 3, C4 },
     [DEEP1] = { 3, DEEP2 }, [DEEP2] = { 3, DEEP3 }, [DEEP3] = { 3, DEEP4 },
-    [QUARTZ] = { 2, QBLOCK }, [NUGGET] = { 3, INGOT }, [INGOT] = { 3, OBLOCK },
+    [QUARTZ] = { 2, QBLOCK },
+    [DARK] = { 3, DARK1 }, [DARK1] = { 3, DARK2 }, [SOIL] = { 3, SOIL1 }, [SAND] = { 3, SAND1 }, [NUGGET] = { 3, INGOT }, [INGOT] = { 3, OBLOCK },
 }
 -- How many of the base item each item is worth, for "nothing lost".
 local WORTH = {
@@ -30,6 +35,8 @@ local WORTH = {
     [DEEP] = { DEEP, 1 }, [DEEP1] = { DEEP, 9 }, [DEEP2] = { DEEP, 81 },
     [DEEP3] = { DEEP, 729 }, [DEEP4] = { DEEP, 6561 },
     [QUARTZ] = { QUARTZ, 1 }, [QBLOCK] = { QUARTZ, 4 },
+    [DARK] = { DARK, 1 }, [DARK1] = { DARK, 9 }, [DARK2] = { DARK, 81 },
+    [SOIL] = { SOIL, 1 }, [SOIL1] = { SOIL, 9 }, [SAND] = { SAND, 1 }, [SAND1] = { SAND, 9 },
     [NUGGET] = { NUGGET, 1 }, [INGOT] = { NUGGET, 9 }, [OBLOCK] = { NUGGET, 81 },
 }
 
@@ -110,24 +117,46 @@ peripheral = {
                 if n == 0 then return nil, "NOT_FOUND" end
                 return { name = f.name, count = n }
             end
-            function p.exportItem(f, target)
-                local d = chestAt(target); assert(d and not d.bridge, "bad target " .. tostring(target))
-                local want = math.min(f.count or 64, net[f.name] or 0)
-                local moved = want - addTo(d.items, d.size, f.name, want)
-                net[f.name] = (net[f.name] or 0) - moved
+            function p.getItems()
+                local o = {}
+                for name, n in pairs(net) do
+                    if n > 0 then o[#o + 1] = { name = name, count = n } end
+                end
+                return o
+            end
+            -- The bridge reads "up"/"down" as a direction from itself.
+            local function target(dir)
+                if (dir == "up" and world.bottom == c) or (dir == "down" and world.top == c) then return "turtle" end
+                return nil
+            end
+            function p.exportItem(f, dir)
                 c.exports = (c.exports or 0) + 1
+                if target(dir) ~= "turtle" then return 0, "INVENTORY_NOT_FOUND" end
+                local want = math.min(f.count or 64, net[f.name] or 0)
+                local slot = f.toSlot and (f.toSlot + 1)
+                local moved
+                if slot then
+                    local t = tslots[slot]
+                    if t and t.name ~= f.name then return 0 end
+                    moved = math.min(want, MAX - (t and t.count or 0))
+                    if moved > 0 then tslots[slot] = { name = f.name, count = (t and t.count or 0) + moved } end
+                else
+                    moved = want - addTo(tslots, 16, f.name, want)
+                end
+                net[f.name] = (net[f.name] or 0) - moved
                 return moved
             end
-            function p.importItem(f, target)
-                local d = chestAt(target); assert(d and not d.bridge, "bad target " .. tostring(target))
+            function p.importItem(f, dir)
+                if target(dir) ~= "turtle" then return 0, "INVENTORY_NOT_FOUND" end
                 local left = f.count or 64
-                for k, v in pairs(d.items) do
+                for i = 1, 16 do
+                    local v = tslots[i]
                     if left == 0 then break end
-                    if v.name == f.name then
-                        local k2 = math.min(left, v.count)
-                        v.count = v.count - k2; left = left - k2
-                        if v.count == 0 then d.items[k] = nil end
-                        net[f.name] = (net[f.name] or 0) + k2
+                    if v and v.name == f.name and (not f.fromSlot or f.fromSlot + 1 == i) then
+                        local k = math.min(left, v.count)
+                        v.count = v.count - k; left = left - k
+                        if v.count == 0 then tslots[i] = nil end
+                        net[f.name] = (net[f.name] or 0) + k
                     end
                 end
                 return (f.count or 64) - left
@@ -312,7 +341,7 @@ local function run(label, sides, setup, opts, waits)
     reset(sides)
     setup()
     local start = {}
-    for base in pairs({ [COBBLE] = 1, [DEEP] = 1, [QUARTZ] = 1, [NUGGET] = 1 }) do start[base] = worth(base) end
+    for base in pairs({ [COBBLE] = 1, [DEEP] = 1, [QUARTZ] = 1, [NUGGET] = 1, [DARK] = 1, [SOIL] = 1, [SAND] = 1 }) do start[base] = worth(base) end
     local strangers = { [DIAMOND] = everywhere(DIAMOND), [DIRT] = everywhere(DIRT) }
     local job = loadJob()
     local stop, waited, logs = false, 0, {}
@@ -447,8 +476,8 @@ expect("no dirt taken", next(tslots) == nil and everywhere(DIRT) == 100)
 -- I4. Results into a full Interface with no chest below: waits, keeps them.
 local net4 = { [COBBLE] = 9 }
 local filt = {}
-for k = 1, 9 do filt[k] = "minecraft:stone" end
-net4["minecraft:stone"] = 1000
+for k = 1, 9 do filt[k] = STICK end
+net4[STICK] = 1000
 local _, _, logsI4 = run("interface full", { [2] = true, top = true }, function()
     world[2] = newInterface(filt, net4)
     world.bottom = nil
@@ -488,7 +517,7 @@ local _, _, logsI8 = run("interface above, unknown item", { top = true }, functi
 end)
 expect("dirt not in the network", (net8[DIRT] or 0) == 0 and count(tslots, DIRT) == 3)
 local saidStuck = false
-for _, l in ipairs(logsI8) do if l:find("dirt", 1, true) then saidStuck = true end end
+for _, l in ipairs(logsI8) do if l:find(DIRT, 1, true) then saidStuck = true end end
 expect("says the dirt is stuck", saidStuck)
 
 -- A1. Austen's layout: Interface above, a plain chest beside, nothing
@@ -623,8 +652,8 @@ expect("no 1x out", out(C1) == 0)
 expect("2 quartz blocks", out(QBLOCK) == 2)
 
 -- 12. A recipe the game doesn't have: logged, skipped, items kept.
-files["/compress_recipes.lua"] = [[return { { name = "Dirt", input = "minecraft:dirt" } }]]
-local ok12, res12, logs12 = run("unknown recipe", { top = true }, function() give(DIRT, 9) end, { recipe = "Dirt" })
+files["/compress_recipes.lua"] = [[return { { name = "Sticks", input = "minecraft:stick" } }]]
+local ok12, res12, logs12 = run("unknown recipe", { top = true }, function() give(DIRT, 9) end, { recipe = "Sticks" })
 expect("job errors", not ok12 and res12:find("No recipe crafted", 1, true) ~= nil)
 local saidIt = false
 for _, l in ipairs(logs12) do if l:find("didn't craft", 1, true) then saidIt = true end end
@@ -635,9 +664,16 @@ files["/compress_recipes.lua"] = "return {"
 local _, _, logs13, job = run("syntax error in compress_recipes.lua", { top = true }, function() give(COBBLE, 9) end)
 expect("logs file error", logs13[1] and logs13[1]:find("compress_recipes.lua", 1, true) ~= nil)
 expect("still compresses", out(C1) == 1)
-expect("choices", table.concat(job.options[1].choices, "|")
-    == "Every recipe|Cobblestone|Cobblestone 2x|Cobblestone 3x|Cobblestone 4x|Cobbled deepslate"
-    .. "|Cobbled deepslate 2x|Cobbled deepslate 3x|Cobbled deepslate 4x|Refined obsidian nuggets|Refined obsidian ingots")
+-- One choice per block: every All The Compressed block, then Refined
+-- obsidian. Darkstone (Forbidden & Arcanus) is in.
+local ch = job.options[1].choices
+local chSet = {}
+for _, c in ipairs(ch) do chSet[c] = true end
+expect("choices: every recipe first", ch[1] == "Every recipe")
+expect("choices: one per block", #ch == 1 + 199 + 1)
+expect("choices: darkstone, cobble, deepslate, obsidian",
+    chSet["Darkstone"] and chSet["Cobblestone"] and chSet["Cobbled deepslate"] and chSet["Refined obsidian"])
+expect("choices: no per-tier entries", not chSet["Cobblestone 2x"])
 files["/compress_recipes.lua"] = nil
 
 -- 14. Run as a program with sides given; Ctrl+T while waiting stops it.
@@ -662,42 +698,41 @@ end, { upTo = "3x" })
 expect("one 3x out", out(C3) == 1)
 expect("no 1x or 2x out", out(C1) == 0 and out(C2) == 0)
 
--- 17. Austen's layout plus an RS Bridge below: Interface above, empty
--- chest beside (the buffer), a chest on the left for odd items.
+-- 17. The simplest layout: an RS Bridge right below the turtle, nothing
+-- else. Inputs come straight into the turtle; results and leftovers go
+-- straight back into the network.
 local NET
-local function bridgeLayout(net)
+local function bridgeLayout(net, iface)
     NET = net
     world.bottom = { bridge = true, items = {}, size = 0, network = NET }
-    world.top = newInterface({}, NET)
+    world.top = iface and newInterface({}, NET) or nil
 end
-local _, _, logs17 = run("rs bridge: cobble to 4x", { [1] = true }, function()
-    bridgeLayout({ [COBBLE] = 6561 + 100, [DEEP] = 20, [DIRT] = 7, [DIAMOND] = 0 })
+local _, _, logs17 = run("rs bridge below, nothing else", {}, function()
+    bridgeLayout({ [COBBLE] = 6561 + 100, [DEEP] = 20, [STICK] = 7, [DIAMOND] = 3 })
 end, { upTo = "4x" })
 expect("bridge: 4x in the network", NET[C4] == 1)
 expect("bridge: leftovers back in the network", NET[C2] == 1 and NET[C1] == 2 and NET[COBBLE] == 1)
 expect("bridge: deepslate pressed too", NET[DEEP1] == 2 and NET[DEEP] == 2)
-expect("bridge: other items left alone", NET[DIAMOND] == 0)
-expect("bridge: dirt left alone", NET[DIRT] == 7)
-expect("bridge: buffer empty", next(world[1].items) == nil)
+expect("bridge: other items left alone", NET[DIAMOND] == 3 and NET[STICK] == 7)
 expect("bridge: turtle empty", next(tslots) == nil)
-local said17 = false
-for _, l in ipairs(logs17) do if l:find("RS Bridge", 1, true) then said17 = true end end
-expect("bridge: says results go through the bridge", said17)
+expect("bridge: says results go through the bridge", logs17[1] == "Results go to the network, through the RS Bridge")
 
--- 18. Bridge, but the chest beside isn't empty: falls back to the Interface.
-local _, _, logs18 = run("rs bridge without an empty chest", { [1] = true }, function()
-    bridgeLayout({ [COBBLE] = 18 })
-    world.top.filter = { COBBLE }
-    world[1].items[5] = { name = DIRT, count = 1 }
+-- 18. A bridge beside the turtle can't reach it (it reads side names as
+-- its own sides): the turtle says to move it and uses the Interface.
+local _, _, logs18 = run("rs bridge beside", {}, function()
+    NET = { [COBBLE] = 18 }
+    world[1] = { bridge = true, items = {}, size = 0, network = NET }
+    world.top = newInterface({ COBBLE }, NET)
+    world.bottom = nil
 end)
 local said18 = false
-for _, l in ipairs(logs18) do if l:find("EMPTY chest", 1, true) then said18 = true end end
-expect("no buffer: says so", said18)
-expect("no buffer: results go to the chest beside", count(world[1].items, C1) == 2)
-expect("no buffer: bridge never used", (world.bottom.exports or 0) == 0)
+for _, l in ipairs(logs18) do if l == "MOVE THE RS BRIDGE." then said18 = true end end
+expect("bridge beside: says move it", said18)
+expect("bridge beside: compressed via the Interface", NET[C1] == 2)
+expect("bridge beside: bridge never used", (world[1].exports or 0) == 0)
 
 -- 19. Bridge, stopped holding inputs: they go back into the network.
-run("rs bridge: leftovers on stop", { [1] = true }, function()
+run("rs bridge: leftovers on stop", {}, function()
     bridgeLayout({})
     give(COBBLE, 5); give(C1, 3)
 end, { upTo = "4x" })
@@ -727,27 +762,24 @@ expect("importer: 22 compressed into the network", net20[C1] == 22)
 expect("importer: only results went to its chest", seen20[C1] and not seen20[COBBLE])
 expect("importer: says chest on the left", logs20[1] == "Results go to the chest on the left")
 
--- 21. A bridge whose only empty chest is drained by an Importer: the
--- turtle notices, stops using the bridge, and uses that chest for results.
+-- 21. Bridge below plus a chest an RS Importer drains on the left: the
+-- chest gets the results, the bridge brings the inputs.
 local net21, seen21 = { [COBBLE] = 90 }, {}
-local _, _, logs21 = run("bridge buffer drained by an importer", { [1] = true }, function()
+run("bridge below, importer chest left", { [3] = true }, function()
     bridgeLayout(net21)
-    world.top.filter = { COBBLE }
-    exporter = importer(1, net21, seen21)
-end, nil, 2)
-local said21 = false
-for _, l in ipairs(logs21) do if l:find("RS Importer", 1, true) then said21 = true end end
-expect("drained buffer: says so", said21)
-expect("drained buffer: results in its chest or the network", (net21[C1] or 0) + count(world[1].items, C1) == 10)
+    exporter = importer(3, net21, seen21)
+end)
+expect("bridge + importer: 10 made", (net21[C1] or 0) + count(world[3].items, C1) == 10)
+expect("bridge + importer: no inputs in its chest", not seen21[COBBLE] and count(world[3].items, COBBLE) == 0)
 
--- 22. Output chest side set: with a bridge and two empty chests, the
--- named one gets results and the other is the buffer.
+-- 22. Output chest side set: with a bridge below and two chests beside,
+-- the named one gets results.
 local net22 = { [COBBLE] = 18 }
 run("output chest side set", { [1] = true, [3] = true }, function()
     world.bottom = { bridge = true, items = {}, size = 0, network = net22 }
 end, { outputSide = "Left" })
 expect("side set: results in the left chest", count(world[3].items, C1) == 2)
-expect("side set: buffer empty", next(world[1].items) == nil)
+expect("side set: other chest untouched", next(world[1].items) == nil)
 expect("side set: bridge fed it", (net22[COBBLE] or 0) == 0)
 
 -- 23. Output chest side set to a side with no chest: clear error.
@@ -813,6 +845,57 @@ for _, l in ipairs(shown) do if l == "  Top: RS Interface" then sawTop = true en
 expect("setup lists the sides", sawTop)
 local okA = pcall(assert(realLoadfile(JOB_FILE)), "auto")
 expect("auto clears setup", okA and files["/.compress_setup"] == nil)
+
+-- 28. Darkstone (Forbidden & Arcanus) through the bridge, up to 2x.
+run("darkstone via bridge", {}, function()
+    bridgeLayout({ [DARK] = 81 + 5 })
+end, { upTo = "2x" })
+expect("darkstone: one 2x", NET[DARK2] == 1 and (NET[DARK1] or 0) == 0 and NET[DARK] == 5)
+
+-- 29. Many kinds in one chest: each is compressed, nothing mixes up or
+-- gets lost, and the strangers stay put.
+run("many kinds from one chest", { [0] = true, top = true }, function()
+    local kinds = { COBBLE, DEEP, DARK, SOIL, SAND }
+    for i, k in ipairs(kinds) do world[0].items[i] = { name = k, count = 18 } end
+    world[0].items[6] = { name = STICK, count = 5 }
+    world[0].items[7] = { name = DIAMOND, count = 2 }
+end, nil, 2)
+expect("many: all five compressed twice",
+    out(C1) == 2 and out(DEEP1) == 2 and out(DARK1) == 2 and out(SOIL1) == 2 and out(SAND1) == 2)
+expect("many: strangers stay in the chest", count(world[0].items, STICK) == 5 and count(world[0].items, DIAMOND) == 2)
+
+-- 30. "compressor choose": only cobble. Darkstone in the network is left.
+reset({})
+answers = { "cobble" }
+print = function() end
+local okC = pcall(assert(realLoadfile(JOB_FILE)), "choose")
+print = realPrint2
+expect("choose ran", okC and files["/.compress_blocks"] == "cobble")
+local _, _, logs30 = run("only cobble chosen", {}, function()
+    bridgeLayout({ [COBBLE] = 18, [DEEP] = 18, [DARK] = 18 })
+end)
+expect("choose: cobble and cobbled deepslate done", NET[C1] == 2 and NET[DEEP1] == 2)
+expect("choose: darkstone left alone", NET[DARK] == 18 and (NET[DARK1] or 0) == 0)
+expect("choose: says what's picked", logs30[1] == "Only: cobble")
+answers = { "all" }
+print = function() end
+pcall(assert(realLoadfile(JOB_FILE)), "choose")
+print = realPrint2
+expect("choose all clears it", files["/.compress_blocks"] == nil)
+
+-- 31. Setup with an RS Bridge below: one answer, then it uses the bridge.
+reset({})
+bridgeLayout({ [COBBLE] = 27 })
+answers = { "y" }
+print = function() end
+local okB = pcall(assert(realLoadfile(JOB_FILE)), "setup")
+print = realPrint2
+expect("setup bridge saved", okB and files["/.compress_setup"] == "input=bridge\noutput=bridge\n")
+run("saved setup: bridge", {}, function() bridgeLayout({ [COBBLE] = 27 }) end)
+expect("setup bridge: 3 made", NET[C1] == 3)
+local ok31, res31 = run("saved bridge setup, bridge gone", {}, function() world.bottom = newChest() end)
+expect("setup bridge gone: says so", not ok31 and res31:find("NO RS BRIDGE BELOW", 1, true) ~= nil)
+files["/.compress_setup"] = nil
 
 -- 15. No chest below / no crafting table.
 reset({})

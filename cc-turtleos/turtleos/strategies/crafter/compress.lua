@@ -10,9 +10,9 @@
 --            An Interface can also sit ON TOP, with the turtle right under
 --            it. An Interface can't be sorted: set its filter to only the
 --            inputs, and the turtle takes whatever it hands out first.
---   bridge : an Advanced Peripherals RS Bridge touching the turtle, plus
---            an EMPTY plain chest touching it (the buffer). The turtle
---            then asks the whole network for exact inputs, and sends
+--   bridge : an Advanced Peripherals RS Bridge right BELOW (or above)
+--            the turtle, cabled to the network. Nothing else needed. The
+--            turtle asks the whole network for exact inputs, and sends
 --            results and leftovers back in. Preferred when present.
 --   output : a chest beside the turtle that an RS Importer drains
 --            (Auto picks it when inputs come from the network; or set
@@ -62,35 +62,250 @@ local SIDES = { "front", "right", "back", "left" } -- right turns from home
 
 -- =====================================================================
 -- RECIPES
--- Cobblestone and cobbled deepslate: All The Compressed (in ATM10). If
--- a craft fails, the turtle logs "didn't craft" and skips that recipe.
+-- All The Compressed: every block it compresses, from its own 1.21.1
+-- recipe files (data/allthecompressed/recipe/compress/*.json, mod
+-- 4.4.0). Each is 9 in a 3x3. Tier 1 is 9 of the plain block, and each
+-- tier after is 9 of the tier below, up to 9x. Blocks from mods that
+-- aren't installed simply never show up. If a craft fails, the turtle
+-- logs "didn't craft" and skips that recipe.
 -- Refined Obsidian: ids and shapes from Mekanism 1.21's recipe files
 -- (recipe/storage_blocks/refined_obsidian.json and
 -- recipe/processing/refined_obsidian/ingot/from_nuggets.json).
 -- =====================================================================
 local ATC = "allthecompressed:"
-local RECIPES = {
-    -- All The Compressed (ids from its 1.21.1 recipe files,
-    -- recipe/compress/cobblestone_1x.json and so on). Each tier is 9 of
-    -- the tier below. `tier` is the level it makes: "Compress up to"
-    -- skips any tier above the one picked.
-    { name = "Cobblestone", input = "minecraft:cobblestone", output = ATC .. "cobblestone_1x", tier = 1 },
-    { name = "Cobblestone 2x", input = ATC .. "cobblestone_1x", output = ATC .. "cobblestone_2x", tier = 2 },
-    { name = "Cobblestone 3x", input = ATC .. "cobblestone_2x", output = ATC .. "cobblestone_3x", tier = 3 },
-    { name = "Cobblestone 4x", input = ATC .. "cobblestone_3x", output = ATC .. "cobblestone_4x", tier = 4 },
-    { name = "Cobbled deepslate", input = "minecraft:cobbled_deepslate", output = ATC .. "cobbled_deepslate_1x", tier = 1 },
-    { name = "Cobbled deepslate 2x", input = ATC .. "cobbled_deepslate_1x", output = ATC .. "cobbled_deepslate_2x", tier = 2 },
-    { name = "Cobbled deepslate 3x", input = ATC .. "cobbled_deepslate_2x", output = ATC .. "cobbled_deepslate_3x", tier = 3 },
-    { name = "Cobbled deepslate 4x", input = ATC .. "cobbled_deepslate_3x", output = ATC .. "cobbled_deepslate_4x", tier = 4 },
-    { name = "Refined obsidian nuggets", input = "mekanism:nugget_refined_obsidian",
-      output = "mekanism:ingot_refined_obsidian" },
-    { name = "Refined obsidian ingots", input = "mekanism:ingot_refined_obsidian",
-      output = "mekanism:block_refined_obsidian", option = "obsidianBlocks" },
-    -- More tiers (up to 9x in All The Compressed) can go in
-    -- /compress_recipes.lua, for example:
-    -- { name = "Cobblestone 5x", input = "allthecompressed:cobblestone_4x",
-    --   output = "allthecompressed:cobblestone_5x", tier = 5 },
+-- { block, what tier 1 is made of }. `makes`: All The Compressed also
+-- makes the plain block itself, from 9 of that item.
+local ATC_BLOCKS = {
+    { "acacia_log", "minecraft:acacia_log" },
+    { "acacia_planks", "minecraft:acacia_planks" },
+    { "allthemodium_block", "allthemodium:allthemodium_block" },
+    { "aluminum_block", "alltheores:aluminum_block" },
+    { "amethyst_block", "minecraft:amethyst_block" },
+    { "ancient_log_0", "allthemodium:ancient_log_0" },
+    { "ancient_rock", "aoa3:ancient_rock" },
+    { "ancient_stone", "allthemodium:ancient_stone" },
+    { "andesite", "minecraft:andesite" },
+    { "antimatter_block", "mekanism:pellet_antimatter", makes = true },
+    { "atm_star_block", "allthetweaks:atm_star_block" },
+    { "baobab_log", "aoa3:baobab_log" },
+    { "baobab_planks", "aoa3:baobab_planks" },
+    { "basalt", "minecraft:basalt" },
+    { "birch_log", "minecraft:birch_log" },
+    { "birch_planks", "minecraft:birch_planks" },
+    { "black_concrete", "minecraft:black_concrete" },
+    { "blackstone", "minecraft:blackstone" },
+    { "blaze_rod_block", "minecraft:blaze_rod", makes = true },
+    { "blazing_crystal_block", "powah:blazing_crystal_block" },
+    { "blue_concrete", "minecraft:blue_concrete" },
+    { "blue_ice", "minecraft:blue_ice" },
+    { "bone_block", "minecraft:bone_block" },
+    { "brass_block", "alltheores:brass_block" },
+    { "bricks", "minecraft:bricks" },
+    { "bronze_block", "alltheores:bronze_block" },
+    { "brown_concrete", "minecraft:brown_concrete" },
+    { "calcite", "minecraft:calcite" },
+    { "certus_quartz_block", "ae2:quartz_block" },
+    { "charged_redstone_block", "appflux:charged_redstone_block" },
+    { "cherry_log", "minecraft:cherry_log" },
+    { "cherry_planks", "minecraft:cherry_planks" },
+    { "cinnabar_block", "alltheores:cinnabar_block" },
+    { "clay", "minecraft:clay" },
+    { "coal_block", "minecraft:coal_block" },
+    { "cobbled_deepslate", "minecraft:cobbled_deepslate" },
+    { "cobblestone", "minecraft:cobblestone" },
+    { "compressed_iron_block", "pneumaticcraft:compressed_iron_block" },
+    { "conductive_alloy_block", "enderio:conductive_alloy_block" },
+    { "constantan_block", "alltheores:constantan_block" },
+    { "copper_alloy_block", "enderio:copper_alloy_block" },
+    { "copper_block", "minecraft:copper_block" },
+    { "crushed_blackstone", "exdeorum:crushed_blackstone" },
+    { "crushed_deepslate", "exdeorum:crushed_deepslate" },
+    { "crushed_end_stone", "exdeorum:crushed_end_stone" },
+    { "crushed_netherrack", "exdeorum:crushed_netherrack" },
+    { "cyan_concrete", "minecraft:cyan_concrete" },
+    { "dark_oak_log", "minecraft:dark_oak_log" },
+    { "dark_oak_planks", "minecraft:dark_oak_planks" },
+    { "dark_steel_block", "enderio:dark_steel_block" },
+    { "darkstone", "forbidden_arcanus:darkstone" },
+    { "deepslate", "minecraft:deepslate" },
+    { "diamond_block", "minecraft:diamond_block" },
+    { "diorite", "minecraft:diorite" },
+    { "dirt", "minecraft:dirt" },
+    { "dried_kelp_block", "minecraft:dried_kelp_block" },
+    { "dripstone_block", "minecraft:dripstone_block" },
+    { "dust", "exdeorum:dust" },
+    { "electrum_block", "alltheores:electrum_block" },
+    { "emberstone_block", "aoa3:emberstone_block" },
+    { "emerald_block", "minecraft:emerald_block" },
+    { "end_steel_block", "enderio:end_steel_block" },
+    { "end_stone", "minecraft:end_stone" },
+    { "ender_pearl_block", "allthetweaks:ender_pearl_block" },
+    { "enderium_block", "alltheores:enderium_block" },
+    { "energetic_alloy_block", "enderio:energetic_alloy_block" },
+    { "energized_steel_block", "powah:energized_steel_block" },
+    { "entro_block", "extendedae:entro_block" },
+    { "flint_block", "minecraft:flint", makes = true },
+    { "fluix_block", "ae2:fluix_block" },
+    { "fluorite_block", "alltheores:fluorite_block" },
+    { "glass", "minecraft:glass" },
+    { "glowstone", "minecraft:glowstone" },
+    { "gold_block", "minecraft:gold_block" },
+    { "granite", "minecraft:granite" },
+    { "grass_block", "minecraft:grass_block" },
+    { "gravel", "minecraft:gravel" },
+    { "gray_concrete", "minecraft:gray_concrete" },
+    { "green_concrete", "minecraft:green_concrete" },
+    { "greg_star_block", "allthetweaks:greg_star_block" },
+    { "hay_block", "minecraft:hay_block" },
+    { "honey_block", "minecraft:honey_block" },
+    { "honeycomb_block", "minecraft:honeycomb_block" },
+    { "invar_block", "alltheores:invar_block" },
+    { "iridium_block", "alltheores:iridium_block" },
+    { "iron_block", "minecraft:iron_block" },
+    { "jade_block", "aoa3:jade_block" },
+    { "jungle_log", "minecraft:jungle_log" },
+    { "jungle_planks", "minecraft:jungle_planks" },
+    { "kivi", "xycraft_world:kivi" },
+    { "lapis_block", "minecraft:lapis_block" },
+    { "lead_block", "alltheores:lead_block" },
+    { "light_blue_concrete", "minecraft:light_blue_concrete" },
+    { "light_gray_concrete", "minecraft:light_gray_concrete" },
+    { "lime_concrete", "minecraft:lime_concrete" },
+    { "limonite_block", "aoa3:limonite_block" },
+    { "lumium_block", "alltheores:lumium_block" },
+    { "magenta_concrete", "minecraft:magenta_concrete" },
+    { "magma_block", "minecraft:magma_block" },
+    { "mangrove_log", "minecraft:mangrove_log" },
+    { "mangrove_planks", "minecraft:mangrove_planks" },
+    { "melon", "minecraft:melon" },
+    { "moss_block", "minecraft:moss_block" },
+    { "mud", "minecraft:mud" },
+    { "mycelium", "minecraft:mycelium" },
+    { "nether_star_block", "allthetweaks:nether_star_block" },
+    { "nether_wart_block", "minecraft:nether_wart_block" },
+    { "netherite_block", "minecraft:netherite_block" },
+    { "netherrack", "minecraft:netherrack" },
+    { "nickel_block", "alltheores:nickel_block" },
+    { "niotic_crystal_block", "powah:niotic_crystal_block" },
+    { "nitro_crystal_block", "powah:nitro_crystal_block" },
+    { "oak_log", "minecraft:oak_log" },
+    { "oak_planks", "minecraft:oak_planks" },
+    { "obsidian", "minecraft:obsidian" },
+    { "orange_concrete", "minecraft:orange_concrete" },
+    { "osmium_block", "alltheores:osmium_block" },
+    { "packed_mud", "minecraft:packed_mud" },
+    { "peridot_block", "alltheores:peridot_block" },
+    { "piglich_heart_block", "allthemodium:piglich_heart_block" },
+    { "pink_concrete", "minecraft:pink_concrete" },
+    { "platinum_block", "alltheores:platinum_block" },
+    { "podzol", "minecraft:podzol" },
+    { "precasian_cobblestone", "aoa3:precasian_cobblestone" },
+    { "precasian_soil", "aoa3:precasian_soil" },
+    { "precasian_stone", "aoa3:precasian_stone" },
+    { "pulsating_alloy_block", "enderio:pulsating_alloy_block" },
+    { "pumpkin", "minecraft:pumpkin" },
+    { "purple_concrete", "minecraft:purple_concrete" },
+    { "quartz_block", "minecraft:quartz_block" },
+    { "raw_allthemodium_block", "allthemodium:raw_allthemodium_block" },
+    { "raw_aluminum_block", "alltheores:raw_aluminum_block" },
+    { "raw_copper_block", "minecraft:raw_copper_block" },
+    { "raw_emberstone_block", "aoa3:raw_emberstone_block" },
+    { "raw_gold_block", "minecraft:raw_gold_block" },
+    { "raw_iridium_block", "alltheores:raw_iridium_block" },
+    { "raw_iron_block", "minecraft:raw_iron_block" },
+    { "raw_lead_block", "alltheores:raw_lead_block" },
+    { "raw_limonite_block", "aoa3:raw_limonite_block" },
+    { "raw_nickel_block", "alltheores:raw_nickel_block" },
+    { "raw_osmium_block", "alltheores:raw_osmium_block" },
+    { "raw_platinum_block", "alltheores:raw_platinum_block" },
+    { "raw_silver_block", "alltheores:raw_silver_block" },
+    { "raw_tin_block", "alltheores:raw_tin_block" },
+    { "raw_unobtainium_block", "allthemodium:raw_unobtainium_block" },
+    { "raw_uranium_block", "alltheores:raw_uranium_block" },
+    { "raw_vibranium_block", "allthemodium:raw_vibranium_block" },
+    { "raw_zinc_block", "alltheores:raw_zinc_block" },
+    { "red_concrete", "minecraft:red_concrete" },
+    { "red_sand", "minecraft:red_sand" },
+    { "redstone_alloy_block", "enderio:redstone_alloy_block" },
+    { "redstone_block", "minecraft:redstone_block" },
+    { "ruby_block", "alltheores:ruby_block" },
+    { "salt_block", "alltheores:salt_block" },
+    { "sand", "minecraft:sand" },
+    { "sapphire_block", "alltheores:sapphire_block" },
+    { "signalum_block", "alltheores:signalum_block" },
+    { "silicon_block", "extendedae:silicon_block" },
+    { "silver_block", "alltheores:silver_block" },
+    { "skeletal_ingot_block", "aoa3:skeletal_ingot_block" },
+    { "sky_bronze_block", "megacells:sky_bronze_block" },
+    { "sky_osmium_block", "megacells:sky_osmium_block" },
+    { "sky_steel_block", "megacells:sky_steel_block" },
+    { "sky_stone_block", "ae2:sky_stone_block" },
+    { "smooth_stone", "minecraft:smooth_stone" },
+    { "snow", "minecraft:snow_block" },
+    { "soul_sand", "minecraft:soul_sand" },
+    { "soul_soil", "minecraft:soul_soil" },
+    { "soularium_block", "enderio:soularium_block" },
+    { "spirited_crystal_block", "powah:spirited_crystal_block" },
+    { "sponge", "minecraft:sponge" },
+    { "spruce_log", "minecraft:spruce_log" },
+    { "spruce_planks", "minecraft:spruce_planks" },
+    { "steel_block", "alltheores:steel_block" },
+    { "stone", "minecraft:stone" },
+    { "stranglewood_log", "aoa3:stranglewood_log" },
+    { "stranglewood_planks", "aoa3:stranglewood_planks" },
+    { "sulfur_block", "alltheores:sulfur_block" },
+    { "terracotta", "minecraft:terracotta" },
+    { "tin_block", "alltheores:tin_block" },
+    { "tuff", "minecraft:tuff" },
+    { "unobtainium_allthemodium_alloy_block", "allthemodium:unobtainium_allthemodium_alloy_block" },
+    { "unobtainium_block", "allthemodium:unobtainium_block" },
+    { "unobtainium_vibranium_alloy_block", "allthemodium:unobtainium_vibranium_alloy_block" },
+    { "uraninite_block", "powah:uraninite_block" },
+    { "uranium_block", "alltheores:uranium_block" },
+    { "vibranium_allthemodium_alloy_block", "allthemodium:vibranium_allthemodium_alloy_block" },
+    { "vibranium_block", "allthemodium:vibranium_block" },
+    { "vibrant_alloy_block", "enderio:vibrant_alloy_block" },
+    { "warped_wart_block", "minecraft:warped_wart_block" },
+    { "wax_block", "productivebees:wax_block" },
+    { "white_concrete", "minecraft:white_concrete" },
+    { "xychorium_storage_blue", "xycraft_world:xychorium_storage_blue" },
+    { "xychorium_storage_dark", "xycraft_world:xychorium_storage_dark" },
+    { "xychorium_storage_green", "xycraft_world:xychorium_storage_green" },
+    { "xychorium_storage_light", "xycraft_world:xychorium_storage_light" },
+    { "xychorium_storage_red", "xycraft_world:xychorium_storage_red" },
+    { "yellow_concrete", "minecraft:yellow_concrete" },
+    { "zinc_block", "alltheores:zinc_block" },
 }
+
+local ATC_TOP = 9
+
+local function pretty(id)
+    local w = id:gsub("_", " ")
+    return w:sub(1, 1):upper() .. w:sub(2)
+end
+
+local RECIPES = {}
+for _, b in ipairs(ATC_BLOCKS) do
+    local base, group = ATC .. b[1], pretty(b[1])
+    local first = b[2]
+    if b.makes then
+        RECIPES[#RECIPES + 1] = { name = group, group = group, input = b[2], output = base, tier = 0 }
+        first = base
+    end
+    for n = 1, ATC_TOP do
+        RECIPES[#RECIPES + 1] = {
+            name = (n == 1 and not b.makes) and group or (group .. " " .. n .. "x"),
+            group = group,
+            input = n == 1 and first or (base .. "_" .. (n - 1) .. "x"),
+            output = base .. "_" .. n .. "x",
+            tier = n,
+        }
+    end
+end
+RECIPES[#RECIPES + 1] = { name = "Refined obsidian nuggets", group = "Refined obsidian", input = "mekanism:nugget_refined_obsidian",
+    output = "mekanism:ingot_refined_obsidian" }
+RECIPES[#RECIPES + 1] = { name = "Refined obsidian ingots", group = "Refined obsidian", input = "mekanism:ingot_refined_obsidian",
+    output = "mekanism:block_refined_obsidian", option = "obsidianBlocks" }
 
 local TIERS = { "1x", "2x", "3x", "4x", "5x", "6x", "7x", "8x", "9x" }
 
@@ -312,16 +527,22 @@ local function newCompressor(active, sides, io, resultsTo, outputSide, setup)
         chests, interfaces, sources = {}, {}, {}
         hasBelow = false
         for _, s in ipairs(setup.inputs) do
-            if s ~= SPARE and not turnsFor[s] then
+            if s == "bridge" then
+                -- handled below with the bridge
+            elseif s ~= SPARE and not turnsFor[s] then
                 error("Setup: input can't be " .. s .. ".\nUse top, front, right, back or left.\nRun: compressor setup", 0)
             end
-            if s == setup.output then
+            if s == setup.output and s ~= "bridge" then
                 error("Setup: " .. s .. " can't be input AND results.\nRun: compressor setup", 0)
             end
-            if not isChest(peripheral.wrap(s)) then
+            if s == "bridge" then
+                -- nothing to check here
+            elseif not isChest(peripheral.wrap(s)) then
                 error("NO INPUT " .. placeWord(s):upper() .. ".\nSetup says input is " .. s .. ",\nbut nothing is there.\nPut a chest or RS Interface " .. placeWord(s) .. ",\nor run: compressor setup", 0)
             end
-            if isInterface(s) then
+            if s == "bridge" then
+                -- inputs come from the bridge
+            elseif isInterface(s) then
                 interfaces[#interfaces + 1] = s
             elseif s ~= SPARE then
                 chests[#chests + 1] = s
@@ -332,13 +553,16 @@ local function newCompressor(active, sides, io, resultsTo, outputSide, setup)
         for _, s in ipairs(chests) do sources[#sources + 1] = s end
         if hasSpare then sources[#sources + 1] = SPARE end
         local o = setup.output
-        if o ~= SPARE and o ~= OUTPUT and not turnsFor[o] then
+        if o == "bridge" then
+            setupOut = { kind = "bridge" }
+        elseif o ~= SPARE and o ~= OUTPUT and not turnsFor[o] then
             error("Setup: results can't go " .. o .. ".\nRun: compressor setup", 0)
-        end
-        if not isChest(peripheral.wrap(o)) then
+        elseif not isChest(peripheral.wrap(o)) then
             error("NO RESULTS CHEST " .. placeWord(o):upper() .. ".\nPut a chest " .. placeWord(o) .. "\n(with an RS Importer on it),\nor run: compressor setup", 0)
         end
-        if isInterface(o) then
+        if setupOut then
+            -- the bridge
+        elseif isInterface(o) then
             setupOut = { kind = "interface", side = o }
         elseif o == OUTPUT then
             hasBelow = true
@@ -362,42 +586,39 @@ local function newCompressor(active, sides, io, resultsTo, outputSide, setup)
         end
     end
 
-    -- An RS Bridge touching the turtle lets it ask the network for exact
-    -- items. They pass through a buffer: an EMPTY plain chest below,
-    -- above or beside the turtle. The buffer is never an input or output.
-    local bridge, buffer
-    for _, s in ipairs({ OUTPUT, SPARE, "front", "right", "back", "left" }) do
-        if not setup and isBridge(s) then
-            bridge = peripheral.wrap(s)
-            break
+    -- An RS Bridge right above or below the turtle, cabled to the
+    -- network: it moves exact items between the network and the turtle
+    -- itself (a turtle is an inventory to it). No chest needed. The
+    -- bridge reads a side name as ITS OWN side, so only "up" and "down"
+    -- (the same from both blocks) can point back at the turtle.
+    local bridge, bridgeDir, buffer
+    local wantBridge = not setup
+    if setup then
+        for _, s in ipairs(setup.inputs) do
+            if s == "bridge" then wantBridge = true end
         end
+        if setup.output == "bridge" then wantBridge = true end
     end
-    if bridge then
+    if wantBridge then
         for _, s in ipairs({ OUTPUT, SPARE, "front", "right", "back", "left" }) do
-            local c = peripheral.wrap(s)
-            if s ~= fixedOut and isChest(c) and not isInterface(s) and next(c.list()) == nil then
-                buffer = s
+            if isBridge(s) then
+                if s == OUTPUT or s == SPARE then
+                    bridge, bridgeDir = peripheral.wrap(s), s == OUTPUT and "up" or "down"
+                else
+                    io.log("MOVE THE RS BRIDGE.")
+                    io.log("Put it right below the turtle.")
+                end
                 break
             end
         end
-        if not buffer then
-            io.log("RS Bridge found, but it needs an EMPTY chest beside, above or below the turtle to pass items through.")
-            bridge = nil
-        elseif bridge.isConnected and not bridge.isConnected() then
-            io.log("RS Bridge isn't connected to a network. Connect it with cable.")
+        if bridge and bridge.isConnected and not bridge.isConnected() then
+            io.log("RS Bridge isn't on a network.")
+            io.log("Connect it with cable.")
             bridge = nil
         end
-    end
-    if bridge then
-        local function drop(list)
-            for i = #list, 1, -1 do
-                if list[i] == buffer then table.remove(list, i) end
-            end
+        if setup and not bridge then
+            error("NO RS BRIDGE BELOW.\nSetup says to use one.\nPut it right below the turtle,\nor run: compressor setup", 0)
         end
-        drop(chests)
-        drop(sources)
-        if buffer == SPARE then hasSpare = false end
-        if buffer == OUTPUT then hasBelow = false end
     end
 
     -- Where results go. "Auto" picks, in order: the side saved last time
@@ -553,91 +774,40 @@ local function newCompressor(active, sides, io, resultsTo, outputSide, setup)
         return n
     end
 
-    -- The buffer chest: drop into it and suck from it.
-    local function bufDrop(slot)
-        turtle.select(slot)
-        if buffer == SPARE then
-            turtle.dropUp()
-        elseif buffer == OUTPUT then
-            turtle.dropDown()
-        else
-            face(turnsFor[buffer])
-            turtle.drop()
-        end
-    end
-    local function bufSuck(slot)
-        turtle.select(slot)
-        local ok
-        if buffer == SPARE then
-            ok = turtle.suckUp()
-        elseif buffer == OUTPUT then
-            ok = turtle.suckDown()
-        else
-            face(turnsFor[buffer])
-            ok = turtle.suck()
-        end
-        home()
-        return ok
-    end
-    local function bufferEmpty()
-        home()
-        local c = peripheral.wrap(buffer)
-        return not c or next(c.list()) == nil
-    end
-
-    -- Send a known item into the network through the buffer. If the
-    -- network won't take all of it, the rest comes back to the turtle.
+    -- Send a known item straight from a turtle slot into the network.
+    local bridgeBroken = false
     local function toNetwork(slot)
         local name, n = nameIn(slot), turtle.getItemCount(slot)
-        if not (bridge and name) then return false end
-        bufDrop(slot)
-        home()
-        local dropped = n - turtle.getItemCount(slot)
-        if dropped > 0 then bridge.importItem({ name = name, count = dropped }, buffer) end
-        -- Anything still in the buffer comes back.
-        for _ = 1, 4 do
-            if bufferEmpty() then break end
-            local free = turtle.getItemCount(slot) == 0 and slot or freeSlot()
-            if not free or not bufSuck(free) then break end
+        if not (bridge and name) or bridgeBroken then return false end
+        local ok, moved = pcall(bridge.importItem, { name = name, count = n, fromSlot = slot - 1 }, bridgeDir)
+        if not ok then
+            warnOnce("RS Bridge error: " .. tostring(moved))
+            return false
         end
         return turtle.getItemCount(slot) == 0
     end
 
-    -- Ask the network for `name` until the turtle holds `want`.
-    local bridgeBroken = false
+    -- Ask the network for `name` until the turtle holds `want`. Each
+    -- batch goes into one empty slot, so nothing lands on top of other
+    -- items.
     local function fromNetwork(name, want)
         for _ = 1, 16 do
             if bridgeBroken or turtleCount(name) >= want then return end
             local slot = freeSlot()
-            if not slot or not bufferEmpty() then return end
-            local before = turtleCount(name)
-            local moved = bridge.exportItem({ name = name, count = math.min(64, want - turtleCount(name)) }, buffer) or 0
-            if moved <= 0 then return end
-            while not bufferEmpty() do
-                local free = freeSlot()
-                if not free or not bufSuck(free) then break end
-                local got = nameIn(free)
-                if got and got ~= name then
-                    -- Something else got into the buffer: put it back, stop.
-                    bufDrop(free)
-                    home()
-                    warnOnce("Something else is in the buffer chest. Keep it empty and connect nothing to it.")
-                    bridgeBroken = true
-                    return
-                end
-            end
-            if turtleCount(name) <= before then
-                -- The items left the buffer before the turtle got them:
-                -- something drains it, most likely an RS Importer. Then
-                -- it's an output chest, not a buffer.
+            if not slot then return end
+            local ok, moved = pcall(bridge.exportItem,
+                { name = name, count = math.min(64, want - turtleCount(name)), toSlot = slot - 1 }, bridgeDir)
+            if not ok then
+                warnOnce("RS Bridge error: " .. tostring(moved))
                 bridgeBroken = true
-                io.log("Something empties the chest the RS Bridge uses (an RS Importer?). Using it for results instead. For the bridge, add another EMPTY chest that nothing drains.")
-                if out.kind == "bridge" and buffer ~= SPARE then
-                    out.kind = buffer == OUTPUT and "below" or "side"
-                    out.side = buffer ~= OUTPUT and buffer or nil
-                    out.where = nameOf(buffer)
-                    if buffer == OUTPUT then hasBelow = true end
-                end
+                return
+            end
+            if (tonumber(moved) or 0) <= 0 then return end
+            local got = nameIn(slot)
+            if got and got ~= name then
+                -- Not what was asked for: send it straight back.
+                warnOnce("RS Bridge sent " .. got .. " instead of " .. name .. ".")
+                if not toNetwork(slot) then bridgeBroken = true end
                 return
             end
         end
@@ -726,10 +896,14 @@ local function newCompressor(active, sides, io, resultsTo, outputSide, setup)
             end
         end
         if bridge and not bridgeBroken then
-            for name in pairs(inputs) do
-                local item = bridge.getItem({ name = name })
-                if type(item) == "table" and tonumber(item.count) then
-                    t[name] = (t[name] or 0) + tonumber(item.count)
+            -- One call for the whole network: asking item by item would
+            -- take a tick each, and there are hundreds of inputs.
+            local ok, items = pcall(bridge.getItems)
+            if ok and type(items) == "table" then
+                for _, item in pairs(items) do
+                    if type(item) == "table" and inputs[item.name] and tonumber(item.count) then
+                        t[item.name] = (t[item.name] or 0) + tonumber(item.count)
+                    end
                 end
             end
         end
@@ -1010,7 +1184,6 @@ local function newCompressor(active, sides, io, resultsTo, outputSide, setup)
         interfaces = interfaces,
         output = out,
         bridge = bridge ~= nil,
-        buffer = buffer,
         interfaceAbove = interfaces[#interfaces] == SPARE,
         hasSpare = hasSpare,
         hasBridge = bridge ~= nil,
@@ -1018,18 +1191,47 @@ local function newCompressor(active, sides, io, resultsTo, outputSide, setup)
 end
 
 local recipes, fileError = loadRecipes()
-local choices = { ALL }
-for _, r in ipairs(recipes) do choices[#choices + 1] = r.name end
+-- One choice per block (all its tiers), not one per tier.
+local choices, seenChoice = { ALL }, {}
+for _, r in ipairs(recipes) do
+    local c = r.group or r.name
+    if not seenChoice[c] then
+        seenChoice[c] = true
+        choices[#choices + 1] = c
+    end
+end
+
+-- Blocks picked with "compressor choose": words like "cobble darkstone".
+-- A recipe counts if a word is part of its block's name or input id.
+local BLOCKS_FILE = "/.compress_blocks"
+local function loadBlocks()
+    if not fs.exists(BLOCKS_FILE) then return nil end
+    local h = fs.open(BLOCKS_FILE, "r")
+    if not h then return nil end
+    local words = {}
+    for w in (h.readAll() or ""):lower():gmatch("[%w_:]+") do words[#words + 1] = w end
+    h.close()
+    if #words == 0 or words[1] == "all" then return nil end
+    return words
+end
+local function picked(r, words)
+    if not words then return true end
+    local hay = ((r.group or r.name) .. " " .. r.input):lower():gsub(" ", "_")
+    for _, w in ipairs(words) do
+        if hay:find(w, 1, true) then return true end
+    end
+    return false
+end
 
 local job = {
     title = "Compressor",
-    summary = "Compresses cobble up to 4x",
-    description = "Needs a Crafting Turtle. Gathers cobblestone (and other inputs) from chests and Refined Storage Interfaces on its sides, or from the whole network through an RS Bridge, crafts every 9 into the compressed block, up to 4x, and sends results to the network or a chest. Comes with cobblestone, cobbled deepslate and Mekanism Refined Obsidian; add more in /compress_recipes.lua. It only moves items it knows.",
+    summary = "Compresses All The Compressed blocks",
+    description = "Needs a Crafting Turtle. Compresses every All The Compressed block (cobblestone, darkstone and 197 more), 1x up to 9x, and Refined Obsidian nuggets. Easiest with an RS Bridge right below the turtle; chests and RS Interfaces work too. It only moves items it knows.",
     setup = {
         "1. Make a Crafting Turtle: craft a turtle with a crafting table. It needs no fuel. It turns but never moves.",
         "2. Inputs: chests or RS Interfaces on any side (front, left, right, back), or an Interface on top. Leave a few empty slots in each chest. Set the Interface filter to only the inputs, and leave it one free slot.",
         "3. Results go to a chest BELOW (with an RS Importer), or back into the Interface: see 'Results go to'.",
-        "Best: an RS Bridge touching the turtle and an EMPTY chest beside it. Then it searches the whole network.",
+        "EASIEST: an RS Bridge right BELOW the turtle, cabled to the network. Nothing else needed.",
         "With an RS Importer: put it on a chest beside the turtle, not on the turtle. Results go in that chest. 'Output chest side' picks it.",
         "4. Put an EMPTY chest ON TOP, connected to nothing. Leftovers and unknown items go there.",
         "5. In JEI, check that 9 cobblestone in a crafting table makes a compressed block.",
@@ -1055,15 +1257,17 @@ local job = {
         local resultsTo = opts.resultsTo or "Auto"
         if fileError then ctx.log("compress_recipes.lua: " .. tostring(fileError)) end
 
+        local blocks = loadBlocks()
+        if blocks then ctx.log("Only: " .. table.concat(blocks, ", ")) end
         local active = {}
         for _, r in ipairs(recipes) do
-            local chosen = opts.recipe == ALL or r.name == opts.recipe
+            local chosen = (opts.recipe == ALL and picked(r, blocks)) or r.name == opts.recipe or r.group == opts.recipe
             local allowed = not r.option or opts[r.option] or r.name == opts.recipe
             local maxTier = 4
             for i, t in ipairs(TIERS) do
                 if t == opts.upTo then maxTier = i end
             end
-            if r.tier and tonumber(r.tier) and tonumber(r.tier) > maxTier and r.name ~= opts.recipe then
+            if r.tier and tonumber(r.tier) and tonumber(r.tier) > maxTier and r.name ~= opts.recipe and r.group ~= opts.recipe then
                 allowed = false
             end
             if chosen and allowed then
@@ -1159,6 +1363,34 @@ local function runSetup()
     print("I see:")
     for _, s in ipairs(ALL_SIDES) do print("  " .. cap(s) .. ": " .. describe(s)) end
     print("")
+    -- Best: an RS Bridge right below (or on top). It needs nothing else.
+    local bridgeAt
+    for _, s in ipairs({ "bottom", "top" }) do
+        if not bridgeAt and isBridge(s) then bridgeAt = s end
+    end
+    if bridgeAt then
+        print("RS BRIDGE " .. (bridgeAt == "bottom" and "BELOW" or "ON TOP") .. ".")
+        print("Best setup. Use it for")
+        print("input AND results? (y/n)")
+        write("> ")
+        if ((read() or ""):lower():sub(1, 1)) ~= "n" then
+            saveSetup({ "bridge" }, "bridge")
+            if fs.exists(OUTPUT_FILE) then fs.delete(OUTPUT_FILE) end
+            print("")
+            print("SAVED: RS Bridge.")
+            print("Now run: compressor")
+            return
+        end
+    else
+        for _, s in ipairs({ "front", "right", "back", "left" }) do
+            if isBridge(s) then print("Move the RS Bridge below") print("the turtle: it can't reach") print("it from the side.") end
+        end
+        print("EASIEST: an RS Bridge")
+        print("right BELOW the turtle,")
+        print("cabled to the network.")
+        print("Or answer below.")
+        print("")
+    end
     local inputs
     while not inputs do
         print("INPUT side?")
@@ -1194,7 +1426,48 @@ local function runSetup()
     print("Now run: compressor")
 end
 
-if args[1] == "setup" then
+-- "compressor choose": which blocks to compress. Words, not exact names:
+-- "cobble" matches cobblestone and cobbled deepslate.
+local function runChoose()
+    print("COMPRESS WHICH BLOCKS?")
+    print("Type words, like:")
+    print("  cobble darkstone")
+    print("Or type: all")
+    local now = loadBlocks()
+    print("Now: " .. (now and table.concat(now, " ") or "all"))
+    write("> ")
+    local text = (read() or ""):lower()
+    local words = {}
+    for w in text:gmatch("[%w_:]+") do words[#words + 1] = w end
+    if #words == 0 or words[1] == "all" then
+        if fs.exists(BLOCKS_FILE) then fs.delete(BLOCKS_FILE) end
+        print("SAVED: all blocks.")
+        return
+    end
+    local groups, seen = {}, {}
+    for _, r in ipairs(recipes) do
+        local g = r.group or r.name
+        if not seen[g] and picked(r, words) then
+            seen[g] = true
+            groups[#groups + 1] = g
+        end
+    end
+    if #groups == 0 then
+        print("No block matches that.")
+        print("Nothing saved.")
+        return
+    end
+    local h = fs.open(BLOCKS_FILE, "w")
+    if h then h.write(table.concat(words, " ")) h.close() end
+    print("SAVED. " .. #groups .. " blocks:")
+    for i = 1, math.min(#groups, 8) do print("  " .. groups[i]) end
+    if #groups > 8 then print("  and " .. (#groups - 8) .. " more") end
+end
+
+if args[1] == "choose" then
+    runChoose()
+    return
+elseif args[1] == "setup" then
     runSetup()
     return
 elseif args[1] == "auto" then
