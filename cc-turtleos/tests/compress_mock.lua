@@ -1,21 +1,38 @@
 -- Compressor check with mock chests and a mock crafting turtle. turtlesim
--- has no turtle.craft, so this runs in plain Lua 5.2+ from cc-turtleos/:
+-- has no turtle.craft, so this runs in plain Lua 5.3+ from cc-turtleos/:
 --   lua tests/compress_mock.lua
--- Like CC:Tweaked, the mock craft fails if any item sits outside the 3x3
--- (or 2x2) block of the recipe, and results that don't fit fall on the
--- floor. An "exporter" can push items into the turtle at any moment.
+-- The mock turtle can turn, so chests on all four sides work. Like
+-- CC:Tweaked, a craft fails if any item sits outside the recipe's block,
+-- results that don't fit fall on the floor, and dropping with no chest
+-- there drops on the floor. Every run checks that nothing lands on the
+-- floor, nothing is lost, and the turtle ends empty and facing home.
 local MAX = 64
 local COBBLE, DEEP = "minecraft:cobblestone", "minecraft:cobbled_deepslate"
 local C1, DEEP1 = "allthecompressed:cobblestone_1x", "allthecompressed:cobbled_deepslate_1x"
 local C2 = "allthecompressed:cobblestone_2x"
-local QUARTZ = "minecraft:quartz"
+local QUARTZ, QBLOCK = "minecraft:quartz", "minecraft:quartz_block"
+local NUGGET = "mekanism:nugget_refined_obsidian"
+local INGOT = "mekanism:ingot_refined_obsidian"
+local OBLOCK = "mekanism:block_refined_obsidian"
+local DIAMOND, DIRT = "minecraft:diamond", "minecraft:dirt"
 local GAME = { -- input -> { size, result }
     [COBBLE] = { 3, C1 }, [DEEP] = { 3, DEEP1 }, [C1] = { 3, C2 },
-    [QUARTZ] = { 2, "minecraft:quartz_block" },
+    [QUARTZ] = { 2, QBLOCK }, [NUGGET] = { 3, INGOT }, [INGOT] = { 3, OBLOCK },
+}
+-- How many of the base item each item is worth, for "nothing lost".
+local WORTH = {
+    [COBBLE] = { COBBLE, 1 }, [C1] = { COBBLE, 9 }, [C2] = { COBBLE, 81 },
+    [DEEP] = { DEEP, 1 }, [DEEP1] = { DEEP, 9 },
+    [QUARTZ] = { QUARTZ, 1 }, [QBLOCK] = { QUARTZ, 4 },
+    [NUGGET] = { NUGGET, 1 }, [INGOT] = { NUGGET, 9 }, [OBLOCK] = { NUGGET, 81 },
 }
 
-local function newChest(size) return { size = size or 27, items = {} } end
-local chests, tslots, sel, floor, exporter, failures
+-- World: chests by direction (0 = the turtle's home front, then clockwise),
+-- plus "top" and "bottom".
+local world, tslots, sel, facing, floor, exporter, files
+-- `limit` is how many fit in one slot (stack upgrades raise it). Moves
+-- between slots carry at most 64 at a time, like such chests.
+local function newChest(size, limit) return { size = size or 27, items = {}, limit = limit or 64 } end
 local function addTo(list, size, name, n, first)
     local order = {}
     if first then order[#order + 1] = first end
@@ -31,37 +48,71 @@ local function addTo(list, size, name, n, first)
     end
     return n
 end
-local function tick() if exporter then exporter() end end
-local function wrapChest(side)
-    local c = chests[side]
-    if not c then return nil end
-    return { list = function()
-        local o = {}
-        for k, v in pairs(c.items) do o[k] = { name = v.name, count = v.count } end
-        return o
-    end }
+local REL = { front = 0, right = 1, back = 2, left = 3 }
+local function chestAt(side)
+    if side == "top" or side == "bottom" then return world[side] end
+    local r = REL[side]
+    if not r then return nil end
+    return world[(facing + r) % 4]
 end
-peripheral = { wrap = wrapChest }
-local function suck(side)
-    local c = chests[side]; if not c then return false end
-    for i = 1, c.size do
+local function tick() if exporter then exporter() end end
+peripheral = {
+    wrap = function(side)
+        local c = chestAt(side)
+        if not c then return nil end
+        local p = {}
+        function p.size() return c.size end
+        function p.list()
+            local o = {}
+            for k, v in pairs(c.items) do o[k] = { name = v.name, count = v.count } end
+            return o
+        end
+        function p.pushItems(to, from, limit, toSlot)
+            local d = chestAt(to); assert(d, "no inventory " .. tostring(to))
+            local s = c.items[from]; if not s then return 0 end
+            local n = math.min(limit or 64, s.count, 64)
+            local moved
+            if toSlot then
+                local t = d.items[toSlot]
+                if t and t.name ~= s.name then return 0 end
+                local k = math.min(n, d.limit - (t and t.count or 0))
+                if not t then d.items[toSlot] = { name = s.name, count = 0 }; t = d.items[toSlot] end
+                t.count = t.count + k
+                moved = k
+            else
+                moved = n - addTo(d.items, d.size, s.name, n)
+            end
+            s.count = s.count - moved; if s.count == 0 then c.items[from] = nil end
+            return moved
+        end
+        return p
+    end,
+}
+local function suck(side, n)
+    tick()
+    local c = chestAt(side); if not c then return false end
+    local from, to, by = 1, c.size, 1
+    if c.weird then from, to, by = c.size, 1, -1 end -- takes the last slot
+    for i = from, to, by do
         local s = c.items[i]
         if s then
-            local left = addTo(tslots, 16, s.name, s.count, sel)
-            local moved = s.count - left
-            s.count = left; if s.count == 0 then c.items[i] = nil end
-            return moved > 0
+            local k = math.min(n or MAX, s.count)
+            local left = addTo(tslots, 16, s.name, k, sel)
+            s.count = s.count - (k - left); if s.count == 0 then c.items[i] = nil end
+            return k - left > 0
         end
     end
     return false
 end
-local function drop(side)
+local function drop(side, n)
     tick()
-    local s = tslots[sel]; local c = chests[side]
-    if not s or not c then return false end
-    local left = addTo(c.items, c.size, s.name, s.count)
-    local moved = s.count - left
-    s.count = left; if s.count == 0 then tslots[sel] = nil end
+    local s = tslots[sel]; if not s then return false end
+    local k = math.min(n or s.count, s.count)
+    local c = chestAt(side)
+    local moved
+    if c then moved = k - addTo(c.items, c.size, s.name, k)
+    else floor = floor + k; moved = k end -- CC drops it in the world
+    s.count = s.count - moved; if s.count == 0 then tslots[sel] = nil end
     return moved > 0
 end
 local function craft(limit)
@@ -73,18 +124,18 @@ local function craft(limit)
             local r, c = (i - 1) // 4, (i - 1) % 4
             minR, maxR = math.min(minR, r), math.max(maxR, r)
             minC, maxC = math.min(minC, c), math.max(maxC, c)
-            if name and name ~= s.name then failures = failures + 1 return false end
+            if name and name ~= s.name then return false end
             name = s.name
         end
     end
     local g = name and GAME[name]
-    if not g then failures = failures + 1 return false end
+    if not g then return false end
     local size = g[1]
-    if maxR - minR + 1 ~= size or maxC - minC + 1 ~= size then failures = failures + 1 return false end
+    if maxR - minR + 1 ~= size or maxC - minC + 1 ~= size then return false end
     local cells, n = {}, limit or 64
     for r = minR, maxR do for c = minC, maxC do
         local i = r * 4 + c + 1
-        if not tslots[i] then failures = failures + 1 return false end
+        if not tslots[i] then return false end
         cells[#cells + 1] = i
         n = math.min(n, tslots[i].count)
     end end
@@ -112,15 +163,33 @@ turtle = {
         if s.count == 0 then tslots[sel] = nil end
         return true
     end,
-    suck = function() return suck("front") end,
-    suckUp = function() return suck("top") end,
-    dropUp = function() return drop("top") end,
-    dropDown = function() return drop("bottom") end,
+    turnLeft = function() facing = (facing + 3) % 4 return true end,
+    turnRight = function() facing = (facing + 1) % 4 return true end,
+    suck = function(n) return suck("front", n) end,
+    suckUp = function(n) return suck("top", n) end,
+    drop = function(n) return drop("front", n) end,
+    dropUp = function(n) return drop("top", n) end,
+    dropDown = function(n) return drop("bottom", n) end,
 }
-local USER
-fs = { exists = function(p) return p == "/compress_recipes.lua" and USER ~= nil end }
+fs = {
+    exists = function(p) return files[p] ~= nil end,
+    delete = function(p) files[p] = nil end,
+    open = function(p, mode)
+        if mode == "w" then
+            local buf = {}
+            return { write = function(t) buf[#buf + 1] = t end,
+                     close = function() files[p] = table.concat(buf) end }
+        end
+        if not files[p] then return nil end
+        return { readAll = function() return files[p] end, close = function() end }
+    end,
+}
 local realLoadfile = loadfile
-loadfile = function(_, m, env) return load(USER, "compress_recipes", m, env) end
+loadfile = function(p, m, env) return load(files[p], "compress_recipes", m, env) end
+
+local JOB_FILE = "turtleos/strategies/crafter/compress.lua"
+-- TurtleOS loads jobs with require, which passes the module name.
+local function loadJob() return assert(realLoadfile(JOB_FILE))("turtleos.strategies.crafter.compress") end
 
 local function count(list, name)
     local n = 0
@@ -128,28 +197,40 @@ local function count(list, name)
     return n
 end
 local function everywhere(name)
-    local n = count(tslots, name) + count(chests.bottom.items, name)
-    if chests.top then n = n + count(chests.top.items, name) end
-    if chests.front then n = n + count(chests.front.items, name) end
+    local n = count(tslots, name)
+    for _, c in pairs(world) do n = n + count(c.items, name) end
     return n
 end
-
-local JOB_FILE = "turtleos/strategies/crafter/compress.lua"
--- TurtleOS loads jobs with require, which passes the module name.
-local function loadJob() return assert(realLoadfile(JOB_FILE))("turtleos.strategies.crafter.compress") end
+local function out(name) return count(world.bottom.items, name) end
+local function worth(base)
+    local n = 0
+    for item, w in pairs(WORTH) do
+        if w[1] == base then n = n + w[2] * everywhere(item) end
+    end
+    return n
+end
 
 local pass, fail = 0, 0
 local function expect(label, ok)
     if ok then pass = pass + 1 else fail = fail + 1 print("  FAIL: " .. label) end
 end
 
--- setup(give) fills the world; give(name, n) puts items in the turtle.
+-- sides: e.g. { [0] = true, [3] = true, top = true }. bottom always.
+local function reset(sides)
+    world = { bottom = newChest() }
+    for k in pairs(sides) do world[k] = newChest() end
+    tslots, sel, facing, floor, exporter = {}, 1, 0, 0, nil
+    files = files or {}
+    files["/.compress_facing"] = nil
+end
+local function give(name, n) return addTo(tslots, 16, name, n) end
+
 local function run(label, sides, setup, opts, waits)
-    chests = { bottom = newChest() }
-    for _, s in ipairs(sides) do chests[s] = newChest() end
-    tslots, sel, floor, exporter, failures = {}, 1, 0, nil, 0
-    local function give(name, n) return addTo(tslots, 16, name, n) end
-    setup(give)
+    reset(sides)
+    setup()
+    local start = {}
+    for base in pairs({ [COBBLE] = 1, [DEEP] = 1, [QUARTZ] = 1, [NUGGET] = 1 }) do start[base] = worth(base) end
+    local strangers = { [DIAMOND] = everywhere(DIAMOND), [DIRT] = everywhere(DIRT) }
     local job = loadJob()
     local stop, waited, logs = false, 0, {}
     local ctx = {
@@ -165,95 +246,204 @@ local function run(label, sides, setup, opts, waits)
     local ok, res = pcall(job.run, o, ctx)
     print("  result: " .. tostring(ok) .. " " .. tostring(res))
     expect(label .. ": nothing on the floor", floor == 0)
+    expect(label .. ": facing home", facing == 0)
+    expect(label .. ": facing file cleared", files["/.compress_facing"] == nil)
+    for base, n in pairs(start) do
+        expect(label .. ": no " .. base .. " lost (exporter adds)", worth(base) >= n)
+    end
+    for name, n in pairs(strangers) do
+        expect(label .. ": " .. name .. " never sent out", out(name) == 0)
+        expect(label .. ": " .. name .. " not lost", everywhere(name) == n)
+    end
     return ok, res, logs, job
 end
 
--- 1. 100 cobble in the turtle -> 11 compressed out, 1 cobble left.
-run("100 cobble in turtle", { "top" }, function(give) give(COBBLE, 100) end)
-expect("11 compressed out", count(chests.bottom.items, C1) == 11)
-expect("1 cobble left", everywhere(COBBLE) == 1)
+-- 1. Cobble in the front chest, a diamond in its slot 1.
+run("front chest with a diamond in slot 1", { [0] = true, top = true }, function()
+    world[0].items[1] = { name = DIAMOND, count = 3 }
+    world[0].items[2] = { name = COBBLE, count = 64 }
+    world[0].items[5] = { name = COBBLE, count = 26 }
+end)
+expect("10 compressed", out(C1) == 10)
+expect("diamond still in front chest", count(world[0].items, DIAMOND) == 3)
+expect("turtle empty", next(tslots) == nil)
 
--- 2. Mixed cobble and deepslate, with a spare chest on top.
-run("mixed, spare chest", { "top" }, function(give) give(COBBLE, 40); give(DEEP, 30); give(COBBLE, 30); give("minecraft:dirt", 3) end)
-expect("7 cobble compressed", count(chests.bottom.items, C1) == 7)
-expect("3 deepslate compressed", count(chests.bottom.items, DEEP1) == 3)
-expect("dirt sent out", count(chests.bottom.items, "minecraft:dirt") == 3)
-expect("7 cobble + 3 deepslate left", everywhere(COBBLE) == 7 and everywhere(DEEP) == 3)
+-- 2. Chests on all four sides, mixed inputs, spare on top.
+run("four chests", { [0] = true, [1] = true, [2] = true, [3] = true, top = true }, function()
+    world[0].items[1] = { name = COBBLE, count = 20 }
+    world[1].items[1] = { name = COBBLE, count = 25 }
+    world[2].items[3] = { name = DEEP, count = 40 }
+    world[3].items[1] = { name = DIRT, count = 5 }
+    world[3].items[2] = { name = COBBLE, count = 9 }
+end, nil, 2)
+expect("6 cobble compressed", out(C1) == 6)
+expect("4 deepslate compressed", out(DEEP1) == 4)
+expect("leftovers kept", everywhere(COBBLE) == 0 and everywhere(DEEP) == 4)
+expect("dirt untouched in its chest", count(world[3].items, DIRT) == 5)
+expect("turtle empty", next(tslots) == nil)
 
--- 3. Mixed, no spare chest: extras go out the bottom, nothing is lost.
-run("mixed, no spare", {}, function(give) give(COBBLE, 20); give(DEEP, 20) end)
-expect("cobble all accounted", everywhere(COBBLE) + 9 * count(chests.bottom.items, C1) == 20)
-expect("deepslate all accounted", everywhere(DEEP) + 9 * count(chests.bottom.items, DEEP1) == 20)
-expect("at least one craft", count(chests.bottom.items, C1) + count(chests.bottom.items, DEEP1) >= 1)
+-- 3. A side switched off is left alone.
+run("left switched off", { [0] = true, [3] = true, top = true }, function()
+    world[0].items[1] = { name = COBBLE, count = 18 }
+    world[3].items[1] = { name = COBBLE, count = 64 }
+end, { left = false })
+expect("2 compressed from front only", out(C1) == 2)
+expect("left chest untouched", count(world[3].items, COBBLE) == 64)
 
--- 4. A full turtle: 16 stacks of cobble (1024).
-run("full turtle", { "top" }, function(give) give(COBBLE, 1024) end, nil, 2)
-expect("113 compressed", count(chests.bottom.items, C1) == 113)
-expect("7 cobble left", everywhere(COBBLE) == 7)
+-- 4. A chest with no empty slot and something else in slot 1.
+local _, _, logs4 = run("full chest", { [0] = true, top = true }, function()
+    world[0].size = 2
+    world[0].items[1] = { name = DIAMOND, count = 1 }
+    world[0].items[2] = { name = COBBLE, count = 64 }
+end)
+expect("logs empty slots", logs4[1] and logs4[1]:find("Empty a few slots", 1, true) ~= nil)
+expect("nothing taken", count(world[0].items, COBBLE) == 64 and out(C1) == 0)
 
--- 5. Exporter keeps pushing cobble into the turtle during the work.
+-- 4b. A chest with stack upgrades: 403 dirt in slot 1, which moves 64
+-- at a time; cobble further down.
+run("403 in slot 1", { [3] = true, top = true }, function()
+    world[3] = newChest(27, 1024)
+    world[3].items[1] = { name = DIRT, count = 403 }
+    world[3].items[9] = { name = COBBLE, count = 300 }
+end, nil, 3)
+expect("slot 1 cleared 64 at a time", count(world[3].items, DIRT) == 403 and
+    (not world[3].items[1] or world[3].items[1].name ~= DIRT))
+expect("cobble compressed from big chest", out(C1) >= 33)
+
+-- 4c. Same chest without enough empty slots: takes nothing.
+local _, _, logs4c = run("403 in slot 1, chest too full", { [3] = true, top = true }, function()
+    world[3] = newChest(4, 1024)
+    world[3].items[1] = { name = DIRT, count = 403 }
+    world[3].items[2] = { name = DIAMOND, count = 1 }
+    world[3].items[4] = { name = COBBLE, count = 300 }
+end)
+local saidFull = false
+for _, l in ipairs(logs4c) do if l:find("Empty a few slots", 1, true) then saidFull = true end end
+expect("says empty a few slots", saidFull)
+expect("took no cobble", count(world[3].items, COBBLE) == 300 and out(C1) == 0)
+
+-- 4d. A chest whose suck() takes the wrong slot: the wrong item goes
+-- straight back, and nothing else is taken.
+run("suck takes the wrong slot", { [1] = true, top = true }, function()
+    world[1].weird = true
+    world[1].items[2] = { name = COBBLE, count = 64 }
+    world[1].items[20] = { name = DIAMOND, count = 2 }
+end)
+expect("diamond back in its chest", count(world[1].items, DIAMOND) == 2)
+expect("turtle empty", next(tslots) == nil)
+
+-- 5. Exporter only: no chests, no spare. Leftovers go back to storage.
+run("exporter only", {}, function() give(COBBLE, 100) end)
+expect("11 compressed", out(C1) == 11)
+expect("leftover cobble back down", out(COBBLE) == 1)
+
+-- 6. The exporter pushes something unknown into the turtle.
+run("unknown item from exporter", { top = true }, function()
+    give(COBBLE, 30)
+    give(DIRT, 4)
+end)
+expect("dirt in the spare chest", count(world.top.items, DIRT) == 4)
+expect("3 compressed", out(C1) == 3)
+
+-- 7. Exporter racing the crafts, with a full turtle to start.
 local pushed = 0
-run("exporter racing", { "top" }, function(give)
-    give(COBBLE, 64)
+run("exporter racing", { top = true }, function()
+    give(COBBLE, 1024)
     exporter = function()
         if pushed < 300 then pushed = pushed + (8 - give(COBBLE, 8)) end
     end
 end, nil, 40)
-expect("all cobble accounted", everywhere(COBBLE) + 9 * count(chests.bottom.items, C1) == 64 + pushed)
-expect("crafted most of it", count(chests.bottom.items, C1) >= math.floor((64 + pushed) / 9) - 1)
+expect("crafted almost everything", out(C1) >= math.floor((1024 + pushed) / 9) - 1)
 
--- 6. Input from a chest in front.
-run("front chest", { "front", "top" }, function()
-    chests.front.items[3] = { name = COBBLE, count = 64 }
-    chests.front.items[5] = { name = COBBLE, count = 26 }
+-- 8. Refined obsidian: nuggets to ingots; ingots left alone by default.
+run("refined obsidian", { [1] = true, top = true }, function()
+    world[1].items[4] = { name = NUGGET, count = 64 }
+    world[1].items[5] = { name = NUGGET, count = 26 }
+    world[1].items[6] = { name = INGOT, count = 20 }
 end)
-expect("10 compressed from front chest", count(chests.bottom.items, C1) == 10)
+expect("10 ingots out", out(INGOT) == 10)
+expect("chest ingots untouched", count(world[1].items, INGOT) == 20)
+expect("no blocks", out(OBLOCK) == 0)
 
--- 7. User recipes: chain 1x -> 2x, and a 2x2 recipe.
-USER = [[return {
+run("refined obsidian blocks on", { [1] = true, top = true }, function()
+    world[1].items[4] = { name = NUGGET, count = 64 }
+    world[1].items[5] = { name = NUGGET, count = 26 }
+    world[1].items[6] = { name = INGOT, count = 20 }
+end, { obsidianBlocks = true }, 3)
+expect("3 blocks out", out(OBLOCK) == 3)
+expect("ingots left over, none out", out(INGOT) == 0 and everywhere(INGOT) == 3)
+
+-- 9. An error mid-run (Ctrl+T during a craft): items go back.
+local realCraft = turtle.craft
+local ok9, res9 = run("error during craft", { [0] = true, top = true }, function()
+    world[0].items[1] = { name = COBBLE, count = 50 }
+    turtle.craft = function() error("Terminated", 0) end
+end)
+turtle.craft = realCraft
+expect("error passed on", not ok9 and res9 == "Terminated")
+expect("turtle empty after error", next(tslots) == nil)
+expect("cobble all back", everywhere(COBBLE) == 50)
+
+-- 10. Restart while turned around: it turns home first.
+run("restart turned around", { [0] = true, [2] = true, top = true }, function()
+    world[2].items[1] = { name = COBBLE, count = 9 }
+    world[0].items[1] = { name = DEEP, count = 9 }
+    -- The turtle stopped facing its home back.
+    facing = 2
+    files["/.compress_facing"] = "2"
+end)
+expect("both compressed", out(C1) == 1 and out(DEEP1) == 1)
+
+-- 11. User recipes: chain 1x -> 2x, and a 2x2 recipe.
+files["/compress_recipes.lua"] = [[return {
   { name = "Cobble 2x", input = "allthecompressed:cobblestone_1x" },
   { name = "Quartz block", input = "minecraft:quartz", size = 2 },
 }]]
-run("user chain + 2x2", { "top" }, function(give) give(COBBLE, 81); give(QUARTZ, 9) end, nil, 2)
-expect("1 cobble 2x out", count(chests.bottom.items, C2) == 1)
-expect("no 1x out", count(chests.bottom.items, C1) == 0)
-expect("2 quartz blocks", count(chests.bottom.items, "minecraft:quartz_block") == 2)
-expect("1 quartz left", everywhere(QUARTZ) == 1)
+run("user chain + 2x2", { top = true }, function() give(COBBLE, 81); give(QUARTZ, 9) end, nil, 2)
+expect("1 cobble 2x out", out(C2) == 1)
+expect("no 1x out", out(C1) == 0)
+expect("2 quartz blocks", out(QBLOCK) == 2)
 
--- 8. A recipe the game doesn't have: logged and skipped, then error.
-USER = [[return { { name = "Dirt", input = "minecraft:dirt" } }]]
-local ok, res, logs = run("unknown recipe", { "top" }, function(give) give("minecraft:dirt", 9) end, { recipe = "Dirt" })
-expect("job errors", not ok and res:find("No recipe crafted", 1, true) ~= nil)
-expect("logs didn't craft", logs[1] and logs[1]:find("didn't craft", 1, true) ~= nil)
-expect("dirt not lost", everywhere("minecraft:dirt") == 9)
+-- 12. A recipe the game doesn't have: logged, skipped, items kept.
+files["/compress_recipes.lua"] = [[return { { name = "Dirt", input = "minecraft:dirt" } }]]
+local ok12, res12, logs12 = run("unknown recipe", { top = true }, function() give(DIRT, 9) end, { recipe = "Dirt" })
+expect("job errors", not ok12 and res12:find("No recipe crafted", 1, true) ~= nil)
+local saidIt = false
+for _, l in ipairs(logs12) do if l:find("didn't craft", 1, true) then saidIt = true end end
+expect("logs didn't craft", saidIt)
 
--- 9. Bad user file.
-USER = "return {"
-local _, _, logs2, job = run("syntax error in compress_recipes.lua", { "top" }, function(give) give(COBBLE, 9) end)
-expect("logs file error", logs2[1] and logs2[1]:find("compress_recipes.lua", 1, true) ~= nil)
-expect("still compresses", count(chests.bottom.items, C1) == 1)
-expect("choices", table.concat(job.options[1].choices, "|") == "Every recipe|Cobblestone|Cobbled deepslate")
-USER = nil
+-- 13. Bad user file.
+files["/compress_recipes.lua"] = "return {"
+local _, _, logs13, job = run("syntax error in compress_recipes.lua", { top = true }, function() give(COBBLE, 9) end)
+expect("logs file error", logs13[1] and logs13[1]:find("compress_recipes.lua", 1, true) ~= nil)
+expect("still compresses", out(C1) == 1)
+expect("choices", table.concat(job.options[1].choices, "|")
+    == "Every recipe|Cobblestone|Cobbled deepslate|Refined obsidian nuggets|Refined obsidian ingots")
+files["/compress_recipes.lua"] = nil
 
--- 10. Run as a program (no TurtleOS): sleep stops it after a few waits.
-chests = { bottom = newChest(), top = newChest() }
-tslots, sel, floor, exporter, failures = {}, 1, 0, nil, 0
-addTo(tslots, 16, COBBLE, 50)
-local naps, realPrint = 0, print
-sleep = function() naps = naps + 1; if naps > 2 then error("stop", 0) end end
+-- 14. Run as a program with sides given; Ctrl+T while waiting stops it.
+reset({ [0] = true, [3] = true, top = true })
+world[0].items[1] = { name = COBBLE, count = 50 }
+world[3].items[1] = { name = COBBLE, count = 64 }
+local realPrint = print
+os = os or {}
+os.startTimer = function() return 1 end
+os.pullEventRaw = function() return "terminate" end
 print = function() end
-local okP, resP = pcall(assert(realLoadfile(JOB_FILE)))
+local okP = pcall(assert(realLoadfile(JOB_FILE)), "front")
 print = realPrint
-expect("program ran until stopped", not okP and resP == "stop")
-expect("program compressed 5", count(chests.bottom.items, C1) == 5)
+expect("program stopped cleanly", okP)
+expect("program compressed 5 from front only", out(C1) == 5 and count(world[3].items, COBBLE) == 64)
+expect("program left turtle empty", next(tslots) == nil and floor == 0)
 
--- 11. No chest below / no crafting table.
-chests = {}
-local ok3, res3 = pcall(loadJob().run, { recipe = "Every recipe", wait = 5 }, {})
-expect("no chest below errors", not ok3 and res3:find("below", 1, true) ~= nil)
+-- 15. No chest below / no crafting table.
+reset({})
+world.bottom = nil
+local ok15, res15 = pcall(loadJob().run, { recipe = "Every recipe", wait = 5 }, {})
+expect("no chest below errors", not ok15 and res15:find("below", 1, true) ~= nil)
 turtle.craft = nil
-local ok4, res4 = pcall(loadJob().run, { recipe = "Every recipe", wait = 5 }, {})
-expect("no crafting table errors", not ok4 and res4:find("crafting table", 1, true) ~= nil)
+local ok16, res16 = pcall(loadJob().run, { recipe = "Every recipe", wait = 5 }, {})
+expect("no crafting table errors", not ok16 and res16:find("crafting table", 1, true) ~= nil)
 
 print(("%d passed, %d failed"):format(pass, fail))
 if fail > 0 then error("failures", 0) end
