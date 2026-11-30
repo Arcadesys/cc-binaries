@@ -2,7 +2,7 @@
 package.path = "/arcadeos/?.lua;/arcadeos/?/init.lua;/arcadeos/tests/?.lua;" .. package.path
 
 local only = { ... }
-local SUITES = { "test_wm", "test_apps", "test_kernel", "test_ui", "test_smoke" }
+local SUITES = { "test_wm", "test_apps", "test_kernel", "test_ui", "test_dashboard", "test_smoke" }
 
 local out = {}
 local function log(line) out[#out + 1] = line end
