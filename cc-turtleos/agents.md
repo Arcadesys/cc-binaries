@@ -15,8 +15,11 @@ TurtleOS is a menu for ComputerCraft turtles. The player picks a role (Farmer, M
   - `field.lua`: the snake-over-a-field loop shared by the crop and sugar cane jobs.
   - `ui.lua`: drawing helpers sized for the 39x13 turtle screen.
 - `turtleos/strategies/<role>/<job>.lua`: one file per job. A folder here is a role in the menu.
+- `turtleos/strategies/crafter/autocraft.lua`: a stationary Crafting Turtle job. It reads recipes from its own `RECIPES` table plus `/recipes.lua` on the turtle, and moves items with `pushItems` into an empty chest on top, then `suckUp`, because a turtle isn't an inventory peripheral that chests can push into.
+- `turtleos/strategies/crafter/compress.lua`: stationary Crafting Turtle job that fills the grid from its own inventory (fed by an RS Exporter or a chest in front) and drops results below. It also runs as a standalone program: it returns the job only when `...` is the module name from `require`.
 - `turtleos/strategies/crafter/essence.lua`: stationary Crafting Turtle job for Mystical Agriculture, between a big essence chest and a tube. It turns (raw `turtle.turnLeft/Right`, not `nav`, since it never moves) to face the chest or the tube, and finds the chest again on every start by looking for the biggest inventory beside it. It picks a stack out of the chest by moving it to the chest's slot 1 with `pushItems("front", ...)` and then `suck`. Infusion Crystals (any name containing `infusion_crystal`) may only ever be dropped into the chest: `sendOut` takes an explicit slot-to-item list and refuses them, `pull` puts back anything it didn't ask for, and errors or stops return everything to the chest. Its recipe table was generated from the MA 1.21 `recipe/essence/*.json` files (single-ingredient shaped recipes only). It also runs as a standalone program: it returns the job only when `...` is the module name from `require`.
 - `turtleos/apis/movement.lua`: older movement API, still used by `tree.lua`.
+- `extras/`: standalone scripts that run without the menu, e.g. `supremium.lua` (256 inferium essence piped into a Crafting Turtle becomes 1 supremium in the chest on top).
 - `tests/`: turtlesim worlds and runners (see below).
 
 Saved state lives in `/.turtleos/` on the turtle: `nav` (position), `options/<role>.<job>`, `progress/<role>.<job>`, `autorun`.
@@ -65,6 +68,6 @@ turtlesim/turtle --root cc-turtleos --world cc-turtleos/tests/world_mine.lua cc-
 turtlesim/turtle --root cc-turtleos --world empty --key enter --key enter cc-turtleos/tests/preview.lua
 ```
 
-turtlesim has no `turtle.craft`, so the Essence crafter has its own mock run in plain Lua (5.3 or newer), from `cc-turtleos/`: `lua tests/essence_mock.lua`.
+turtlesim has no `turtle.craft`, so the Autocrafter has its own mock run in plain Lua (5.2 or newer), from `cc-turtleos/`: `lua tests/autocraft_mock.lua`. The Compressor has one too: `lua tests/compress_mock.lua`. The Essence crafter has one as well (Lua 5.3 or newer): `lua tests/essence_mock.lua`.
 
 `cycles=N` (farm jobs only) stops after N cycles. `stop_resume.lua` presses Q after N forward moves (`hard` presses it twice, stopping in place), then resumes. `preview.lua` shows the menu at the real 39x13 turtle size.
