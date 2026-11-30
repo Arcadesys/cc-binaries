@@ -156,7 +156,7 @@ Turns 9 cobblestone or cobbled deepslate into 1 compressed block, and Mekanism R
 
 1. **Make a Crafting Turtle**: craft a turtle together with a crafting table. It needs no fuel. It turns in place but never moves.
 2. **Inputs.** Put chests on any of the turtle's four sides: front, left, right or behind. Each side can be switched off in the options. **Leave a few empty slots in each chest**: to take one kind of item, the turtle moves that stack into the chest's first slot and then takes it. A chest with stack upgrades can hold hundreds in one slot but only moves 64 at a time, so clearing slot 1 can take several empty slots. If there aren't enough, the turtle says "Empty a few slots" and takes nothing from that chest. You can also point a Refined Storage **Exporter** at the turtle, filtered to the inputs.
-3. **Output chest below** the turtle. Put an RS **Importer** on it (or make it External Storage) so the results go back into the network.
+3. **Somewhere for results.** The turtle finds it by itself (**Results go to: Auto**), in this order: an RS **Interface** beside or above it, a **chest below** it (put an RS Importer on it), or a **chest beside** it. It says where on start ("Results go to the Interface above") and remembers that choice. A chest beside that takes results is not used as an input. If there's nowhere, it says so and moves nothing. To choose yourself, set **Results go to** to Interface, Chest below or Chest beside (standalone: `compressor interface`, `compressor below` or `compressor beside`).
 4. **Empty chest on top**, connected to nothing. Leftover inputs, and anything the turtle doesn't recognise, go there. Without it, they go back into an input chest.
 5. In TurtleOS, pick **Crafter › Compressor** and turn on **Start on boot**.
 
@@ -164,7 +164,7 @@ Turns 9 cobblestone or cobbled deepslate into 1 compressed block, and Mekanism R
 
 - **Set the Interface's filter to only the inputs**, such as cobblestone and cobbled deepslate. The turtle can't choose which slot to take from an Interface: it always gets the first filled slot. If that holds anything else, the turtle takes nothing and says "Set its filter to only the inputs".
 - It compresses whatever the first filter slot holds until the network runs out of it, then moves on to the next one.
-- **Results go to** chooses where the compressed blocks go: the **chest below**, or back **into the Interface**. An Interface sends anything put into a free slot on to the network, so **leave at least one of its slots without a filter**. If it has no room, the turtle waits and says "Interface full".
+- With an Interface, **Results go to: Auto** sends the compressed blocks back **into the Interface**. An Interface sends anything put into a free slot on to the network, so **leave at least one of its slots without a filter**. If it has no room, the turtle waits and says "Interface full".
 - Anything the turtle doesn't recognise is never put into the Interface. With nowhere else to put it, the turtle stops and tells you to take it out.
 - This comes from Refined Storage 2's source code: an Interface's slots are filled only by its filter, and anything else in them goes back to the network.
 
