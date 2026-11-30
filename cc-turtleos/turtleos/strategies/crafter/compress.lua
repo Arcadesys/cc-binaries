@@ -10,6 +10,10 @@
 --            An Interface can also sit ON TOP, with the turtle right under
 --            it. An Interface can't be sorted: set its filter to only the
 --            inputs, and the turtle takes whatever it hands out first.
+--   bridge : an Advanced Peripherals RS Bridge touching the turtle, plus
+--            an EMPTY plain chest touching it (the buffer). The turtle
+--            then asks the whole network for exact inputs, and sends
+--            results and leftovers back in. Preferred when present.
 --   output : a chest BELOW the turtle (pull results out of it with an RS
 --            Importer), or back into the Interface ("Results go to").
 --            An Interface takes items into a free slot and sends them on
@@ -36,12 +40,14 @@
 --
 -- `output` is optional. Without it, the turtle learns what the craft made.
 -- If one recipe's result is another recipe's input (1x compressed -> 2x),
--- the turtle keeps it and crafts on.
+-- the turtle keeps it and crafts on. "Compress up to" skips recipes with
+-- a `tier` above it.
 --
 -- This file also runs on its own, without TurtleOS:
 --   wget <raw URL of this file> compressor
 --   compressor                 (every side)
 --   compressor front left      (only those sides)
+--   compressor 2x              (stop at 2x compressed; default 4x)
 -- Hold Ctrl+T to stop.
 
 local OUTPUT, SPARE = "bottom", "top"
@@ -52,26 +58,68 @@ local SIDES = { "front", "right", "back", "left" } -- right turns from home
 
 -- =====================================================================
 -- RECIPES
--- Cobblestone and cobbled deepslate: vanilla inputs. The compressed
--- block comes from a pack mod (All The Compressed in ATM10). CHECK IN JEI
--- that 9 of the block in a crafting table makes a compressed block. If
--- not, the turtle logs "didn't craft" and skips that recipe.
+-- Cobblestone and cobbled deepslate: All The Compressed (in ATM10). If
+-- a craft fails, the turtle logs "didn't craft" and skips that recipe.
 -- Refined Obsidian: ids and shapes from Mekanism 1.21's recipe files
 -- (recipe/storage_blocks/refined_obsidian.json and
 -- recipe/processing/refined_obsidian/ingot/from_nuggets.json).
 -- =====================================================================
+local ATC = "allthecompressed:"
 local RECIPES = {
-    { name = "Cobblestone", input = "minecraft:cobblestone" },
-    { name = "Cobbled deepslate", input = "minecraft:cobbled_deepslate" },
+    -- All The Compressed (ids from its 1.21.1 recipe files,
+    -- recipe/compress/cobblestone_1x.json and so on). Each tier is 9 of
+    -- the tier below. `tier` is the level it makes: "Compress up to"
+    -- skips any tier above the one picked.
+    { name = "Cobblestone", input = "minecraft:cobblestone", output = ATC .. "cobblestone_1x", tier = 1 },
+    { name = "Cobblestone 2x", input = ATC .. "cobblestone_1x", output = ATC .. "cobblestone_2x", tier = 2 },
+    { name = "Cobblestone 3x", input = ATC .. "cobblestone_2x", output = ATC .. "cobblestone_3x", tier = 3 },
+    { name = "Cobblestone 4x", input = ATC .. "cobblestone_3x", output = ATC .. "cobblestone_4x", tier = 4 },
+    { name = "Cobbled deepslate", input = "minecraft:cobbled_deepslate", output = ATC .. "cobbled_deepslate_1x", tier = 1 },
+    { name = "Cobbled deepslate 2x", input = ATC .. "cobbled_deepslate_1x", output = ATC .. "cobbled_deepslate_2x", tier = 2 },
+    { name = "Cobbled deepslate 3x", input = ATC .. "cobbled_deepslate_2x", output = ATC .. "cobbled_deepslate_3x", tier = 3 },
+    { name = "Cobbled deepslate 4x", input = ATC .. "cobbled_deepslate_3x", output = ATC .. "cobbled_deepslate_4x", tier = 4 },
     { name = "Refined obsidian nuggets", input = "mekanism:nugget_refined_obsidian",
       output = "mekanism:ingot_refined_obsidian" },
     { name = "Refined obsidian ingots", input = "mekanism:ingot_refined_obsidian",
       output = "mekanism:block_refined_obsidian", option = "obsidianBlocks" },
-    -- To compress again (9 compressed -> 1 double compressed), add the
-    -- 1x block's id from JEI (F3+H shows ids in tooltips) to
-    -- /compress_recipes.lua. NOT VERIFIED, look it up first, for example:
-    -- { name = "Cobble 2x", input = "allthecompressed:cobblestone_1x" },
+    -- More tiers (up to 9x in All The Compressed) can go in
+    -- /compress_recipes.lua, for example:
+    -- { name = "Cobblestone 5x", input = "allthecompressed:cobblestone_4x",
+    --   output = "allthecompressed:cobblestone_5x", tier = 5 },
 }
+
+local TIERS = { "1x", "2x", "3x", "4x", "5x", "6x", "7x", "8x", "9x" }
+
+-- Higher tiers first: a recipe whose input another recipe makes goes
+-- before that recipe, so 1x blocks get pressed into 2x even while
+-- plain cobblestone keeps coming in.
+local function chainOrder(list)
+    local maker = {}
+    for _, r in ipairs(list) do
+        if r.output then maker[r.output] = r end
+    end
+    local depth = {}
+    local function depthOf(r, seen)
+        if depth[r] then return depth[r] end
+        seen = seen or {}
+        if seen[r] then return 0 end
+        seen[r] = true
+        local m = maker[r.input]
+        local d = m and (depthOf(m, seen) + 1) or 0
+        depth[r] = d
+        return d
+    end
+    local idx = {}
+    for i, r in ipairs(list) do
+        idx[r] = i
+        depthOf(r)
+    end
+    table.sort(list, function(a, b)
+        if depth[a] ~= depth[b] then return depth[a] > depth[b] end
+        return idx[a] < idx[b]
+    end)
+    return list
+end
 
 local GRIDS = {
     [3] = { 1, 2, 3, 5, 6, 7, 9, 10, 11 },
@@ -131,6 +179,15 @@ local function isInterface(side)
         if type(t) == "string" and t:find("interface", 1, true) and not t:find("disk", 1, true) then
             return true
         end
+    end
+    return false
+end
+
+-- An Advanced Peripherals RS Bridge: it sees the whole Refined Storage
+-- network and moves exact items in and out of an inventory by name.
+local function isBridge(side)
+    for _, t in ipairs({ peripheral.getType(side) }) do
+        if t == "rs_bridge" then return true end
     end
     return false
 end
@@ -206,10 +263,48 @@ local function newCompressor(active, sides, io, resultsTo)
     for _, s in ipairs(chests) do sources[#sources + 1] = s end
     if hasSpare then sources[#sources + 1] = SPARE end
 
+    -- An RS Bridge touching the turtle lets it ask the network for exact
+    -- items. They pass through a buffer: an EMPTY plain chest below,
+    -- above or beside the turtle. The buffer is never an input or output.
+    local bridge, buffer
+    for _, s in ipairs({ OUTPUT, SPARE, "front", "right", "back", "left" }) do
+        if isBridge(s) then
+            bridge = peripheral.wrap(s)
+            break
+        end
+    end
+    if bridge then
+        for _, s in ipairs({ OUTPUT, SPARE, "front", "right", "back", "left" }) do
+            local c = peripheral.wrap(s)
+            if isChest(c) and not isInterface(s) and next(c.list()) == nil then
+                buffer = s
+                break
+            end
+        end
+        if not buffer then
+            io.log("RS Bridge found, but it needs an EMPTY chest beside, above or below the turtle to pass items through.")
+            bridge = nil
+        elseif bridge.isConnected and not bridge.isConnected() then
+            io.log("RS Bridge isn't connected to a network. Connect it with cable.")
+            bridge = nil
+        end
+    end
+    if bridge then
+        local function drop(list)
+            for i = #list, 1, -1 do
+                if list[i] == buffer then table.remove(list, i) end
+            end
+        end
+        drop(chests)
+        drop(sources)
+        if buffer == SPARE then hasSpare = false end
+        if buffer == OUTPUT then hasBelow = false end
+    end
+
     -- Where results go. "Auto" picks, in order: the side saved last time
-    -- (if it still has an inventory), an RS Interface, a chest below, a
-    -- plain chest beside the turtle. A chest beside that takes results is
-    -- no longer an input.
+    -- (if it still has an inventory), an RS Bridge, an RS Interface, a
+    -- chest below, a plain chest beside the turtle. A chest beside that
+    -- takes results is no longer an input.
     local function nameOf(side)
         if side == SPARE then return "the Interface above" end
         if side == OUTPUT then return "the chest below" end
@@ -221,7 +316,12 @@ local function newCompressor(active, sides, io, resultsTo)
             if isChest(peripheral.wrap(side)) and not isInterface(side) then return side end
         end
     end
-    if resultsTo == "Interface" then
+    if resultsTo == "RS Bridge" then
+        if not bridge then
+            error("'Results go to' is RS Bridge, but there's no working RS Bridge touching the turtle.", 0)
+        end
+        out = { kind = "bridge" }
+    elseif resultsTo == "Interface" then
         if #interfaces == 0 then
             error("'Results go to' is Interface, but there's no RS Interface beside or above the turtle.", 0)
         end
@@ -240,7 +340,9 @@ local function newCompressor(active, sides, io, resultsTo)
             local h = fs.open(OUTPUT_FILE, "r")
             local saved = h and h.readAll() or ""
             if h then h.close() end
-            if saved == "interface" and #interfaces > 0 then
+            if saved == "bridge" and bridge then
+                out = { kind = "bridge" }
+            elseif saved == "interface" and #interfaces > 0 then
                 out = { kind = "interface" }
             elseif saved == "below" and hasBelow then
                 out = { kind = "below" }
@@ -252,7 +354,9 @@ local function newCompressor(active, sides, io, resultsTo)
             end
         end
         if not out then
-            if #interfaces > 0 then
+            if bridge then
+                out = { kind = "bridge" }
+            elseif #interfaces > 0 then
                 out = { kind = "interface" }
             elseif hasBelow then
                 out = { kind = "below" }
@@ -273,6 +377,8 @@ local function newCompressor(active, sides, io, resultsTo)
         for i = #sources, 1, -1 do
             if sources[i] == out.side then table.remove(sources, i) end
         end
+    elseif out.kind == "bridge" then
+        out.where = "the network, through the RS Bridge"
     elseif out.kind == "interface" then
         out.where = interfaces[1] == SPARE and "the Interface above"
             or "the Interface " .. nameOf(interfaces[1]):gsub("^the chest ", "")
@@ -313,11 +419,95 @@ local function newCompressor(active, sides, io, resultsTo)
         return turtle.getItemCount(slot) == 0
     end
 
+    local function turtleCount(name)
+        local n = 0
+        for slot = 1, 16 do
+            if nameIn(slot) == name then n = n + turtle.getItemCount(slot) end
+        end
+        return n
+    end
+
+    -- The buffer chest: drop into it and suck from it.
+    local function bufDrop(slot)
+        turtle.select(slot)
+        if buffer == SPARE then
+            turtle.dropUp()
+        elseif buffer == OUTPUT then
+            turtle.dropDown()
+        else
+            face(turnsFor[buffer])
+            turtle.drop()
+        end
+    end
+    local function bufSuck(slot)
+        turtle.select(slot)
+        local ok
+        if buffer == SPARE then
+            ok = turtle.suckUp()
+        elseif buffer == OUTPUT then
+            ok = turtle.suckDown()
+        else
+            face(turnsFor[buffer])
+            ok = turtle.suck()
+        end
+        home()
+        return ok
+    end
+    local function bufferEmpty()
+        home()
+        local c = peripheral.wrap(buffer)
+        return not c or next(c.list()) == nil
+    end
+
+    -- Send a known item into the network through the buffer. If the
+    -- network won't take all of it, the rest comes back to the turtle.
+    local function toNetwork(slot)
+        local name, n = nameIn(slot), turtle.getItemCount(slot)
+        if not (bridge and name) then return false end
+        bufDrop(slot)
+        home()
+        local dropped = n - turtle.getItemCount(slot)
+        if dropped > 0 then bridge.importItem({ name = name, count = dropped }, buffer) end
+        -- Anything still in the buffer comes back.
+        for _ = 1, 4 do
+            if bufferEmpty() then break end
+            local free = turtle.getItemCount(slot) == 0 and slot or freeSlot()
+            if not free or not bufSuck(free) then break end
+        end
+        return turtle.getItemCount(slot) == 0
+    end
+
+    -- Ask the network for `name` until the turtle holds `want`.
+    local bridgeBroken = false
+    local function fromNetwork(name, want)
+        for _ = 1, 16 do
+            if bridgeBroken or turtleCount(name) >= want then return end
+            local slot = freeSlot()
+            if not slot or not bufferEmpty() then return end
+            local moved = bridge.exportItem({ name = name, count = math.min(64, want - turtleCount(name)) }, buffer) or 0
+            if moved <= 0 then return end
+            while not bufferEmpty() do
+                local free = freeSlot()
+                if not free or not bufSuck(free) then break end
+                local got = nameIn(free)
+                if got and got ~= name then
+                    -- Something else got into the buffer: put it back, stop.
+                    bufDrop(free)
+                    home()
+                    warnOnce("Something else is in the buffer chest. Keep it empty and connect nothing to it.")
+                    bridgeBroken = true
+                    return
+                end
+            end
+        end
+    end
+
     -- Somewhere to keep a known input, or an item the turtle doesn't
     -- know: the spare chest, else an input chest. Never the ground.
     -- Only a known input may go back into storage (an Interface, or the
     -- chest below). Returns false if there's nowhere.
     local function stash(slot)
+        if bridge and not bridgeBroken and inputs[nameIn(slot) or ""] and toNetwork(slot) then return true end
         turtle.select(slot)
         if hasSpare and turtle.dropUp() and turtle.getItemCount(slot) == 0 then return true end
         for _, side in ipairs(chests) do
@@ -338,7 +528,9 @@ local function newCompressor(active, sides, io, resultsTo)
 
     -- One try at sending a result where results go.
     local function sendResult(slot)
-        if out.kind == "interface" then
+        if out.kind == "bridge" then
+            return not bridgeBroken and toNetwork(slot)
+        elseif out.kind == "interface" then
             for _, side in ipairs(interfaces) do
                 if dropInto(side, slot) then return true end
             end
@@ -375,14 +567,6 @@ local function newCompressor(active, sides, io, resultsTo)
         end
     end
 
-    local function turtleCount(name)
-        local n = 0
-        for slot = 1, 16 do
-            if nameIn(slot) == name then n = n + turtle.getItemCount(slot) end
-        end
-        return n
-    end
-
     -- Totals of every input across the turtle and the input chests.
     -- Reads chests facing home, so the side names are right.
     local function totals()
@@ -397,6 +581,14 @@ local function newCompressor(active, sides, io, resultsTo)
             if c then
                 for _, item in pairs(c.list()) do
                     if inputs[item.name] then t[item.name] = (t[item.name] or 0) + item.count end
+                end
+            end
+        end
+        if bridge and not bridgeBroken then
+            for name in pairs(inputs) do
+                local item = bridge.getItem({ name = name })
+                if type(item) == "table" and tonumber(item.count) then
+                    t[name] = (t[name] or 0) + tonumber(item.count)
                 end
             end
         end
@@ -477,6 +669,7 @@ local function newCompressor(active, sides, io, resultsTo)
     -- the turtle can't pick: it takes the first item if it's a recipe
     -- input, and stops at anything else. Holds at most 9 stacks.
     local function gatherInterfaces()
+        if bridge and not bridgeBroken then return end -- the bridge picks exact items
         for _, side in ipairs(interfaces) do
             for _ = 1, 16 do
                 local held = 0
@@ -588,6 +781,7 @@ local function newCompressor(active, sides, io, resultsTo)
             local cells = GRIDS[r.size or 3]
             if not broken[r.name] and (have[r.input] or 0) >= #cells then
                 local want = #cells * 64
+                if bridge and not bridgeBroken then fromNetwork(r.input, want) end
                 for _, side in ipairs(sources) do
                     if turtleCount(r.input) >= want then break end
                     fetchFrom(side, r.input, want)
@@ -674,6 +868,8 @@ local function newCompressor(active, sides, io, resultsTo)
         chests = chests,
         interfaces = interfaces,
         output = out,
+        bridge = bridge ~= nil,
+        buffer = buffer,
         interfaceAbove = interfaces[#interfaces] == SPARE,
         hasSpare = hasSpare,
     }
@@ -685,12 +881,13 @@ for _, r in ipairs(recipes) do choices[#choices + 1] = r.name end
 
 local job = {
     title = "Compressor",
-    summary = "Crafts 9 blocks into 1 compressed",
-    description = "Needs a Crafting Turtle. Gathers cobblestone (and other inputs) from chests and Refined Storage Interfaces on its sides, crafts every 9 into the compressed block, and sends it to the chest below or back into the Interface. Comes with cobblestone, cobbled deepslate and Mekanism Refined Obsidian; add more in /compress_recipes.lua. It only moves items it knows.",
+    summary = "Compresses cobble up to 4x",
+    description = "Needs a Crafting Turtle. Gathers cobblestone (and other inputs) from chests and Refined Storage Interfaces on its sides, or from the whole network through an RS Bridge, crafts every 9 into the compressed block, up to 4x, and sends results to the network or a chest. Comes with cobblestone, cobbled deepslate and Mekanism Refined Obsidian; add more in /compress_recipes.lua. It only moves items it knows.",
     setup = {
         "1. Make a Crafting Turtle: craft a turtle with a crafting table. It needs no fuel. It turns but never moves.",
         "2. Inputs: chests or RS Interfaces on any side (front, left, right, back), or an Interface on top. Leave a few empty slots in each chest. Set the Interface filter to only the inputs, and leave it one free slot.",
         "3. Results go to a chest BELOW (with an RS Importer), or back into the Interface: see 'Results go to'.",
+        "Best: an RS Bridge touching the turtle and an EMPTY chest beside it. Then it searches the whole network.",
         "4. Put an EMPTY chest ON TOP, connected to nothing. Leftovers and unknown items go there.",
         "5. In JEI, check that 9 cobblestone in a crafting table makes a compressed block.",
         "To add recipes, run 'edit /compress_recipes.lua'. See the README for the format.",
@@ -701,7 +898,8 @@ local job = {
         { key = "left", label = "Use chest on left", type = "bool", default = true },
         { key = "right", label = "Use chest on right", type = "bool", default = true },
         { key = "back", label = "Use chest behind", type = "bool", default = true },
-        { key = "resultsTo", label = "Results go to", type = "choice", default = "Auto", choices = { "Auto", "Interface", "Chest below", "Chest beside" } },
+        { key = "resultsTo", label = "Results go to", type = "choice", default = "Auto", choices = { "Auto", "RS Bridge", "Interface", "Chest below", "Chest beside" } },
+        { key = "upTo", label = "Compress up to", type = "choice", default = "4x", choices = TIERS },
         { key = "obsidianBlocks", label = "Refined obsidian blocks", type = "bool", default = false },
         { key = "wait", label = "Seconds between checks", type = "number", default = 5, min = 1, max = 300, step = 1 },
     },
@@ -717,6 +915,13 @@ local job = {
         for _, r in ipairs(recipes) do
             local chosen = opts.recipe == ALL or r.name == opts.recipe
             local allowed = not r.option or opts[r.option] or r.name == opts.recipe
+            local maxTier = 4
+            for i, t in ipairs(TIERS) do
+                if t == opts.upTo then maxTier = i end
+            end
+            if r.tier and tonumber(r.tier) and tonumber(r.tier) > maxTier and r.name ~= opts.recipe then
+                allowed = false
+            end
             if chosen and allowed then
                 local problem = check(r)
                 if problem then
@@ -727,6 +932,7 @@ local job = {
             end
         end
         if #active == 0 then error("No usable recipe. Check /compress_recipes.lua", 0) end
+        chainOrder(active)
 
         local sides = {}
         for _, s in ipairs(SIDES) do
@@ -772,7 +978,7 @@ if type(MODULE) == "string" and MODULE:find("strategies", 1, true) then return j
 -- Run as a program: `compressor` uses every side, `compressor front left`
 -- only those. Hold Ctrl+T to stop; the turtle puts its items back first.
 local args = { ... }
-local opts = { recipe = ALL, wait = 5, obsidianBlocks = false, resultsTo = "Auto" }
+local opts = { recipe = ALL, wait = 5, obsidianBlocks = false, resultsTo = "Auto", upTo = "4x" }
 if #args > 0 then
     for _, s in ipairs(SIDES) do opts[s] = false end
     for _, a in ipairs(args) do
@@ -780,14 +986,18 @@ if #args > 0 then
             opts.obsidianBlocks = true
         elseif a == "interface" then
             opts.resultsTo = "Interface"
+        elseif a == "bridge" then
+            opts.resultsTo = "RS Bridge"
         elseif a == "below" then
             opts.resultsTo = "Chest below"
         elseif a == "beside" then
             opts.resultsTo = "Chest beside"
+        elseif a:match("^[1-9]x$") then
+            opts.upTo = a
         elseif a == "front" or a == "left" or a == "right" or a == "back" then
             opts[a] = true
         else
-            error("Usage: compressor [front] [left] [right] [back] [blocks] [interface|below|beside]", 0)
+            error("Usage: compressor [front] [left] [right] [back] [blocks] [1x..4x] [bridge|interface|below|beside]", 0)
         end
     end
     if not (opts.front or opts.left or opts.right or opts.back) then

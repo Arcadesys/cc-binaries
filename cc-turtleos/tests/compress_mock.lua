@@ -10,19 +10,25 @@ local MAX = 64
 local COBBLE, DEEP = "minecraft:cobblestone", "minecraft:cobbled_deepslate"
 local C1, DEEP1 = "allthecompressed:cobblestone_1x", "allthecompressed:cobbled_deepslate_1x"
 local C2 = "allthecompressed:cobblestone_2x"
+local C3, C4 = "allthecompressed:cobblestone_3x", "allthecompressed:cobblestone_4x"
+local DEEP2, DEEP3 = "allthecompressed:cobbled_deepslate_2x", "allthecompressed:cobbled_deepslate_3x"
+local DEEP4 = "allthecompressed:cobbled_deepslate_4x"
 local QUARTZ, QBLOCK = "minecraft:quartz", "minecraft:quartz_block"
 local NUGGET = "mekanism:nugget_refined_obsidian"
 local INGOT = "mekanism:ingot_refined_obsidian"
 local OBLOCK = "mekanism:block_refined_obsidian"
 local DIAMOND, DIRT = "minecraft:diamond", "minecraft:dirt"
 local GAME = { -- input -> { size, result }
-    [COBBLE] = { 3, C1 }, [DEEP] = { 3, DEEP1 }, [C1] = { 3, C2 },
+    [COBBLE] = { 3, C1 }, [DEEP] = { 3, DEEP1 }, [C1] = { 3, C2 }, [C2] = { 3, C3 }, [C3] = { 3, C4 },
+    [DEEP1] = { 3, DEEP2 }, [DEEP2] = { 3, DEEP3 }, [DEEP3] = { 3, DEEP4 },
     [QUARTZ] = { 2, QBLOCK }, [NUGGET] = { 3, INGOT }, [INGOT] = { 3, OBLOCK },
 }
 -- How many of the base item each item is worth, for "nothing lost".
 local WORTH = {
     [COBBLE] = { COBBLE, 1 }, [C1] = { COBBLE, 9 }, [C2] = { COBBLE, 81 },
-    [DEEP] = { DEEP, 1 }, [DEEP1] = { DEEP, 9 },
+    [C3] = { COBBLE, 729 }, [C4] = { COBBLE, 6561 },
+    [DEEP] = { DEEP, 1 }, [DEEP1] = { DEEP, 9 }, [DEEP2] = { DEEP, 81 },
+    [DEEP3] = { DEEP, 729 }, [DEEP4] = { DEEP, 6561 },
     [QUARTZ] = { QUARTZ, 1 }, [QBLOCK] = { QUARTZ, 4 },
     [NUGGET] = { NUGGET, 1 }, [INGOT] = { NUGGET, 9 }, [OBLOCK] = { NUGGET, 81 },
 }
@@ -86,6 +92,7 @@ peripheral = {
         local c = chestAt(side)
         if not c then return nil end
         if c.iface then return "refinedstorage:interface", "inventory" end
+        if c.bridge then return "rs_bridge" end
         return "minecraft:chest", "inventory"
     end,
     wrap = function(side)
@@ -93,6 +100,40 @@ peripheral = {
         if not c then return nil end
         ifaceUpdate(c)
         local p = {}
+        if c.bridge then
+            -- Advanced Peripherals RS Bridge: no inventory of its own.
+            -- Targets are side names, as the computer sees them now.
+            local net = c.network
+            function p.isConnected() return true end
+            function p.getItem(f)
+                local n = net[f.name] or 0
+                if n == 0 then return nil, "NOT_FOUND" end
+                return { name = f.name, count = n }
+            end
+            function p.exportItem(f, target)
+                local d = chestAt(target); assert(d and not d.bridge, "bad target " .. tostring(target))
+                local want = math.min(f.count or 64, net[f.name] or 0)
+                local moved = want - addTo(d.items, d.size, f.name, want)
+                net[f.name] = (net[f.name] or 0) - moved
+                c.exports = (c.exports or 0) + 1
+                return moved
+            end
+            function p.importItem(f, target)
+                local d = chestAt(target); assert(d and not d.bridge, "bad target " .. tostring(target))
+                local left = f.count or 64
+                for k, v in pairs(d.items) do
+                    if left == 0 then break end
+                    if v.name == f.name then
+                        local k2 = math.min(left, v.count)
+                        v.count = v.count - k2; left = left - k2
+                        if v.count == 0 then d.items[k] = nil end
+                        net[f.name] = (net[f.name] or 0) + k2
+                    end
+                end
+                return (f.count or 64) - left
+            end
+            return p
+        end
         function p.size() return c.size end
         function p.list()
             ifaceUpdate(c)
@@ -278,7 +319,8 @@ local function run(label, sides, setup, opts, waits)
         stopping = function() return stop end,
         wait = function() waited = waited + 1; if waited >= (waits or 1) then stop = true end end,
     }
-    local o = { recipe = "Every recipe", wait = 5 }
+    -- Older runs check single compression; tier runs pass upTo.
+    local o = { recipe = "Every recipe", wait = 5, upTo = "1x" }
     for k, v in pairs(opts or {}) do o[k] = v end
     print("== " .. label)
     local ok, res = pcall(job.run, o, ctx)
@@ -577,7 +619,8 @@ local _, _, logs13, job = run("syntax error in compress_recipes.lua", { top = tr
 expect("logs file error", logs13[1] and logs13[1]:find("compress_recipes.lua", 1, true) ~= nil)
 expect("still compresses", out(C1) == 1)
 expect("choices", table.concat(job.options[1].choices, "|")
-    == "Every recipe|Cobblestone|Cobbled deepslate|Refined obsidian nuggets|Refined obsidian ingots")
+    == "Every recipe|Cobblestone|Cobblestone 2x|Cobblestone 3x|Cobblestone 4x|Cobbled deepslate"
+    .. "|Cobbled deepslate 2x|Cobbled deepslate 3x|Cobbled deepslate 4x|Refined obsidian nuggets|Refined obsidian ingots")
 files["/compress_recipes.lua"] = nil
 
 -- 14. Run as a program with sides given; Ctrl+T while waiting stops it.
@@ -589,11 +632,61 @@ os = os or {}
 os.startTimer = function() return 1 end
 os.pullEventRaw = function() return "terminate" end
 print = function() end
-local okP = pcall(assert(realLoadfile(JOB_FILE)), "front")
+local okP = pcall(assert(realLoadfile(JOB_FILE)), "front", "1x")
 print = realPrint
 expect("program stopped cleanly", okP)
 expect("program compressed 5 from front only", out(C1) == 5 and count(world[3].items, COBBLE) == 64)
 expect("program left turtle empty", next(tslots) == nil and floor == 0)
+
+-- 16. Tiers with plain chests: 729 cobble -> 1 cobblestone 3x.
+run("tiers to 3x from a chest", { [0] = true, top = true }, function()
+    for i = 1, 12 do world[0].items[i] = { name = COBBLE, count = i < 12 and 64 or 25 } end
+end, { upTo = "3x" })
+expect("one 3x out", out(C3) == 1)
+expect("no 1x or 2x out", out(C1) == 0 and out(C2) == 0)
+
+-- 17. Austen's layout plus an RS Bridge below: Interface above, empty
+-- chest beside (the buffer), a chest on the left for odd items.
+local NET
+local function bridgeLayout(net)
+    NET = net
+    world.bottom = { bridge = true, items = {}, size = 0, network = NET }
+    world.top = newInterface({}, NET)
+end
+local _, _, logs17 = run("rs bridge: cobble to 4x", { [1] = true, [3] = true }, function()
+    bridgeLayout({ [COBBLE] = 6561 + 100, [DEEP] = 20, [DIRT] = 7 })
+    give(DIAMOND, 1)
+end, { upTo = "4x" })
+expect("bridge: 4x in the network", NET[C4] == 1)
+expect("bridge: leftovers back in the network", NET[C2] == 1 and NET[C1] == 2 and NET[COBBLE] == 1)
+expect("bridge: deepslate pressed too", NET[DEEP1] == 2 and NET[DEEP] == 2)
+expect("bridge: diamond never into the network", NET[DIAMOND] == nil and count(world[3].items, DIAMOND) == 1)
+expect("bridge: dirt left alone", NET[DIRT] == 7)
+expect("bridge: buffer empty", next(world[1].items) == nil)
+expect("bridge: turtle empty", next(tslots) == nil)
+local said17 = false
+for _, l in ipairs(logs17) do if l:find("RS Bridge", 1, true) then said17 = true end end
+expect("bridge: says results go through the bridge", said17)
+
+-- 18. Bridge, but the chest beside isn't empty: falls back to the Interface.
+local _, _, logs18 = run("rs bridge without an empty chest", { [1] = true }, function()
+    bridgeLayout({ [COBBLE] = 18 })
+    world.top.filter = { COBBLE }
+    world[1].items[5] = { name = DIRT, count = 1 }
+end)
+local said18 = false
+for _, l in ipairs(logs18) do if l:find("EMPTY chest", 1, true) then said18 = true end end
+expect("no buffer: says so", said18)
+expect("no buffer: still compresses via the Interface", NET[C1] == 2)
+expect("no buffer: bridge never used", (world.bottom.exports or 0) == 0)
+
+-- 19. Bridge, stopped holding inputs: they go back into the network.
+run("rs bridge: leftovers on stop", { [1] = true }, function()
+    bridgeLayout({})
+    give(COBBLE, 5); give(C1, 3)
+end, { upTo = "4x" })
+expect("stop: inputs back in the network", NET[COBBLE] == 5 and NET[C1] == 3)
+expect("stop: turtle empty", next(tslots) == nil)
 
 -- 15. No chest below / no crafting table.
 reset({})
