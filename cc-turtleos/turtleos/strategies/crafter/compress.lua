@@ -56,6 +56,8 @@ local OUTPUT, SPARE = "bottom", "top"
 local USER_FILE = "/compress_recipes.lua"
 local FACING_FILE = "/.compress_facing"
 local OUTPUT_FILE = "/.compress_output" -- where results went last time
+local SETUP_FILE = "/.compress_setup" -- sides picked with "compressor setup"
+local ALL_SIDES = { "top", "front", "right", "back", "left", "bottom" }
 local SIDES = { "front", "right", "back", "left" } -- right turns from home
 
 -- =====================================================================
@@ -198,9 +200,42 @@ local function isChest(p)
     return p ~= nil and type(p.list) == "function" and type(p.pushItems) == "function"
 end
 
+-- What's on a side, in a few words.
+local function describe(side)
+    local t = peripheral.getType(side)
+    if not t then return "nothing" end
+    if isBridge(side) then return "RS Bridge" end
+    if isInterface(side) then return "RS Interface" end
+    if isChest(peripheral.wrap(side)) then return "chest" end
+    return tostring(t)
+end
+
+local function cap(w) return w:sub(1, 1):upper() .. w:sub(2) end
+
+-- Sides saved by "compressor setup": { inputs = { "top" }, output = "left" }.
+local function loadSetup()
+    if not fs.exists(SETUP_FILE) then return nil end
+    local h = fs.open(SETUP_FILE, "r")
+    if not h then return nil end
+    local text = h.readAll() or ""
+    h.close()
+    local inputs, output = {}, text:match("output=(%a+)")
+    for w in (text:match("input=([%a ]+)") or ""):gmatch("%a+") do inputs[#inputs + 1] = w end
+    if #inputs == 0 or not output then return nil end
+    return { inputs = inputs, output = output }
+end
+
+local function saveSetup(inputs, output)
+    local h = fs.open(SETUP_FILE, "w")
+    if h then
+        h.write("input=" .. table.concat(inputs, " ") .. "\noutput=" .. output .. "\n")
+        h.close()
+    end
+end
+
 -- The compressing part. `sides` is the list of input sides to use.
 -- `io` has log(text), wait(seconds, label), stopping().
-local function newCompressor(active, sides, io, resultsTo, outputSide)
+local function newCompressor(active, sides, io, resultsTo, outputSide, setup)
     local inputs, results = {}, {}
     for _, r in ipairs(active) do
         inputs[r.input] = true
@@ -265,6 +300,54 @@ local function newCompressor(active, sides, io, resultsTo, outputSide)
     for _, s in ipairs(chests) do sources[#sources + 1] = s end
     if hasSpare then sources[#sources + 1] = SPARE end
 
+    local function placeWord(side)
+        if side == SPARE then return "on top" end
+        if side == OUTPUT then return "below" end
+        return ({ front = "in front", back = "behind", left = "on the left", right = "on the right" })[side] or side
+    end
+
+    -- Sides saved with "compressor setup": no guessing.
+    local setupOut
+    if setup then
+        chests, interfaces, sources = {}, {}, {}
+        hasBelow = false
+        for _, s in ipairs(setup.inputs) do
+            if s ~= SPARE and not turnsFor[s] then
+                error("Setup: input can't be " .. s .. ".\nUse top, front, right, back or left.\nRun: compressor setup", 0)
+            end
+            if s == setup.output then
+                error("Setup: " .. s .. " can't be input AND results.\nRun: compressor setup", 0)
+            end
+            if not isChest(peripheral.wrap(s)) then
+                error("NO INPUT " .. placeWord(s):upper() .. ".\nSetup says input is " .. s .. ",\nbut nothing is there.\nPut a chest or RS Interface " .. placeWord(s) .. ",\nor run: compressor setup", 0)
+            end
+            if isInterface(s) then
+                interfaces[#interfaces + 1] = s
+            elseif s ~= SPARE then
+                chests[#chests + 1] = s
+            end
+        end
+        -- A plain chest on top that isn't the output is the spare chest.
+        hasSpare = isChest(spare) and not isInterface(SPARE) and setup.output ~= SPARE
+        for _, s in ipairs(chests) do sources[#sources + 1] = s end
+        if hasSpare then sources[#sources + 1] = SPARE end
+        local o = setup.output
+        if o ~= SPARE and o ~= OUTPUT and not turnsFor[o] then
+            error("Setup: results can't go " .. o .. ".\nRun: compressor setup", 0)
+        end
+        if not isChest(peripheral.wrap(o)) then
+            error("NO RESULTS CHEST " .. placeWord(o):upper() .. ".\nPut a chest " .. placeWord(o) .. "\n(with an RS Importer on it),\nor run: compressor setup", 0)
+        end
+        if isInterface(o) then
+            setupOut = { kind = "interface", side = o }
+        elseif o == OUTPUT then
+            hasBelow = true
+            setupOut = { kind = "below" }
+        else
+            setupOut = { kind = "side", side = o }
+        end
+    end
+
     -- "Output chest side": a chest the user named as the output, such as
     -- one an RS Importer drains. It is never an input or the buffer.
     local fixedOut = outputSide and outputSide ~= "Auto" and outputSide:lower() or nil
@@ -284,7 +367,7 @@ local function newCompressor(active, sides, io, resultsTo, outputSide)
     -- above or beside the turtle. The buffer is never an input or output.
     local bridge, buffer
     for _, s in ipairs({ OUTPUT, SPARE, "front", "right", "back", "left" }) do
-        if isBridge(s) then
+        if not setup and isBridge(s) then
             bridge = peripheral.wrap(s)
             break
         end
@@ -324,7 +407,7 @@ local function newCompressor(active, sides, io, resultsTo, outputSide)
     -- Interface; a chest below; a plain chest beside. A chest beside that
     -- takes results is no longer an input.
     local function nameOf(side)
-        if side == SPARE then return "the Interface above" end
+        if side == SPARE then return isInterface(SPARE) and "the Interface above" or "the chest on top" end
         if side == OUTPUT then return "the chest below" end
         return "the chest " .. ({ front = "in front", back = "behind", left = "on the left", right = "on the right" })[side]
     end
@@ -334,7 +417,9 @@ local function newCompressor(active, sides, io, resultsTo, outputSide)
             if side ~= buffer and isChest(peripheral.wrap(side)) and not isInterface(side) then return side end
         end
     end
-    if fixedOut and (resultsTo == "Auto" or resultsTo == "Chest beside" or resultsTo == "Chest below") then
+    if setupOut then
+        out = setupOut
+    elseif fixedOut and (resultsTo == "Auto" or resultsTo == "Chest beside" or resultsTo == "Chest below") then
         out = fixedOut == OUTPUT and { kind = "below" } or { kind = "side", side = fixedOut }
     elseif resultsTo == "RS Bridge" then
         if not bridge then
@@ -393,7 +478,18 @@ local function newCompressor(active, sides, io, resultsTo, outputSide)
             end
         end
         if not out then
-            error("Nowhere to put results. Put a chest below the turtle, or a chest or RS Interface beside or above it.", 0)
+            error("NOWHERE FOR RESULTS.\nPut a chest beside the turtle\n(with an RS Importer on it),\nor run: compressor setup", 0)
+        end
+        -- Only one chest beside, and nothing else to take from: it could
+        -- be the input or the output. Ask instead of guessing.
+        if out.kind == "side" and #interfaces == 0 and not bridge then
+            local other = false
+            for _, s in ipairs(chests) do
+                if s ~= out.side then other = true end
+            end
+            if not other then
+                error("ONLY ONE CHEST: " .. placeWord(out.side) .. ".\nNo RS Interface found.\nIs that chest input or results?\nRun: compressor setup", 0)
+            end
         end
     end
     if out.kind == "side" then
@@ -407,12 +503,13 @@ local function newCompressor(active, sides, io, resultsTo, outputSide)
     elseif out.kind == "bridge" then
         out.where = "the network, through the RS Bridge"
     elseif out.kind == "interface" then
-        out.where = interfaces[1] == SPARE and "the Interface above"
-            or "the Interface " .. nameOf(interfaces[1]):gsub("^the chest ", "")
+        local s = out.side or interfaces[1]
+        out.where = s == SPARE and "the Interface above"
+            or "the Interface " .. placeWord(s)
     else
         out.where = "the chest below"
     end
-    do
+    if not setup then
         local h = fs.open(OUTPUT_FILE, "w")
         if h then
             h.write("v2:" .. (out.kind == "side" and ("side:" .. out.side) or out.kind))
@@ -439,6 +536,8 @@ local function newCompressor(active, sides, io, resultsTo, outputSide)
         turtle.select(slot)
         if side == SPARE then
             turtle.dropUp()
+        elseif side == OUTPUT then
+            turtle.dropDown()
         else
             face(turnsFor[side])
             turtle.drop()
@@ -573,7 +672,7 @@ local function newCompressor(active, sides, io, resultsTo, outputSide)
         if out.kind == "bridge" then
             return not bridgeBroken and toNetwork(slot)
         elseif out.kind == "interface" then
-            for _, side in ipairs(interfaces) do
+            for _, side in ipairs(out.side and { out.side } or interfaces) do
                 if dropInto(side, slot) then return true end
             end
             return false
@@ -914,6 +1013,7 @@ local function newCompressor(active, sides, io, resultsTo, outputSide)
         buffer = buffer,
         interfaceAbove = interfaces[#interfaces] == SPARE,
         hasSpare = hasSpare,
+        hasBridge = bridge ~= nil,
     }
 end
 
@@ -983,14 +1083,21 @@ local job = {
             if opts[s] ~= false then sides[#sides + 1] = s end
         end
 
+        local setup = loadSetup()
         local c = newCompressor(active, sides, {
             log = ctx.log,
             wait = ctx.wait,
             stopping = ctx.stopping,
-        }, resultsTo, opts.outputSide)
+        }, resultsTo, opts.outputSide, setup)
         ctx.log("Results go to " .. c.output.where)
-        if #c.chests == 0 and #c.interfaces == 0 then ctx.log("No input chest: waiting for an exporter") end
-        if not c.hasSpare and not c.interfaceAbove then ctx.log("No chest on top: leftovers go to an input chest") end
+        if setup then ctx.log("Using your saved setup.") end
+        -- What the turtle sees, one side per line.
+        for _, s in ipairs(ALL_SIDES) do ctx.log(cap(s) .. ": " .. describe(s)) end
+        if #c.chests == 0 and #c.interfaces == 0 and not c.hasBridge then
+            ctx.log("NO INPUT FOUND.")
+            ctx.log("Put an RS Interface on top,")
+            ctx.log("or run: compressor setup")
+        end
 
         local ok, err = pcall(function()
             ctx.status("Waiting for items")
@@ -1022,6 +1129,81 @@ if type(MODULE) == "string" and MODULE:find("strategies", 1, true) then return j
 -- Run as a program: `compressor` uses every side, `compressor front left`
 -- only those. Hold Ctrl+T to stop; the turtle puts its items back first.
 local args = { ... }
+
+-- "compressor setup": say which side is input and which is results.
+-- Saved in /.compress_setup and used from then on (TurtleOS too).
+-- "compressor auto" forgets it and goes back to guessing.
+local function runSetup()
+    -- Turn back to where the job started, so the side names are right.
+    if fs.exists(FACING_FILE) then
+        local h = fs.open(FACING_FILE, "r")
+        local f = (tonumber(h and h.readAll() or "") or 0) % 4
+        if h then h.close() end
+        for _ = 1, f do turtle.turnLeft() end
+        fs.delete(FACING_FILE)
+    end
+    local function ok(side, forInput)
+        if forInput and side == "bottom" then return false, "Bottom can't be an input." end
+        local known = false
+        for _, s in ipairs(ALL_SIDES) do
+            if s == side then known = true end
+        end
+        if not known then return false, "Not a side: " .. side end
+        if not isChest(peripheral.wrap(side)) then
+            return false, cap(side) .. " has " .. describe(side) .. "."
+        end
+        return true
+    end
+    print("COMPRESSOR SETUP")
+    print("")
+    print("I see:")
+    for _, s in ipairs(ALL_SIDES) do print("  " .. cap(s) .. ": " .. describe(s)) end
+    print("")
+    local inputs
+    while not inputs do
+        print("INPUT side?")
+        print("Example: top")
+        write("> ")
+        local list, bad = {}, nil
+        for w in (read() or ""):lower():gmatch("%a+") do
+            local good, why = ok(w, true)
+            if good then list[#list + 1] = w else bad = why end
+        end
+        if bad then print(bad) print("Try again.")
+        elseif #list == 0 then print("Type a side, like: top")
+        else inputs = list end
+    end
+    local output
+    while not output do
+        print("RESULTS side?")
+        print("(the chest with the Importer)")
+        write("> ")
+        local w = ((read() or ""):lower():match("%a+")) or ""
+        local good, why = ok(w, false)
+        for _, s in ipairs(inputs) do
+            if s == w then good, why = false, "That's the input side." end
+        end
+        if good then output = w else print(why or "Type a side, like: left") print("Try again.") end
+    end
+    saveSetup(inputs, output)
+    if fs.exists(OUTPUT_FILE) then fs.delete(OUTPUT_FILE) end
+    print("")
+    print("SAVED.")
+    print("Input: " .. table.concat(inputs, ", "))
+    print("Results: " .. output)
+    print("Now run: compressor")
+end
+
+if args[1] == "setup" then
+    runSetup()
+    return
+elseif args[1] == "auto" then
+    if fs.exists(SETUP_FILE) then fs.delete(SETUP_FILE) end
+    if fs.exists(OUTPUT_FILE) then fs.delete(OUTPUT_FILE) end
+    print("Setup cleared. The turtle will guess again.")
+    return
+end
+
 local opts = { recipe = ALL, wait = 5, obsidianBlocks = false, resultsTo = "Auto", upTo = "4x" }
 if #args > 0 then
     for _, s in ipairs(SIDES) do opts[s] = false end

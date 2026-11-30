@@ -160,6 +160,15 @@ Turns cobblestone and cobbled deepslate into All The Compressed blocks, 1x up to
 4. **Empty chest on top**, connected to nothing. Leftover inputs, and anything the turtle doesn't recognise, go there. Without it, they go back into an input chest.
 5. In TurtleOS, pick **Crafter › Compressor** and turn on **Start on boot**.
 
+**Tell it your sides: `compressor setup`.** The easiest way. It lists what the turtle sees on each side, then asks two questions:
+
+1. **INPUT side?** For example `top` for an RS Interface on top. Several are fine: `top left`.
+2. **RESULTS side?** For example `left` for the chest with the RS Importer on it.
+
+It saves your answers and uses them every time, in TurtleOS too. Run `compressor setup` again to change them, or `compressor auto` to go back to guessing.
+
+On every start the turtle also lists what it sees, one side per line ("Top: RS Interface", "Left: chest"). If it can't tell what a chest is for, or something is missing, it stops and says what to place and where, for example "ONLY ONE CHEST: in front. Is that chest input or results? Run: compressor setup".
+
 **Results into a chest with an RS Importer.** Put a plain chest beside the turtle and an RS **Importer on that chest** (not on the turtle: an Importer on the turtle would pull out its inputs too). The turtle puts only finished blocks in that chest, never inputs or unknown items, and the Importer takes them into the network.
 
 - With an Interface or RS Bridge feeding the turtle, **Auto** picks that chest by itself and says "Results go to the chest on the left" (or whichever side).

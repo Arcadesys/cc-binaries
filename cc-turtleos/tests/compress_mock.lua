@@ -505,13 +505,24 @@ expect("no cobble put in the output chest", count(world[3].items, COBBLE) == 0)
 expect("says where results go", logsA1[1] == "Results go to the chest on the left")
 expect("output saved", files["/.compress_output"] == "v2:side:left")
 
--- A2. Only a chest beside (left), nothing below: Auto uses it for results.
-local _, _, logsA2 = run("auto: chest beside only", { [3] = true, top = true }, function()
+-- A2. Only a chest beside (left), nothing below, no Interface: it could
+-- be input or results, so the turtle asks for "compressor setup".
+local okA2, resA2 = run("auto: chest beside only", { [3] = true, top = true }, function()
     world.bottom = nil
     give(COBBLE, 18)
 end)
+expect("one chest: asks for setup", not okA2 and resA2:find("ONLY ONE CHEST", 1, true) ~= nil
+    and resA2:find("compressor setup", 1, true) ~= nil)
+expect("one chest: nothing put in it", next(world[3].items) == nil)
+
+-- A2b. Same, with the chest an RS Importer drains: the exporter feeds the
+-- turtle, and "Output chest side" says where results go.
+local _, _, logsA2b = run("output side set, exporter feeds", { [3] = true, top = true }, function()
+    world.bottom = nil
+    give(COBBLE, 18)
+end, { outputSide = "Left" })
 expect("2 compressed into the chest beside", count(world[3].items, C1) == 2)
-expect("says chest on the left", logsA2[1] == "Results go to the chest on the left")
+expect("says chest on the left", logsA2b[1] == "Results go to the chest on the left")
 expect("side saved", files["/.compress_output"] == "v2:side:left")
 
 -- A3. The output chest beside isn't an input: cobble in it stays put.
@@ -522,7 +533,7 @@ end)
 expect("cobble in the output chest untouched", count(world[1].items, COBBLE) == 64 and count(world[1].items, C1) == 0)
 
 -- A4. The saved side wins over a new chest below.
-run("auto: saved side kept", { [2] = true, top = true }, function()
+run("auto: saved side kept", { [0] = true, [2] = true, top = true }, function()
     files["/.compress_output"] = "v2:side:back"
     give(COBBLE, 9)
 end)
@@ -533,11 +544,14 @@ local okA5, resA5 = run("auto: nowhere for results", { top = true }, function()
     world.bottom = nil
     give(COBBLE, 9)
 end)
-expect("explains where to put a chest", not okA5 and resA5:find("Put a chest below the turtle", 1, true) ~= nil)
+expect("explains where to put a chest", not okA5 and resA5:find("NOWHERE FOR RESULTS", 1, true) ~= nil)
 expect("cobble still safe", everywhere(COBBLE) == 9)
 
 -- 5. Exporter only: no chests, no spare. Leftovers go back to storage.
-run("exporter only", {}, function() give(COBBLE, 100) end)
+local _, _, logsEx = run("exporter only", {}, function() give(COBBLE, 100) end)
+local saidNoInput = false
+for _, l in ipairs(logsEx) do if l == "NO INPUT FOUND." then saidNoInput = true end end
+expect("says no input found", saidNoInput)
 expect("11 compressed", out(C1) == 11)
 expect("leftover cobble back down", out(COBBLE) == 1)
 
@@ -740,11 +754,71 @@ expect("side set: bridge fed it", (net22[COBBLE] or 0) == 0)
 local ok23, res23 = run("output side with no chest", { top = true }, function() end, { outputSide = "Back" })
 expect("no chest there errors", not ok23 and res23:find("no chest there", 1, true) ~= nil)
 
+-- 24. Austen's screen (2026-11-30): only a chest in front, no Interface
+-- seen, and "results in front" saved from the last run. The turtle no
+-- longer guesses: it says what's missing and moves nothing.
+local ok24, res24 = run("only a chest in front, old saved choice", { [0] = true }, function()
+    world.bottom = nil
+    files["/.compress_output"] = "v2:side:front"
+    world[0].items[1] = { name = COBBLE, count = 20 }
+end)
+expect("front only: asks", not ok24 and res24:find("ONLY ONE CHEST: in front", 1, true) ~= nil)
+expect("front only: cobble untouched", count(world[0].items, COBBLE) == 20)
+
+-- 25. Saved setup: input top (an RS Interface), results left (a chest an
+-- RS Importer drains). Used as saved, with no guessing.
+local net25, seen25 = { [COBBLE] = 100 }, {}
+local _, _, logs25 = run("saved setup: interface top, importer chest left", { [3] = true, [1] = true }, function()
+    world.top = newInterface({ [1] = COBBLE }, net25)
+    world.bottom = nil
+    files["/.compress_setup"] = "input=top\noutput=left\n"
+    exporter = importer(3, net25, seen25)
+end, nil, 2)
+expect("setup: 11 compressed", (net25[C1] or 0) + count(world[3].items, C1) == 11)
+expect("setup: only results in the importer chest", seen25[C1] and not seen25[COBBLE])
+expect("setup: right chest left alone", next(world[1].items) == nil)
+local said25 = { using = false, top = false }
+for _, l in ipairs(logs25) do
+    if l == "Using your saved setup." then said25.using = true end
+    if l == "Top: RS Interface" then said25.top = true end
+end
+expect("setup: says it uses the saved setup", said25.using)
+expect("setup: lists what it sees", said25.top)
+
+-- 26. Saved setup, but the Interface on top is gone: a plain message.
+local ok26, res26 = run("saved setup, nothing on top", { [3] = true }, function()
+    world.bottom = nil
+    files["/.compress_setup"] = "input=top\noutput=left\n"
+end)
+expect("setup: says no input on top", not ok26 and res26:find("NO INPUT ON TOP", 1, true) ~= nil)
+files["/.compress_setup"] = nil
+
+-- 27. "compressor setup" asks and saves. Wrong answers are asked again.
+reset({ [3] = true })
+world.top = newInterface({}, {})
+world.bottom = nil
+local answers = { "bottom", "top", "top", "dirt", "left" }
+local shown = {}
+read = function() return table.remove(answers, 1) end
+write = function() end
+local realPrint2 = print
+print = function(t) shown[#shown + 1] = tostring(t) end
+local okS = pcall(assert(realLoadfile(JOB_FILE)), "setup")
+print = realPrint2
+expect("setup ran", okS)
+expect("setup saved", files["/.compress_setup"] == "input=top\noutput=left\n")
+expect("setup used every answer", #answers == 0)
+local sawTop = false
+for _, l in ipairs(shown) do if l == "  Top: RS Interface" then sawTop = true end end
+expect("setup lists the sides", sawTop)
+local okA = pcall(assert(realLoadfile(JOB_FILE)), "auto")
+expect("auto clears setup", okA and files["/.compress_setup"] == nil)
+
 -- 15. No chest below / no crafting table.
 reset({})
 world.bottom = nil
 local ok15, res15 = pcall(loadJob().run, { recipe = "Every recipe", wait = 5 }, {})
-expect("no chest below errors", not ok15 and res15:find("below", 1, true) ~= nil)
+expect("no chest anywhere errors", not ok15 and res15:find("NOWHERE FOR RESULTS", 1, true) ~= nil)
 turtle.craft = nil
 local ok16, res16 = pcall(loadJob().run, { recipe = "Every recipe", wait = 5 }, {})
 expect("no crafting table errors", not ok16 and res16:find("crafting table", 1, true) ~= nil)
