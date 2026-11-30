@@ -44,7 +44,12 @@ local heard={}; local ticks=0
 local sound={play=function(_,at,instrument,volume,pitch) heard[#heard+1]=instrument..':'..pitch end,tick=function() ticks=ticks+1 end}
 local function sounded(name) for _,h in ipairs(heard) do if h==name then return true end end return false end
 local opts={dir=dir,target=t,clock=function() return now end,sound=sound,
- launch=function(item,args) launched[#launched+1]=item.name; return item.name~='pineface' end,
+ launch=function(item,args)
+  launched[#launched+1]=item.name
+  -- Pine Lanes plays a stuck game: it never reads input and ignores terminate.
+  if item.name=='pinelanes' then while true do os.pullEventRaw('never_happens') end end
+  return item.name~='pineface'
+ end,
  pause=function() paused=paused+1 end}
 local co=coroutine.create(function() app.run(opts) end)
 local oldPull,oldTimer=os.pullEventRaw,os.startTimer
@@ -84,7 +89,22 @@ key(keys.left); check(text(16):find('DAILY WORDLE',1,true),'Daily Wordle is the 
 key(keys.left); check(text(16):find('PINE FACE',1,true),'Previous game')
 send('mouse_click',1,25,19); run(.6); send('mouse_click',1,25,19); run(.6)
 eq(launched[2],'pineface','Clicked PLAY'); check(text(18):find('STOPPED',1,true),'Stop reported'); eq(paused,1,'Output held after a failed run')
-send('terminate'); check(coroutine.status(co)=='dead','Terminate leaves the menu')
+-- A stuck game: keys and the frame timer do nothing, the X in the corner always works.
+local exit=require('pinearcade.exit')
+local tw,th=term.getSize()
+key(keys.left); key(keys.left); check(text(16):find('PINE LANES',1,true),'Pine Lanes')
+key(keys.enter); key(keys.enter); eq(launched[3],'pinelanes','Stuck game started')
+key(keys.enter); key(keys.backspace); send('char','q')
+check(coroutine.status(co)=='suspended' and text(16)~=nil,'Still in the stuck game')
+local b=exit.box(tw,th)
+send('mouse_click',1,b.x2,1); run(.6)
+check(text(18):find('LEFT PINE LANES',1,true),'X brought the player back from a stuck game')
+eq(paused,1,'Leaving is not reported as a crash')
+check(os.pullEventRaw~=nil and peripheral.wrap~=nil,'Guard put the APIs back')
+local mb=exit.box(51,19)
+check(text(1):sub(mb.x1,mb.x2):find('X',1,true),'The menu has the same X')
+dump(t,'arcade-51-left')
+send('mouse_click',1,51,1); check(coroutine.status(co)=='dead','The menu X leaves Pine Arcade')
 os.pullEventRaw,os.startTimer=oldPull,oldTimer
 -- Screens at a monitor size, mid-turn and with a card open.
 local render=require('pinearcade.render')

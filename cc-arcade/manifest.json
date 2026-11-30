@@ -83,15 +83,19 @@
     },
     {
      "path": "pinearcade/app.lua",
-     "size": 8536
+     "size": 9129
     },
     {
      "path": "pinearcade/emblems.lua",
      "size": 10201
     },
     {
+     "path": "pinearcade/exit.lua",
+     "size": 7711
+    },
+    {
      "path": "pinearcade/render.lua",
-     "size": 4617
+     "size": 4788
     }
    ]
   },
