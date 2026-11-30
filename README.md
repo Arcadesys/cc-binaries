@@ -190,11 +190,13 @@ For a Mystical Agriculture farm that collects essence in one big chest.
 4. **Put an Infusion Crystal in the chest.** A Master Infusion Crystal never wears out. The turtle takes it out for each Supremium and puts it back. It never sends a crystal into the tube or anywhere else: if anything goes wrong, or you stop the job, everything in the turtle goes back into the chest.
 5. In TurtleOS, pick **Crafter › Essence crafter**. If your chest or tube is on another side, change **Chest is on the** and **Tube is on the**. Turn on **Start on boot**.
 
+**More chests.** Any other chest beside, above or below the turtle is used too: the turtle takes essence from all of them, so 128 Inferium in one chest and 128 in another still make a Supremium. Leftovers go back to the chest they came from. It never takes from the tube side, or from a chest above or below that you picked as an output. To use only the main chest, set **Take essence from** to **main chest only**.
+
 Every 10 seconds (the **Seconds between checks** option) it:
 
 - sends all **Fertilized Essence** into the tube.
 - makes **Supremium** whenever the chest holds 256 Inferium Essence: 256 Inferium, 64 Prudentium, 16 Tertium, 4 Imperium, 1 Supremium. The Supremium goes into the tube (option **Supremium goes to**).
-- crafts **resource essence into items** whenever there is enough for a craft, for example 9 Diamond Essence into 1 Diamond, or 8 Iron Essence into 6 Iron Ingots. The items go into the tube (option **Crafted items go to**). Leftover essence stays in the chest.
+- crafts **resource essence into items** whenever there is enough for a craft, for example 9 Diamond Essence into 1 Diamond, 8 Iron Essence into 6 Iron Ingots, or 8 Refined Obsidian Essence into 2 Mekanism Refined Obsidian Ingots. The items go into the tube (option **Crafted items go to**). Leftover essence stays in the chest.
 
 If the turtle says **Couldn't sort the chest**, it took out the wrong item and stopped instead of guessing. It also stops if nothing is on the tube side, so it never drops items on the ground.
 

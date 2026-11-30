@@ -19,6 +19,7 @@ local GAME = {
     { { "E", "E", "E", "E", "E", "E", "E", "E", "E" }, 3, { E = E("diamond") }, DIAMOND, 1 },
     { { "E", "E", "E", "E", " ", "E", "E", "E", "E" }, 3, { E = E("iron") }, IRON, 6 },
     { { "E", "E", "E", "E", " ", "E", "E", "E", "E" }, 3, { E = "test:foo_essence" }, "test:foo", 2 },
+    { { "E", "E", "E", "E", " ", "E", "E", "E", "E" }, 3, { E = E("refined_obsidian") }, "mekanism:ingot_refined_obsidian", 2 },
 }
 for i = 1, 4 do
     GAME[#GAME + 1] = { { " ", "E", " ", "E", "C", "E", " ", "E", " " }, 3,
@@ -217,6 +218,8 @@ turtle = {
         return true
     end,
     suck = function(n) return suck("front", n) end,
+    suckUp = function(n) return suck("up", n) end,
+    suckDown = function(n) return suck("down", n) end,
     drop = function() return drop("front") end,
     dropUp = function() return drop("up") end,
     dropDown = function() return drop("down") end,
@@ -227,7 +230,21 @@ turtle = {
     turnRight = function() facing = (facing + 1) % DIRS return true end,
 }
 local USER
-fs = { exists = function(p) return p == "/essence_recipes.lua" and USER ~= nil end }
+local files = {}
+fs = {
+    exists = function(p)
+        if p == "/essence_recipes.lua" then return USER ~= nil end
+        return files[p] ~= nil or p == "/.turtleos"
+    end,
+    makeDir = function() end,
+    open = function(p, mode)
+        if mode == "r" then
+            return { readAll = function() return files[p] end, close = function() end }
+        end
+        local buf = ""
+        return { write = function(t) buf = buf .. t end, close = function() files[p] = buf end }
+    end,
+}
 local realLoadfile = loadfile
 loadfile = function(_, m, env) return load(USER, "essence_recipes", m, env) end
 
@@ -244,6 +261,7 @@ end
 local function newWorld(startFacing)
     world = { [3] = newChest(108), [1] = { tube = true } }
     tslots, sel, facing, floor, crystalUses, drops, ground, brokenPush = {}, 1, startFacing or 0, 0, 100, {}, {}, false
+    files = {}
 end
 local function put(slot, name, n) world[3].items[slot] = { name = name, count = n } end
 local function fill(name, n) return addTo(world[3].items, world[3].size, name, n) end
@@ -391,7 +409,7 @@ newWorld()
 put(1, MASTER, 1); put(2, GLASS, 3); put(3, E("diamond"), 9); put(4, INF, 64); put(5, FERT, 10)
 brokenPush = true
 local ok13, res13 = run("chest can't sort, crystal in slot 1")
-expect("stops with a clear message", not ok13 and res13:find("sort the chest", 1, true) ~= nil)
+expect("stops with a clear message", not ok13 and res13:find("Couldn't sort", 1, true) ~= nil)
 
 -- 14. Tube side is empty air: error, nothing thrown on the ground.
 newWorld()
@@ -429,6 +447,52 @@ fill(INF, 512); fill(MASTER, 1); fill(CRYSTAL, 1); fill(E("iron"), 16)
 run("two crystals", nil, 1)
 expect("2 supremium", drops[SUP] == 2)
 expect("normal crystal still in chest", chestHas(CRYSTAL) == 1)
+
+-- 18. Essence spread over several chests: main (left), front, top, bottom.
+newWorld()
+world[0], world.up, world.down = newChest(27), newChest(27), newChest(27)
+fill(INF, 128); fill(E("diamond"), 4)
+addTo(world[0].items, 27, INF, 128); addTo(world[0].items, 27, MASTER, 1)
+addTo(world.up.items, 27, E("diamond"), 14)
+addTo(world.down.items, 27, E("refined_obsidian"), 17)
+run("every chest beside")
+expect("supremium from two chests", drops[SUP] == 1 and chestHas(INF) + count(world[0].items, INF) == 0)
+expect("master crystal back in the front chest", count(world[0].items, MASTER) == 1)
+expect("2 diamonds from main + top", drops[DIAMOND] == 2)
+expect("diamond leftovers stay in a chest", chestHas(E("diamond")) + count(world.up.items, E("diamond")) == 0)
+expect("refined obsidian: 4 ingots from the bottom chest", drops["mekanism:ingot_refined_obsidian"] == 4)
+expect("1 refined obsidian essence left below", count(world.down.items, E("refined_obsidian")) == 1)
+
+-- 19. Main chest only: the other chests are left alone.
+newWorld()
+world[0] = newChest(27)
+fill(E("diamond"), 9)
+addTo(world[0].items, 27, E("diamond"), 18)
+run("main chest only", { extra = "main chest only" })
+expect("only the main chest used", drops[DIAMOND] == 1 and count(world[0].items, E("diamond")) == 18)
+
+-- 20. A chest used for output is never a source.
+newWorld()
+world.up = newChest(27)
+addTo(world.up.items, 27, INF, 256); addTo(world.up.items, 27, MASTER, 1)
+fill(E("diamond"), 9)
+run("output chest is not a source", { supremiumTo = "up" })
+expect("inferium on top untouched", count(world.up.items, INF) == 256 and not drops[SUP])
+expect("crystal on top untouched", count(world.up.items, MASTER) == 1)
+
+-- 21. Reboot after the turtle turned: the saved facing puts it right.
+newWorld()
+world[0] = newChest(27)
+addTo(world[0].items, 27, E("diamond"), 9)
+fill(E("diamond"), 9); fill(MASTER, 1)
+run("first run")
+facing = 1 -- the player (or a crash) left it facing the tube
+files["/.turtleos/essence_facing"] = "1"
+addTo(world[0].items, 27, E("diamond"), 9)
+drops = {}
+run("after a reboot facing the tube")
+expect("crafts again from the front chest", drops[DIAMOND] == 1 and count(world[0].items, E("diamond")) == 0)
+expect("faces the main chest", facing == 3)
 
 -- 11. Run as a program (no TurtleOS): sleep stops it.
 newWorld()

@@ -5,6 +5,9 @@
 --   chest : BESIDE the turtle (left by default). Essence collects here.
 --   tube  : on the other side (right by default): a pipe, tube or
 --           conveyor that takes items away into your storage system.
+--   more  : any other chest beside, above or below the turtle is a source
+--           of essence too (option "Take essence from"), except a side used
+--           for output. Leftovers go back to the chest they came from.
 --
 -- Every few seconds it:
 --   1. sends Fertilized Essence from the chest into the tube.
@@ -44,6 +47,8 @@ local CROSS = { 2, 5, 7, 10 } -- the four cells around the crystal
 local CRYSTAL_SLOT, WORK_SLOT = 6, 16
 local MAX_OUT = 6 * 64 -- room left for results with a full 3x3 grid
 local SIDES = { "front", "right", "back", "left" }
+local STATE_DIR = "/.turtleos"
+local FACING_FILE = STATE_DIR .. "/essence_facing"
 
 -- =====================================================================
 -- RECIPES. Generated from the Mystical Agriculture 1.21 recipe files.
@@ -331,62 +336,148 @@ end
 -- The working part. `io` has log(text), wait(seconds, label), stopping(),
 -- status(text), count(name, n).
 local function newWorker(opts, recipes, io)
-    local turns = (sideIndex(opts.tube) - sideIndex(opts.chest)) % 4
-    if turns == 0 then error("The chest and the tube can't be on the same side", 0) end
-    local chest
-    local facingChest = false
+    local home = sideIndex(opts.chest)
+    local tubeDir = sideIndex(opts.tube)
+    if home == tubeDir then error("The chest and the tube can't be on the same side", 0) end
 
-    local function turn(n)
-        n = n % 4
-        if n == 3 then turtle.turnLeft() return end
-        for _ = 1, n do turtle.turnRight() end
+    -- Which way the turtle faces, counted in right turns from how it was
+    -- placed. Saved before every turn, so a reboot can't lose track.
+    local facing
+    local function saveFacing()
+        if not fs.exists(STATE_DIR) then fs.makeDir(STATE_DIR) end
+        local f = fs.open(FACING_FILE, "w")
+        f.write(tostring(facing))
+        f.close()
     end
+    local function face(dir)
+        while facing ~= dir do
+            if (dir - facing) % 4 == 3 then
+                facing = (facing + 3) % 4
+                saveFacing()
+                turtle.turnLeft()
+            else
+                facing = (facing + 1) % 4
+                saveFacing()
+                turtle.turnRight()
+            end
+        end
+    end
+    local function relative(dir) return SIDES[(dir - facing) % 4 + 1] end
 
-    -- Find the essence chest beside the turtle and face it: the inventory
-    -- holding the most Mystical Agriculture items, then the biggest one.
-    -- This also fixes things after a reboot while facing the tube.
-    local function faceChest()
-        if facingChest then return end
-        local best, bestScore, bestSize
-        for _, side in ipairs(SIDES) do
+    local function isInventory(p) return p ~= nil and p.list ~= nil and p.size ~= nil end
+
+    -- First run with no saved facing: if there's a chest on the side the
+    -- options name, the turtle is still as placed. If not (an older version
+    -- left it facing its chest), the main chest is the side holding the
+    -- most Mystical Agriculture items.
+    if fs.exists(FACING_FILE) then
+        local f = fs.open(FACING_FILE, "r")
+        facing = tonumber(f.readAll()) or 0
+        f.close()
+        facing = facing % 4
+    elseif isInventory(peripheral.wrap(SIDES[home + 1])) then
+        facing = 0
+        saveFacing()
+    else
+        local best, bestScore = nil, -1
+        for i, side in ipairs(SIDES) do
             local p = peripheral.wrap(side)
-            if p and p.list and p.size then
-                local score, size = 0, p.size()
+            if isInventory(p) then
+                local score = 0
                 for _, item in pairs(p.list()) do
                     if item.name:find(MA, 1, true) == 1 then score = score + item.count end
                 end
-                if not best or score > bestScore or (score == bestScore and size > bestSize) then
-                    best, bestScore, bestSize = side, score, size
-                end
+                if score > bestScore then best, bestScore = i - 1, score end
             end
         end
-        if not best then error("No chest beside the turtle", 0) end
-        turn(sideIndex(best))
-        chest = peripheral.wrap("front")
-        facingChest = true
+        if best == nil then error("No chest beside the turtle", 0) end
+        facing = (home - best) % 4
+        saveFacing()
     end
 
-    local function faceTube()
-        if not facingChest then faceChest() end
-        turn(turns)
-        facingChest = false
+    -- A source is a chest the turtle takes essence from: the main chest,
+    -- plus every other chest beside, above or below it, unless the option
+    -- says main only. Never the tube side or a side used for output.
+    local MAIN = { dir = home, label = opts.chest }
+    local sources = { MAIN }
+    
+    -- Face a source; returns its peripheral, its name for pushItems, and
+    -- its suck and drop functions. nil if no inventory is there.
+    local function reach(s)
+        local name, suck, drop
+        if s.dir then
+            face(s.dir)
+            name, suck, drop = "front", turtle.suck, turtle.drop
+        elseif s.label == "top" then
+            name, suck, drop = "top", turtle.suckUp, turtle.dropUp
+        else
+            name, suck, drop = "bottom", turtle.suckDown, turtle.dropDown
+        end
+        local p = peripheral.wrap(name)
+        if not isInventory(p) then return nil end
+        return p, name, suck, drop
     end
 
+    local function findSources()
+        sources = { MAIN }
+        if not reach(MAIN) then error("No chest on the turtle's " .. opts.chest, 0) end
+        if opts.extra == "main chest only" then return end
+        for dir = 0, 3 do
+            if dir ~= home and dir ~= tubeDir and isInventory(peripheral.wrap(relative(dir))) then
+                sources[#sources + 1] = { dir = dir, label = SIDES[dir + 1] }
+            end
+        end
+        for _, v in ipairs({ { "top", "up" }, { "bottom", "down" } }) do
+            local used = opts.supremiumTo == v[2] or opts.craftedTo == v[2]
+            if not used and isInventory(peripheral.wrap(v[1])) then
+                sources[#sources + 1] = { label = v[1] }
+            end
+        end
+    end
+
+    local function faceChest() reach(MAIN) end
+
+    -- Item totals over every source.
     local function chestTotals()
         local t = {}
-        for _, item in pairs(chest.list()) do t[item.name] = (t[item.name] or 0) + item.count end
+        for _, s in ipairs(sources) do
+            local p = peripheral.wrap(s.dir and relative(s.dir) or s.label)
+            if isInventory(p) then
+                for _, item in pairs(p.list()) do t[item.name] = (t[item.name] or 0) + item.count end
+            end
+        end
         return t
     end
 
-    -- Put `slot` back in the chest, waiting while the chest is full.
+    -- Where each turtle slot's items came from, so they go back there.
+    local origin = {}
+
+    -- Put `slot` back into the chest it came from (or the main chest).
+    -- Only ever drops into a real inventory, waiting while it's full.
     local function stash(slot)
-        faceChest()
-        turtle.select(slot)
-        while turtle.getItemCount(slot) > 0 and not turtle.drop() do
-            if io.stopping() then return false end
+        if turtle.getItemCount(slot) == 0 then origin[slot] = nil return true end
+        local targets = { origin[slot] or MAIN }
+        if targets[1] ~= MAIN then targets[2] = MAIN end
+        while true do
+            local any = false
+            for _, s in ipairs(targets) do
+                local p, _, _, drop = reach(s)
+                if p then
+                    any = true
+                    turtle.select(slot)
+                    drop()
+                    if turtle.getItemCount(slot) == 0 then
+                        origin[slot] = nil
+                        faceChest()
+                        return true
+                    end
+                end
+            end
+            reach(MAIN)
+            -- No chest at all: keep the items in the turtle, never drop them.
+            if not any or io.stopping() then return false end
             io.wait(10, "Chest is full")
         end
-        return true
     end
 
     local function stashAll()
@@ -406,13 +497,16 @@ local function newWorker(opts, recipes, io)
         end
         if #slots == 0 then return end
         if where == "chest" then
-            for _, slot in ipairs(slots) do stash(slot) end
+            for _, slot in ipairs(slots) do
+                origin[slot] = MAIN
+                stash(slot)
+            end
             return
         end
         local drop, detect, label = turtle.drop, turtle.detect, "the tube side"
         if where == "up" then drop, detect, label = turtle.dropUp, turtle.detectUp, "top"
         elseif where == "down" then drop, detect, label = turtle.dropDown, turtle.detectDown, "bottom"
-        else faceTube() end
+        else face(tubeDir) end
         if not detect() then
             faceChest()
             error("Nothing on " .. label .. " to take items. Check the sides in the options.", 0)
@@ -423,6 +517,7 @@ local function newWorker(opts, recipes, io)
                 if io.stopping() then break end
                 io.wait(10, "Output is full")
             end
+            if turtle.getItemCount(slot) == 0 then origin[slot] = nil end
         end
         faceChest()
     end
@@ -436,67 +531,75 @@ local function newWorker(opts, recipes, io)
         return t
     end
 
-    -- On an error or a stop: put everything back in the chest, Infusion
-    -- Crystals first, so nothing is left behind or sent anywhere else.
+    -- On an error or a stop: put everything back, Infusion Crystals first,
+    -- so nothing is left behind or sent anywhere else.
     local function returnAll()
-        facingChest = false
-        faceChest()
         for pass = 1, 2 do
             for slot = 1, 16 do
-                if (pass == 1) == isProtected(nameIn(slot)) then
-                    turtle.select(slot)
-                    turtle.drop()
+                if turtle.getItemCount(slot) > 0 and (pass == 1) == isProtected(nameIn(slot)) then
+                    stash(slot)
                 end
             end
         end
+        faceChest()
     end
 
-    -- Take up to `amount` of `name` from the chest into turtle `slot`.
+    -- Take up to `amount` of `name` into turtle `slot`, from any source.
     -- Moves the stack to the chest's first slot, because suck() always
     -- takes from the first slot that has something.
     local function pull(name, amount, slot)
-        faceChest()
         local got = 0
-        for _ = 1, 32 do
-            local want = math.min(amount - got, turtle.getItemSpace(slot))
-            if want <= 0 then break end
-            local list, src = chest.list(), nil
-            for s, item in pairs(list) do
-                if item.name == name and (not src or s < src) then src = s end
-            end
-            if not src then break end
-            if src ~= 1 then
-                local first = list[1]
-                if first and first.name ~= name then
-                    local empty
-                    for s = 2, chest.size() do
-                        if not list[s] then empty = s break end
+        for _, s in ipairs(sources) do
+            local chest, me, suck = reach(s)
+            for _ = 1, 32 do
+                if not chest then break end
+                local want = math.min(amount - got, turtle.getItemSpace(slot))
+                if want <= 0 then break end
+                local list, src = chest.list(), nil
+                for i, item in pairs(list) do
+                    if item.name == name and (not src or i < src) then src = i end
+                end
+                if not src then break end
+                if src ~= 1 then
+                    local first = list[1]
+                    if first and first.name ~= name then
+                        local empty
+                        for i = 2, chest.size() do
+                            if not list[i] then empty = i break end
+                        end
+                        if not empty then error("The " .. s.label .. " chest is full. Empty one slot.", 0) end
+                        chest.pushItems(me, 1, nil, empty)
                     end
-                    if not empty then error("The chest is full. Empty one slot.", 0) end
-                    chest.pushItems("front", 1, nil, empty)
+                    chest.pushItems(me, src, want, 1)
                 end
-                chest.pushItems("front", src, want, 1)
-            end
-            turtle.select(slot)
-            local before = {}
-            for s = 1, 16 do before[s] = { nameIn(s), turtle.getItemCount(s) } end
-            turtle.suck(want)
-            -- Anything that came in but isn't `name` goes straight back.
-            local wrong = false
-            for s = 1, 16 do
-                local n = nameIn(s)
-                if n and n ~= name and (before[s][1] ~= n or turtle.getItemCount(s) > before[s][2]) then
-                    wrong = true
-                    stash(s)
+                turtle.select(slot)
+                local before = {}
+                for i = 1, 16 do before[i] = { nameIn(i), turtle.getItemCount(i) } end
+                suck(want)
+                -- Anything that came in but isn't `name` goes straight back.
+                local wrong = false
+                for i = 1, 16 do
+                    local n = nameIn(i)
+                    if n and n ~= name and (before[i][1] ~= n or turtle.getItemCount(i) > before[i][2]) then
+                        wrong = true
+                        origin[i] = s
+                        stash(i)
+                    end
                 end
+                if wrong then
+                    error("Couldn't sort the " .. s.label .. " chest: it took out the wrong item.", 0)
+                end
+                for i = 1, 16 do
+                    if turtle.getItemCount(i) > before[i][2] then origin[i] = s end
+                end
+                local now = turtle.getItemCount(slot)
+                if now <= before[slot][2] then break end
+                got = got + (now - before[slot][2])
+                chest = reach(s)
             end
-            if wrong then
-                error("Couldn't sort the chest: it took out the wrong item. Is the chest beside the turtle?", 0)
-            end
-            local now = turtle.getItemCount(slot)
-            if now <= before[slot][2] then break end
-            got = got + (now - before[slot][2])
+            if got >= amount then break end
         end
+        faceChest()
         return got
     end
 
@@ -629,7 +732,7 @@ local function newWorker(opts, recipes, io)
     end
 
     local function cycle()
-        faceChest()
+        findSources()
         stashAll()
         local did = false
         if opts.fertilized then did = sendFertilized() or did end
@@ -663,6 +766,7 @@ local job = {
         "3. A tube or pipe into your storage on the turtle's RIGHT.",
         "4. Put an Infusion Crystal (a Master one never wears out) in the chest.",
         "5. Change the sides below if yours are different.",
+        "Other chests beside, above or below it are used too, except the tube side and output sides.",
         "To add recipes, run 'edit /essence_recipes.lua'. See the README.",
     },
     options = {
@@ -670,6 +774,7 @@ local job = {
         { key = "tube", label = "Tube is on the", type = "choice", default = "right", choices = { "right", "left", "front", "back" } },
         { key = "supremiumTo", label = "Supremium goes to", type = "choice", default = "tube", choices = { "tube", "chest", "up", "down" } },
         { key = "craftedTo", label = "Crafted items go to", type = "choice", default = "tube", choices = { "tube", "chest", "up", "down" } },
+        { key = "extra", label = "Take essence from", type = "choice", default = "every chest", choices = { "every chest", "main chest only" } },
         { key = "fertilized", label = "Send Fertilized", type = "bool", default = true },
         { key = "supremium", label = "Make Supremium", type = "bool", default = true },
         { key = "essence", label = "Craft essence", type = "bool", default = true },
