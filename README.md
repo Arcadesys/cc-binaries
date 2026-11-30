@@ -108,12 +108,13 @@ Pick a role, then a job. Each job has a **How to set up** page, options you can 
 | --- | --- |
 | Builder › Arcade console | Builds a 5x4 advanced monitor screen with the computer in the floor under it, three button pedestals 3 blocks in front, and redstone in floor grooves from each button to its own side of the computer |
 | Crafter › Autocrafter | A Crafting Turtle that crafts from a chest whenever it holds enough for a recipe. Comes with Mystical Agriculture essence tier-ups (Inferium to Supremium) and obsidian; add your own grid recipes in `/recipes.lua` |
+| Crafter › Compressor | A Crafting Turtle that turns every 9 cobblestone or cobbled deepslate into a compressed block. Built for Refined Storage (an Exporter feeds it, an Importer takes the results); add more inputs in `/compress_recipes.lua` |
 | Farmer › Crop farm | Harvests ripe wheat, carrots, potatoes and beetroot, replants, and fills empty farmland |
 | Farmer › Sugar cane farm | Cuts cane (or cactus) down to the bottom block so it regrows |
 | Farmer › Tree farm | Chops and replants a 4x4 grid of trees |
 | Miner › Branch miner | Main tunnel with side branches, follows ore veins, tosses stone, places torches, unloads at a chest when full, and resumes after a reboot |
 
-Every moving job drops its output in a chest behind the turtle's start spot and takes fuel from the turtle's inventory or a chest under that spot. The Autocrafter is different: it never moves and needs no fuel. See [Autocrafter setup](#autocrafter-setup) below. Writing a new job: see [`cc-turtleos/agents.md`](./cc-turtleos/agents.md).
+Every moving job drops its output in a chest behind the turtle's start spot and takes fuel from the turtle's inventory or a chest under that spot. The Autocrafter and the Compressor are different: they never move and need no fuel. See [Autocrafter setup](#autocrafter-setup) and [Compressor setup](#compressor-setup) below. Writing a new job: see [`cc-turtleos/agents.md`](./cc-turtleos/agents.md).
 
 ### Autocrafter setup
 
@@ -147,6 +148,36 @@ return {
 ```
 
 A key is an item ID, a tag starting with `#`, or a list of either. Add `keep = "X"` for a tool that stays after crafting, as the Infusion Crystal does. To find an item's ID, turn on advanced tooltips with F3+H and hover over the item. Restart the job after editing so it reads the file again. Obsidian (MA) is also built in: 8 Obsidian Essence in a ring makes 8 Obsidian.
+
+### Compressor setup
+
+Turns 9 cobblestone or cobbled deepslate into 1 compressed block, using the crafting table recipe. Check in JEI first that 9 cobblestone in a crafting table makes a compressed block in your pack.
+
+1. **Make a Crafting Turtle**: craft a turtle together with a crafting table. It needs no fuel.
+2. **Feed it.** Point a Refined Storage **Exporter** at the turtle, filtered to cobblestone and cobbled deepslate. Or put a chest in front of the turtle and export into that chest; the turtle takes from it. The chest is steadier, since the turtle then takes items only when it's ready.
+3. **Output chest below** the turtle. Put an RS **Importer** on it (or make it External Storage) so the compressed blocks go back into the network.
+4. **Optional: an empty chest on top**, connected to nothing. When the turtle holds both cobblestone and deepslate, it parks one there while it crafts the other. Without it, the extra goes out the bottom and comes back through the Exporter.
+5. In TurtleOS, pick **Crafter › Compressor** and turn on **Start on boot**.
+
+Anything in the turtle that isn't an input, including the compressed blocks, goes to the output chest. Leftovers under 9 wait in the turtle for more to arrive.
+
+**Without TurtleOS.** The job file also runs as a program on its own:
+
+```
+wget https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/cc-turtleos/turtleos/strategies/crafter/compress.lua compressor
+compressor
+```
+
+**Adding inputs.** Run `edit /compress_recipes.lua`. Each recipe names only the input, because the crafting table decides the result. `size = 2` means 4 in a 2x2 instead of 9 in a 3x3:
+
+```lua
+return {
+    { name = "Cobble 2x", input = "allthecompressed:cobblestone_1x" }, -- check the ID in JEI
+    { name = "Quartz block", input = "minecraft:quartz", size = 2 },
+}
+```
+
+If one recipe's result is another's input, like compressed cobble into double compressed, the turtle keeps it and crafts again. A recipe that doesn't craft is logged as "didn't craft" and skipped until the job restarts.
 
 ## Testing turtle scripts without Minecraft
 
