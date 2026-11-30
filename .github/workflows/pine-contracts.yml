@@ -29,6 +29,8 @@ jobs:
         run: sudo apt-get update && sudo apt-get install --yes lua${{ matrix.lua }}
       - name: Test harness support
         run: python3 cc-arcade/tools/test_contracts.py --lua lua${{ matrix.lua }} --suite tests/support_contracts.lua
+      - name: Test the Pine Arcade exit guard
+        run: python3 cc-arcade/tools/test_contracts.py --lua lua${{ matrix.lua }} --suite tests/exit_contracts.lua
       - name: Test production module contracts
         run: python3 cc-arcade/tools/test_contracts.py --lua lua${{ matrix.lua }}
       - name: Test production currency and migration

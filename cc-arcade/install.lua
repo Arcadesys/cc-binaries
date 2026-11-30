@@ -8296,6 +8296,7 @@ writeFile('pinearcade/app.lua', [[
 -- computer boots into. The last tile, STARTUP, boots into this menu or into nothing.
 -- Boot changes go through `get boot`, so the installer's saved state stays the truth.
 local render=require('pinearcade.render')
+local exit=require('pinearcade.exit')
 local M={}
 local STATE='.get.json'
 local function readJSON(path)
@@ -8349,10 +8350,11 @@ function M.run(opts)
   return shell.run(path,table.unpack(gameArgs))
  end
  local pause=opts.pause or function()
-  -- Whatever the game printed is still on screen; hold it until a key is pressed.
+  -- Whatever the game printed is still on screen; hold it until a key, click or touch.
   local w,h=term.getSize()
-  term.setCursorPos(1,h); term.setTextColor(colors.yellow); term.write('Press any key to return to the menu')
-  os.pullEventRaw('key')
+  term.setCursorPos(1,h); term.setBackgroundColor(colors.yellow); term.setTextColor(colors.black)
+  term.write(('PRESS A KEY OR TAP TO GO BACK'..(' '):rep(w)):sub(1,w))
+  repeat local e=os.pullEventRaw() until e=='key' or e=='mouse_click' or e=='monitor_touch' or e=='terminate'
  end
  local setBoot=opts.setBoot or function(name)
   -- get.lua prints as it works; keep that off the menu.
@@ -8427,12 +8429,17 @@ function M.run(opts)
    end
   end
   cue('launch')
-  local ok,problem=launch(it,gameArgs)
-  -- A failed run (a crash, or Ctrl+T) keeps its output up until a key is pressed.
+  -- The game runs under the exit guard: an X in its top-right corner (and Ctrl+T) always
+  -- brings the player back here, whatever the game does with its input.
+  local ok,problem=exit.run(function() return launch(it,gameArgs) end,
+   {title=it.title,monitor=monitorName~=nil and it.monitor~=false})
+  local left=ok=='left'
+  -- A crash keeps its output up until a key or touch, so it can be read.
   if not ok and not problem then pause(it) end
   palette.apply(t); t.setBackgroundColor(colors.black); t.clear()
   mode='browse'
-  if problem then say(it.title:upper()..' '..problem)
+  if left then say('LEFT '..it.title:upper())
+  elseif problem then say(it.title:upper()..' '..problem)
   elseif not ok then say(it.title:upper()..' STOPPED') end
  end
  local function press(b)
@@ -8449,6 +8456,7 @@ function M.run(opts)
  end
  local function pointer(x,y)
   local w,h=t.getSize()
+  if exit.hit(w,h,x,y) then return 'EXIT' end
   if y==h then
    for i,s in ipairs(render.slots(w)) do if x>=s.x1 and x<=s.x2 then return ({'LEFT','CENTER','RIGHT'})[i] end end
   elseif mode=='browse' and y>1 and y<h-3 then
@@ -8476,6 +8484,7 @@ function M.run(opts)
    elseif e=='mouse_click' and not monitorName then b=pointer(p2,p3)
    elseif e=='monitor_touch' and p1==monitorName then b=pointer(p2,p3)
    elseif e=='key' or e=='char' or e=='redstone' then b=button(e,p1) end
+   if b=='EXIT' then return end
    if b then
     press(b); draw()
     -- A game takes the screen and its own timers; start ours again afterwards.
@@ -8741,12 +8750,222 @@ end
 return M
 ]])
 
+writeFile('pinearcade/exit.lua', [=[
+-- Pine Arcade's way out of every game: a small X in the top-right corner of the game's
+-- screen that no game can draw over, with Ctrl+T (held) as the keyboard fallback.
+-- M.run(start, opts) runs start() (the game) under that guard:
+--  * The game draws through stand-ins for the computer's screen and for every monitor it
+--    wraps (peripheral.wrap / find hand it the stand-in). Each stand-in puts the X back
+--    after any draw that could cover it, and re-picks the X's colours when the game
+--    changes the palette, so it stays the lightest box with the darkest X.
+--  * A tap or click on the X, or Ctrl+T, asks the game to stop: its next event wait raises
+--    an error, so its own cleanup runs. A game that still keeps going is dropped.
+--  * Afterwards the screen, palettes, monitor text scales and speakers are put back.
+-- The game never receives the tap, click or terminate that asked it to leave.
+local M={}
+M.EXIT='Pine Arcade: left the game'
+M.TRIES=10
+local HEX='0123456789abcdef'
+local function blitColor(c)
+ local i=0; while c>1 do c=c/2; i=i+1 end
+ return HEX:sub(i+1,i+1)
+end
+-- The X: 3 x 1 cells, 5 x 3 on big screens.
+function M.box(w,h)
+ local bw,bh=3,1
+ if w>=60 and h>=24 then bw,bh=5,3 end
+ return {x1=w-bw+1,x2=w,y1=1,y2=bh}
+end
+-- Touches count one cell beyond the drawn box (left and below), so it is easy to hit.
+function M.hit(w,h,x,y)
+ local b=M.box(w,h)
+ return x>=b.x1-1 and y<=b.y2+1
+end
+-- Lightest and darkest colours in the screen's current palette.
+function M.contrast(t)
+ local light,dark=colors.white,colors.black
+ if not t.getPaletteColor then return light,dark end
+ local hi,lo=-1,2
+ for i=0,15 do
+  local r,g,b=t.getPaletteColor(2^i)
+  local l=.2126*r+.7152*g+.0722*b
+  if l>hi then hi,light=l,2^i end
+  if l<lo then lo,dark=l,2^i end
+ end
+ return light,dark
+end
+-- Draw the X, leaving the cursor and colours as they were.
+function M.stamp(t,light,dark)
+ if not light then light,dark=M.contrast(t) end
+ local w,h=t.getSize()
+ local b=M.box(w,h)
+ local cx,cy=t.getCursorPos()
+ local fg,bg=t.getTextColor(),t.getBackgroundColor()
+ local bw=b.x2-b.x1+1
+ local mid=math.floor((b.y1+b.y2)/2)
+ local half=math.floor(bw/2)
+ local f,k=blitColor(dark):rep(bw),blitColor(light):rep(bw)
+ for y=b.y1,b.y2 do
+  local s=y==mid and (' '):rep(half)..'X'..(' '):rep(bw-half-1) or (' '):rep(bw)
+  t.setCursorPos(b.x1,y); t.blit(s,f,k)
+ end
+ t.setCursorPos(cx,cy); t.setTextColor(fg); t.setBackgroundColor(bg)
+end
+-- A stand-in for screen t that keeps the X on top.
+function M.guarded(t)
+ local p={}
+ for k,v in pairs(t) do p[k]=v end
+ local light,dark=M.contrast(t)
+ local function stamp() M.stamp(t,light,dark) end
+ local function always(fn)
+  return function(...) local r=table.pack(fn(...)); stamp(); return table.unpack(r,1,r.n) end
+ end
+ local function nearTop(fn)
+  return function(...)
+   local _,y=t.getCursorPos()
+   local r=table.pack(fn(...))
+   if y<=3 then stamp() end
+   return table.unpack(r,1,r.n)
+  end
+ end
+ for _,k in ipairs({'write','blit','clearLine'}) do if t[k] then p[k]=nearTop(t[k]) end end
+ for _,k in ipairs({'clear','scroll','setTextScale'}) do if t[k] then p[k]=always(t[k]) end end
+ for _,k in ipairs({'setPaletteColor','setPaletteColour'}) do
+  if t[k] then p[k]=function(...) t[k](...); light,dark=M.contrast(t); stamp() end end
+ end
+ stamp()
+ local mt=getmetatable(t)
+ if type(mt)=='table' then setmetatable(p,mt) end
+ return p
+end
+local function savePalette(t)
+ if not t.getPaletteColor then return function() end end
+ local p={}
+ for i=0,15 do p[i]={t.getPaletteColor(2^i)} end
+ return function() for i=0,15 do t.setPaletteColor(2^i,table.unpack(p[i])) end end
+end
+local function isMonitor(name)
+ if peripheral.hasType then return peripheral.hasType(name,'monitor') end
+ return peripheral.getType(name)=='monitor'
+end
+-- The computer's own screen while the game is on a monitor.
+local function guide(t,title)
+ local w,h=t.getSize()
+ t.setBackgroundColor(colors.black); t.clear()
+ local function line(y,text,fg,bg)
+  if y<1 or y>h then return end
+  t.setCursorPos(1,y); t.setBackgroundColor(bg or colors.black); t.setTextColor(fg or colors.white)
+  local pad=math.max(0,math.floor((w-#text)/2))
+  t.write(((' '):rep(pad)..text..(' '):rep(w)):sub(1,w))
+ end
+ local y=math.max(2,math.floor(h/2)-3)
+ line(y,'PLAYING '..(title or 'A GAME'):upper())
+ line(y+1,'ON THE MONITOR')
+ line(y+3,'',colors.black,colors.yellow)
+ line(y+4,'TO LEAVE: TAP THE X',colors.black,colors.yellow)
+ line(y+5,'',colors.black,colors.yellow)
+ line(y+7,'THE X IS IN THE TOP RIGHT CORNER')
+ line(y+8,'OR HOLD CTRL+T')
+end
+-- opts: title, monitor (true when the game is expected on a monitor: the computer's
+-- screen then explains how to leave), clock(). Returns 'left' when the player left,
+-- otherwise what start() returned.
+function M.run(start,opts)
+ opts=opts or {}
+ local home=term.current()
+ local screens={}
+ local monitors={}
+ local function watch(real,name)
+  local s={real=real,name=name,palette=savePalette(real)}
+  if real.getTextScale then local ok,v=pcall(real.getTextScale); if ok then s.scale=v end end
+  if name==nil and opts.monitor then guide(real,opts.title) end
+  s.proxy=M.guarded(real)
+  screens[#screens+1]=s
+  return s
+ end
+ local terminal=watch(home)
+ local pull,wrap,find=os.pullEventRaw,peripheral.wrap,peripheral.find
+ local leaving=false
+ local function restore()
+  os.pullEventRaw,peripheral.wrap,peripheral.find=pull,wrap,find
+ end
+ os.pullEventRaw=function(filter)
+  local ev=table.pack(coroutine.yield(filter))
+  if leaving then error(M.EXIT,0) end
+  return table.unpack(ev,1,ev.n)
+ end
+ peripheral.wrap=function(name)
+  local real=wrap(name)
+  if not real or not isMonitor(name) then return real end
+  monitors[name]=monitors[name] or watch(real,name)
+  return monitors[name].proxy
+ end
+ peripheral.find=function(kind,filter)
+  if kind~='monitor' then return find(kind,filter) end
+  local found={}
+  for _,name in ipairs(peripheral.getNames()) do
+   if isMonitor(name) then
+    local m=peripheral.wrap(name)
+    if m and (not filter or filter(name,m)) then found[#found+1]=m end
+   end
+  end
+  return table.unpack(found)
+ end
+ local function wantsOut(ev)
+  local e=ev[1]
+  if e=='terminate' then return true end
+  if e=='mouse_click' then local w,h=home.getSize(); return M.hit(w,h,ev[3],ev[4]) end
+  if e=='monitor_touch' and monitors[ev[2]] then
+   local w,h=monitors[ev[2]].real.getSize(); return M.hit(w,h,ev[3],ev[4])
+  end
+  return false
+ end
+ local co=coroutine.create(start)
+ local filter,result
+ local function resume(...)
+  local r=table.pack(coroutine.resume(co,...))
+  if coroutine.status(co)=='dead' then result=r else filter=r[2] end
+ end
+ term.redirect(terminal.proxy)
+ local ok,err=pcall(function()
+  resume()
+  while coroutine.status(co)~='dead' and not leaving do
+   local ev=table.pack(pull())
+   if wantsOut(ev) then leaving=true
+   elseif filter==nil or filter==ev[1] then resume(table.unpack(ev,1,ev.n)) end
+  end
+  -- Each resume raises M.EXIT inside the game; a game that catches it gets a few more
+  -- chances to unwind, then is dropped.
+  for _=1,M.TRIES do
+   if coroutine.status(co)=='dead' then break end
+   resume('pinearcade_leave')
+  end
+ end)
+ restore()
+ term.redirect(home)
+ for _,s in ipairs(screens) do
+  local t=s.real
+  pcall(s.palette)
+  if s.scale then pcall(t.setTextScale,s.scale) end
+  t.setBackgroundColor(colors.black); t.setTextColor(colors.white); t.clear(); t.setCursorPos(1,1)
+  if t.setCursorBlink then t.setCursorBlink(false) end
+ end
+ for _,sp in ipairs({find('speaker')}) do if sp.stop then pcall(sp.stop) end end
+ if not ok then error(err,0) end
+ if leaving then return 'left' end
+ if result and result[1] then return table.unpack(result,2,result.n) end
+ return false
+end
+return M
+]=])
+
 writeFile('pinearcade/render.lua', [[
 -- Pine Arcade screen: a Pine3D carousel of emblems on pedestals above three text rows and
 -- the LEFT / CENTER / RIGHT button bar. Camera on -x looking +x; +z is screen right.
 local pine=require('derby.vendor.Pine3D')
 local mesh=require('casino.mesh')
 local emblems=require('pinearcade.emblems')
+local exit=require('pinearcade.exit')
 local M={}
 M.minW,M.minH=26,16
 M.spacing=3.3
@@ -8817,7 +9036,10 @@ function M.new(t,items)
   end
   f:drawObjects(objects); f:drawBuffer()
   line(t,1,' PINE ARCADE',colors.yellow,colors.blue)
-  if v.counter then local c=v.counter..' '; t.setCursorPos(math.max(1,w-#c+1),1); t.setTextColor(colors.white); t.setBackgroundColor(colors.blue); t.write(c) end
+  -- The counter sits left of the X that leaves Pine Arcade (the same X every game gets).
+  local b=exit.box(w,h)
+  if v.counter then local c=v.counter..' '; t.setCursorPos(math.max(1,b.x1-1-#c),1); t.setTextColor(colors.white); t.setBackgroundColor(colors.blue); t.write(c) end
+  exit.stamp(t)
   line(t,h-3,v.title or '',colors.yellow,colors.black,true)
   line(t,h-2,v.subtitle or '',colors.lightGray,colors.black,true)
   line(t,h-1,v.status or '',v.highlight and colors.black or colors.lime,v.highlight and colors.yellow or colors.black,true)
