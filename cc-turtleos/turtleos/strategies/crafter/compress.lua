@@ -19,8 +19,9 @@
 -- stops, or hits an error, it puts everything it holds back into a chest.
 --
 -- To take one kind of item out of a chest, the turtle moves that stack
--- into the chest's first slot and sucks it. So each input chest needs
--- one empty slot.
+-- into the chest's first slot and sucks it. So each input chest needs a
+-- few empty slots: enough to move whatever is in slot 1 out of the way,
+-- 64 at a time (a slot with a stack upgrade can hold hundreds).
 --
 -- Recipes: RECIPES below, plus any in /compress_recipes.lua on the
 -- turtle (that file survives reinstalls and updates):
@@ -286,24 +287,37 @@ local function newCompressor(active, sides, io)
             end
             if not from then return end
             if from ~= 1 then
-                if items[1] then
-                    -- Move whatever is in slot 1 out of the way.
+                -- Clear the first slot completely. Chests with stack
+                -- upgrades hold hundreds in one slot but move only a stack
+                -- (64) at a time, so keep going until it's empty.
+                for _ = 1, 64 do
+                    local first = items[1]
+                    if not first or first.name == name then break end
                     local empty
                     for k = 2, c.size() do
                         if not items[k] then empty = k break end
                     end
                     if not empty then
-                        warnOnce("The " .. side .. " chest needs one empty slot")
+                        warnOnce("The " .. side .. " chest is full. Empty a few slots.")
                         return
                     end
-                    if (c.pushItems(at, 1, nil, empty) or 0) == 0 then
+                    if (c.pushItems(at, 1, nil, empty) or 0) == 0 then break end
+                    items = c.list()
+                end
+                if items[1] and items[1].name ~= name then
+                    warnOnce("Couldn't clear the first slot of the " .. side .. " chest. Empty a few slots.")
+                    return
+                end
+                if not items[1] then
+                    from = nil
+                    for k, item in pairs(items) do
+                        if item.name == name and (not from or k < from) then from = k end
+                    end
+                    if not from then return end
+                    if (c.pushItems(at, from, nil, 1) or 0) == 0 then
                         warnOnce("Couldn't sort the " .. side .. " chest")
                         return
                     end
-                end
-                if (c.pushItems(at, from, nil, 1) or 0) == 0 then
-                    warnOnce("Couldn't sort the " .. side .. " chest")
-                    return
                 end
             end
             local first = c.list()[1]

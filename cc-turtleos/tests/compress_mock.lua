@@ -30,7 +30,9 @@ local WORTH = {
 -- World: chests by direction (0 = the turtle's home front, then clockwise),
 -- plus "top" and "bottom".
 local world, tslots, sel, facing, floor, exporter, files
-local function newChest(size) return { size = size or 27, items = {} } end
+-- `limit` is how many fit in one slot (stack upgrades raise it). Moves
+-- between slots carry at most 64 at a time, like such chests.
+local function newChest(size, limit) return { size = size or 27, items = {}, limit = limit or 64 } end
 local function addTo(list, size, name, n, first)
     local order = {}
     if first then order[#order + 1] = first end
@@ -68,12 +70,12 @@ peripheral = {
         function p.pushItems(to, from, limit, toSlot)
             local d = chestAt(to); assert(d, "no inventory " .. tostring(to))
             local s = c.items[from]; if not s then return 0 end
-            local n = math.min(limit or s.count, s.count)
+            local n = math.min(limit or 64, s.count, 64)
             local moved
             if toSlot then
                 local t = d.items[toSlot]
                 if t and t.name ~= s.name then return 0 end
-                local k = math.min(n, MAX - (t and t.count or 0))
+                local k = math.min(n, d.limit - (t and t.count or 0))
                 if not t then d.items[toSlot] = { name = s.name, count = 0 }; t = d.items[toSlot] end
                 t.count = t.count + k
                 moved = k
@@ -89,7 +91,9 @@ peripheral = {
 local function suck(side, n)
     tick()
     local c = chestAt(side); if not c then return false end
-    for i = 1, c.size do
+    local from, to, by = 1, c.size, 1
+    if c.weird then from, to, by = c.size, 1, -1 end -- takes the last slot
+    for i = from, to, by do
         local s = c.items[i]
         if s then
             local k = math.min(n or MAX, s.count)
@@ -292,8 +296,41 @@ local _, _, logs4 = run("full chest", { [0] = true, top = true }, function()
     world[0].items[1] = { name = DIAMOND, count = 1 }
     world[0].items[2] = { name = COBBLE, count = 64 }
 end)
-expect("logs empty slot", logs4[1] and logs4[1]:find("empty slot", 1, true) ~= nil)
+expect("logs empty slots", logs4[1] and logs4[1]:find("Empty a few slots", 1, true) ~= nil)
 expect("nothing taken", count(world[0].items, COBBLE) == 64 and out(C1) == 0)
+
+-- 4b. A chest with stack upgrades: 403 dirt in slot 1, which moves 64
+-- at a time; cobble further down.
+run("403 in slot 1", { [3] = true, top = true }, function()
+    world[3] = newChest(27, 1024)
+    world[3].items[1] = { name = DIRT, count = 403 }
+    world[3].items[9] = { name = COBBLE, count = 300 }
+end, nil, 3)
+expect("slot 1 cleared 64 at a time", count(world[3].items, DIRT) == 403 and
+    (not world[3].items[1] or world[3].items[1].name ~= DIRT))
+expect("cobble compressed from big chest", out(C1) >= 33)
+
+-- 4c. Same chest without enough empty slots: takes nothing.
+local _, _, logs4c = run("403 in slot 1, chest too full", { [3] = true, top = true }, function()
+    world[3] = newChest(4, 1024)
+    world[3].items[1] = { name = DIRT, count = 403 }
+    world[3].items[2] = { name = DIAMOND, count = 1 }
+    world[3].items[4] = { name = COBBLE, count = 300 }
+end)
+local saidFull = false
+for _, l in ipairs(logs4c) do if l:find("Empty a few slots", 1, true) then saidFull = true end end
+expect("says empty a few slots", saidFull)
+expect("took no cobble", count(world[3].items, COBBLE) == 300 and out(C1) == 0)
+
+-- 4d. A chest whose suck() takes the wrong slot: the wrong item goes
+-- straight back, and nothing else is taken.
+run("suck takes the wrong slot", { [1] = true, top = true }, function()
+    world[1].weird = true
+    world[1].items[2] = { name = COBBLE, count = 64 }
+    world[1].items[20] = { name = DIAMOND, count = 2 }
+end)
+expect("diamond back in its chest", count(world[1].items, DIAMOND) == 2)
+expect("turtle empty", next(tslots) == nil)
 
 -- 5. Exporter only: no chests, no spare. Leftovers go back to storage.
 run("exporter only", {}, function() give(COBBLE, 100) end)
