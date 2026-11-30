@@ -1170,7 +1170,7 @@
    "description": "Factory and TurtleOS turtle automation (turtles only)",
    "required": false,
    "turtle": true,
-   "size": 655743,
+   "size": 667161,
    "files": [
     {
      "src": "cc-factory/factory.lua",
@@ -1526,6 +1526,11 @@
      "src": "cc-turtleos/turtleos/strategies/builder/arcade_console.lua",
      "dest": "/pkg/turtleos/strategies/builder/arcade_console.lua",
      "size": 9289
+    },
+    {
+     "src": "cc-turtleos/turtleos/strategies/crafter/autocraft.lua",
+     "dest": "/pkg/turtleos/strategies/crafter/autocraft.lua",
+     "size": 11418
     },
     {
      "src": "cc-turtleos/turtleos/strategies/farmer/crops.lua",

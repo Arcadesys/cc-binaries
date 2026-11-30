@@ -107,12 +107,44 @@ Pick a role, then a job. Each job has a **How to set up** page, options you can 
 | Job | What it does |
 | --- | --- |
 | Builder › Arcade console | Builds a 5x4 advanced monitor screen with the computer in the floor under it, three button pedestals 3 blocks in front, and redstone in floor grooves from each button to its own side of the computer |
+| Crafter › Autocrafter | A Crafting Turtle that crafts from a chest whenever it holds enough for a recipe. Comes with Mystical Agriculture obsidian; add your own grid recipes in `/recipes.lua` |
 | Farmer › Crop farm | Harvests ripe wheat, carrots, potatoes and beetroot, replants, and fills empty farmland |
 | Farmer › Sugar cane farm | Cuts cane (or cactus) down to the bottom block so it regrows |
 | Farmer › Tree farm | Chops and replants a 4x4 grid of trees |
 | Miner › Branch miner | Main tunnel with side branches, follows ore veins, tosses stone, places torches, unloads at a chest when full, and resumes after a reboot |
 
-Every job drops its output in a chest behind the turtle's start spot and takes fuel from the turtle's inventory or a chest under that spot. Writing a new job: see [`cc-turtleos/agents.md`](./cc-turtleos/agents.md).
+Every moving job drops its output in a chest behind the turtle's start spot and takes fuel from the turtle's inventory or a chest under that spot. The Autocrafter is different: it never moves and needs no fuel. See [Autocrafter setup](#autocrafter-setup) below. Writing a new job: see [`cc-turtleos/agents.md`](./cc-turtleos/agents.md).
+
+### Autocrafter setup
+
+Use this when a storage system won't autocraft something, but the recipe works in a plain crafting table. It only does crafting-grid recipes. It can't run machines or the Mystical Agriculture Infusion Altar.
+
+1. **Make a Crafting Turtle**: craft a turtle together with a crafting table. It needs no fuel.
+2. **Input chest in front** of the turtle. Pipe, transport or export the ingredients into it.
+3. **Empty chest on top** of the turtle. Connect nothing to it. A turtle can't pick one item out of a chest, so it moves each ingredient into this chest first and then takes it into the right crafting slot.
+4. **Output chest below** the turtle. Pull the results out of it.
+5. In TurtleOS, pick **Crafter › Autocrafter**, choose a recipe (or **Every recipe**), and turn on **Start on boot**.
+
+It checks the input chest every few seconds (the **Seconds between checks** option) and crafts up to **Crafts at a time** batches at once. If a recipe doesn't craft, the turtle puts the items back, logs "didn't craft", and skips that recipe until it restarts.
+
+**Adding recipes.** Run `edit /recipes.lua` on the turtle. This file isn't touched when you reinstall. Copy the shape from JEI, one string per row, with a space for an empty cell:
+
+```lua
+return {
+    {
+        name = "Obsidian (MA)",   -- shown in the Recipe option; keep it short
+        pattern = { "EEE", "E E", "EEE" },
+        key = { E = "mysticalagriculture:obsidian_essence" },
+    },
+    {
+        name = "Iron block",
+        pattern = { "III", "III", "III" },
+        key = { I = "#c:ingots/iron" },   -- a tag, starting with #
+    },
+}
+```
+
+A key is an item ID, a tag starting with `#`, or a list of either. To find an item's ID, turn on advanced tooltips with F3+H and hover over the item. Restart the job after editing so it reads the file again. Obsidian (MA) is built in: 8 Obsidian Essence in a ring makes 8 Obsidian.
 
 ## Testing turtle scripts without Minecraft
 
