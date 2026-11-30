@@ -7,7 +7,8 @@
 --   inputs : chests or Refined Storage Interfaces on any of its four
 --            sides (front, left, right, back; each can be switched off),
 --            and items an RS Exporter pushes straight into the turtle.
---            An Interface can't be sorted: set its filter to only the
+--            An Interface can also sit ON TOP, with the turtle right under
+--            it. An Interface can't be sorted: set its filter to only the
 --            inputs, and the turtle takes whatever it hands out first.
 --   output : a chest BELOW the turtle (pull results out of it with an RS
 --            Importer), or back into the Interface ("Results go to").
@@ -192,6 +193,12 @@ local function newCompressor(active, sides, io, resultsTo)
     local hasBelow = peripheral.wrap(OUTPUT) ~= nil
     local spare = peripheral.wrap(SPARE)
     local hasSpare = isChest(spare)
+    -- An Interface on top (the turtle right under it) is an input, not a
+    -- spare chest.
+    if hasSpare and isInterface(SPARE) then
+        hasSpare = false
+        interfaces[#interfaces + 1] = SPARE
+    end
     -- Where inputs can come from: the input chests, then the spare chest
     -- (inputs parked there earlier).
     local sources = {}
@@ -214,9 +221,13 @@ local function newCompressor(active, sides, io, resultsTo)
 
     -- Put the selected slot into the chest in front (facing `side`).
     local function dropInto(side, slot)
-        face(turnsFor[side])
         turtle.select(slot)
-        turtle.drop()
+        if side == SPARE then
+            turtle.dropUp()
+        else
+            face(turnsFor[side])
+            turtle.drop()
+        end
         return turtle.getItemCount(slot) == 0
     end
 
@@ -385,8 +396,12 @@ local function newCompressor(active, sides, io, resultsTo)
                 for slot = 1, 16 do held = held + turtle.getItemCount(slot) end
                 local slot = freeSlot()
                 if held >= 9 * 64 or not slot then break end
-                face(turnsFor[side])
-                local c = peripheral.wrap("front")
+                local at, suck, drop = SPARE, turtle.suckUp, turtle.dropUp
+                if side ~= SPARE then
+                    face(turnsFor[side])
+                    at, suck, drop = "front", turtle.suck, turtle.drop
+                end
+                local c = peripheral.wrap(at)
                 if not isChest(c) then break end
                 local items, first = c.list(), nil
                 for k in pairs(items) do
@@ -396,18 +411,18 @@ local function newCompressor(active, sides, io, resultsTo)
                 local name = items[first].name
                 if not inputs[name] then
                     if not results[name] then
-                        warnOnce("The Interface on the " .. side .. " hands out " .. name
+                        warnOnce("The Interface " .. (side == SPARE and "above" or "on the " .. side) .. " hands out " .. name
                             .. ". Set its filter to only the inputs.")
                     end
                     break
                 end
                 turtle.select(slot)
-                turtle.suck()
+                suck()
                 local got = nameIn(slot)
                 if not got then break end
                 if not inputs[got] then
                     -- Not what it listed: put it straight back.
-                    turtle.drop()
+                    drop()
                     break
                 end
             end
@@ -579,6 +594,7 @@ local function newCompressor(active, sides, io, resultsTo)
         putBack = putBack,
         chests = chests,
         interfaces = interfaces,
+        interfaceAbove = interfaces[#interfaces] == SPARE,
         hasSpare = hasSpare,
     }
 end
@@ -593,7 +609,7 @@ local job = {
     description = "Needs a Crafting Turtle. Gathers cobblestone (and other inputs) from chests and Refined Storage Interfaces on its sides, crafts every 9 into the compressed block, and sends it to the chest below or back into the Interface. Comes with cobblestone, cobbled deepslate and Mekanism Refined Obsidian; add more in /compress_recipes.lua. It only moves items it knows.",
     setup = {
         "1. Make a Crafting Turtle: craft a turtle with a crafting table. It needs no fuel. It turns but never moves.",
-        "2. Inputs: chests or RS Interfaces on any side (front, left, right, back). Leave a few empty slots in each chest. Set the Interface filter to only the inputs, and leave it one free slot.",
+        "2. Inputs: chests or RS Interfaces on any side (front, left, right, back), or an Interface on top. Leave a few empty slots in each chest. Set the Interface filter to only the inputs, and leave it one free slot.",
         "3. Results go to a chest BELOW (with an RS Importer), or back into the Interface: see 'Results go to'.",
         "4. Put an EMPTY chest ON TOP, connected to nothing. Leftovers and unknown items go there.",
         "5. In JEI, check that 9 cobblestone in a crafting table makes a compressed block.",
@@ -650,7 +666,7 @@ local job = {
             error("No RS Interface beside the turtle. Set 'Results go to' to 'Chest below'.", 0)
         end
         if #c.chests == 0 and #c.interfaces == 0 then ctx.log("No input chest: waiting for an exporter") end
-        if not c.hasSpare then ctx.log("No chest on top: leftovers go to an input chest") end
+        if not c.hasSpare and not c.interfaceAbove then ctx.log("No chest on top: leftovers go to an input chest") end
 
         local ok, err = pcall(function()
             ctx.status("Waiting for items")

@@ -411,6 +411,37 @@ expect("compressed block kept in the spare chest", count(world.top.items, C1) ==
 local okI5, resI5 = run("no interface", { top = true }, function() end, { resultsTo = "Interface" })
 expect("errors without an interface", not okI5 and resI5:find("No RS Interface", 1, true) ~= nil)
 
+-- I6. Austen's layout: the turtle right under an Interface; chest below.
+local net6 = { [COBBLE] = 300, [NUGGET] = 50 }
+run("interface above, chest below", { top = true }, function()
+    world.top = newInterface({ [1] = COBBLE, [2] = NUGGET }, net6)
+end, nil, 3)
+expect("33 cobble compressed", out(C1) == 33)
+expect("5 ingots made", out(INGOT) == 5)
+expect("leftovers back in the network", next(tslots) == nil and net6[COBBLE] + count(world.top.items, COBBLE) == 3)
+
+-- I7. Under an Interface, results back into it, nothing else around.
+local net7 = { [COBBLE] = 100, [DEEP] = 20 }
+run("interface above, results into it", { top = true }, function()
+    world.top = newInterface({ [1] = COBBLE, [2] = DEEP }, net7)
+    world.bottom = nil
+end, { resultsTo = "Interface" }, 3)
+expect("11 cobble compressed into the network", net7[C1] == 11)
+expect("2 deepslate compressed into the network", net7[DEEP1] == 2)
+expect("turtle empty", next(tslots) == nil)
+
+-- I8. Under an Interface, an exporter pushes dirt in: it is never sent
+-- into the network or dropped; it waits in the turtle.
+local net8 = { [COBBLE] = 18 }
+local _, _, logsI8 = run("interface above, unknown item", { top = true }, function()
+    world.top = newInterface({ [1] = COBBLE }, net8)
+    give(DIRT, 3)
+end)
+expect("dirt not in the network", (net8[DIRT] or 0) == 0 and count(tslots, DIRT) == 3)
+local saidStuck = false
+for _, l in ipairs(logsI8) do if l:find("dirt", 1, true) then saidStuck = true end end
+expect("says the dirt is stuck", saidStuck)
+
 -- 5. Exporter only: no chests, no spare. Leftovers go back to storage.
 run("exporter only", {}, function() give(COBBLE, 100) end)
 expect("11 compressed", out(C1) == 11)
