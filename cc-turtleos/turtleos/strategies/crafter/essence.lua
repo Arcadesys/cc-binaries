@@ -17,9 +17,15 @@
 --   3. crafts resource essence into its item (9 diamond essence -> 1
 --      diamond) whenever there is enough, and sends the items out.
 --
--- To pick one stack out of the chest, it moves that stack to the chest's
--- first slot (pushItems within the chest) and sucks it. So the chest
--- needs ONE empty slot.
+--   buffer: a small EMPTY chest beside the turtle, connected to nothing.
+--           The turtle finds it (the first empty chest beside, above or
+--           below it) and saves the side in /.turtleos/essence_buffer.
+--           A turtle can't pick one item out of a chest: suck() takes
+--           whatever the chest offers, and big chests with stack upgrades
+--           don't keep slot order. So the chest pushes the exact stack
+--           into the buffer (pushItems), and the turtle sucks the buffer.
+--           Items going back travel the same way. The buffer is always
+--           left empty.
 --
 -- Recipes: the RECIPES table below (from the Mystical Agriculture 1.21
 -- recipe files) plus /essence_recipes.lua on the turtle, which survives
@@ -49,6 +55,7 @@ local MAX_OUT = 6 * 64 -- room left for results with a full 3x3 grid
 local SIDES = { "front", "right", "back", "left" }
 local STATE_DIR = "/.turtleos"
 local FACING_FILE = STATE_DIR .. "/essence_facing"
+local BUFFER_FILE = STATE_DIR .. "/essence_buffer"
 
 -- =====================================================================
 -- RECIPES. Generated from the Mystical Agriculture 1.21 recipe files.
@@ -395,54 +402,133 @@ local function newWorker(opts, recipes, io)
         saveFacing()
     end
 
-    -- A source is a chest the turtle takes essence from: the main chest,
-    -- plus every other chest beside, above or below it, unless the option
-    -- says main only. Never the tube side or a side used for output.
-    local MAIN = { dir = home, label = opts.chest }
-    local sources = { MAIN }
-    
-    -- Face a source; returns its peripheral, its name for pushItems, and
-    -- its suck and drop functions. nil if no inventory is there.
-    local function reach(s)
-        local name, suck, drop
-        if s.dir then
-            face(s.dir)
-            name, suck, drop = "front", turtle.suck, turtle.drop
-        elseif s.label == "top" then
-            name, suck, drop = "top", turtle.suckUp, turtle.dropUp
-        else
-            name, suck, drop = "bottom", turtle.suckDown, turtle.dropDown
+    -- Places around the turtle: { dir = 0..3 } beside it (counted from how
+    -- it was placed), or { v = "top" / "bottom" }.
+    local function placeOf(side)
+        if side == "top" or side == "bottom" then return { v = side, label = side } end
+        return { dir = sideIndex(side), label = side }
+    end
+    local function nameOf(p) return p.v or relative(p.dir) end
+    local function wrapAt(p)
+        local w = peripheral.wrap(nameOf(p))
+        if isInventory(w) then return w end
+    end
+    local function same(a, b) return a.v == b.v and a.dir == b.dir end
+
+    local MAIN, TUBE = placeOf(opts.chest), placeOf(opts.tube)
+    local function isOutput(p)
+        for _, out in ipairs({ opts.supremiumTo, opts.craftedTo }) do
+            if (out == "up" and p.v == "top") or (out == "down" and p.v == "bottom") then return true end
         end
-        local p = peripheral.wrap(name)
-        if not isInventory(p) then return nil end
-        return p, name, suck, drop
+        return false
     end
 
+    -- The buffer chest: the side the options name, or else the side saved
+    -- in /.turtleos/essence_buffer, or else the first EMPTY chest found
+    -- beside the turtle (then above, then below). The find is saved.
+    local function findBuffer()
+        if opts.buffer and opts.buffer ~= "find it" then return placeOf(opts.buffer) end
+        local function usable(p) return not same(p, MAIN) and not same(p, TUBE) and not isOutput(p) end
+        if fs.exists(BUFFER_FILE) then
+            local f = fs.open(BUFFER_FILE, "r")
+            local side = f.readAll()
+            f.close()
+            if sideIndex(side) or side == "top" or side == "bottom" then
+                local p = placeOf(side)
+                if usable(p) and wrapAt(p) then return p end
+            end
+        end
+        local candidates = {}
+        for dir = 0, 3 do candidates[#candidates + 1] = { dir = dir, label = SIDES[dir + 1] } end
+        candidates[#candidates + 1] = { v = "top", label = "top" }
+        candidates[#candidates + 1] = { v = "bottom", label = "bottom" }
+        for _, p in ipairs(candidates) do
+            local w = usable(p) and wrapAt(p)
+            if w and next(w.list()) == nil then
+                if not fs.exists(STATE_DIR) then fs.makeDir(STATE_DIR) end
+                local f = fs.open(BUFFER_FILE, "w")
+                f.write(p.label)
+                f.close()
+                io.log("Buffer chest: " .. p.label)
+                return p
+            end
+        end
+        error("Put an EMPTY chest beside the turtle, connected to nothing (the buffer)", 0)
+    end
+    local BUFFER = findBuffer()
+    if same(BUFFER, MAIN) or same(BUFFER, TUBE) then
+        error("The buffer chest needs a side of its own", 0)
+    end
+    if isOutput(BUFFER) then error("The buffer chest can't also be an output", 0) end
+
+    -- The turtle's own drop and suck toward a place (turning for sides).
+    local function dropTo(p)
+        if p.v == "top" then return turtle.dropUp() elseif p.v == "bottom" then return turtle.dropDown() end
+        face(p.dir)
+        return turtle.drop()
+    end
+    local function suckFrom(p, n)
+        if p.v == "top" then return turtle.suckUp(n) elseif p.v == "bottom" then return turtle.suckDown(n) end
+        face(p.dir)
+        return turtle.suck(n)
+    end
+    local function rest() face(home) end
+
+    -- The buffer: a small EMPTY chest connected to nothing. A turtle can't
+    -- pick one item out of a chest (suck takes whatever the chest offers,
+    -- and big chests with stack upgrades don't keep slot order), so the
+    -- chest pushes the exact stack into the buffer and the turtle sucks
+    -- the buffer, which holds nothing else.
+    local buffer
+    local function needBuffer()
+        buffer = wrapAt(BUFFER)
+        if not buffer then
+            error("Put an EMPTY chest on the turtle's " .. BUFFER.label .. " (the buffer)", 0)
+        end
+        return buffer
+    end
+
+    -- Push everything in the buffer to `to` (then the main chest).
+    -- Returns true when the buffer is empty.
+    local function emptyBuffer(to)
+        needBuffer()
+        for _, target in ipairs({ to or MAIN, MAIN }) do
+            if wrapAt(target) then
+                local name = nameOf(target)
+                for slot in pairs(buffer.list()) do buffer.pushItems(name, slot) end
+            end
+        end
+        return next(buffer.list()) == nil
+    end
+
+    -- A source is a chest the turtle takes essence from: the main chest,
+    -- plus every other chest beside, above or below it, unless the option
+    -- says main only. Never the tube, the buffer, or an output side.
+    local sources = { MAIN }
     local function findSources()
+        needBuffer()
+        if not wrapAt(MAIN) then error("No chest on the turtle's " .. opts.chest, 0) end
         sources = { MAIN }
-        if not reach(MAIN) then error("No chest on the turtle's " .. opts.chest, 0) end
         if opts.extra == "main chest only" then return end
         for dir = 0, 3 do
-            if dir ~= home and dir ~= tubeDir and isInventory(peripheral.wrap(relative(dir))) then
-                sources[#sources + 1] = { dir = dir, label = SIDES[dir + 1] }
+            local p = { dir = dir, label = SIDES[dir + 1] }
+            if not same(p, MAIN) and not same(p, TUBE) and not same(p, BUFFER) and wrapAt(p) then
+                sources[#sources + 1] = p
             end
         end
         for _, v in ipairs({ { "top", "up" }, { "bottom", "down" } }) do
+            local p = { v = v[1], label = v[1] }
             local used = opts.supremiumTo == v[2] or opts.craftedTo == v[2]
-            if not used and isInventory(peripheral.wrap(v[1])) then
-                sources[#sources + 1] = { label = v[1] }
-            end
+            if not used and not same(p, BUFFER) and wrapAt(p) then sources[#sources + 1] = p end
         end
     end
-
-    local function faceChest() reach(MAIN) end
 
     -- Item totals over every source.
     local function chestTotals()
         local t = {}
         for _, s in ipairs(sources) do
-            local p = peripheral.wrap(s.dir and relative(s.dir) or s.label)
-            if isInventory(p) then
+            local p = wrapAt(s)
+            if p then
                 for _, item in pairs(p.list()) do t[item.name] = (t[item.name] or 0) + item.count end
             end
         end
@@ -452,32 +538,29 @@ local function newWorker(opts, recipes, io)
     -- Where each turtle slot's items came from, so they go back there.
     local origin = {}
 
-    -- Put `slot` back into the chest it came from (or the main chest).
-    -- Only ever drops into a real inventory, waiting while it's full.
+    -- Put `slot` back into the chest it came from (or the main chest), by
+    -- way of the buffer. If the chests are full, the items come back into
+    -- the turtle and it waits: nothing is ever left in the buffer.
     local function stash(slot)
-        if turtle.getItemCount(slot) == 0 then origin[slot] = nil return true end
-        local targets = { origin[slot] or MAIN }
-        if targets[1] ~= MAIN then targets[2] = MAIN end
-        while true do
-            local any = false
-            for _, s in ipairs(targets) do
-                local p, _, _, drop = reach(s)
-                if p then
-                    any = true
+        while turtle.getItemCount(slot) > 0 do
+            needBuffer()
+            if next(buffer.list()) == nil or emptyBuffer(MAIN) then
+                turtle.select(slot)
+                dropTo(BUFFER)
+                if not emptyBuffer(origin[slot] or MAIN) then
                     turtle.select(slot)
-                    drop()
-                    if turtle.getItemCount(slot) == 0 then
-                        origin[slot] = nil
-                        faceChest()
-                        return true
+                    for _ = 1, 16 do
+                        if next(buffer.list()) == nil or not suckFrom(BUFFER) then break end
                     end
                 end
+                rest()
             end
-            reach(MAIN)
-            -- No chest at all: keep the items in the turtle, never drop them.
-            if not any or io.stopping() then return false end
+            if turtle.getItemCount(slot) == 0 then break end
+            if io.stopping() then return false end
             io.wait(10, "Chest is full")
         end
+        origin[slot] = nil
+        return true
     end
 
     local function stashAll()
@@ -506,9 +589,9 @@ local function newWorker(opts, recipes, io)
         local drop, detect, label = turtle.drop, turtle.detect, "the tube side"
         if where == "up" then drop, detect, label = turtle.dropUp, turtle.detectUp, "top"
         elseif where == "down" then drop, detect, label = turtle.dropDown, turtle.detectDown, "bottom"
-        else face(tubeDir) end
+        else face(TUBE.dir) end
         if not detect() then
-            faceChest()
+            rest()
             error("Nothing on " .. label .. " to take items. Check the sides in the options.", 0)
         end
         for _, slot in ipairs(slots) do
@@ -519,7 +602,7 @@ local function newWorker(opts, recipes, io)
             end
             if turtle.getItemCount(slot) == 0 then origin[slot] = nil end
         end
-        faceChest()
+        rest()
     end
 
     -- Slots holding exactly `name`, for sendOut.
@@ -541,65 +624,53 @@ local function newWorker(opts, recipes, io)
                 end
             end
         end
-        faceChest()
+        rest()
     end
 
-    -- Take up to `amount` of `name` into turtle `slot`, from any source.
-    -- Moves the stack to the chest's first slot, because suck() always
-    -- takes from the first slot that has something.
+    -- Take up to `amount` of `name` into turtle `slot`, from any source:
+    -- the chest pushes that exact stack into the buffer, the turtle sucks it.
     local function pull(name, amount, slot)
+        needBuffer()
+        if next(buffer.list()) ~= nil and not emptyBuffer(MAIN) then
+            error("The buffer chest isn't empty and the main chest is full", 0)
+        end
         local got = 0
         for _, s in ipairs(sources) do
-            local chest, me, suck = reach(s)
-            for _ = 1, 32 do
-                if not chest then break end
-                local want = math.min(amount - got, turtle.getItemSpace(slot))
-                if want <= 0 then break end
-                local list, src = chest.list(), nil
-                for i, item in pairs(list) do
-                    if item.name == name and (not src or i < src) then src = i end
-                end
-                if not src then break end
-                if src ~= 1 then
-                    local first = list[1]
-                    if first and first.name ~= name then
-                        local empty
-                        for i = 2, chest.size() do
-                            if not list[i] then empty = i break end
+            local chest = wrapAt(s)
+            if chest then
+                for i, item in pairs(chest.list()) do
+                    local want = math.min(amount - got, turtle.getItemSpace(slot))
+                    if want <= 0 then break end
+                    if item.name == name then
+                        local moved = chest.pushItems(nameOf(BUFFER), i, want)
+                        if moved and moved > 0 then
+                            turtle.select(slot)
+                            local before = {}
+                            for k = 1, 16 do before[k] = { nameIn(k), turtle.getItemCount(k) } end
+                            suckFrom(BUFFER, moved)
+                            -- Anything that came in but isn't `name` goes straight back.
+                            local wrong = false
+                            for k = 1, 16 do
+                                local n = nameIn(k)
+                                if n and n ~= name and (before[k][1] ~= n or turtle.getItemCount(k) > before[k][2]) then
+                                    wrong = true
+                                    origin[k] = s
+                                    stash(k)
+                                end
+                            end
+                            if wrong then error("The buffer chest had something else in it. Empty it.", 0) end
+                            for k = 1, 16 do
+                                if turtle.getItemCount(k) > before[k][2] then origin[k] = s end
+                            end
+                            got = got + turtle.getItemCount(slot) - before[slot][2]
+                            emptyBuffer(s) -- anything that didn't fit goes back
                         end
-                        if not empty then error("The " .. s.label .. " chest is full. Empty one slot.", 0) end
-                        chest.pushItems(me, 1, nil, empty)
-                    end
-                    chest.pushItems(me, src, want, 1)
-                end
-                turtle.select(slot)
-                local before = {}
-                for i = 1, 16 do before[i] = { nameIn(i), turtle.getItemCount(i) } end
-                suck(want)
-                -- Anything that came in but isn't `name` goes straight back.
-                local wrong = false
-                for i = 1, 16 do
-                    local n = nameIn(i)
-                    if n and n ~= name and (before[i][1] ~= n or turtle.getItemCount(i) > before[i][2]) then
-                        wrong = true
-                        origin[i] = s
-                        stash(i)
                     end
                 end
-                if wrong then
-                    error("Couldn't sort the " .. s.label .. " chest: it took out the wrong item.", 0)
-                end
-                for i = 1, 16 do
-                    if turtle.getItemCount(i) > before[i][2] then origin[i] = s end
-                end
-                local now = turtle.getItemCount(slot)
-                if now <= before[slot][2] then break end
-                got = got + (now - before[slot][2])
-                chest = reach(s)
             end
             if got >= amount then break end
         end
-        faceChest()
+        rest()
         return got
     end
 
@@ -762,10 +833,11 @@ local job = {
     description = "Needs a Crafting Turtle between a big chest of Mystical Agriculture essence and a tube into your storage. It sends Fertilized Essence into the tube, turns every 256 Inferium into 1 Supremium, and crafts resource essence into items (9 diamond essence into a diamond).",
     setup = {
         "1. Make a Crafting Turtle: craft a turtle with a crafting table. It needs no fuel and only turns.",
-        "2. Big essence chest on the turtle's LEFT, with one empty slot.",
+        "2. Big essence chest on the turtle's LEFT.",
         "3. A tube or pipe into your storage on the turtle's RIGHT.",
-        "4. Put an Infusion Crystal (a Master one never wears out) in the chest.",
-        "5. Change the sides below if yours are different.",
+        "4. An EMPTY chest beside it, connected to nothing (the buffer). It finds it.",
+        "5. Put an Infusion Crystal (a Master one never wears out) in the chest.",
+        "6. Change the sides below if yours are different.",
         "Other chests beside, above or below it are used too, except the tube side and output sides.",
         "To add recipes, run 'edit /essence_recipes.lua'. See the README.",
     },
@@ -774,6 +846,7 @@ local job = {
         { key = "tube", label = "Tube is on the", type = "choice", default = "right", choices = { "right", "left", "front", "back" } },
         { key = "supremiumTo", label = "Supremium goes to", type = "choice", default = "tube", choices = { "tube", "chest", "up", "down" } },
         { key = "craftedTo", label = "Crafted items go to", type = "choice", default = "tube", choices = { "tube", "chest", "up", "down" } },
+        { key = "buffer", label = "Empty buffer chest is", type = "choice", default = "find it", choices = { "find it", "back", "front", "left", "right", "top", "bottom" } },
         { key = "extra", label = "Take essence from", type = "choice", default = "every chest", choices = { "every chest", "main chest only" } },
         { key = "fertilized", label = "Send Fertilized", type = "bool", default = true },
         { key = "supremium", label = "Make Supremium", type = "bool", default = true },
