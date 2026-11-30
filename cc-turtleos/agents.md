@@ -17,6 +17,7 @@ TurtleOS is a menu for ComputerCraft turtles. The player picks a role (Farmer, M
 - `turtleos/strategies/<role>/<job>.lua`: one file per job. A folder here is a role in the menu.
 - `turtleos/strategies/crafter/autocraft.lua`: a stationary Crafting Turtle job. It reads recipes from its own `RECIPES` table plus `/recipes.lua` on the turtle, and moves items with `pushItems` into an empty chest on top, then `suckUp`, because a turtle isn't an inventory peripheral that chests can push into.
 - `turtleos/apis/movement.lua`: older movement API, still used by `tree.lua`.
+- `extras/`: standalone scripts that run without the menu, e.g. `supremium.lua` (256 inferium essence to 1 supremium on a Crafting Turtle).
 - `tests/`: turtlesim worlds and runners (see below).
 
 Saved state lives in `/.turtleos/` on the turtle: `nav` (position), `options/<role>.<job>`, `progress/<role>.<job>`, `autorun`.
