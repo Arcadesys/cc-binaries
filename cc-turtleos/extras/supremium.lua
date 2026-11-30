@@ -3,149 +3,207 @@
 -- Crystal: 256 inferium -> 64 prudentium -> 16 tertium -> 4 imperium -> 1.
 --
 -- Setup:
---   FRONT  input chest: inferium essence, plus one Infusion Crystal
---          (a Master Infusion Crystal never wears out)
---   TOP    an EMPTY chest with nothing connected (items pass through it)
---   BOTTOM output chest: the Supremium Essence lands here
--- The turtle keeps the crystal in its own slot 6 between batches.
+--   * Inferium is piped straight into the turtle's inventory.
+--   * One Infusion Crystal sits anywhere in the turtle's inventory
+--     (a Master Infusion Crystal never wears out).
+--   * A chest ON TOP of the turtle. Supremium goes there. The turtle also
+--     parks things there while it works and takes them back later.
 -- Hold Ctrl+T to stop.
 
-local INPUT, BUFFER, OUTPUT = "front", "top", "bottom"
 local INFERIUM = "mysticalagriculture:inferium_essence"
+local TIERS = { "inferium", "prudentium", "tertium", "imperium", "supremium" }
 local NEED = 256
-local CHECK_EVERY = 10 -- seconds between looks at the chest
+local CHECK_EVERY = 10 -- seconds between checks while waiting
 
 local CRYSTAL_SLOT, WORK_SLOT = 6, 16
 local CELLS = { 2, 5, 7, 10 } -- the four cells around the crystal
+local IS_CELL = { [2] = true, [5] = true, [7] = true, [10] = true }
 
-local input = peripheral.wrap(INPUT)
 if type(turtle.craft) ~= "function" then error("This turtle has no crafting table", 0) end
-if not (input and input.list) then error("No chest in front", 0) end
-if not peripheral.wrap(BUFFER) then error("No empty chest on top", 0) end
-if not peripheral.wrap(OUTPUT) then error("No output chest below", 0) end
+local top = peripheral.wrap("top")
+if not (top and top.list) then error("No chest on top of the turtle", 0) end
+
+local function essence(tier) return "mysticalagriculture:" .. TIERS[tier] .. "_essence" end
 
 local function isCrystal(name)
     return name ~= nil and name:find("infusion_crystal", 1, true) ~= nil
 end
 
-local function itemIn(slot)
+local function nameIn(slot)
     local d = turtle.getItemDetail(slot)
-    return d and d.name, d and d.count or 0
+    return d and d.name
 end
 
--- Move `count` of an item from the input chest's `slot` into turtle `toSlot`,
--- through the empty chest on top.
-local function pull(fromSlot, count, toSlot)
-    local moved = input.pushItems(BUFFER, fromSlot, count)
-    turtle.select(toSlot)
-    if moved > 0 then turtle.suckUp(moved) end
-    return moved
-end
-
--- Put everything except the crystal back in the input chest.
-local function tidy()
-    while turtle.suckUp() do turtle.drop() end
+local function count(name)
+    local n = 0
     for slot = 1, 16 do
-        if slot ~= CRYSTAL_SLOT and turtle.getItemCount(slot) > 0 then
-            turtle.select(slot)
-            turtle.drop()
-        end
+        if slot ~= CRYSTAL_SLOT and nameIn(slot) == name then n = n + turtle.getItemCount(slot) end
     end
-    turtle.select(1)
+    return n
 end
 
--- Counts of inferium and crystals in the input chest.
-local function stock()
-    local inferium, crystalSlot = 0, nil
-    for slot, item in pairs(input.list()) do
-        if item.name == INFERIUM then inferium = inferium + item.count end
-        if isCrystal(item.name) then crystalSlot = slot end
+local function chestCount(name)
+    local n = 0
+    for _, item in pairs(top.list()) do
+        if item.name == name then n = n + item.count end
     end
-    return inferium, crystalSlot
+    return n
 end
 
--- Craft until the four cells are empty. A turtle won't craft with items
--- outside the grid, so each result is parked in the top chest, then all
--- of it is taken back into WORK_SLOT at the end. (Some CC versions craft
--- only once per call when a crystal is in the grid, so keep calling.)
-local function craftAll()
-    turtle.select(WORK_SLOT)
-    while turtle.getItemCount(CELLS[1]) > 0 do
-        if not turtle.craft() then
-            if not isCrystal(itemIn(CRYSTAL_SLOT)) then
-                error("The Infusion Crystal wore out. Put a new one in the input chest.", 0)
-            end
-            error("Crafting failed. Check the recipe in JEI.", 0)
-        end
-        for slot = 1, 16 do
-            if slot ~= CRYSTAL_SLOT and not (slot == 2 or slot == 5 or slot == 7 or slot == 10)
-                and turtle.getItemCount(slot) > 0 then
-                turtle.select(slot)
-                turtle.dropUp()
-            end
-        end
-        turtle.select(WORK_SLOT)
+local function freeSlot()
+    for slot = 16, 1, -1 do
+        if slot ~= CRYSTAL_SLOT and turtle.getItemCount(slot) == 0 then return slot end
     end
-    while turtle.suckUp() do end
-    return itemIn(WORK_SLOT)
 end
 
-local function makeOne()
-    -- Crystal into slot 6, unless the turtle already has it.
-    if not isCrystal(itemIn(CRYSTAL_SLOT)) then
-        local _, crystalSlot = stock()
-        pull(crystalSlot, 1, CRYSTAL_SLOT)
-        if not isCrystal(itemIn(CRYSTAL_SLOT)) then error("Couldn't move the crystal. Is the top chest empty?", 0) end
-    end
-    -- 64 inferium into each of the four cells.
-    for _, cell in ipairs(CELLS) do
-        while turtle.getItemCount(cell) < 64 do
-            local got = false
-            for slot, item in pairs(input.list()) do
-                if item.name == INFERIUM then
-                    pull(slot, 64 - turtle.getItemCount(cell), cell)
-                    got = true
-                    break
-                end
-            end
-            if not got then tidy() return false end
-        end
-        if itemIn(cell) ~= INFERIUM then
-            tidy()
-            error("Something else came through the top chest. Empty it and restart.", 0)
-        end
-    end
-    -- Climb the tiers: 64 crafts, then 16, then 4, then 1.
-    local per = 16
-    for tier = 1, 4 do
-        local name, count = craftAll()
-        print(("Tier %d: %d x %s"):format(tier, count, tostring(name)))
-        if tier == 4 then break end
-        turtle.select(WORK_SLOT)
-        for _, cell in ipairs(CELLS) do turtle.transferTo(cell, per) end
-        per = math.floor(per / 4)
-    end
-    turtle.select(WORK_SLOT)
-    while not turtle.dropDown() do
-        print("Output chest full, waiting")
+local function park(slot)
+    turtle.select(slot)
+    while turtle.getItemCount(slot) > 0 and not turtle.dropUp() do
+        print("Chest on top is full, waiting")
         sleep(CHECK_EVERY)
+    end
+end
+
+-- Park everything except the crystal and items named `keep`.
+local function parkAllBut(keep)
+    for slot = 1, 16 do
+        local name = nameIn(slot)
+        if name and name ~= keep and not (slot == CRYSTAL_SLOT and isCrystal(name)) then park(slot) end
+    end
+end
+
+-- Put a crystal in slot 6. Returns false if there isn't one.
+local function placeCrystal()
+    if isCrystal(nameIn(CRYSTAL_SLOT)) then return true end
+    for slot = 1, 16 do
+        if isCrystal(nameIn(slot)) then
+            if turtle.getItemCount(CRYSTAL_SLOT) > 0 then
+                turtle.select(CRYSTAL_SLOT)
+                local spare = freeSlot()
+                if not spare or not turtle.transferTo(spare) then park(CRYSTAL_SLOT) end
+            end
+            turtle.select(slot)
+            turtle.transferTo(CRYSTAL_SLOT)
+            return true
+        end
+    end
+    return false
+end
+
+-- Take items from the chest on top until the turtle holds `amount` of
+-- `name`. Other things that come out first are put back afterwards.
+local function fetch(name, amount)
+    while count(name) < amount and chestCount(name) > 0 do
+        local slot = freeSlot()
+        if not slot then break end
+        turtle.select(slot)
+        if not turtle.suckUp() then break end
+    end
+    parkAllBut(name)
+    return count(name) >= amount
+end
+
+-- Exactly `per` of `name` in each of the four cells; any extra is parked.
+local function arrange(name, per)
+    for _, cell in ipairs(CELLS) do
+        if turtle.getItemCount(cell) > 0 and nameIn(cell) ~= name then park(cell) end
+        if turtle.getItemCount(cell) > per then
+            turtle.select(cell)
+            local spare = freeSlot()
+            if spare then turtle.transferTo(spare, turtle.getItemCount(cell) - per) end
+        end
+    end
+    for _, cell in ipairs(CELLS) do
+        for slot = 1, 16 do
+            local short = per - turtle.getItemCount(cell)
+            if short <= 0 then break end
+            local source = slot ~= cell and slot ~= CRYSTAL_SLOT and nameIn(slot) == name
+                and not (IS_CELL[slot] and turtle.getItemCount(slot) <= per)
+            if source then
+                turtle.select(slot)
+                local spare = IS_CELL[slot] and turtle.getItemCount(slot) - per or short
+                turtle.transferTo(cell, math.min(short, spare))
+            end
+        end
+    end
+    for slot = 1, 16 do
+        if not IS_CELL[slot] and slot ~= CRYSTAL_SLOT and turtle.getItemCount(slot) > 0 then park(slot) end
+    end
+    for _, cell in ipairs(CELLS) do
+        if turtle.getItemCount(cell) ~= per then return false end
     end
     return true
 end
 
-tidy()
+-- Craft until the cells are empty. A turtle won't craft with anything
+-- outside the grid, so each result (and any inferium the pipe slips in)
+-- is parked on top, and the results are fetched back at the end.
+local function craftTier(tier, per)
+    local function cellsFull()
+        for _, cell in ipairs(CELLS) do
+            if turtle.getItemCount(cell) == 0 then return false end
+        end
+        return true
+    end
+    local function strays()
+        local found = false
+        for slot = 1, 16 do
+            if not IS_CELL[slot] and slot ~= CRYSTAL_SLOT and turtle.getItemCount(slot) > 0 then
+                park(slot)
+                found = true
+            end
+        end
+        return found
+    end
+    local fails = 0
+    while cellsFull() do
+        strays()
+        turtle.select(WORK_SLOT)
+        if turtle.craft() then
+            fails = 0
+        else
+            -- The pipe may have slipped inferium in just before the craft.
+            fails = fails + 1
+            if not strays() or fails > 5 then
+                if not isCrystal(nameIn(CRYSTAL_SLOT)) then
+                    error("The Infusion Crystal wore out. Put a new one in the turtle.", 0)
+                end
+                error("Crafting failed. Check the recipe in JEI.", 0)
+            end
+        end
+    end
+    parkAllBut(nil)
+    local made = essence(tier + 1)
+    if not fetch(made, per) then error("Lost track of " .. made .. ". Check the chest on top.", 0) end
+    print(("Made %d %s"):format(per, TIERS[tier + 1]))
+end
+
+local function makeOne()
+    if not fetch(INFERIUM, NEED) then return false end
+    if not arrange(INFERIUM, 64) then return false end
+    local per = 64
+    for tier = 1, 4 do
+        craftTier(tier, per)
+        if tier == 4 then break end
+        per = math.floor(per / 4)
+        if not arrange(essence(tier + 1), per) then error("Couldn't lay out " .. TIERS[tier + 1], 0) end
+    end
+    parkAllBut(nil) -- the supremium goes into the chest on top
+    return true
+end
+
 print("Supremium maker. Ctrl+T to stop.")
 local made = 0
 while true do
-    local inferium, crystalSlot = stock()
-    local haveCrystal = crystalSlot or isCrystal(itemIn(CRYSTAL_SLOT))
-    if inferium >= NEED and haveCrystal then
+    local have = count(INFERIUM) + chestCount(INFERIUM)
+    local crystal = placeCrystal()
+    if have >= NEED and crystal then
         if makeOne() then
             made = made + 1
-            print("Made Supremium #" .. made)
+            print("Supremium #" .. made .. " is in the chest on top")
         end
     else
-        print(("Waiting: %d/%d inferium%s"):format(inferium, NEED, haveCrystal and "" or ", no crystal"))
+        print(("Waiting: %d/%d inferium%s"):format(have, NEED, crystal and "" or ", no crystal"))
         sleep(CHECK_EVERY)
     end
 end
