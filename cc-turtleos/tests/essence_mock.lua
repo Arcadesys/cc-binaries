@@ -28,7 +28,7 @@ end
 
 local DIRS = 4 -- absolute: 0 north, 1 east, 2 south, 3 west
 local SIDE = { front = 0, right = 1, back = 2, left = 3 }
-local world, tslots, sel, facing, floor, crystalUses, drops
+local world, tslots, sel, facing, floor, crystalUses, drops, ground, brokenPush
 
 local function newChest(size) return { size = size or 108, items = {} } end
 local function addTo(list, size, name, n, first)
@@ -70,6 +70,7 @@ local function wrapChest(side)
             return o
         end,
         pushItems = function(to, from, limit, toSlot)
+            if brokenPush then return 0 end
             local dest = at(to)
             assert(dest == c, "mock only moves within the same chest")
             local s = c.items[from]
@@ -103,7 +104,12 @@ local function suck(side, limit)
 end
 local function drop(side)
     local s = tslots[sel]; local c = at(side)
-    if not s or not c then return false end
+    if not s then return false end
+    if not c then -- like CC: with no block there, the item falls in the world
+        ground[s.name] = (ground[s.name] or 0) + s.count
+        tslots[sel] = nil
+        return true
+    end
     if c.tube then
         drops[s.name] = (drops[s.name] or 0) + s.count
         tslots[sel] = nil
@@ -214,6 +220,9 @@ turtle = {
     drop = function() return drop("front") end,
     dropUp = function() return drop("up") end,
     dropDown = function() return drop("down") end,
+    detect = function() return at("front") ~= nil end,
+    detectUp = function() return at("up") ~= nil end,
+    detectDown = function() return at("down") ~= nil end,
     turnLeft = function() facing = (facing + 3) % DIRS return true end,
     turnRight = function() facing = (facing + 1) % DIRS return true end,
 }
@@ -234,17 +243,19 @@ end
 -- tube EAST = turtle's right, like Austen's setup.
 local function newWorld(startFacing)
     world = { [3] = newChest(108), [1] = { tube = true } }
-    tslots, sel, facing, floor, crystalUses, drops = {}, 1, startFacing or 0, 0, 100, {}
+    tslots, sel, facing, floor, crystalUses, drops, ground, brokenPush = {}, 1, startFacing or 0, 0, 100, {}, {}, false
 end
 local function put(slot, name, n) world[3].items[slot] = { name = name, count = n } end
 local function fill(name, n) return addTo(world[3].items, world[3].size, name, n) end
 local function chestHas(name) return count(world[3].items, name) end
 
-local function run(label, opts, waits)
+local stopAt -- status text that makes the player press stop
+local function run(label, opts, waits, keepTurtle)
     local job = loadJob()
     local stop, waited, logs = false, 0, {}
+    local masterBefore = count(world[3].items, MASTER) + count(tslots, MASTER)
     local ctx = {
-        status = function() end,
+        status = function(t) if stopAt and t:find(stopAt, 1, true) then stop = true end end,
         log = function(t) logs[#logs + 1] = t print("  log: " .. t) end,
         count = function() end,
         stopping = function() return stop end,
@@ -257,7 +268,15 @@ local function run(label, opts, waits)
     local ok, res = pcall(job.run, o, ctx)
     print("  result: " .. tostring(ok) .. " " .. tostring(res))
     expect(label .. ": nothing on the floor", floor == 0)
-    expect(label .. ": turtle empty", next(tslots) == nil)
+    if not keepTurtle then expect(label .. ": turtle empty", next(tslots) == nil) end
+    -- The crystal rule: never sent out, never on the ground, never in
+    -- the turtle when the job ends. Only a worn-out one may disappear.
+    for _, c in ipairs({ MASTER, CRYSTAL }) do
+        expect(label .. ": no crystal sent out", not drops[c])
+        expect(label .. ": no crystal on the ground", not ground[c])
+        expect(label .. ": no crystal left in the turtle", count(tslots, c) == 0)
+    end
+    expect(label .. ": master crystal back in the chest", chestHas(MASTER) == masterBefore)
     return ok, res, logs, job
 end
 -- Inferium counted in inferium, wherever it is.
@@ -365,6 +384,51 @@ local ok11, res11 = pcall(loadJob().run, { chest = "left", tube = "right", wait 
     log = print, status = function() end, count = function() end, stopping = function() return false end,
     wait = function() end })
 expect("no chest errors", not ok11 and res11:find("No chest", 1, true) ~= nil)
+
+-- 13. Master crystal sits in chest slot 1 and the chest can't sort
+-- (pushItems does nothing): the turtle must not send the crystal out.
+newWorld()
+put(1, MASTER, 1); put(2, GLASS, 3); put(3, E("diamond"), 9); put(4, INF, 64); put(5, FERT, 10)
+brokenPush = true
+local ok13, res13 = run("chest can't sort, crystal in slot 1")
+expect("stops with a clear message", not ok13 and res13:find("sort the chest", 1, true) ~= nil)
+
+-- 14. Tube side is empty air: error, nothing thrown on the ground.
+newWorld()
+world[1] = nil
+fill(INF, 256); fill(MASTER, 1); fill(E("diamond"), 9)
+local ok14, res14 = run("no tube")
+expect("says nothing is there", not ok14 and res14:find("Nothing on", 1, true) ~= nil)
+expect("nothing on the ground", next(ground) == nil)
+expect("supremium back in the chest", chestHas(SUP) == 1)
+
+-- 15. Player stops in the middle of each step: everything goes home.
+for _, at in ipairs({ "Making Supremium", "Crafting Diamond", "Sending Fertilized" }) do
+    newWorld()
+    fill(INF, 512); fill(MASTER, 1); fill(E("diamond"), 90); fill(FERT, 70)
+    stopAt = at
+    run("stop during " .. at, nil, 1)
+    stopAt = nil
+    expect("inferium accounted (" .. at .. ")", inferiumWorth() == 512)
+end
+
+-- 16. Crafted output to up and down chests, and back to the chest.
+for _, where in ipairs({ "up", "down", "chest" }) do
+    newWorld()
+    world.up, world.down = newChest(27), newChest(27)
+    fill(INF, 256); fill(MASTER, 1); fill(E("diamond"), 9); fill(FERT, 2)
+    run("outputs to " .. where, { supremiumTo = where, craftedTo = where })
+    local box = where == "chest" and world[3] or world[where]
+    expect("supremium in " .. where, count(box.items, SUP) == 1)
+    expect("no crystal in " .. where, where == "chest" or count(box.items, MASTER) == 0)
+end
+
+-- 17. Normal crystal plus master in the chest: both stay home.
+newWorld()
+fill(INF, 512); fill(MASTER, 1); fill(CRYSTAL, 1); fill(E("iron"), 16)
+run("two crystals", nil, 1)
+expect("2 supremium", drops[SUP] == 2)
+expect("normal crystal still in chest", chestHas(CRYSTAL) == 1)
 
 -- 11. Run as a program (no TurtleOS): sleep stops it.
 newWorld()

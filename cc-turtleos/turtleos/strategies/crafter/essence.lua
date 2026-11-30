@@ -322,6 +322,12 @@ local function nameIn(slot)
     return d and d.name
 end
 
+-- Items that must only ever go back into the chest: every Infusion
+-- Crystal (normal, Master, and any other tier with that name).
+local function isProtected(name)
+    return name ~= nil and name:find("infusion_crystal", 1, true) ~= nil
+end
+
 -- The working part. `io` has log(text), wait(seconds, label), stopping(),
 -- status(text), count(name, n).
 local function newWorker(opts, recipes, io)
@@ -336,16 +342,22 @@ local function newWorker(opts, recipes, io)
         for _ = 1, n do turtle.turnRight() end
     end
 
-    -- Find the chest (the biggest inventory beside the turtle) and face it.
+    -- Find the essence chest beside the turtle and face it: the inventory
+    -- holding the most Mystical Agriculture items, then the biggest one.
     -- This also fixes things after a reboot while facing the tube.
     local function faceChest()
         if facingChest then return end
-        local best, bestSize
+        local best, bestScore, bestSize
         for _, side in ipairs(SIDES) do
             local p = peripheral.wrap(side)
             if p and p.list and p.size then
-                local size = p.size()
-                if not best or size > bestSize then best, bestSize = side, size end
+                local score, size = 0, p.size()
+                for _, item in pairs(p.list()) do
+                    if item.name:find(MA, 1, true) == 1 then score = score + item.count end
+                end
+                if not best or score > bestScore or (score == bestScore and size > bestSize) then
+                    best, bestScore, bestSize = side, score, size
+                end
             end
         end
         if not best then error("No chest beside the turtle", 0) end
@@ -383,29 +395,60 @@ local function newWorker(opts, recipes, io)
         end
     end
 
-    -- Send the slots that `pick(name)` says yes to, to `where`.
-    local function sendOut(where, pick)
+    -- Send the slots listed in `wanted` (slot -> item name) to `where`.
+    -- Only those exact slots move, only if they still hold that item, and
+    -- never an Infusion Crystal. It won't drop into empty air either.
+    local function sendOut(where, wanted)
         local slots = {}
         for slot = 1, 16 do
-            local name = nameIn(slot)
-            if name and pick(name) then slots[#slots + 1] = slot end
+            local want = wanted[slot]
+            if want and nameIn(slot) == want and not isProtected(want) then slots[#slots + 1] = slot end
         end
         if #slots == 0 then return end
         if where == "chest" then
             for _, slot in ipairs(slots) do stash(slot) end
             return
         end
-        local drop = turtle.drop
-        if where == "up" then drop = turtle.dropUp elseif where == "down" then drop = turtle.dropDown
+        local drop, detect, label = turtle.drop, turtle.detect, "the tube side"
+        if where == "up" then drop, detect, label = turtle.dropUp, turtle.detectUp, "top"
+        elseif where == "down" then drop, detect, label = turtle.dropDown, turtle.detectDown, "bottom"
         else faceTube() end
+        if not detect() then
+            faceChest()
+            error("Nothing on " .. label .. " to take items. Check the sides in the options.", 0)
+        end
         for _, slot in ipairs(slots) do
             turtle.select(slot)
-            while turtle.getItemCount(slot) > 0 and not drop() do
+            while turtle.getItemCount(slot) > 0 and nameIn(slot) == wanted[slot] and not drop() do
                 if io.stopping() then break end
                 io.wait(10, "Output is full")
             end
         end
         faceChest()
+    end
+
+    -- Slots holding exactly `name`, for sendOut.
+    local function slotsOf(name)
+        local t = {}
+        for slot = 1, 16 do
+            if nameIn(slot) == name then t[slot] = name end
+        end
+        return t
+    end
+
+    -- On an error or a stop: put everything back in the chest, Infusion
+    -- Crystals first, so nothing is left behind or sent anywhere else.
+    local function returnAll()
+        facingChest = false
+        faceChest()
+        for pass = 1, 2 do
+            for slot = 1, 16 do
+                if (pass == 1) == isProtected(nameIn(slot)) then
+                    turtle.select(slot)
+                    turtle.drop()
+                end
+            end
+        end
     end
 
     -- Take up to `amount` of `name` from the chest into turtle `slot`.
@@ -435,11 +478,24 @@ local function newWorker(opts, recipes, io)
                 chest.pushItems("front", src, want, 1)
             end
             turtle.select(slot)
-            local before = turtle.getItemCount(slot)
+            local before = {}
+            for s = 1, 16 do before[s] = { nameIn(s), turtle.getItemCount(s) } end
             turtle.suck(want)
+            -- Anything that came in but isn't `name` goes straight back.
+            local wrong = false
+            for s = 1, 16 do
+                local n = nameIn(s)
+                if n and n ~= name and (before[s][1] ~= n or turtle.getItemCount(s) > before[s][2]) then
+                    wrong = true
+                    stash(s)
+                end
+            end
+            if wrong then
+                error("Couldn't sort the chest: it took out the wrong item. Is the chest beside the turtle?", 0)
+            end
             local now = turtle.getItemCount(slot)
-            if now <= before then break end
-            got = got + (now - before)
+            if now <= before[slot][2] then break end
+            got = got + (now - before[slot][2])
         end
         return got
     end
@@ -462,7 +518,7 @@ local function newWorker(opts, recipes, io)
             end
             if batch == 0 then break end
             io.status("Sending Fertilized")
-            sendOut("tube", function(n) return n == FERTILIZED end)
+            sendOut("tube", slotsOf(FERTILIZED))
             stashAll()
             sent = sent + batch
             if io.stopping() then break end
@@ -520,7 +576,7 @@ local function newWorker(opts, recipes, io)
                 end
             end
         end
-        sendOut(opts.supremiumTo, function(n) return n == SUPREMIUM end)
+        sendOut(opts.supremiumTo, slotsOf(SUPREMIUM))
         stashAll() -- the crystal goes back in the chest
         io.count("Supremium", 1)
         return true
@@ -541,6 +597,11 @@ local function newWorker(opts, recipes, io)
                     stashAll()
                     for _, slot in ipairs(r.slots) do pull(r.id, n, slot) end
                     for _, slot in ipairs(r.slots) do n = math.min(n, turtle.getItemCount(slot)) end
+                    -- Craft only when the turtle holds nothing but this essence.
+                    for slot = 1, 16 do
+                        local name = nameIn(slot)
+                        if name and name ~= r.id then n = 0 end
+                    end
                     turtle.select(WORK_SLOT)
                     if n < 1 or not turtle.craft(n) then
                         stashAll()
@@ -550,7 +611,14 @@ local function newWorker(opts, recipes, io)
                         end
                         break
                     end
-                    sendOut(opts.craftedTo, function(name) return name ~= r.id end)
+                    -- What the craft made: every slot that now holds
+                    -- something other than this essence.
+                    local made = {}
+                    for slot = 1, 16 do
+                        local name = nameIn(slot)
+                        if name and name ~= r.id then made[slot] = name end
+                    end
+                    sendOut(opts.craftedTo, made)
                     stashAll() -- leftover essence
                     io.count(r.name, n * r.count)
                     did = true
@@ -580,7 +648,7 @@ local function newWorker(opts, recipes, io)
         return did, have
     end
 
-    return { cycle = cycle }
+    return { cycle = cycle, returnAll = returnAll }
 end
 
 local MODULE = ...
@@ -622,7 +690,11 @@ local job = {
             status = ctx.status, count = ctx.count,
         })
         while not ctx.stopping() do
-            local did, inferium = w.cycle()
+            local ok, did, inferium = pcall(w.cycle)
+            if not ok then
+                pcall(w.returnAll)
+                error(did, 0)
+            end
             if not did and not ctx.stopping() then
                 if o.supremium then
                     ctx.wait(o.wait, ("Inferium %d/%d"):format(math.min(inferium, NEED), NEED))
@@ -631,6 +703,7 @@ local job = {
                 end
             end
         end
+        w.returnAll()
         return "Stopped"
     end,
 }

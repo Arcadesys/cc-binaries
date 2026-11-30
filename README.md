@@ -122,7 +122,7 @@ For a Mystical Agriculture farm that collects essence in one big chest.
 1. **Make a Crafting Turtle**: craft a turtle together with a crafting table. It needs no fuel. It never moves; it only turns.
 2. **Big essence chest on the turtle's left.** Keep **one slot empty**: the turtle uses it to sort out the stack it wants.
 3. **A tube or pipe on the turtle's right** that carries items into your storage system.
-4. **Put an Infusion Crystal in the chest.** A Master Infusion Crystal never wears out. The turtle takes it out for each Supremium and puts it back.
+4. **Put an Infusion Crystal in the chest.** A Master Infusion Crystal never wears out. The turtle takes it out for each Supremium and puts it back. It never sends a crystal into the tube or anywhere else: if anything goes wrong, or you stop the job, everything in the turtle goes back into the chest.
 5. In TurtleOS, pick **Crafter › Essence crafter**. If your chest or tube is on another side, change **Chest is on the** and **Tube is on the**. Turn on **Start on boot**.
 
 Every 10 seconds (the **Seconds between checks** option) it:
@@ -130,6 +130,8 @@ Every 10 seconds (the **Seconds between checks** option) it:
 - sends all **Fertilized Essence** into the tube.
 - makes **Supremium** whenever the chest holds 256 Inferium Essence: 256 Inferium, 64 Prudentium, 16 Tertium, 4 Imperium, 1 Supremium. The Supremium goes into the tube (option **Supremium goes to**).
 - crafts **resource essence into items** whenever there is enough for a craft, for example 9 Diamond Essence into 1 Diamond, or 8 Iron Essence into 6 Iron Ingots. The items go into the tube (option **Crafted items go to**). Leftover essence stays in the chest.
+
+If the turtle says **Couldn't sort the chest**, it took out the wrong item and stopped instead of guessing. It also stops if nothing is on the tube side, so it never drops items on the ground.
 
 The recipes come from Mystical Agriculture's own recipe files. If a crop is turned off in your pack, the turtle says "didn't craft" once and leaves that essence alone. Essences that can make several things (Nature, Dye, Wood, Fish, Mystical Flower) are off; for the others with a choice, it makes the common one (Skeleton makes bones, Cow makes leather, and so on). Each choice is one line in the `RECIPES` table at the top of the file.
 
