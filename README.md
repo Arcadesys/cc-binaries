@@ -108,7 +108,7 @@ Pick a role, then a job. Each job has a **How to set up** page, options you can 
 | --- | --- |
 | Builder › Arcade console | Builds a 5x4 advanced monitor screen with the computer in the floor under it, three button pedestals 3 blocks in front, and redstone in floor grooves from each button to its own side of the computer |
 | Crafter › Autocrafter | A Crafting Turtle that crafts from a chest whenever it holds enough for a recipe. Comes with Mystical Agriculture essence tier-ups (Inferium to Supremium) and obsidian; add your own grid recipes in `/recipes.lua` |
-| Crafter › Compressor | A Crafting Turtle that compresses every block All The Compressed knows (cobblestone, darkstone, dirt, ores and nearly 200 more), 1x up to 9x, plus Mekanism Refined Obsidian. Easiest with one RS Bridge right below it; chests and Interfaces work too. Built for Refined Storage (an Importer takes the results); only moves items it knows; add more inputs in `/compress_recipes.lua` |
+| Crafter › Compressor | A Crafting Turtle that compresses every block All The Compressed knows (cobblestone, darkstone, dirt, ores and nearly 200 more), 1x up to 9x, plus Mekanism Refined Obsidian. Easiest with one RS Bridge touching it; chests and Interfaces work too. Built for Refined Storage (an Importer takes the results); only moves items it knows; add more inputs in `/compress_recipes.lua` |
 | Crafter › Essence crafter | A Crafting Turtle between a big chest of Mystical Agriculture essence and a tube into storage. Sends Fertilized Essence into the tube, makes Supremium from every 256 Inferium, and crafts resource essence into items (9 diamond essence into a diamond) |
 | Farmer › Crop farm | Harvests ripe wheat, carrots, potatoes and beetroot, replants, and fills empty farmland |
 | Farmer › Sugar cane farm | Cuts cane (or cactus) down to the bottom block so it regrows |
@@ -157,9 +157,9 @@ Compresses every block All The Compressed has: 199 blocks, including cobblestone
 **The simplest setup: two blocks.**
 
 - A Crafting Turtle.
-- An **RS Bridge** (Advanced Peripherals) **right below it**, cabled to your Refined Storage network.
+- An **RS Bridge** (Advanced Peripherals) **touching it**, cabled to your Refined Storage network. Below is best; beside works too.
 
-That's all: no chests, Interface, Importer or Exporter. Run `compressor setup` and answer `y`. The bridge puts inputs straight into the turtle and takes finished blocks and leftovers straight back into the network. The bridge has to be **below (or above) the turtle**, not beside it: it reads a side name like "left" as its own left, so only up and down point back at the turtle. If it's beside, the turtle says "MOVE THE RS BRIDGE".
+That's all: no chests, Interface, Importer or Exporter. Run `compressor setup` and answer `y`. The bridge puts inputs straight into the turtle and takes finished blocks and leftovers straight back into the network. A bridge **below or above** the turtle just works. A bridge **beside** it needs one test: the bridge reads "left" as its own left, so the turtle can't name its side. Instead, the first time it runs, the turtle has the bridge send 1 input north, east, south and west, and sees which one lands in the turtle. If the item lands in some other inventory, the turtle takes it straight back. It prints "RS Bridge reaches the turtle (west)" and saves that in `/.compress_bridge_dir`. If no way works, it says "RS Bridge can't reach the turtle".
 
 **Be careful with "everything".** With an RS Bridge, the turtle compresses every compressible block in your whole network, including iron, gold and diamond blocks. Run `compressor choose` to pick only some, for example `cobble darkstone`. Type `all` to go back to everything.
 

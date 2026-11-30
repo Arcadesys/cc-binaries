@@ -125,13 +125,25 @@ peripheral = {
                 return o
             end
             -- The bridge reads "up"/"down" as a direction from itself.
+            -- A bridge beside the turtle reaches it by compass direction
+            -- (c.toTurtle); other compass sides may hold other chests.
             local function target(dir)
                 if (dir == "up" and world.bottom == c) or (dir == "down" and world.top == c) then return "turtle" end
-                return nil
+                if c.toTurtle and c.toTurtle == dir then return "turtle" end
+                return c.neighbors and c.neighbors[dir] or nil
             end
             function p.exportItem(f, dir)
                 c.exports = (c.exports or 0) + 1
-                if target(dir) ~= "turtle" then return 0, "INVENTORY_NOT_FOUND" end
+                c.dirs = c.dirs or {}
+                c.dirs[dir] = (c.dirs[dir] or 0) + 1
+                local t = target(dir)
+                if type(t) == "table" then
+                    local want = math.min(f.count or 64, net[f.name] or 0)
+                    local moved = want - addTo(t.items, t.size, f.name, want)
+                    net[f.name] = (net[f.name] or 0) - moved
+                    return moved
+                end
+                if t ~= "turtle" then return 0, "INVENTORY_NOT_FOUND" end
                 local want = math.min(f.count or 64, net[f.name] or 0)
                 local slot = f.toSlot and (f.toSlot + 1)
                 local moved
@@ -147,7 +159,20 @@ peripheral = {
                 return moved
             end
             function p.importItem(f, dir)
-                if target(dir) ~= "turtle" then return 0, "INVENTORY_NOT_FOUND" end
+                local t = target(dir)
+                if type(t) == "table" then
+                    local left = f.count or 64
+                    for k, v in pairs(t.items) do
+                        if left > 0 and v.name == f.name then
+                            local k2 = math.min(left, v.count)
+                            v.count = v.count - k2; left = left - k2
+                            if v.count == 0 then t.items[k] = nil end
+                            net[f.name] = (net[f.name] or 0) + k2
+                        end
+                    end
+                    return (f.count or 64) - left
+                end
+                if t ~= "turtle" then return 0, "INVENTORY_NOT_FOUND" end
                 local left = f.count or 64
                 for i = 1, 16 do
                     local v = tslots[i]
@@ -334,6 +359,7 @@ local function reset(sides)
     files = files or {}
     files["/.compress_facing"] = nil
     files["/.compress_output"] = nil
+    files["/.compress_bridge_dir"] = nil
 end
 local function give(name, n) return addTo(tslots, 16, name, n) end
 
@@ -717,19 +743,53 @@ expect("bridge: other items left alone", NET[DIAMOND] == 3 and NET[STICK] == 7)
 expect("bridge: turtle empty", next(tslots) == nil)
 expect("bridge: says results go through the bridge", logs17[1] == "Results go to the network, through the RS Bridge")
 
--- 18. A bridge beside the turtle can't reach it (it reads side names as
--- its own sides): the turtle says to move it and uses the Interface.
-local _, _, logs18 = run("rs bridge beside", {}, function()
+-- 18. Austen's layout (2026-11-30): the RS Bridge BESIDE the turtle (on
+-- its right). The bridge reads "left"/"right" as its own sides, so the
+-- turtle tests north, east, south, west with 1 item. Here the turtle is
+-- west of the bridge, and a chest north of the bridge gets the test item
+-- first: it is taken straight back.
+local north18 = newChest()
+local _, _, logs18 = run("rs bridge beside the turtle", {}, function()
+    NET = { [COBBLE] = 18 + 4 }
+    world[1] = { bridge = true, items = {}, size = 0, network = NET, toTurtle = "west", neighbors = { north = north18 } }
+    world.bottom = nil
+end)
+local said18 = false
+for _, l in ipairs(logs18) do if l == "RS Bridge reaches the turtle (west)." then said18 = true end end
+expect("side bridge: finds the turtle", said18)
+expect("side bridge: saved the way", files["/.compress_bridge_dir"] == "west")
+expect("side bridge: compressed", NET[C1] == 2 and NET[COBBLE] == 4)
+expect("side bridge: test item taken back from the other chest", next(north18.items) == nil)
+local said18r = false
+for _, l in ipairs(logs18) do if l == "Results go to the network, through the RS Bridge" then said18r = true end end
+expect("side bridge: says results go through it", said18r)
+
+-- 18b. Next start: the saved way is used, no testing.
+local bridge18
+run("rs bridge beside, saved way", {}, function()
+    files["/.compress_bridge_dir"] = "west"
+    NET = { [COBBLE] = 9 }
+    bridge18 = { bridge = true, items = {}, size = 0, network = NET, toTurtle = "west", neighbors = { north = newChest() } }
+    world[1] = bridge18
+    world.bottom = nil
+end)
+expect("saved way: compressed", NET[C1] == 1)
+expect("saved way: no test sends", not (bridge18.dirs.north or bridge18.dirs.east or bridge18.dirs.south))
+
+-- 18c. A side bridge that can't reach the turtle at all: says so, and
+-- falls back to the Interface on top.
+local _, _, logs18c = run("rs bridge beside, out of reach", {}, function()
+    files["/.compress_bridge_dir"] = nil
     NET = { [COBBLE] = 18 }
     world[1] = { bridge = true, items = {}, size = 0, network = NET }
     world.top = newInterface({ COBBLE }, NET)
     world.bottom = nil
-end)
-local said18 = false
-for _, l in ipairs(logs18) do if l == "MOVE THE RS BRIDGE." then said18 = true end end
-expect("bridge beside: says move it", said18)
-expect("bridge beside: compressed via the Interface", NET[C1] == 2)
-expect("bridge beside: bridge never used", (world[1].exports or 0) == 0)
+end, { resultsTo = "Interface" })
+local said18c = false
+for _, l in ipairs(logs18c) do if l == "RS Bridge can't reach the turtle." then said18c = true end end
+expect("out of reach: says so", said18c)
+expect("out of reach: Interface still works", NET[C1] == 2)
+files["/.compress_bridge_dir"] = nil
 
 -- 19. Bridge, stopped holding inputs: they go back into the network.
 run("rs bridge: leftovers on stop", {}, function()
@@ -894,7 +954,7 @@ expect("setup bridge saved", okB and files["/.compress_setup"] == "input=bridge\
 run("saved setup: bridge", {}, function() bridgeLayout({ [COBBLE] = 27 }) end)
 expect("setup bridge: 3 made", NET[C1] == 3)
 local ok31, res31 = run("saved bridge setup, bridge gone", {}, function() world.bottom = newChest() end)
-expect("setup bridge gone: says so", not ok31 and res31:find("NO RS BRIDGE BELOW", 1, true) ~= nil)
+expect("setup bridge gone: says so", not ok31 and res31:find("NO RS BRIDGE.", 1, true) ~= nil)
 files["/.compress_setup"] = nil
 
 -- 15. No chest below / no crafting table.

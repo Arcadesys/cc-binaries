@@ -10,8 +10,8 @@
 --            An Interface can also sit ON TOP, with the turtle right under
 --            it. An Interface can't be sorted: set its filter to only the
 --            inputs, and the turtle takes whatever it hands out first.
---   bridge : an Advanced Peripherals RS Bridge right BELOW (or above)
---            the turtle, cabled to the network. Nothing else needed. The
+--   bridge : an Advanced Peripherals RS Bridge touching the turtle
+--            (below is best), on the network. Nothing else needed. The
 --            turtle asks the whole network for exact inputs, and sends
 --            results and leftovers back in. Preferred when present.
 --   output : a chest beside the turtle that an RS Importer drains
@@ -57,6 +57,7 @@ local USER_FILE = "/compress_recipes.lua"
 local FACING_FILE = "/.compress_facing"
 local OUTPUT_FILE = "/.compress_output" -- where results went last time
 local SETUP_FILE = "/.compress_setup" -- sides picked with "compressor setup"
+local BRIDGE_DIR_FILE = "/.compress_bridge_dir" -- way from a side bridge to the turtle
 local ALL_SIDES = { "top", "front", "right", "back", "left", "bottom" }
 local SIDES = { "front", "right", "back", "left" } -- right turns from home
 
@@ -591,7 +592,7 @@ local function newCompressor(active, sides, io, resultsTo, outputSide, setup)
     -- itself (a turtle is an inventory to it). No chest needed. The
     -- bridge reads a side name as ITS OWN side, so only "up" and "down"
     -- (the same from both blocks) can point back at the turtle.
-    local bridge, bridgeDir, buffer
+    local bridge, bridgeDir, bridgeSide, buffer
     local wantBridge = not setup
     if setup then
         for _, s in ipairs(setup.inputs) do
@@ -602,11 +603,20 @@ local function newCompressor(active, sides, io, resultsTo, outputSide, setup)
     if wantBridge then
         for _, s in ipairs({ OUTPUT, SPARE, "front", "right", "back", "left" }) do
             if isBridge(s) then
+                bridge, bridgeSide = peripheral.wrap(s), s
                 if s == OUTPUT or s == SPARE then
-                    bridge, bridgeDir = peripheral.wrap(s), s == OUTPUT and "up" or "down"
+                    bridgeDir = s == OUTPUT and "up" or "down"
                 else
-                    io.log("MOVE THE RS BRIDGE.")
-                    io.log("Put it right below the turtle.")
+                    -- Beside the turtle: the way from the bridge to the
+                    -- turtle is a compass direction the turtle can't
+                    -- see. It's found by test the first time items move,
+                    -- and saved.
+                    local h = fs.open(BRIDGE_DIR_FILE, "r")
+                    local saved = h and (h.readAll() or ""):match("%a+")
+                    if h then h.close() end
+                    if saved == "north" or saved == "south" or saved == "east" or saved == "west" then
+                        bridgeDir = saved
+                    end
                 end
                 break
             end
@@ -617,7 +627,7 @@ local function newCompressor(active, sides, io, resultsTo, outputSide, setup)
             bridge = nil
         end
         if setup and not bridge then
-            error("NO RS BRIDGE BELOW.\nSetup says to use one.\nPut it right below the turtle,\nor run: compressor setup", 0)
+            error("NO RS BRIDGE.\nSetup says to use one.\nPut it next to the turtle,\nor run: compressor setup", 0)
         end
     end
 
@@ -774,12 +784,43 @@ local function newCompressor(active, sides, io, resultsTo, outputSide, setup)
         return n
     end
 
+    -- Calls to the bridge. A bridge beside the turtle is reached by its
+    -- side name, which only means that block while facing home.
+    local function bcall(method, ...)
+        if bridgeSide ~= OUTPUT and bridgeSide ~= SPARE then home() end
+        return pcall(bridge[method], ...)
+    end
+
+    -- Find which way (north, south, east, west) leads from a bridge
+    -- beside the turtle to the turtle: send 1 `name` each way and see
+    -- where it lands. If it lands in some other inventory there, take it
+    -- straight back. Saves the answer.
+    local function findDir(name)
+        local slot = freeSlot()
+        if not slot then return nil end
+        for _, d in ipairs({ "north", "east", "south", "west" }) do
+            local before = turtleCount(name)
+            local ok, moved = bcall("exportItem", { name = name, count = 1, toSlot = slot - 1 }, d)
+            moved = ok and tonumber(moved) or 0
+            if moved > 0 then
+                if turtleCount(name) > before then
+                    local h = fs.open(BRIDGE_DIR_FILE, "w")
+                    if h then h.write(d) h.close() end
+                    io.log("RS Bridge reaches the turtle (" .. d .. ").")
+                    return d
+                end
+                bcall("importItem", { name = name, count = moved }, d)
+            end
+        end
+        return nil
+    end
+
     -- Send a known item straight from a turtle slot into the network.
     local bridgeBroken = false
     local function toNetwork(slot)
         local name, n = nameIn(slot), turtle.getItemCount(slot)
-        if not (bridge and name) or bridgeBroken then return false end
-        local ok, moved = pcall(bridge.importItem, { name = name, count = n, fromSlot = slot - 1 }, bridgeDir)
+        if not (bridge and name and bridgeDir) or bridgeBroken then return false end
+        local ok, moved = bcall("importItem", { name = name, count = n, fromSlot = slot - 1 }, bridgeDir)
         if not ok then
             warnOnce("RS Bridge error: " .. tostring(moved))
             return false
@@ -791,18 +832,37 @@ local function newCompressor(active, sides, io, resultsTo, outputSide, setup)
     -- batch goes into one empty slot, so nothing lands on top of other
     -- items.
     local function fromNetwork(name, want)
+        if not bridgeDir then
+            bridgeDir = findDir(name)
+            if not bridgeDir then
+                warnOnce("RS Bridge can't reach the turtle.")
+                warnOnce("Put it right below the turtle.")
+                bridgeBroken = true
+                return
+            end
+        end
         for _ = 1, 16 do
             if bridgeBroken or turtleCount(name) >= want then return end
             local slot = freeSlot()
             if not slot then return end
-            local ok, moved = pcall(bridge.exportItem,
+            local before = turtleCount(name)
+            local ok, moved = bcall("exportItem",
                 { name = name, count = math.min(64, want - turtleCount(name)), toSlot = slot - 1 }, bridgeDir)
             if not ok then
                 warnOnce("RS Bridge error: " .. tostring(moved))
                 bridgeBroken = true
                 return
             end
-            if (tonumber(moved) or 0) <= 0 then return end
+            moved = tonumber(moved) or 0
+            if moved <= 0 then return end
+            if turtleCount(name) <= before then
+                -- It went somewhere else (the bridge was moved?): take it
+                -- back and find the way again next time.
+                bcall("importItem", { name = name, count = moved }, bridgeDir)
+                if fs.exists(BRIDGE_DIR_FILE) then fs.delete(BRIDGE_DIR_FILE) end
+                bridgeDir = nil
+                return
+            end
             local got = nameIn(slot)
             if got and got ~= name then
                 -- Not what was asked for: send it straight back.
@@ -898,7 +958,7 @@ local function newCompressor(active, sides, io, resultsTo, outputSide, setup)
         if bridge and not bridgeBroken then
             -- One call for the whole network: asking item by item would
             -- take a tick each, and there are hundreds of inputs.
-            local ok, items = pcall(bridge.getItems)
+            local ok, items = bcall("getItems")
             if ok and type(items) == "table" then
                 for _, item in pairs(items) do
                     if type(item) == "table" and inputs[item.name] and tonumber(item.count) then
@@ -984,7 +1044,7 @@ local function newCompressor(active, sides, io, resultsTo, outputSide, setup)
     -- the turtle can't pick: it takes the first item if it's a recipe
     -- input, and stops at anything else. Holds at most 9 stacks.
     local function gatherInterfaces()
-        if bridge and not bridgeBroken then return end -- the bridge picks exact items
+        if bridge and not bridgeBroken and bridgeDir then return end -- the bridge picks exact items
         for _, side in ipairs(interfaces) do
             for _ = 1, 16 do
                 local held = 0
@@ -1176,6 +1236,30 @@ local function newCompressor(active, sides, io, resultsTo, outputSide, setup)
         return stuck
     end
 
+    -- A bridge beside the turtle with no saved way: find it now, with
+    -- any input the network has, so a bridge that can't reach is known
+    -- before anything else waits on it.
+    if bridge and not bridgeDir then
+        local ok, items = bcall("getItems")
+        local name
+        if ok and type(items) == "table" then
+            for _, item in pairs(items) do
+                if type(item) == "table" and inputs[item.name] and (tonumber(item.count) or 0) > 0 then
+                    name = item.name
+                    break
+                end
+            end
+        end
+        if name then
+            bridgeDir = findDir(name)
+            if not bridgeDir then
+                io.log("RS Bridge can't reach the turtle.")
+                io.log("Put it right below the turtle.")
+                bridgeBroken = true
+            end
+        end
+    end
+
     return {
         step = step,
         workable = workable,
@@ -1231,7 +1315,7 @@ local job = {
         "1. Make a Crafting Turtle: craft a turtle with a crafting table. It needs no fuel. It turns but never moves.",
         "2. Inputs: chests or RS Interfaces on any side (front, left, right, back), or an Interface on top. Leave a few empty slots in each chest. Set the Interface filter to only the inputs, and leave it one free slot.",
         "3. Results go to a chest BELOW (with an RS Importer), or back into the Interface: see 'Results go to'.",
-        "EASIEST: an RS Bridge right BELOW the turtle, cabled to the network. Nothing else needed.",
+        "EASIEST: an RS Bridge touching the turtle (below is best), cabled to the network. Nothing else needed.",
         "With an RS Importer: put it on a chest beside the turtle, not on the turtle. Results go in that chest. 'Output chest side' picks it.",
         "4. Put an EMPTY chest ON TOP, connected to nothing. Leftovers and unknown items go there.",
         "5. In JEI, check that 9 cobblestone in a crafting table makes a compressed block.",
@@ -1363,30 +1447,28 @@ local function runSetup()
     print("I see:")
     for _, s in ipairs(ALL_SIDES) do print("  " .. cap(s) .. ": " .. describe(s)) end
     print("")
-    -- Best: an RS Bridge right below (or on top). It needs nothing else.
+    -- Best: an RS Bridge touching the turtle. It needs nothing else.
     local bridgeAt
-    for _, s in ipairs({ "bottom", "top" }) do
+    for _, s in ipairs({ "bottom", "top", "front", "right", "back", "left" }) do
         if not bridgeAt and isBridge(s) then bridgeAt = s end
     end
     if bridgeAt then
-        print("RS BRIDGE " .. (bridgeAt == "bottom" and "BELOW" or "ON TOP") .. ".")
+        print("RS BRIDGE " .. (({ bottom = "BELOW", top = "ON TOP" })[bridgeAt] or ("ON THE " .. bridgeAt:upper())) .. ".")
         print("Best setup. Use it for")
         print("input AND results? (y/n)")
         write("> ")
         if ((read() or ""):lower():sub(1, 1)) ~= "n" then
             saveSetup({ "bridge" }, "bridge")
             if fs.exists(OUTPUT_FILE) then fs.delete(OUTPUT_FILE) end
+            if fs.exists(BRIDGE_DIR_FILE) then fs.delete(BRIDGE_DIR_FILE) end
             print("")
             print("SAVED: RS Bridge.")
             print("Now run: compressor")
             return
         end
     else
-        for _, s in ipairs({ "front", "right", "back", "left" }) do
-            if isBridge(s) then print("Move the RS Bridge below") print("the turtle: it can't reach") print("it from the side.") end
-        end
         print("EASIEST: an RS Bridge")
-        print("right BELOW the turtle,")
+        print("touching the turtle,")
         print("cabled to the network.")
         print("Or answer below.")
         print("")
