@@ -56,13 +56,46 @@ local function chestAt(side)
     return world[(facing + r) % 4]
 end
 local function tick() if exporter then exporter() end end
+-- An RS Interface: 9 slots, each with an optional filter. Every update
+-- sends anything that doesn't match its slot's filter to the network,
+-- and tops filtered slots up to 64 from the network.
+local function newInterface(filter, network)
+    return { size = 9, items = {}, limit = 64, iface = true, filter = filter or {}, network = network or {} }
+end
+local function ifaceUpdate(c)
+    if not (c and c.iface) then return end
+    for k = 1, 9 do
+        local item, want = c.items[k], c.filter[k]
+        if item and item.name ~= want then
+            c.network[item.name] = (c.network[item.name] or 0) + item.count
+            c.items[k] = nil
+            item = nil
+        end
+        if want then
+            local have = item and item.count or 0
+            local take = math.min(64 - have, c.network[want] or 0)
+            if take > 0 then
+                c.network[want] = c.network[want] - take
+                c.items[k] = { name = want, count = have + take }
+            end
+        end
+    end
+end
 peripheral = {
+    getType = function(side)
+        local c = chestAt(side)
+        if not c then return nil end
+        if c.iface then return "refinedstorage:interface", "inventory" end
+        return "minecraft:chest", "inventory"
+    end,
     wrap = function(side)
         local c = chestAt(side)
         if not c then return nil end
+        ifaceUpdate(c)
         local p = {}
         function p.size() return c.size end
         function p.list()
+            ifaceUpdate(c)
             local o = {}
             for k, v in pairs(c.items) do o[k] = { name = v.name, count = v.count } end
             return o
@@ -91,6 +124,7 @@ peripheral = {
 local function suck(side, n)
     tick()
     local c = chestAt(side); if not c then return false end
+    ifaceUpdate(c)
     local from, to, by = 1, c.size, 1
     if c.weird then from, to, by = c.size, 1, -1 end -- takes the last slot
     for i = from, to, by do
@@ -110,7 +144,7 @@ local function drop(side, n)
     local k = math.min(n or s.count, s.count)
     local c = chestAt(side)
     local moved
-    if c then moved = k - addTo(c.items, c.size, s.name, k)
+    if c then moved = k - addTo(c.items, c.size, s.name, k); ifaceUpdate(c)
     else floor = floor + k; moved = k end -- CC drops it in the world
     s.count = s.count - moved; if s.count == 0 then tslots[sel] = nil end
     return moved > 0
@@ -198,10 +232,13 @@ local function count(list, name)
 end
 local function everywhere(name)
     local n = count(tslots, name)
-    for _, c in pairs(world) do n = n + count(c.items, name) end
+    for _, c in pairs(world) do
+        n = n + count(c.items, name)
+        if c.network then n = n + (c.network[name] or 0) end
+    end
     return n
 end
-local function out(name) return count(world.bottom.items, name) end
+local function out(name) return world.bottom and count(world.bottom.items, name) or 0 end
 local function worth(base)
     local n = 0
     for item, w in pairs(WORTH) do
@@ -331,6 +368,48 @@ run("suck takes the wrong slot", { [1] = true, top = true }, function()
 end)
 expect("diamond back in its chest", count(world[1].items, DIAMOND) == 2)
 expect("turtle empty", next(tslots) == nil)
+
+-- I1. An RS Interface on the left hands out cobblestone, then deepslate.
+local net = { [COBBLE] = 200, [DEEP] = 100 }
+run("interface input", { [3] = true, top = true }, function()
+    world[3] = newInterface({ [1] = COBBLE, [2] = DEEP }, net)
+end, nil, 3)
+expect("22 cobble compressed", out(C1) == 22)
+expect("11 deepslate compressed", out(DEEP1) == 11)
+
+-- I2. Results go back into the Interface; no chest below.
+local net2 = { [COBBLE] = 100 }
+run("results into interface", { [1] = true, top = true }, function()
+    world[1] = newInterface({ [1] = COBBLE }, net2)
+    world.bottom = nil
+end, { resultsTo = "Interface" }, 2)
+expect("11 compressed into the network", net2[C1] == 11)
+
+-- I3. An Interface set to hand out something else: nothing taken.
+local net3 = { [DIRT] = 100 }
+local _, _, logsI3 = run("interface hands out dirt", { [0] = true, top = true }, function()
+    world[0] = newInterface({ [1] = DIRT }, net3)
+end)
+local saidFilter = false
+for _, l in ipairs(logsI3) do if l:find("Set its filter", 1, true) then saidFilter = true end end
+expect("says set the filter", saidFilter)
+expect("no dirt taken", next(tslots) == nil and everywhere(DIRT) == 100)
+
+-- I4. Results into a full Interface with no chest below: waits, keeps them.
+local net4 = { [COBBLE] = 9 }
+local filt = {}
+for k = 1, 9 do filt[k] = "minecraft:stone" end
+net4["minecraft:stone"] = 1000
+local _, _, logsI4 = run("interface full", { [2] = true, top = true }, function()
+    world[2] = newInterface(filt, net4)
+    world.bottom = nil
+    give(COBBLE, 9)
+end, { resultsTo = "Interface" })
+expect("compressed block kept in the spare chest", count(world.top.items, C1) == 1 and next(tslots) == nil)
+
+-- I5. "Results go to: Interface" with no Interface: clear error.
+local okI5, resI5 = run("no interface", { top = true }, function() end, { resultsTo = "Interface" })
+expect("errors without an interface", not okI5 and resI5:find("No RS Interface", 1, true) ~= nil)
 
 -- 5. Exporter only: no chests, no spare. Leftovers go back to storage.
 run("exporter only", {}, function() give(COBBLE, 100) end)
