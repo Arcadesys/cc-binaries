@@ -3,7 +3,8 @@
 --
 -- Runs as an ArcadeOS app (Accessories > Factory Dashboard), or on its own:
 --   /arcadeos/apps/dashboard/main.lua
--- Touch the buttons along the bottom of the monitor to switch pages.
+-- The monitor opens on a Pine3D view of the factory (when the pine package is
+-- installed). Tap it to see the text pages; the 3D button brings it back.
 local dir = fs.getDir(shell.getRunningProgram())
 local function load(name)
     local fn, err = loadfile("/" .. fs.combine(dir, name .. ".lua"), nil, _ENV)
@@ -12,6 +13,7 @@ local function load(name)
 end
 local data = load("data")
 local V = load("view")
+local V3 = load("view3d")
 V.init(data)
 
 local CONFIG = "/.dashboard"
@@ -36,14 +38,34 @@ local function saveConfig(cfg)
 end
 
 local cfg = readConfig()
-local page, scroll = "HOME", 0
+local pine, pineWhy = V3.loadPine()
+if not pine then
+    -- Without Pine3D there is no 3D page.
+    V.PAGES = V.TEXT_PAGES
+end
+local page, scroll = nil, 0
 local mon, monName, scale
+local scene
 local state = data.collect(peripheral, cfg)
 local layout = {}
-local message = nil
+local message = pine and nil or pineWhy
+
+local function has3D() return pine ~= nil and mon ~= nil and mon.isColor() end
+
+local function applyScale()
+    if not mon then return end
+    if page == "3D" then
+        mon.setTextScale(cfg.scale3d or 0.5)
+    elseif cfg.scale then
+        mon.setTextScale(cfg.scale)
+        scale = cfg.scale
+    else
+        scale = V.autoScale(mon)
+    end
+end
 
 local function findMonitor()
-    mon, monName = nil, nil
+    mon, monName, scene = nil, nil, nil
     if cfg.monitor and peripheral.isPresent(cfg.monitor) and peripheral.hasType(cfg.monitor, "monitor") then
         monName = cfg.monitor
     else
@@ -54,15 +76,11 @@ local function findMonitor()
             end
         end
     end
-    if monName then
-        mon = peripheral.wrap(monName)
-        if cfg.scale then
-            mon.setTextScale(cfg.scale)
-            scale = cfg.scale
-        else
-            scale = V.autoScale(mon)
-        end
+    if monName then mon = peripheral.wrap(monName) end
+    if not page or (page == "3D" and not has3D()) then
+        page = (has3D() and cfg.start ~= "text") and "3D" or "STATUS"
     end
+    applyScale()
 end
 
 local function clock()
@@ -71,6 +89,18 @@ end
 
 local function drawMonitor()
     if not mon then return end
+    if page == "3D" then
+        if not scene then scene = V3.new(mon, pine) end
+        local ok, res = pcall(scene.draw, scene, state, cfg)
+        if ok then
+            layout = res
+            return
+        end
+        -- If the 3D view fails, fall back to text so the wall still shows something.
+        message = "3D view error: " .. tostring(res)
+        page, scene = "STATUS", nil
+        applyScale()
+    end
     local ok, res = pcall(V.draw, mon, page, state, cfg, scroll, clock())
     if ok then layout = res else message = "Draw error: " .. tostring(res) end
 end
@@ -93,13 +123,14 @@ local function drawPanel()
     line("")
     if mon then
         line("Monitor: " .. monName)
-        line("Text size: " .. tostring(scale) .. (cfg.scale and "" or " (auto)"))
+        if page == "3D" then line("Text size: " .. tostring(cfg.scale3d or 0.5) .. " (3D)")
+        else line("Text size: " .. tostring(scale) .. (cfg.scale and "" or " (auto)")) end
     else
         line("No monitor found.", colors.yellow)
         line("Attach one, it is found")
         line("automatically.")
     end
-    line("Page: " .. page)
+    line("Page: " .. tostring(page))
     line("")
     line("KEYS")
     line(" Left/Right  change page")
@@ -123,7 +154,16 @@ local function refresh()
 end
 
 local function setPage(p)
-    if p ~= page then page, scroll = p, 0 end
+    if p == "3D" and not has3D() then
+        message = mon and pineWhy or "No monitor attached."
+        if mon and not mon.isColor() then message = "3D needs an Advanced Monitor." end
+        drawPanel()
+        return
+    end
+    if p ~= page then
+        page, scroll = p, 0
+        applyScale()
+    end
     redraw()
 end
 
@@ -134,18 +174,27 @@ local function step(d)
             return
         end
     end
+    setPage(V.PAGES[1])
 end
 
 local function changeScale(d)
     if not mon then return end
     local list = V.SCALES
-    local idx = 1
-    for i, s in ipairs(list) do if s == scale then idx = i end end
-    idx = math.max(1, math.min(#list, idx - d)) -- list runs large to small
-    scale = list[idx]
-    cfg.scale = scale
-    mon.setTextScale(scale)
+    if page == "3D" then
+        -- On the 3D page the size sets how sharp the picture is.
+        local cur = cfg.scale3d or 0.5
+        local idx = 1
+        for i, s in ipairs(list) do if s == cur then idx = i end end
+        idx = math.max(1, math.min(#list, idx - d))
+        cfg.scale3d = list[idx]
+    else
+        local idx = 1
+        for i, s in ipairs(list) do if s == scale then idx = i end end
+        idx = math.max(1, math.min(#list, idx - d)) -- list runs large to small
+        cfg.scale = list[idx]
+    end
     saveConfig(cfg)
+    applyScale()
     redraw()
 end
 
@@ -186,11 +235,10 @@ end
 
 if arcadeos then
     arcadeos.setTitle("Factory Dashboard")
+    local items = {}
+    for _, p in ipairs(V.PAGES) do items[#items + 1] = { id = p, label = p:sub(1, 1) .. p:sub(2):lower() } end
     arcadeos.setMenus({
-        { label = "Page", items = {
-            { id = "HOME", label = "Home" }, { id = "POWER", label = "Power" },
-            { id = "ITEMS", label = "Items" }, { id = "MACHINES", label = "Machines" },
-        } },
+        { label = "Page", items = items },
         { label = "Items", items = {
             { id = "watch", label = "Watch an item..." }, { id = "clear", label = "Stop watching all..." },
             "-", { id = "refresh", label = "Refresh now" }, { id = "exit", label = "Exit" },
@@ -208,21 +256,25 @@ while true do
         refresh()
         timer = os.startTimer(REFRESH)
     elseif ev == "monitor_touch" and a == monName then
-        local hit = V.hit(layout, b, c)
-        if hit then
-            setPage(hit)
-        elseif page == "ITEMS" and (layout.maxScroll or 0) > 0 then
-            -- Tap the top half of the list to go up a page, the bottom half to go down.
-            local room = (layout.listBottom or 3) - (layout.listTop or 3) + 1
-            local mid = (layout.listTop + layout.listBottom) / 2
-            if c < mid then scroll = math.max(0, scroll - room)
-            else scroll = scroll + room
-                if scroll > layout.maxScroll then scroll = 0 end
+        if layout.tapAll then
+            setPage("STATUS")
+        else
+            local hit = V.hit(layout, b, c)
+            if hit then
+                setPage(hit)
+            elseif page == "ITEMS" and (layout.maxScroll or 0) > 0 then
+                -- Tap the top half of the list to go up a page, the bottom half to go down.
+                local room = (layout.listBottom or 3) - (layout.listTop or 3) + 1
+                local mid = (layout.listTop + layout.listBottom) / 2
+                if c < mid then scroll = math.max(0, scroll - room)
+                else scroll = scroll + room
+                    if scroll > layout.maxScroll then scroll = 0 end
+                end
+                redraw()
             end
-            redraw()
         end
     elseif ev == "monitor_resize" and a == monName then
-        if not cfg.scale then scale = V.autoScale(mon) end
+        applyScale()
         redraw()
     elseif ev == "peripheral" or ev == "peripheral_detach" then
         findMonitor()
@@ -243,7 +295,7 @@ while true do
         elseif ch == "-" then changeScale(-1)
         elseif ch == "a" then addWatch()
         elseif ch == "d" then clearWatch()
-        elseif ch >= "1" and ch <= "4" then setPage(V.PAGES[tonumber(ch)])
+        elseif tonumber(ch) and V.PAGES[tonumber(ch)] then setPage(V.PAGES[tonumber(ch)])
         end
     elseif ev == "arcadeos_menu" then
         if a == "exit" then break
@@ -255,6 +307,7 @@ while true do
 end
 
 if mon then
+    mon.setTextScale(1)
     mon.setBackgroundColor(colors.black)
     mon.clear()
 end

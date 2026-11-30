@@ -84,8 +84,9 @@ The original programs have small patches so they run under ArcadeOS: free play, 
 Factory Dashboard shows your factory on an attached monitor while the computer's own screen stays a keyboard control panel. Put an **Advanced Monitor** on the outside of your tower and connect it, the RS Bridge, and your energy storage and machines to the computer with wired modems.
 
 - Open it from Accessories, or run it on its own: `/arcadeos/apps/dashboard/main.lua` (use `bg` first to keep a shell open beside it).
-- The monitor has four pages, picked by the big buttons along the bottom: **HOME**, **POWER**, **ITEMS** and **MACHINES**. On the Items page, tap the top or bottom half of the list to scroll.
-- Everything is spelled out in words (OK, LOW, FULL, WORKING, IDLE), bars show amounts by their length, and the text size is picked automatically as large as the monitor allows. Press `+` or `-` on the computer to change it.
+- **3D view (the default):** a Pine3D picture of the factory fills the monitor. Left to right: a power column whose yellow fill rises with stored energy, a storage column filled in white, and one block per machine (tall and green when working, short and gray when idle). Under each, big blocky letters give the number and the name, or LOW / FULL / OFF when something needs you. A yellow `!` badge counts alerts. It needs the **pine** package and an Advanced Monitor; without them the dashboard opens on the text pages.
+- **Tap the 3D view** to switch to the text pages: **STATUS**, **POWER**, **ITEMS** and **MACHINES**, picked by big buttons along the bottom, plus a **3D** button to go back. On the Items page, tap the top or bottom half of the list to scroll.
+- Everything is spelled out in words (OK, LOW, FULL, WORKING, IDLE), and bars and columns show amounts by their size. Text pages pick the largest text size that fits; on the 3D page the size sets how sharp the picture is (0.5 is sharpest). Press `+` or `-` on the computer to change either.
 - On the computer: Left/Right change pages, `A` watches an item and warns when you have fewer than a number you choose, `D` clears the watch list, `R` refreshes, `Q` quits.
 
 What it reads, using only documented methods:
@@ -97,7 +98,7 @@ What it reads, using only documented methods:
 | Power | Any other energy block (CC: Tweaked `energy_storage`) | `getEnergy`, `getEnergyCapacity` |
 | Machines | Mekanism machines | `getEnergyUsage` (above 0 means working) |
 
-Settings live in `/.dashboard`. Besides the watch list you can add `labels = { ["enrichmentChamber_0"] = "Ore line" }`, `ignore = { "name" }`, `monitor = "monitor_0"`, `lowPower = 0.2` and `fullStorage = 0.9`.
+Settings live in `/.dashboard`. Besides the watch list you can add `labels = { ["enrichmentChamber_0"] = "Ore line" }`, `ignore = { "name" }`, `monitor = "monitor_0"`, `lowPower = 0.2`, `fullStorage = 0.9`, and `start = "text"` to open on the text pages.
 
 ArcadeOS itself can also run on a monitor with `monitor <side> /arcadeos/boot.lua`: taps become clicks and the keyboard still works. It needs a big monitor at a small text size to fit its windows, so the dashboard is the better fit for a wall display.
 

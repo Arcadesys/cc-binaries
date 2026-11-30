@@ -5,6 +5,7 @@ local function loadApp(name)
 end
 local data = loadApp("data")
 local V = loadApp("view")
+local V3 = loadApp("view3d")
 V.init(data)
 
 -- A fake `peripheral` API: devices = { name = { types = {...}, methods = { m = fn } } }
@@ -47,6 +48,18 @@ local function fakeMonitor(w, h, color)
         end
         cx = cx + #s
     end
+    -- enough of a monitor for window.create (Pine3D draws through a window)
+    function t.blit(text, fgs, bgs) t.write(text) end
+    function t.getCursorPos() return cx, cy end
+    function t.getTextColor() return fg end
+    function t.getBackgroundColor() return bg end
+    function t.setCursorBlink() end
+    function t.getPaletteColor(c) return term.nativePaletteColor(c) end
+    function t.setPaletteColor() end
+    function t.scroll() end
+    t.isColour, t.getPaletteColour, t.setPaletteColour = t.isColor, t.getPaletteColor, t.setPaletteColor
+    t.setTextColour, t.setBackgroundColour = t.setTextColor, t.setBackgroundColor
+    t.getTextColour, t.getBackgroundColour = t.getTextColor, t.getBackgroundColor
     function t.line(y)
         local out = {}
         for x = 1, w do out[x] = (t.cells[y * 1000 + x] or { " " })[1] end
@@ -158,10 +171,10 @@ return {
         local empty = data.collect(fakePeripheral({}), {})
         for _, size in ipairs({ { 26, 12 }, { 29, 12 }, { 39, 19 }, { 61, 26 }, { 100, 40 } }) do
             for _, state in ipairs({ s, empty }) do
-                for _, page in ipairs(V.PAGES) do
+                for _, page in ipairs(V.TEXT_PAGES) do
                     local mon = fakeMonitor(size[1], size[2])
                     local layout = V.draw(mon, page, state, {}, 0, "12:00 PM")
-                    T.eq(#layout.buttons, 4, "four buttons")
+                    T.eq(#layout.buttons, #V.PAGES, "one button per page")
                     -- every button is reachable by touch and maps back to its page
                     for _, r in ipairs(layout.buttons) do
                         T.eq(V.hit(layout, r[1], r[4]), r[5], "hit " .. r[5])
@@ -170,19 +183,19 @@ return {
             end
         end
     end },
-    { "home page says it in words", function(T)
+    { "status page says it in words", function(T)
         local s = data.collect(factory(), {})
         local mon = fakeMonitor(39, 19)
-        V.draw(mon, "HOME", s, {}, 0, "12:00 PM")
+        V.draw(mon, "STATUS", s, {}, 0, "12:00 PM")
         local text = mon.text()
         T.ok(text:find("POWER 30%", 1, true), text)
         T.ok(text:find("FULL", 1, true), text)
         T.ok(text:find("1 OF 3 BUSY", 1, true), text)
-        T.ok(text:find(">HOME", 1, true), "selected page marked by a symbol, not only color")
+        T.ok(text:find(">STATUS", 1, true) or text:find(">STAT", 1, true), "selected page marked by a symbol, not only color")
     end },
     { "black and white monitors get only black and white", function(T)
         local mon = fakeMonitor(29, 12, false)
-        V.draw(mon, "HOME", data.collect(factory(), {}), {}, 0, "")
+        V.draw(mon, "STATUS", data.collect(factory(), {}), {}, 0, "")
         for _, cell in pairs(mon.cells) do
             T.ok(cell[2] == colors.white or cell[2] == colors.black, "fg")
             T.ok(cell[3] == colors.white or cell[3] == colors.black, "bg")
@@ -208,5 +221,45 @@ return {
         T.ok(layout.maxScroll > 0, "can scroll")
         V.draw(mon, "ITEMS", s, {}, 999, "")
         T.ok(mon.text():find("Item 1", 1, true), "last item reachable")
+    end },
+    { "3D labels: number, then name or the problem", function(T)
+        local s = data.collect(factory(), {})
+        local L = V3.labels(s, {})
+        T.eq(L[1][1], "30%", "power value"); T.eq(L[1][2], "POWER", "power ok")
+        T.eq(L[2][1], "95%", "storage value"); T.eq(L[2][2], "FULL", "storage full")
+        T.ok(L[2][3], "full is a warning")
+        T.eq(L[3][1], "1/3", "machines"); T.eq(L[3][2], "BUSY", "machines word")
+        local empty = V3.labels(data.collect(fakePeripheral({}), {}), {})
+        T.eq(empty[1][1], "--", "no power")
+        local low = V3.labels(data.collect(factory(), {}), { lowPower = 0.5 })
+        T.eq(low[1][2], "LOW", "low power")
+    end },
+    { "big font covers every label character", function(T)
+        for _, word in ipairs({ "POWER", "ITEMS", "BUSY", "FULL", "LOW", "OFF", "MACH", "0123456789", "%/-!" }) do
+            for i = 1, #word do T.ok(V3.FONT[word:sub(i, i)], "glyph " .. word:sub(i, i)) end
+        end
+        T.eq(V3.bigWidth("POWER"), 19, "5 glyphs, 3 wide, 1 gap")
+        local mon = fakeMonitor(10, 6)
+        V3.bigText(mon, 1, 1, "POWER", colors.white, colors.black) -- clipped, must not write off screen
+    end },
+    { "3D view draws on monitors of every size", function(T)
+        local pine = _G.__testPine or V3.loadPine()
+        if not pine then T.log("skip: Pine3D not installed"); return end
+        local s = data.collect(factory(), {})
+        for _, size in ipairs({ { 39, 19 }, { 61, 26 }, { 100, 52 }, { 164, 81 } }) do
+            local mon = fakeMonitor(size[1], size[2])
+            local scene = V3.new(mon, pine)
+            local layout = scene:draw(s, {})
+            T.ok(layout.tapAll, "tap anywhere for text")
+            -- the big labels are drawn as white blocks in the band under the picture
+            local lit = 0
+            for y = scene.layout.sceneH + 1, size[2] do
+                for x = 1, size[1] do
+                    local cell = mon.cells[y * 1000 + x]
+                    if cell and cell[3] == colors.white then lit = lit + 1 end
+                end
+            end
+            T.ok(lit > 50, "labels drawn at " .. size[1] .. "x" .. size[2])
+        end
     end },
 }

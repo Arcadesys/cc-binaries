@@ -5,7 +5,7 @@
    "description": "ArcadeOS shell and accessories",
    "required": true,
    "turtle": false,
-   "size": 154884,
+   "size": 168380,
    "files": [
     {
      "src": "arcadeos/boot.lua",
@@ -65,12 +65,17 @@
     {
      "src": "arcadeos/apps/dashboard/main.lua",
      "dest": "/arcadeos/apps/dashboard/main.lua",
-     "size": 7956
+     "size": 9789
     },
     {
      "src": "arcadeos/apps/dashboard/view.lua",
      "dest": "/arcadeos/apps/dashboard/view.lua",
-     "size": 8407
+     "size": 8479
+    },
+    {
+     "src": "arcadeos/apps/dashboard/view3d.lua",
+     "dest": "/arcadeos/apps/dashboard/view3d.lua",
+     "size": 11591
     },
     {
      "src": "arcadeos/apps/designer/app.lua",

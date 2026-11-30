@@ -7,7 +7,8 @@
 local data -- set by init
 
 local V = {}
-V.PAGES = { "HOME", "POWER", "ITEMS", "MACHINES" }
+V.PAGES = { "3D", "STATUS", "POWER", "ITEMS", "MACHINES" }
+V.TEXT_PAGES = { "STATUS", "POWER", "ITEMS", "MACHINES" }
 
 local C = {
     bg = colors.black, fg = colors.white,
@@ -118,7 +119,7 @@ end
 
 local pages = {}
 
-function pages.HOME(t, w, bottom, s, cfg)
+function pages.STATUS(t, w, bottom, s, cfg)
     local y = 3
     -- Leave a blank line between sections only when there is room, so the
     -- alerts still fit on small monitors.
@@ -229,9 +230,9 @@ function V.draw(t, page, s, cfg, scroll, now)
     local w, h = t.getSize()
     t.setBackgroundColor(color(t, C.bg))
     t.clear()
-    header(t, w, page == "HOME" and "FACTORY" or page, now)
+    header(t, w, page == "STATUS" and "FACTORY" or page, now)
     local rects, bottom = navbar(t, w, h, page)
-    local maxScroll = (pages[page] or pages.HOME)(t, w, bottom - 1, s, cfg or {}, scroll)
+    local maxScroll = (pages[page] or pages.STATUS)(t, w, bottom - 1, s, cfg or {}, scroll)
     return { buttons = rects, maxScroll = maxScroll or 0, listTop = 3, listBottom = bottom - 1 }
 end
 
