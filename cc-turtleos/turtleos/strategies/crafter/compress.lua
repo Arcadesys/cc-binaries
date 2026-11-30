@@ -1,49 +1,67 @@
--- turtleos/strategies/crafter/compress_recipes.lua
--- A Crafting Turtle that compresses blocks: whenever it holds 9 of an
--- input (4 for a 2x2 recipe), it fills the grid and crafts. It never moves.
+-- turtleos/strategies/crafter/compress.lua
+-- A Crafting Turtle that compresses blocks: whenever it can gather 9 of an
+-- input (4 for a 2x2 recipe), it fills the grid and crafts. It turns in
+-- place to reach chests on its sides, but never moves and needs no fuel.
 -- Made for Refined Storage, but any pipe or hopper works.
 --
---   input  : items arrive IN the turtle (an RS Exporter facing the
---            turtle), or in a chest in FRONT of it (the turtle takes
---            from it). Use either, or both.
+--   inputs : chests on any of its four sides (front, left, right, back;
+--            each can be switched off), and items an RS Exporter pushes
+--            straight into the turtle.
 --   output : a chest BELOW the turtle. Pull results out of it with an RS
 --            Importer, or make it RS External Storage.
---   spare  : optional chest ON TOP, empty and unconnected. When the turtle
---            holds two kinds of input, it parks one there while it crafts
---            the other. Without it, the other kind goes out the bottom
---            and comes back later.
+--   spare  : optional chest ON TOP, empty and unconnected. Leftovers and
+--            anything the turtle doesn't know go there.
 --
--- Recipes: RECIPES below, plus any in /compress_recipes.lua on the turtle (that
--- file survives reinstalls). A recipe names only its input, because the
--- crafting table decides what comes out:
+-- Safety: the turtle only takes recipe inputs out of chests, and only
+-- sends the results of its own crafts to the output. Anything else it
+-- finds in its inventory goes to the spare chest (or, without one, back
+-- into an input chest). It never drops items on the ground. When it
+-- stops, or hits an error, it puts everything it holds back into a chest.
+--
+-- To take one kind of item out of a chest, the turtle moves that stack
+-- into the chest's first slot and sucks it. So each input chest needs
+-- one empty slot.
+--
+-- Recipes: RECIPES below, plus any in /compress_recipes.lua on the
+-- turtle (that file survives reinstalls and updates):
 --
 --   { name = "Cobblestone", input = "minecraft:cobblestone" }          -- 9 in a 3x3
 --   { name = "Quartz block", input = "minecraft:quartz", size = 2 }    -- 4 in a 2x2
 --
--- Anything the turtle holds that isn't an input goes to the output chest,
--- so crafted blocks leave on their own. If a recipe's result is another
--- recipe's input (1x compressed -> 2x), the turtle keeps it and crafts on.
+-- `output` is optional. Without it, the turtle learns what the craft made.
+-- If one recipe's result is another recipe's input (1x compressed -> 2x),
+-- the turtle keeps it and crafts on.
 --
 -- This file also runs on its own, without TurtleOS:
 --   wget <raw URL of this file> compressor
---   compressor
+--   compressor                 (every side)
+--   compressor front left      (only those sides)
 -- Hold Ctrl+T to stop.
 
-local OUTPUT, SPARE, FRONT = "bottom", "top", "front"
+local OUTPUT, SPARE = "bottom", "top"
 local USER_FILE = "/compress_recipes.lua"
+local FACING_FILE = "/.compress_facing"
+local SIDES = { "front", "right", "back", "left" } -- right turns from home
 
 -- =====================================================================
--- RECIPES. CHECK THESE IN JEI before relying on them.
--- Inputs are vanilla item ids. The turtle only crafts if JEI shows a
--- crafting-table recipe of 9 of that block in a 3x3. In ATM10 that comes
--- from the All The Compressed mod; if JEI shows none, the turtle logs
--- "didn't craft" and skips that recipe.
+-- RECIPES
+-- Cobblestone and cobbled deepslate: vanilla inputs. The compressed
+-- block comes from a pack mod (All The Compressed in ATM10). CHECK IN JEI
+-- that 9 of the block in a crafting table makes a compressed block. If
+-- not, the turtle logs "didn't craft" and skips that recipe.
+-- Refined Obsidian: ids and shapes from Mekanism 1.21's recipe files
+-- (recipe/storage_blocks/refined_obsidian.json and
+-- recipe/processing/refined_obsidian/ingot/from_nuggets.json).
 -- =====================================================================
 local RECIPES = {
     { name = "Cobblestone", input = "minecraft:cobblestone" },
     { name = "Cobbled deepslate", input = "minecraft:cobbled_deepslate" },
+    { name = "Refined obsidian nuggets", input = "mekanism:nugget_refined_obsidian",
+      output = "mekanism:ingot_refined_obsidian" },
+    { name = "Refined obsidian ingots", input = "mekanism:ingot_refined_obsidian",
+      output = "mekanism:block_refined_obsidian", option = "obsidianBlocks" },
     -- To compress again (9 compressed -> 1 double compressed), add the
-    -- 1x block's id from JEI (press F3+H to see ids in tooltips) to
+    -- 1x block's id from JEI (F3+H shows ids in tooltips) to
     -- /compress_recipes.lua. NOT VERIFIED, look it up first, for example:
     -- { name = "Cobble 2x", input = "allthecompressed:cobblestone_1x" },
 }
@@ -97,41 +115,70 @@ local function nameIn(slot)
     return d and d.name
 end
 
--- The compressing part, shared by the job's loop. `io` has:
---   log(text), wait(seconds, label), stopping()
-local function newCompressor(active, io)
-    local inputs = {}
-    for _, r in ipairs(active) do inputs[r.input] = true end
+local function isChest(p)
+    return p ~= nil and type(p.list) == "function" and type(p.pushItems) == "function"
+end
 
+-- The compressing part. `sides` is the list of input sides to use.
+-- `io` has log(text), wait(seconds, label), stopping().
+local function newCompressor(active, sides, io)
+    local inputs, results = {}, {}
+    for _, r in ipairs(active) do
+        inputs[r.input] = true
+        if r.output then results[r.output] = true end
+    end
+
+    -- Facing, counted in right turns from where the job started. Saved
+    -- before each turn so a reboot can turn back.
+    local facing = 0
+    local function saveFacing()
+        local h = fs.open(FACING_FILE, "w")
+        if h then h.write(tostring(facing)) h.close() end
+    end
+    local function face(want)
+        while facing ~= want do
+            local diff = (want - facing) % 4
+            if diff == 3 then
+                facing = (facing + 3) % 4
+                saveFacing()
+                turtle.turnLeft()
+            else
+                facing = (facing + 1) % 4
+                saveFacing()
+                turtle.turnRight()
+            end
+        end
+    end
+    local function home() face(0) end
+    if fs.exists(FACING_FILE) then
+        local h = fs.open(FACING_FILE, "r")
+        facing = (tonumber(h and h.readAll() or "") or 0) % 4
+        if h then h.close() end
+        home()
+    end
+
+    local turnsFor = {}
+    for i, s in ipairs(SIDES) do turnsFor[s] = i - 1 end
+
+    -- Input chests, found once while facing home.
+    local chests = {}
+    for _, s in ipairs(sides) do
+        if isChest(peripheral.wrap(s)) then chests[#chests + 1] = s end
+    end
     local spare = peripheral.wrap(SPARE)
-    local hasSpare = spare ~= nil and spare.list ~= nil
-    local front = peripheral.wrap(FRONT)
-    local hasFront = front ~= nil and front.list ~= nil
-    local warnedNoSpare = false
+    local hasSpare = isChest(spare)
+    -- Where inputs can come from: the input chests, then the spare chest
+    -- (inputs parked there earlier).
+    local sources = {}
+    for _, s in ipairs(chests) do sources[#sources + 1] = s end
+    if hasSpare then sources[#sources + 1] = SPARE end
 
-    -- Move the selected slot out with `drop`, waiting while it's full.
-    local function out(slot, drop, label)
-        turtle.select(slot)
-        while turtle.getItemCount(slot) > 0 and not drop() do
-            if io.stopping() then return false end
-            io.wait(10, label)
+    local warned = {}
+    local function warnOnce(text)
+        if not warned[text] then
+            warned[text] = true
+            io.log(text)
         end
-        return true
-    end
-
-    local function toOutput(slot)
-        return out(slot, turtle.dropDown, "Output chest full")
-    end
-
-    -- Put an input aside while another one is crafted.
-    local function park(slot)
-        turtle.select(slot)
-        if hasSpare and turtle.dropUp() and turtle.getItemCount(slot) == 0 then return true end
-        if not hasSpare and not warnedNoSpare then
-            io.log("No chest on top: extra inputs go out the bottom")
-            warnedNoSpare = true
-        end
-        return toOutput(slot)
     end
 
     local function freeSlot()
@@ -140,49 +187,150 @@ local function newCompressor(active, io)
         end
     end
 
-    -- Take items from the front chest and back from the spare chest.
-    local function gather()
-        if hasSpare then
-            while next(spare.list()) ~= nil do
-                local slot = freeSlot()
-                if not slot then break end
-                turtle.select(slot)
-                if not turtle.suckUp() then break end
-            end
-        end
-        if hasFront then
-            while next(front.list()) ~= nil do
-                local slot = freeSlot()
-                if not slot then break end
-                turtle.select(slot)
-                if not turtle.suck() then break end
-            end
-        end
+    -- Put the selected slot into the chest in front (facing `side`).
+    local function dropInto(side, slot)
+        face(turnsFor[side])
+        turtle.select(slot)
+        turtle.drop()
+        return turtle.getItemCount(slot) == 0
     end
 
-    -- Send everything that isn't an input to the output chest.
-    local function sendOthers()
-        local sent = 0
+    -- Somewhere to keep a known input, or an item the turtle doesn't
+    -- know: the spare chest, else an input chest. Never the ground.
+    -- Returns false if every chest is full.
+    local function stash(slot)
+        turtle.select(slot)
+        if hasSpare and turtle.dropUp() and turtle.getItemCount(slot) == 0 then return true end
+        for _, side in ipairs(chests) do
+            if dropInto(side, slot) then return true end
+        end
+        if inputs[nameIn(slot) or ""] then
+            -- An input that came in from storage: send it back there.
+            turtle.select(slot)
+            if turtle.dropDown() and turtle.getItemCount(slot) == 0 then return true end
+        end
+        return false
+    end
+
+    -- Send the selected slot (a result) to the output, waiting while full.
+    local function toOutput(slot)
+        turtle.select(slot)
+        while turtle.getItemCount(slot) > 0 and not turtle.dropDown() do
+            if io.stopping() then return false end
+            io.wait(10, "Output chest full")
+        end
+        return true
+    end
+
+    -- Results go out; unknown items go to a chest; inputs stay.
+    local function sortInventory()
         for slot = 1, 16 do
             local name = nameIn(slot)
             if name and not inputs[name] then
-                sent = sent + turtle.getItemCount(slot)
-                if not toOutput(slot) then return sent end
+                if results[name] then
+                    toOutput(slot)
+                elseif not stash(slot) then
+                    warnOnce("No room for " .. name .. ". Empty the chest on top.")
+                end
             end
         end
-        return sent
     end
 
+    local function turtleCount(name)
+        local n = 0
+        for slot = 1, 16 do
+            if nameIn(slot) == name then n = n + turtle.getItemCount(slot) end
+        end
+        return n
+    end
+
+    -- Totals of every input across the turtle and the input chests.
+    -- Reads chests facing home, so the side names are right.
     local function totals()
+        home()
         local t = {}
         for slot = 1, 16 do
             local name = nameIn(slot)
-            if name then t[name] = (t[name] or 0) + turtle.getItemCount(slot) end
+            if name and inputs[name] then t[name] = (t[name] or 0) + turtle.getItemCount(slot) end
+        end
+        for _, side in ipairs(sources) do
+            local c = peripheral.wrap(side)
+            if c then
+                for _, item in pairs(c.list()) do
+                    if inputs[item.name] then t[item.name] = (t[item.name] or 0) + item.count end
+                end
+            end
         end
         return t
     end
 
-    -- Everything that isn't in one of `cells` with `name`, park it.
+    -- Take `name` from the chest on `side` until the turtle holds
+    -- `want`. Only ever sucks a slot after checking it holds `name`.
+    local function fetchFrom(side, name, want)
+        local at, suck, putBackOne = "front", turtle.suck, turtle.drop
+        if side == SPARE then
+            at, suck, putBackOne = SPARE, turtle.suckUp, turtle.dropUp
+        else
+            face(turnsFor[side])
+        end
+        local c = peripheral.wrap(at)
+        if not isChest(c) then return end
+        for _ = 1, 32 do
+            if turtleCount(name) >= want then return end
+            local slot = freeSlot()
+            if not slot then return end
+            local items = c.list()
+            local from
+            for k, item in pairs(items) do
+                if item.name == name and (not from or k < from) then from = k end
+            end
+            if not from then return end
+            if from ~= 1 then
+                if items[1] then
+                    -- Move whatever is in slot 1 out of the way.
+                    local empty
+                    for k = 2, c.size() do
+                        if not items[k] then empty = k break end
+                    end
+                    if not empty then
+                        warnOnce("The " .. side .. " chest needs one empty slot")
+                        return
+                    end
+                    if (c.pushItems(at, 1, nil, empty) or 0) == 0 then
+                        warnOnce("Couldn't sort the " .. side .. " chest")
+                        return
+                    end
+                end
+                if (c.pushItems(at, from, nil, 1) or 0) == 0 then
+                    warnOnce("Couldn't sort the " .. side .. " chest")
+                    return
+                end
+            end
+            local first = c.list()[1]
+            if not first or first.name ~= name then return end
+            turtle.select(slot)
+            suck(math.min(64, want - turtleCount(name)))
+            local got = nameIn(slot)
+            if got and got ~= name then
+                -- Something else slipped into slot 1: put it straight back.
+                putBackOne()
+                return
+            end
+            if not got then return end
+        end
+    end
+
+    -- Clear a slot before crafting: a result goes out, anything else
+    -- into a chest. Stops the job rather than drop anything.
+    local function putAway(slot, name)
+        if results[name] and not inputs[name] then
+            toOutput(slot)
+        elseif not stash(slot) then
+            error("No room to put " .. name .. " away. Empty the chest on top.", 0)
+        end
+    end
+
+    -- Everything that isn't `name` in one of `cells`, out of the way.
     local function clearOutside(name, cells)
         local isCell = {}
         for _, c in ipairs(cells) do isCell[c] = true end
@@ -191,8 +339,7 @@ local function newCompressor(active, io)
             local n = nameIn(slot)
             if n and not (isCell[slot] and n == name) then
                 found = true
-                turtle.select(slot)
-                park(slot)
+                putAway(slot, n)
             end
         end
         return found
@@ -202,15 +349,10 @@ local function newCompressor(active, io)
     local function arrange(name, cells)
         local isCell = {}
         for _, c in ipairs(cells) do isCell[c] = true end
-        -- Other things out of the way first.
         for slot = 1, 16 do
             local n = nameIn(slot)
-            if n and n ~= name then
-                turtle.select(slot)
-                park(slot)
-            end
+            if n and n ~= name then putAway(slot, n) end
         end
-        -- Pull loose input into the cells.
         for slot = 1, 16 do
             if not isCell[slot] and turtle.getItemCount(slot) > 0 then
                 turtle.select(slot)
@@ -220,7 +362,6 @@ local function newCompressor(active, io)
                 end
             end
         end
-        -- Even them out: biggest cell gives to smallest.
         for _ = 1, 64 do
             local hi, lo = cells[1], cells[1]
             for _, c in ipairs(cells) do
@@ -232,7 +373,6 @@ local function newCompressor(active, io)
             turtle.select(hi)
             turtle.transferTo(lo, math.floor(gap / 2))
         end
-        -- More than the grid holds: the rest waits outside.
         clearOutside(name, cells)
         local n = 64
         for _, c in ipairs(cells) do n = math.min(n, turtle.getItemCount(c)) end
@@ -243,32 +383,53 @@ local function newCompressor(active, io)
 
     -- One pass. Returns the recipe and the number of crafts, or nil.
     local function step()
-        gather()
-        sendOthers()
+        home()
+        sortInventory()
         local have = totals()
         for _, r in ipairs(active) do
             local cells = GRIDS[r.size or 3]
             if not broken[r.name] and (have[r.input] or 0) >= #cells then
-                local n = arrange(r.input, cells)
+                local want = #cells * 64
+                for _, side in ipairs(sources) do
+                    if turtleCount(r.input) >= want then break end
+                    fetchFrom(side, r.input, want)
+                end
+                home()
+                local n = turtleCount(r.input) >= #cells and arrange(r.input, cells) or 0
                 if n > 0 then
-                    local ok = false
-                    -- An exporter can slip items in just before the craft;
-                    -- park them and try again.
-                    for _ = 1, 4 do
+                    local ok, clean, before = false, false, {}
+                    for _ = 1, 8 do
+                        for slot = 1, 16 do before[slot] = nameIn(slot) end
                         turtle.select(CRAFT_SLOT)
                         if turtle.craft(n) then
                             ok = true
                             break
                         end
-                        if not clearOutside(r.input, cells) then break end
+                        -- An exporter can slip items in just before the
+                        -- craft; put them away and try again. A craft
+                        -- that fails with nothing in the way is a recipe
+                        -- the pack doesn't have.
+                        if not clearOutside(r.input, cells) then
+                            clean = true
+                            break
+                        end
                     end
                     turtle.select(1)
                     if ok then
-                        sendOthers()
+                        -- Learn what the craft made: anything new.
+                        for slot = 1, 16 do
+                            local name = nameIn(slot)
+                            if name and name ~= r.input and name ~= before[slot] then
+                                results[name] = true
+                            end
+                        end
+                        sortInventory()
                         return r, n
                     end
-                    io.log(r.name .. " didn't craft. Check JEI.")
-                    broken[r.name] = true
+                    if clean then
+                        io.log(r.name .. " didn't craft. Check JEI.")
+                        broken[r.name] = true
+                    end
                 end
             end
         end
@@ -283,10 +444,38 @@ local function newCompressor(active, io)
         return false
     end
 
-    return { step = step, workable = workable, hasFront = hasFront }
+    -- Put everything back: results to the output, the rest into a chest.
+    -- Returns a list of what it couldn't place.
+    local function putBack()
+        local stuck = {}
+        for slot = 1, 16 do
+            local name = nameIn(slot)
+            if name then
+                turtle.select(slot)
+                local done
+                if results[name] and not inputs[name] then
+                    done = turtle.dropDown() and turtle.getItemCount(slot) == 0
+                else
+                    done = stash(slot)
+                end
+                if not done then stuck[#stuck + 1] = name end
+            end
+        end
+        home()
+        turtle.select(1)
+        if fs.exists(FACING_FILE) then fs.delete(FACING_FILE) end
+        return stuck
+    end
+
+    return {
+        step = step,
+        workable = workable,
+        putBack = putBack,
+        chests = chests,
+        hasSpare = hasSpare,
+    }
 end
 
-local MODULE = ...
 local recipes, fileError = loadRecipes()
 local choices = { ALL }
 for _, r in ipairs(recipes) do choices[#choices + 1] = r.name end
@@ -294,17 +483,22 @@ for _, r in ipairs(recipes) do choices[#choices + 1] = r.name end
 local job = {
     title = "Compressor",
     summary = "Crafts 9 blocks into 1 compressed",
-    description = "Needs a Crafting Turtle. Whenever it holds 9 of an input, it crafts them in a 3x3 into the compressed block and drops it in a chest below. Built for Refined Storage: an Exporter feeds the turtle, an Importer takes the results. Comes with cobblestone and cobbled deepslate; add more in /compress_recipes.lua.",
+    description = "Needs a Crafting Turtle. Gathers cobblestone (and other inputs) from chests on its sides and from an RS Exporter, crafts every 9 into the compressed block, and drops it in a chest below. Comes with cobblestone, cobbled deepslate and Mekanism Refined Obsidian; add more in /compress_recipes.lua. It only moves items it knows.",
     setup = {
-        "1. Make a Crafting Turtle: craft a turtle with a crafting table. It needs no fuel and never moves.",
-        "2. Feed it: point an RS Exporter at the turtle, set to cobblestone. Or put a chest in FRONT and export into that.",
-        "3. Put a chest BELOW the turtle. Put an RS Importer on it to bring the compressed blocks back.",
-        "4. Optional: an EMPTY chest ON TOP, connected to nothing. It parks one input while the other is crafted.",
+        "1. Make a Crafting Turtle: craft a turtle with a crafting table. It needs no fuel. It turns but never moves.",
+        "2. Inputs: chests on any side (front, left, right, back). Leave one empty slot in each. Or point an RS Exporter at the turtle.",
+        "3. Put a chest BELOW the turtle. Put an RS Importer on it to bring the results back.",
+        "4. Put an EMPTY chest ON TOP, connected to nothing. Leftovers and unknown items go there.",
         "5. In JEI, check that 9 cobblestone in a crafting table makes a compressed block.",
         "To add recipes, run 'edit /compress_recipes.lua'. See the README for the format.",
     },
     options = {
         { key = "recipe", label = "Recipe", type = "choice", default = ALL, choices = choices },
+        { key = "front", label = "Use chest in front", type = "bool", default = true },
+        { key = "left", label = "Use chest on left", type = "bool", default = true },
+        { key = "right", label = "Use chest on right", type = "bool", default = true },
+        { key = "back", label = "Use chest behind", type = "bool", default = true },
+        { key = "obsidianBlocks", label = "Refined obsidian blocks", type = "bool", default = false },
         { key = "wait", label = "Seconds between checks", type = "number", default = 5, min = 1, max = 300, step = 1 },
     },
     repeats = true,
@@ -320,7 +514,9 @@ local job = {
 
         local active = {}
         for _, r in ipairs(recipes) do
-            if opts.recipe == ALL or r.name == opts.recipe then
+            local chosen = opts.recipe == ALL or r.name == opts.recipe
+            local allowed = not r.option or opts[r.option] or r.name == opts.recipe
+            if chosen and allowed then
                 local problem = check(r)
                 if problem then
                     ctx.log(r.name .. " " .. problem)
@@ -331,35 +527,69 @@ local job = {
         end
         if #active == 0 then error("No usable recipe. Check /compress_recipes.lua", 0) end
 
-        local c = newCompressor(active, {
+        local sides = {}
+        for _, s in ipairs(SIDES) do
+            if opts[s] ~= false then sides[#sides + 1] = s end
+        end
+
+        local c = newCompressor(active, sides, {
             log = ctx.log,
             wait = ctx.wait,
             stopping = ctx.stopping,
         })
-        ctx.status("Waiting for items")
-        while not ctx.stopping() do
-            local r, n = c.step()
-            if r then
-                ctx.status("Compressed " .. r.name)
-                ctx.count(r.name, n)
-            else
-                if not c.workable() then
-                    error("No recipe crafted. Check the recipes in JEI and /compress_recipes.lua", 0)
+        if #c.chests == 0 then ctx.log("No input chest: waiting for an exporter") end
+        if not c.hasSpare then ctx.log("No chest on top: leftovers go to an input chest") end
+
+        local ok, err = pcall(function()
+            ctx.status("Waiting for items")
+            while not ctx.stopping() do
+                local r, n = c.step()
+                if r then
+                    ctx.status("Compressed " .. r.name)
+                    ctx.count(r.name, n)
+                else
+                    if not c.workable() then
+                        error("No recipe crafted. Check the recipes in JEI and /compress_recipes.lua", 0)
+                    end
+                    ctx.wait(opts.wait, "Waiting for 9 of an input")
                 end
-                ctx.wait(opts.wait, "Waiting for 9 of an input")
             end
-        end
+        end)
+        -- Stopped or failed: nothing stays in the turtle if it can help it.
+        local stuck = c.putBack()
+        if #stuck > 0 then ctx.log("Still in the turtle: " .. table.concat(stuck, ", ")) end
+        if not ok then error(err, 0) end
         return "Stopped"
     end,
 }
 
 -- Loaded by TurtleOS (require passes the module name): be a job.
+local MODULE = ...
 if type(MODULE) == "string" and MODULE:find("strategies", 1, true) then return job end
 
--- Run as a program: compress with every recipe until Ctrl+T.
-local totals, lastWait = {}, nil
+-- Run as a program: `compressor` uses every side, `compressor front left`
+-- only those. Hold Ctrl+T to stop; the turtle puts its items back first.
+local args = { ... }
+local opts = { recipe = ALL, wait = 5, obsidianBlocks = false }
+if #args > 0 then
+    for _, s in ipairs(SIDES) do opts[s] = false end
+    for _, a in ipairs(args) do
+        if a == "blocks" then
+            opts.obsidianBlocks = true
+        elseif a == "front" or a == "left" or a == "right" or a == "back" then
+            opts[a] = true
+        else
+            error("Usage: compressor [front] [left] [right] [back] [blocks]", 0)
+        end
+    end
+    if not (opts.front or opts.left or opts.right or opts.back) then
+        for _, s in ipairs(SIDES) do opts[s] = true end
+    end
+end
+
+local totals, lastWait, stopping = {}, nil, false
 print("Compressor. Hold Ctrl+T to stop.")
-job.run({ recipe = ALL, wait = 5 }, {
+local ctx = {
     status = function() end,
     log = function(text) print(text) end,
     count = function(name, n)
@@ -367,9 +597,19 @@ job.run({ recipe = ALL, wait = 5 }, {
         print(("%s: %d made"):format(name, totals[name]))
         lastWait = nil
     end,
-    stopping = function() return false end,
+    stopping = function() return stopping end,
     wait = function(seconds, label)
         if label ~= lastWait then print(label) lastWait = label end
-        sleep(seconds)
+        -- Ctrl+T while waiting stops cleanly: the turtle puts items back.
+        local timer = os.startTimer(seconds)
+        while true do
+            local ev = { os.pullEventRaw() }
+            if ev[1] == "terminate" then
+                stopping = true
+                return
+            end
+            if ev[1] == "timer" and ev[2] == timer then return end
+        end
     end,
-})
+}
+print(job.run(opts, ctx))

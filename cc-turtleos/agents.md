@@ -16,7 +16,7 @@ TurtleOS is a menu for ComputerCraft turtles. The player picks a role (Farmer, M
   - `ui.lua`: drawing helpers sized for the 39x13 turtle screen.
 - `turtleos/strategies/<role>/<job>.lua`: one file per job. A folder here is a role in the menu.
 - `turtleos/strategies/crafter/autocraft.lua`: a stationary Crafting Turtle job. It reads recipes from its own `RECIPES` table plus `/recipes.lua` on the turtle, and moves items with `pushItems` into an empty chest on top, then `suckUp`, because a turtle isn't an inventory peripheral that chests can push into.
-- `turtleos/strategies/crafter/compress.lua`: stationary Crafting Turtle job that fills the grid from its own inventory (fed by an RS Exporter or a chest in front) and drops results below. It also runs as a standalone program: it returns the job only when `...` is the module name from `require`.
+- `turtleos/strategies/crafter/compress.lua`: stationary Crafting Turtle job. It turns (never moves) to take recipe inputs from chests on its four sides and the spare chest on top, picking a stack by moving it to the chest's slot 1 with `pushItems` and sucking. It only sends its own craft results to the chest below, stashes anything else in a chest, saves its facing in `/.compress_facing`, and puts everything back on stop or error. It also runs as a standalone program: it returns the job only when `...` is the module name from `require`.
 - `turtleos/apis/movement.lua`: older movement API, still used by `tree.lua`.
 - `extras/`: standalone scripts that run without the menu, e.g. `supremium.lua` (256 inferium essence piped into a Crafting Turtle becomes 1 supremium in the chest on top).
 - `tests/`: turtlesim worlds and runners (see below).

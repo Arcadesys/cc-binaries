@@ -108,13 +108,13 @@ Pick a role, then a job. Each job has a **How to set up** page, options you can 
 | --- | --- |
 | Builder › Arcade console | Builds a 5x4 advanced monitor screen with the computer in the floor under it, three button pedestals 3 blocks in front, and redstone in floor grooves from each button to its own side of the computer |
 | Crafter › Autocrafter | A Crafting Turtle that crafts from a chest whenever it holds enough for a recipe. Comes with Mystical Agriculture essence tier-ups (Inferium to Supremium) and obsidian; add your own grid recipes in `/recipes.lua` |
-| Crafter › Compressor | A Crafting Turtle that turns every 9 cobblestone or cobbled deepslate into a compressed block. Built for Refined Storage (an Exporter feeds it, an Importer takes the results); add more inputs in `/compress_recipes.lua` |
+| Crafter › Compressor | A Crafting Turtle that gathers cobblestone, cobbled deepslate and Refined Obsidian from the chests around it and crafts every 9 into the compressed form. Built for Refined Storage (an Importer takes the results); only moves items it knows; add more inputs in `/compress_recipes.lua` |
 | Farmer › Crop farm | Harvests ripe wheat, carrots, potatoes and beetroot, replants, and fills empty farmland |
 | Farmer › Sugar cane farm | Cuts cane (or cactus) down to the bottom block so it regrows |
 | Farmer › Tree farm | Chops and replants a 4x4 grid of trees |
 | Miner › Branch miner | Main tunnel with side branches, follows ore veins, tosses stone, places torches, unloads at a chest when full, and resumes after a reboot |
 
-Every moving job drops its output in a chest behind the turtle's start spot and takes fuel from the turtle's inventory or a chest under that spot. The Autocrafter and the Compressor are different: they never move and need no fuel. See [Autocrafter setup](#autocrafter-setup) and [Compressor setup](#compressor-setup) below. Writing a new job: see [`cc-turtleos/agents.md`](./cc-turtleos/agents.md).
+Every moving job drops its output in a chest behind the turtle's start spot and takes fuel from the turtle's inventory or a chest under that spot. The Autocrafter and the Compressor are different: they never move and need no fuel (the Compressor only turns in place). See [Autocrafter setup](#autocrafter-setup) and [Compressor setup](#compressor-setup) below. Writing a new job: see [`cc-turtleos/agents.md`](./cc-turtleos/agents.md).
 
 ### Autocrafter setup
 
@@ -151,15 +151,17 @@ A key is an item ID, a tag starting with `#`, or a list of either. Add `keep = "
 
 ### Compressor setup
 
-Turns 9 cobblestone or cobbled deepslate into 1 compressed block, using the crafting table recipe. Check in JEI first that 9 cobblestone in a crafting table makes a compressed block in your pack.
+Turns 9 cobblestone or cobbled deepslate into 1 compressed block, and Mekanism Refined Obsidian nuggets into ingots, using crafting table recipes. Check in JEI first that 9 cobblestone in a crafting table makes a compressed block in your pack. The Refined Obsidian recipes come from Mekanism's own recipe files.
 
-1. **Make a Crafting Turtle**: craft a turtle together with a crafting table. It needs no fuel.
-2. **Feed it.** Point a Refined Storage **Exporter** at the turtle, filtered to cobblestone and cobbled deepslate. Or put a chest in front of the turtle and export into that chest; the turtle takes from it. The chest is steadier, since the turtle then takes items only when it's ready.
-3. **Output chest below** the turtle. Put an RS **Importer** on it (or make it External Storage) so the compressed blocks go back into the network.
-4. **Optional: an empty chest on top**, connected to nothing. When the turtle holds both cobblestone and deepslate, it parks one there while it crafts the other. Without it, the extra goes out the bottom and comes back through the Exporter.
+1. **Make a Crafting Turtle**: craft a turtle together with a crafting table. It needs no fuel. It turns in place but never moves.
+2. **Inputs.** Put chests on any of the turtle's four sides: front, left, right or behind. Each side can be switched off in the options. **Leave one empty slot in each chest**: to take one kind of item, the turtle moves that stack into the chest's first slot and then takes it. You can also point a Refined Storage **Exporter** at the turtle, filtered to the inputs.
+3. **Output chest below** the turtle. Put an RS **Importer** on it (or make it External Storage) so the results go back into the network.
+4. **Empty chest on top**, connected to nothing. Leftover inputs, and anything the turtle doesn't recognise, go there. Without it, they go back into an input chest.
 5. In TurtleOS, pick **Crafter › Compressor** and turn on **Start on boot**.
 
-Anything in the turtle that isn't an input, including the compressed blocks, goes to the output chest. Leftovers under 9 wait in the turtle for more to arrive.
+**What it moves.** It only takes recipe inputs out of chests. It only sends the results of its own crafts to the output chest. Anything else that ends up in the turtle goes into a chest, never out to storage and never onto the ground. When you stop it, or it hits an error, it puts everything it holds back into a chest and turns back to face the way it started.
+
+**Refined Obsidian.** 9 nuggets make 1 ingot (on by default). 9 ingots make 1 block: that's off by default so your ingots stay ingots. Turn on **Refined obsidian blocks** to compress them.
 
 **Without TurtleOS.** The job file also runs as a program on its own:
 
@@ -168,7 +170,9 @@ wget https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/cc-turtleos/tu
 compressor
 ```
 
-**Adding inputs.** Run `edit /compress_recipes.lua`. Each recipe names only the input, because the crafting table decides the result. `size = 2` means 4 in a 2x2 instead of 9 in a 3x3:
+`compressor` uses chests on every side. `compressor front left` uses only those sides. Add `blocks` to also turn Refined Obsidian ingots into blocks. Hold Ctrl+T to stop; it puts its items back first.
+
+**Adding inputs.** Run `edit /compress_recipes.lua`. Each recipe names its input. `output` is optional, because the turtle learns what the craft made. `size = 2` means 4 in a 2x2 instead of 9 in a 3x3:
 
 ```lua
 return {
