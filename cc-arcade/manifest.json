@@ -590,11 +590,11 @@
    "files": [
     {
      "path": "softstore.lua",
-     "size": 9861
+     "size": 9636
     },
     {
      "path": "softstore/disk/install.lua",
-     "size": 3082
+     "size": 3119
     },
     {
      "path": "softstore/disk/startup.lua",

@@ -116,22 +116,18 @@ executable is `/Applications/CraftOS-PC.app/Contents/MacOS/craftos`.
 python3 cc-arcade/derby/tools/run.py
 python3 cc-arcade/derby/tools/run.py derby.tests.games
 python3 cc-arcade/derby/tools/run.py derby.tests.rendered
-python3 arcadeos/tools/dev.py test apps smoke
-python3 arcadeos/tools/dev.py install-test
 ```
 
-The rendered suite writes terminal dumps suitable for `arcadeos/tools/render.py`.
+The rendered suite writes terminal dumps suitable for `tools/render.py`.
 The game suite exercises actual source paths with input/pacing stubs. Inventory
 acceptance in the core suite uses simulated peripherals, not real Minecraft
 chests. See [verification and remaining gates](docs/verification.md).
 
 ```sh
 python3 cc-arcade/derby/tools/bundle.py
-python3 arcadeos/tools/dev.py files
 ```
 
-Those commands rebuild the standalone `cc-arcade/install.lua` and the ArcadeOS
-manifest. Tests, tools, docs and the concept image are excluded from runtime
+That command rebuilds the standalone `cc-arcade/install.lua`. Tests, tools, docs and the concept image are excluded from runtime
 packages. Pine3D is bundled at the revision in `vendor/REVISION.txt` with its MIT
 license; no runtime library download is required.
 
