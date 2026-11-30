@@ -778,7 +778,7 @@ local job = {
     description = "Needs a Crafting Turtle between a big chest of Mystical Agriculture essence and a tube into your storage. It sends Fertilized Essence into the tube, turns every 256 Inferium into 1 Supremium, and crafts resource essence into items (9 diamond essence into a diamond).",
     setup = {
         "1. Make a Crafting Turtle: craft a turtle with a crafting table. It needs no fuel and only turns.",
-        "2. Big essence chest on the turtle's LEFT, with one empty slot.",
+        "2. Big essence chest on the turtle's LEFT, with a few empty slots.",
         "3. A tube or pipe into your storage on the turtle's RIGHT.",
         "4. Put an Infusion Crystal (a Master one never wears out) in the chest.",
         "5. Change the sides below if yours are different.",
