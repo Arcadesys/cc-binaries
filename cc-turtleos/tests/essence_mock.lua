@@ -20,6 +20,8 @@ local GAME = {
     { { "E", "E", "E", "E", " ", "E", "E", "E", "E" }, 3, { E = E("iron") }, IRON, 6 },
     { { "E", "E", "E", "E", " ", "E", "E", "E", "E" }, 3, { E = "test:foo_essence" }, "test:foo", 2 },
     { { "E", "E", "E", "E", " ", "E", "E", "E", "E" }, 3, { E = E("refined_obsidian") }, "mekanism:ingot_refined_obsidian", 2 },
+    { { "E", "E", "E", "E", " ", "E", "E", "E", "E" }, 3, { E = E("end") }, "minecraft:end_stone", 24 },
+    { { " ", "E", " ", "E", " ", "E", " ", "E", " " }, 3, { E = E("end") }, "minecraft:purpur_block", 8 },
 }
 for i = 1, 4 do
     GAME[#GAME + 1] = { { " ", "E", " ", "E", "C", "E", " ", "E", " " }, 3,
@@ -246,6 +248,20 @@ turtle = {
     detectDown = function() return at("down") ~= nil end,
     turnLeft = function() facing = (facing + 3) % DIRS return true end,
     turnRight = function() facing = (facing + 1) % DIRS return true end,
+}
+-- textutils, as CC has it (enough for flat tables of strings).
+textutils = {
+    serialize = function(t)
+        local parts = {}
+        for k, v in pairs(t) do parts[#parts + 1] = ("[%q]=%q"):format(k, v) end
+        table.sort(parts)
+        return "{" .. table.concat(parts, ",") .. "}"
+    end,
+    unserialize = function(s)
+        local fn = load("return " .. s, "u", "t", {})
+        local ok, v = pcall(fn)
+        return ok and v or nil
+    end,
 }
 local USER
 local files = {}
@@ -580,6 +596,73 @@ world.buffer = world[0]
 fill(E("diamond"), 9)
 run("buffer side from options", { buffer = "front" })
 expect("used the front chest", drops[DIAMOND] == 1 and files["/.turtleos/essence_buffer"] == nil)
+
+-- 26. Choose what an essence makes: End essence -> Purpur blocks.
+-- The menu is driven like a player would: read the screen, type a number.
+local screen = {}
+local answers
+term = {
+    isColor = function() return true end, setTextColor = function() end,
+    setBackgroundColor = function() end, getSize = function() return 39, 13 end,
+    clear = function() screen = {} end, setCursorPos = function() end,
+}
+colors = { white = 1, yellow = 2, lime = 3, orange = 4, black = 5 }
+local realPrint2 = print
+local function runMenu(script)
+    answers = script
+    local widest = 0
+    print = function(t) screen[#screen + 1] = t widest = math.max(widest, #t) end
+    write = function(t) widest = math.max(widest, #t) end
+    read = function()
+        local step = table.remove(answers, 1)
+        if type(step) == "string" then return step end
+        return step(screen)
+    end
+    local ok, err = pcall(assert(realLoadfile(JOB_FILE)), "choose")
+    print = realPrint2
+    return ok, err, widest
+end
+-- Find "<n> <text>" on the screen; returns n, or "n" for the next page.
+local function find(text)
+    return function(lines)
+        for _, l in ipairs(lines) do
+            local n, rest = l:match("^(%d+) (.*)$")
+            if n and rest:find(text, 1, true) == 1 then return n end
+        end
+        table.insert(answers, 1, find(text))
+        return "n"
+    end
+end
+newWorld()
+local okM, errM, widest = runMenu({ find("End: End stone"), find("Purpur block"), "q" })
+expect("menu ran", okM)
+if not okM then print("  " .. tostring(errM)) end
+expect("menu fits 39 columns", widest <= 39)
+expect("choice saved", files["/.turtleos/essence_choices"] and files["/.turtleos/essence_choices"]:find("purpur_block", 1, true) ~= nil)
+fill(E("end"), 20)
+local savedChoices = files["/.turtleos/essence_choices"]
+run("end essence makes purpur")
+expect("purpur made, not end stone", drops["minecraft:purpur_block"] == 40 and not drops["minecraft:end_stone"] and chestHas(E("end")) == 0)
+
+-- 27. Without a choice the default (End stone) is used.
+newWorld()
+fill(E("end"), 16)
+run("end essence default")
+expect("end stone by default", drops["minecraft:end_stone"] == 48 and not drops["minecraft:purpur_block"])
+
+-- 28. Turn an essence off: it stays in the chest.
+newWorld()
+files["/.turtleos/essence_choices"] = savedChoices
+local okO = runMenu({ find("End: Purpur block"), find("Off"), "q" })
+expect("menu ran (off)", okO)
+fill(E("end"), 16)
+run("end essence off")
+expect("end essence left alone", chestHas(E("end")) == 16 and next(drops) == nil)
+
+-- 29. Essences with many choices page through (Dye has 16).
+newWorld()
+local okD = runMenu({ find("Dye: OFF"), find("Lime dye"), "q" })
+expect("paged menu ran", okD and files["/.turtleos/essence_choices"]:find("lime_dye", 1, true) ~= nil)
 
 -- 11. Run as a program (no TurtleOS): sleep stops it.
 newWorld()
