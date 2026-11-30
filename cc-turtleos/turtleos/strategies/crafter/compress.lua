@@ -4,11 +4,16 @@
 -- place to reach chests on its sides, but never moves and needs no fuel.
 -- Made for Refined Storage, but any pipe or hopper works.
 --
---   inputs : chests on any of its four sides (front, left, right, back;
---            each can be switched off), and items an RS Exporter pushes
---            straight into the turtle.
---   output : a chest BELOW the turtle. Pull results out of it with an RS
---            Importer, or make it RS External Storage.
+--   inputs : chests or Refined Storage Interfaces on any of its four
+--            sides (front, left, right, back; each can be switched off),
+--            and items an RS Exporter pushes straight into the turtle.
+--            An Interface can also sit ON TOP, with the turtle right under
+--            it. An Interface can't be sorted: set its filter to only the
+--            inputs, and the turtle takes whatever it hands out first.
+--   output : a chest BELOW the turtle (pull results out of it with an RS
+--            Importer), or back into the Interface ("Results go to").
+--            An Interface takes items into a free slot and sends them on
+--            to the network, so leave one of its slots unconfigured.
 --   spare  : optional chest ON TOP, empty and unconnected. Leftovers and
 --            anything the turtle doesn't know go there.
 --
@@ -116,13 +121,26 @@ local function nameIn(slot)
     return d and d.name
 end
 
+-- A Refined Storage Interface: it lists and hands out only the items its
+-- filter asks for, refilled from the network, and anything put into a
+-- free slot of it goes into the network.
+local function isInterface(side)
+    local types = { peripheral.getType(side) }
+    for _, t in ipairs(types) do
+        if type(t) == "string" and t:find("interface", 1, true) and not t:find("disk", 1, true) then
+            return true
+        end
+    end
+    return false
+end
+
 local function isChest(p)
     return p ~= nil and type(p.list) == "function" and type(p.pushItems) == "function"
 end
 
 -- The compressing part. `sides` is the list of input sides to use.
 -- `io` has log(text), wait(seconds, label), stopping().
-local function newCompressor(active, sides, io)
+local function newCompressor(active, sides, io, resultsTo)
     local inputs, results = {}, {}
     for _, r in ipairs(active) do
         inputs[r.input] = true
@@ -161,13 +179,26 @@ local function newCompressor(active, sides, io)
     local turnsFor = {}
     for i, s in ipairs(SIDES) do turnsFor[s] = i - 1 end
 
-    -- Input chests, found once while facing home.
-    local chests = {}
+    -- Input chests and RS Interfaces, found once while facing home.
+    local chests, interfaces = {}, {}
     for _, s in ipairs(sides) do
-        if isChest(peripheral.wrap(s)) then chests[#chests + 1] = s end
+        if isChest(peripheral.wrap(s)) then
+            if isInterface(s) then
+                interfaces[#interfaces + 1] = s
+            else
+                chests[#chests + 1] = s
+            end
+        end
     end
+    local hasBelow = peripheral.wrap(OUTPUT) ~= nil
     local spare = peripheral.wrap(SPARE)
     local hasSpare = isChest(spare)
+    -- An Interface on top (the turtle right under it) is an input, not a
+    -- spare chest.
+    if hasSpare and isInterface(SPARE) then
+        hasSpare = false
+        interfaces[#interfaces + 1] = SPARE
+    end
     -- Where inputs can come from: the input chests, then the spare chest
     -- (inputs parked there earlier).
     local sources = {}
@@ -190,15 +221,20 @@ local function newCompressor(active, sides, io)
 
     -- Put the selected slot into the chest in front (facing `side`).
     local function dropInto(side, slot)
-        face(turnsFor[side])
         turtle.select(slot)
-        turtle.drop()
+        if side == SPARE then
+            turtle.dropUp()
+        else
+            face(turnsFor[side])
+            turtle.drop()
+        end
         return turtle.getItemCount(slot) == 0
     end
 
     -- Somewhere to keep a known input, or an item the turtle doesn't
     -- know: the spare chest, else an input chest. Never the ground.
-    -- Returns false if every chest is full.
+    -- Only a known input may go back into storage (an Interface, or the
+    -- chest below). Returns false if there's nowhere.
     local function stash(slot)
         turtle.select(slot)
         if hasSpare and turtle.dropUp() and turtle.getItemCount(slot) == 0 then return true end
@@ -207,18 +243,33 @@ local function newCompressor(active, sides, io)
         end
         if inputs[nameIn(slot) or ""] then
             -- An input that came in from storage: send it back there.
-            turtle.select(slot)
-            if turtle.dropDown() and turtle.getItemCount(slot) == 0 then return true end
+            for _, side in ipairs(interfaces) do
+                if dropInto(side, slot) then return true end
+            end
+            if hasBelow then
+                turtle.select(slot)
+                if turtle.dropDown() and turtle.getItemCount(slot) == 0 then return true end
+            end
         end
         return false
     end
 
-    -- Send the selected slot (a result) to the output, waiting while full.
+    -- Send a result to the Interface or the chest below, waiting while
+    -- both are full.
     local function toOutput(slot)
-        turtle.select(slot)
-        while turtle.getItemCount(slot) > 0 and not turtle.dropDown() do
+        while turtle.getItemCount(slot) > 0 do
+            if resultsTo == "Interface" then
+                for _, side in ipairs(interfaces) do
+                    if dropInto(side, slot) then return true end
+                end
+            end
+            if hasBelow then
+                turtle.select(slot)
+                turtle.dropDown()
+            end
+            if turtle.getItemCount(slot) == 0 then return true end
             if io.stopping() then return false end
-            io.wait(10, "Output chest full")
+            io.wait(10, resultsTo == "Interface" and "Interface full: leave it a free slot" or "Output chest full")
         end
         return true
     end
@@ -334,6 +385,51 @@ local function newCompressor(active, sides, io)
         end
     end
 
+    -- Take what an RS Interface hands out. Its slots hold only what its
+    -- filter asks for, and suck() always takes the first filled slot, so
+    -- the turtle can't pick: it takes the first item if it's a recipe
+    -- input, and stops at anything else. Holds at most 9 stacks.
+    local function gatherInterfaces()
+        for _, side in ipairs(interfaces) do
+            for _ = 1, 16 do
+                local held = 0
+                for slot = 1, 16 do held = held + turtle.getItemCount(slot) end
+                local slot = freeSlot()
+                if held >= 9 * 64 or not slot then break end
+                local at, suck, drop = SPARE, turtle.suckUp, turtle.dropUp
+                if side ~= SPARE then
+                    face(turnsFor[side])
+                    at, suck, drop = "front", turtle.suck, turtle.drop
+                end
+                local c = peripheral.wrap(at)
+                if not isChest(c) then break end
+                local items, first = c.list(), nil
+                for k in pairs(items) do
+                    if not first or k < first then first = k end
+                end
+                if not first then break end
+                local name = items[first].name
+                if not inputs[name] then
+                    if not results[name] then
+                        warnOnce("The Interface " .. (side == SPARE and "above" or "on the " .. side) .. " hands out " .. name
+                            .. ". Set its filter to only the inputs.")
+                    end
+                    break
+                end
+                turtle.select(slot)
+                suck()
+                local got = nameIn(slot)
+                if not got then break end
+                if not inputs[got] then
+                    -- Not what it listed: put it straight back.
+                    drop()
+                    break
+                end
+            end
+        end
+        home()
+    end
+
     -- Clear a slot before crafting: a result goes out, anything else
     -- into a chest. Stops the job rather than drop anything.
     local function putAway(slot, name)
@@ -399,6 +495,7 @@ local function newCompressor(active, sides, io)
     local function step()
         home()
         sortInventory()
+        gatherInterfaces()
         local have = totals()
         for _, r in ipairs(active) do
             local cells = GRIDS[r.size or 3]
@@ -466,9 +563,19 @@ local function newCompressor(active, sides, io)
             local name = nameIn(slot)
             if name then
                 turtle.select(slot)
-                local done
+                local done = false
                 if results[name] and not inputs[name] then
-                    done = turtle.dropDown() and turtle.getItemCount(slot) == 0
+                    if resultsTo == "Interface" then
+                        for _, side in ipairs(interfaces) do
+                            if not done then done = dropInto(side, slot) end
+                        end
+                    end
+                    if not done and hasBelow then
+                        turtle.select(slot)
+                        done = turtle.dropDown() and turtle.getItemCount(slot) == 0
+                    end
+                    -- Output full: keep it in a chest rather than the turtle.
+                    if not done then done = stash(slot) end
                 else
                     done = stash(slot)
                 end
@@ -486,6 +593,8 @@ local function newCompressor(active, sides, io)
         workable = workable,
         putBack = putBack,
         chests = chests,
+        interfaces = interfaces,
+        interfaceAbove = interfaces[#interfaces] == SPARE,
         hasSpare = hasSpare,
     }
 end
@@ -497,11 +606,11 @@ for _, r in ipairs(recipes) do choices[#choices + 1] = r.name end
 local job = {
     title = "Compressor",
     summary = "Crafts 9 blocks into 1 compressed",
-    description = "Needs a Crafting Turtle. Gathers cobblestone (and other inputs) from chests on its sides and from an RS Exporter, crafts every 9 into the compressed block, and drops it in a chest below. Comes with cobblestone, cobbled deepslate and Mekanism Refined Obsidian; add more in /compress_recipes.lua. It only moves items it knows.",
+    description = "Needs a Crafting Turtle. Gathers cobblestone (and other inputs) from chests and Refined Storage Interfaces on its sides, crafts every 9 into the compressed block, and sends it to the chest below or back into the Interface. Comes with cobblestone, cobbled deepslate and Mekanism Refined Obsidian; add more in /compress_recipes.lua. It only moves items it knows.",
     setup = {
         "1. Make a Crafting Turtle: craft a turtle with a crafting table. It needs no fuel. It turns but never moves.",
-        "2. Inputs: chests on any side (front, left, right, back). Leave one empty slot in each. Or point an RS Exporter at the turtle.",
-        "3. Put a chest BELOW the turtle. Put an RS Importer on it to bring the results back.",
+        "2. Inputs: chests or RS Interfaces on any side (front, left, right, back), or an Interface on top. Leave a few empty slots in each chest. Set the Interface filter to only the inputs, and leave it one free slot.",
+        "3. Results go to a chest BELOW (with an RS Importer), or back into the Interface: see 'Results go to'.",
         "4. Put an EMPTY chest ON TOP, connected to nothing. Leftovers and unknown items go there.",
         "5. In JEI, check that 9 cobblestone in a crafting table makes a compressed block.",
         "To add recipes, run 'edit /compress_recipes.lua'. See the README for the format.",
@@ -512,6 +621,7 @@ local job = {
         { key = "left", label = "Use chest on left", type = "bool", default = true },
         { key = "right", label = "Use chest on right", type = "bool", default = true },
         { key = "back", label = "Use chest behind", type = "bool", default = true },
+        { key = "resultsTo", label = "Results go to", type = "choice", default = "Chest below", choices = { "Chest below", "Interface" } },
         { key = "obsidianBlocks", label = "Refined obsidian blocks", type = "bool", default = false },
         { key = "wait", label = "Seconds between checks", type = "number", default = 5, min = 1, max = 300, step = 1 },
     },
@@ -521,7 +631,8 @@ local job = {
             error("No crafting table. Craft this turtle with a crafting table first.", 0)
         end
         local below = peripheral.wrap(OUTPUT)
-        if not (below and below.list) then
+        local resultsTo = opts.resultsTo == "Interface" and "Interface" or "Chest below"
+        if resultsTo == "Chest below" and not (below and below.list) then
             error("No chest below the turtle", 0)
         end
         if fileError then ctx.log("compress_recipes.lua: " .. tostring(fileError)) end
@@ -550,9 +661,12 @@ local job = {
             log = ctx.log,
             wait = ctx.wait,
             stopping = ctx.stopping,
-        })
-        if #c.chests == 0 then ctx.log("No input chest: waiting for an exporter") end
-        if not c.hasSpare then ctx.log("No chest on top: leftovers go to an input chest") end
+        }, resultsTo)
+        if resultsTo == "Interface" and #c.interfaces == 0 then
+            error("No RS Interface beside the turtle. Set 'Results go to' to 'Chest below'.", 0)
+        end
+        if #c.chests == 0 and #c.interfaces == 0 then ctx.log("No input chest: waiting for an exporter") end
+        if not c.hasSpare and not c.interfaceAbove then ctx.log("No chest on top: leftovers go to an input chest") end
 
         local ok, err = pcall(function()
             ctx.status("Waiting for items")
@@ -584,16 +698,18 @@ if type(MODULE) == "string" and MODULE:find("strategies", 1, true) then return j
 -- Run as a program: `compressor` uses every side, `compressor front left`
 -- only those. Hold Ctrl+T to stop; the turtle puts its items back first.
 local args = { ... }
-local opts = { recipe = ALL, wait = 5, obsidianBlocks = false }
+local opts = { recipe = ALL, wait = 5, obsidianBlocks = false, resultsTo = "Chest below" }
 if #args > 0 then
     for _, s in ipairs(SIDES) do opts[s] = false end
     for _, a in ipairs(args) do
         if a == "blocks" then
             opts.obsidianBlocks = true
+        elseif a == "interface" then
+            opts.resultsTo = "Interface"
         elseif a == "front" or a == "left" or a == "right" or a == "back" then
             opts[a] = true
         else
-            error("Usage: compressor [front] [left] [right] [back] [blocks]", 0)
+            error("Usage: compressor [front] [left] [right] [back] [blocks] [interface]", 0)
         end
     end
     if not (opts.front or opts.left or opts.right or opts.back) then

@@ -160,6 +160,14 @@ Turns 9 cobblestone or cobbled deepslate into 1 compressed block, and Mekanism R
 4. **Empty chest on top**, connected to nothing. Leftover inputs, and anything the turtle doesn't recognise, go there. Without it, they go back into an input chest.
 5. In TurtleOS, pick **Crafter › Compressor** and turn on **Start on boot**.
 
+**Using a Refined Storage Interface.** An Interface can sit on any of the four sides instead of a chest, or **on top, with the turtle right under it** (then there's no spare chest, and leftover inputs go back into the Interface). It works differently from a chest, so set it up like this:
+
+- **Set the Interface's filter to only the inputs**, such as cobblestone and cobbled deepslate. The turtle can't choose which slot to take from an Interface: it always gets the first filled slot. If that holds anything else, the turtle takes nothing and says "Set its filter to only the inputs".
+- It compresses whatever the first filter slot holds until the network runs out of it, then moves on to the next one.
+- **Results go to** chooses where the compressed blocks go: the **chest below**, or back **into the Interface**. An Interface sends anything put into a free slot on to the network, so **leave at least one of its slots without a filter**. If it has no room, the turtle waits and says "Interface full".
+- Anything the turtle doesn't recognise is never put into the Interface. With nowhere else to put it, the turtle stops and tells you to take it out.
+- This comes from Refined Storage 2's source code: an Interface's slots are filled only by its filter, and anything else in them goes back to the network.
+
 **What it moves.** It only takes recipe inputs out of chests. It only sends the results of its own crafts to the output chest. Anything else that ends up in the turtle goes into a chest, never out to storage and never onto the ground. When you stop it, or it hits an error, it puts everything it holds back into a chest and turns back to face the way it started.
 
 **Refined Obsidian.** 9 nuggets make 1 ingot (on by default). 9 ingots make 1 block: that's off by default so your ingots stay ingots. Turn on **Refined obsidian blocks** to compress them.
