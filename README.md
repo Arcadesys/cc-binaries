@@ -161,6 +161,8 @@ Compresses every block All The Compressed has: 199 blocks, including cobblestone
 
 That's all: no chests, Interface, Importer or Exporter. Run `compressor setup` and answer `y`. The bridge puts inputs straight into the turtle and takes finished blocks and leftovers straight back into the network. A bridge **below or above** the turtle just works. A bridge **beside** it needs one test: the bridge reads "left" as its own left, so the turtle can't name its side. Instead, the first time it runs, the turtle has the bridge send 1 input north, east, south and west, and sees which one lands in the turtle. If the item lands in some other inventory, the turtle takes it straight back. It prints "RS Bridge reaches the turtle (west)" and saves that in `/.compress_bridge_dir`. If no way works, it says "RS Bridge can't reach the turtle".
 
+It works with Advanced Peripherals 0.8 (ATM10) and 0.7. If the bridge reports an error, the turtle shows it on short lines: "RS Bridge error", then the call, the way, the item, the count, the slot and what the bridge said.
+
 **Be careful with "everything".** With an RS Bridge, the turtle compresses every compressible block in your whole network, including iron, gold and diamond blocks. Run `compressor choose` to pick only some, for example `cobble darkstone`. Type `all` to go back to everything.
 
 The rest of this section is for setups without an RS Bridge.

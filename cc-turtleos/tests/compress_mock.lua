@@ -112,12 +112,39 @@ peripheral = {
             -- Targets are side names, as the computer sees them now.
             local net = c.network
             function p.isConnected() return true end
+            -- Argument checks, as CC:Tweaked reports them for the real
+            -- Java methods. AP_VERSION picks the shape (see compress.lua).
+            local function bad(n, want, v)
+                error(("bad argument #%d (%s expected, got %s)"):format(n, want, type(v)), 0)
+            end
+            local new = AP_VERSION ~= "0.7"
+            local function checkFilter(n, f, optional)
+                if f == nil and optional then return end
+                if type(f) ~= "table" then bad(n, "table", f) end
+                for k, v in pairs(f) do
+                    if k == "name" and type(v) ~= "string" then error("bad field 'name' (string expected, got " .. type(v) .. ")", 0) end
+                    if (k == "count" or k == "toSlot" or k == "fromSlot") and (type(v) ~= "number" or v % 1 ~= 0) then
+                        error("bad field '" .. k .. "' (number expected, got " .. type(v) .. ")", 0)
+                    end
+                end
+                -- A slot past the turtle's 16 is a bug in the caller
+                -- (0.8 counts from 1, 0.7 from 0).
+                for _, k in ipairs({ "toSlot", "fromSlot" }) do
+                    local v = f[k]
+                    if v and (new and (v < 1 or v > 16) or (not new and (v < 0 or v > 15))) then
+                        error("slot out of range: " .. k .. "=" .. v .. " for AP " .. (AP_VERSION or "0.8"), 0)
+                    end
+                end
+            end
+            c.calls = c.calls or {}
             function p.getItem(f)
+                checkFilter(1, f)
                 local n = net[f.name] or 0
                 if n == 0 then return nil, "NOT_FOUND" end
                 return { name = f.name, count = n }
             end
-            function p.getItems()
+            function p.getItems(f)
+                checkFilter(1, f, true)
                 local o = {}
                 for name, n in pairs(net) do
                     if n > 0 then o[#o + 1] = { name = name, count = n } end
@@ -132,20 +159,43 @@ peripheral = {
                 if c.toTurtle and c.toTurtle == dir then return "turtle" end
                 return c.neighbors and c.neighbors[dir] or nil
             end
-            function p.exportItem(f, dir)
+            -- Both versions: returns the filter (slots from 1) and the
+            -- direction, or nil if the target isn't a direction.
+            local function args(method, x, y)
+                c.calls[#c.calls + 1] = { method, x, y }
+                if c.fail then error(c.fail, 0) end
+                local f, dir
+                if new then
+                    if type(x) ~= "string" then bad(1, "string", x) end
+                    checkFilter(2, y, true)
+                    f, dir = y or {}, x:match("^@(.+)$")
+                else
+                    checkFilter(1, x)
+                    if type(y) ~= "string" then bad(2, "string", y) end
+                    f, dir = x, y
+                end
+                local g = { name = f.name, count = f.count }
+                local off = new and 0 or 1
+                if f.toSlot then g.toSlot = f.toSlot + off end
+                if f.fromSlot then g.fromSlot = f.fromSlot + off end
+                return g, dir
+            end
+            local MISS = new and nil or 0
+            function p.exportItem(x, y)
+                local f, dir = args("exportItem", x, y)
                 c.exports = (c.exports or 0) + 1
                 c.dirs = c.dirs or {}
-                c.dirs[dir] = (c.dirs[dir] or 0) + 1
-                local t = target(dir)
+                if dir then c.dirs[dir] = (c.dirs[dir] or 0) + 1 end
+                local t = dir and target(dir)
                 if type(t) == "table" then
                     local want = math.min(f.count or 64, net[f.name] or 0)
                     local moved = want - addTo(t.items, t.size, f.name, want)
                     net[f.name] = (net[f.name] or 0) - moved
                     return moved
                 end
-                if t ~= "turtle" then return 0, "INVENTORY_NOT_FOUND" end
+                if t ~= "turtle" then return MISS, "INVENTORY_NOT_FOUND" end
                 local want = math.min(f.count or 64, net[f.name] or 0)
-                local slot = f.toSlot and (f.toSlot + 1)
+                local slot = f.toSlot
                 local moved
                 if slot then
                     local t = tslots[slot]
@@ -158,8 +208,9 @@ peripheral = {
                 net[f.name] = (net[f.name] or 0) - moved
                 return moved
             end
-            function p.importItem(f, dir)
-                local t = target(dir)
+            function p.importItem(x, y)
+                local f, dir = args("importItem", x, y)
+                local t = dir and target(dir)
                 if type(t) == "table" then
                     local left = f.count or 64
                     for k, v in pairs(t.items) do
@@ -172,12 +223,12 @@ peripheral = {
                     end
                     return (f.count or 64) - left
                 end
-                if t ~= "turtle" then return 0, "INVENTORY_NOT_FOUND" end
+                if t ~= "turtle" then return MISS, "INVENTORY_NOT_FOUND" end
                 local left = f.count or 64
                 for i = 1, 16 do
                     local v = tslots[i]
                     if left == 0 then break end
-                    if v and v.name == f.name and (not f.fromSlot or f.fromSlot + 1 == i) then
+                    if v and v.name == f.name and (not f.fromSlot or f.fromSlot == i) then
                         local k = math.min(left, v.count)
                         v.count = v.count - k; left = left - k
                         if v.count == 0 then tslots[i] = nil end
@@ -798,6 +849,77 @@ run("rs bridge: leftovers on stop", {}, function()
 end, { upTo = "4x" })
 expect("stop: inputs back in the network", NET[COBBLE] == 5 and NET[C1] == 3)
 expect("stop: turtle empty", next(tslots) == nil)
+
+-- 19b. Bridge argument shapes. ATM10 ships Advanced Peripherals 0.8:
+-- exportItem("@up", {name, count, toSlot from 1}). The mock above
+-- throws "bad argument" for any other shape, like the real bridge.
+local function callsOK(c, want)
+    for _, call in ipairs(c.calls or {}) do
+        local x, y = call[2], call[3]
+        if want == "0.8" then
+            if not (type(x) == "string" and x:sub(1, 1) == "@" and type(y) == "table") then return false end
+        else
+            if not (type(x) == "table" and type(y) == "string") then return false end
+        end
+    end
+    return #(c.calls or {}) > 0
+end
+local b19
+run("ap 0.8: bridge below", {}, function()
+    bridgeLayout({ [COBBLE] = 27 })
+    b19 = world.bottom
+end)
+expect("ap 0.8: 3 made", NET[C1] == 3 and NET[COBBLE] == 0)
+expect("ap 0.8: every call is (\"@dir\", filter)", callsOK(b19, "0.8"))
+expect("ap 0.8: way is @up", b19.calls[1][2] == "@up")
+
+AP_VERSION = "0.7"
+run("ap 0.7: bridge below", {}, function()
+    bridgeLayout({ [COBBLE] = 6561 + 100, [DEEP] = 20, [STICK] = 7 })
+    b19 = world.bottom
+end, { upTo = "4x" })
+expect("ap 0.7: 4x made", NET[C4] == 1 and NET[DEEP1] == 2)
+expect("ap 0.7: other items left alone", NET[STICK] == 7)
+-- The first call tries 0.8, gets "bad argument", then all are 0.7.
+table.remove(b19.calls, 1)
+expect("ap 0.7: every later call is (filter, dir)", callsOK(b19, "0.7"))
+run("ap 0.7: bridge beside", {}, function()
+    NET = { [COBBLE] = 18 }
+    b19 = { bridge = true, items = {}, size = 0, network = NET, toTurtle = "east", neighbors = { north = newChest() } }
+    world[3] = b19
+    world.bottom = nil
+end)
+expect("ap 0.7: side bridge found the way", files["/.compress_bridge_dir"] == "east")
+expect("ap 0.7: side bridge compressed", NET[C1] == 2)
+AP_VERSION = nil
+
+-- 19c. Austen's layout (2026-11-30): bridge on the LEFT, AP 0.8.
+local north19 = newChest()
+local _, _, logs19c = run("ap 0.8: bridge on the left", {}, function()
+    NET = { [COBBLE] = 27, [DARK] = 9 }
+    b19 = { bridge = true, items = {}, size = 0, network = NET, toTurtle = "east", neighbors = { north = north19 } }
+    world[3] = b19
+    world.bottom = nil
+end)
+expect("left bridge: found the way", files["/.compress_bridge_dir"] == "east")
+expect("left bridge: compressed", NET[C1] == 3 and NET[DARK .. ""] == 0)
+expect("left bridge: test item taken back", next(north19.items) == nil)
+expect("left bridge: every call is 0.8 shape", callsOK(b19, "0.8"))
+files["/.compress_bridge_dir"] = nil
+
+-- 19d. A bridge error shows the call in short lines.
+local _, _, logs19d = run("bridge error shown", {}, function()
+    bridgeLayout({ [COBBLE] = 9 })
+    world.bottom.fail = "Something broke"
+end)
+local text19 = table.concat(logs19d, "\n")
+expect("error: names the call", text19:find(" call: exportItem", 1, true) ~= nil)
+expect("error: names the way", text19:find(" way: up", 1, true) ~= nil)
+expect("error: names the item", text19:find(" item: " .. COBBLE, 1, true) ~= nil)
+expect("error: says why", text19:find(" says: Something broke", 1, true) ~= nil)
+local long = false
+for _, l in ipairs(logs19d) do if l:sub(1, 1) == " " and #l > 39 then long = true end end
+expect("error: lines fit the screen", not long)
 
 -- 20. Austen's new layout: Interface above, a chest on the left that an
 -- RS Importer drains, nothing below. The old saved choice ("interface",

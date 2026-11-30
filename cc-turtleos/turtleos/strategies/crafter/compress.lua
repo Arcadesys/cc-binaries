@@ -791,6 +791,59 @@ local function newCompressor(active, sides, io, resultsTo, outputSide, setup)
         return pcall(bridge[method], ...)
     end
 
+    -- Advanced Peripherals changed exportItem/importItem between
+    -- versions (checked in its source):
+    --   0.8 (ATM10): exportItem("@up", {name=, count=, toSlot=})
+    --       target first, "@" + direction, slots count from 1;
+    --       a miss returns nil, "INVENTORY_NOT_FOUND".
+    --   0.7: exportItem({name=, count=, toSlot=}, "up")
+    --       filter first, plain direction, slots count from 0.
+    -- Try 0.8 first. If the bridge says "bad argument", use 0.7.
+    -- Remember which one worked.
+    local apiNew = nil
+    local shown = {}
+    local function showError(method, dir, item, why)
+        local key = method .. dir .. item.name .. tostring(why)
+        if shown[key] then return end
+        shown[key] = true
+        io.log("RS Bridge error")
+        io.log(" call: " .. method)
+        io.log(" way: " .. dir)
+        io.log(" item: " .. item.name)
+        io.log(" count: " .. tostring(item.count))
+        if item.slot then io.log(" slot: " .. item.slot) end
+        io.log(" says: " .. tostring(why))
+    end
+    -- Move items between the network and turtle slot item.slot (or
+    -- anywhere if nil). Returns ok, moved, why. ok is false only when
+    -- the bridge threw an error (shown on screen).
+    local function bmove(method, dir, item)
+        local slotKey = method == "exportItem" and "toSlot" or "fromSlot"
+        local function try(new)
+            local f = { name = item.name, count = item.count }
+            if item.slot then f[slotKey] = new and item.slot or item.slot - 1 end
+            if new then return bcall(method, "@" .. dir, f) end
+            return bcall(method, f, dir)
+        end
+        local ok, moved, why
+        if apiNew == nil then
+            ok, moved, why = try(true)
+            if not ok and tostring(moved):find("bad argument", 1, true) then
+                ok, moved, why = try(false)
+                if ok then apiNew = false end
+            elseif ok then
+                apiNew = true
+            end
+        else
+            ok, moved, why = try(apiNew)
+        end
+        if not ok then
+            showError(method, dir, item, moved)
+            return false, 0, moved
+        end
+        return true, tonumber(moved) or 0, why
+    end
+
     -- Find which way (north, south, east, west) leads from a bridge
     -- beside the turtle to the turtle: send 1 `name` each way and see
     -- where it lands. If it lands in some other inventory there, take it
@@ -800,8 +853,7 @@ local function newCompressor(active, sides, io, resultsTo, outputSide, setup)
         if not slot then return nil end
         for _, d in ipairs({ "north", "east", "south", "west" }) do
             local before = turtleCount(name)
-            local ok, moved = bcall("exportItem", { name = name, count = 1, toSlot = slot - 1 }, d)
-            moved = ok and tonumber(moved) or 0
+            local _, moved = bmove("exportItem", d, { name = name, count = 1, slot = slot })
             if moved > 0 then
                 if turtleCount(name) > before then
                     local h = fs.open(BRIDGE_DIR_FILE, "w")
@@ -809,7 +861,7 @@ local function newCompressor(active, sides, io, resultsTo, outputSide, setup)
                     io.log("RS Bridge reaches the turtle (" .. d .. ").")
                     return d
                 end
-                bcall("importItem", { name = name, count = moved }, d)
+                bmove("importItem", d, { name = name, count = moved })
             end
         end
         return nil
@@ -820,11 +872,8 @@ local function newCompressor(active, sides, io, resultsTo, outputSide, setup)
     local function toNetwork(slot)
         local name, n = nameIn(slot), turtle.getItemCount(slot)
         if not (bridge and name and bridgeDir) or bridgeBroken then return false end
-        local ok, moved = bcall("importItem", { name = name, count = n, fromSlot = slot - 1 }, bridgeDir)
-        if not ok then
-            warnOnce("RS Bridge error: " .. tostring(moved))
-            return false
-        end
+        local ok = bmove("importItem", bridgeDir, { name = name, count = n, slot = slot })
+        if not ok then return false end
         return turtle.getItemCount(slot) == 0
     end
 
@@ -846,19 +895,25 @@ local function newCompressor(active, sides, io, resultsTo, outputSide, setup)
             local slot = freeSlot()
             if not slot then return end
             local before = turtleCount(name)
-            local ok, moved = bcall("exportItem",
-                { name = name, count = math.min(64, want - turtleCount(name)), toSlot = slot - 1 }, bridgeDir)
+            local item = { name = name, count = math.min(64, want - turtleCount(name)), slot = slot }
+            local ok, moved, why = bmove("exportItem", bridgeDir, item)
             if not ok then
-                warnOnce("RS Bridge error: " .. tostring(moved))
                 bridgeBroken = true
                 return
             end
-            moved = tonumber(moved) or 0
-            if moved <= 0 then return end
+            if moved <= 0 then
+                -- Nothing came. "INVENTORY_NOT_FOUND" means the bridge
+                -- can't see the turtle that way: say so and stop asking.
+                if why == "INVENTORY_NOT_FOUND" then
+                    showError("exportItem", bridgeDir, item, why)
+                    bridgeBroken = true
+                end
+                return
+            end
             if turtleCount(name) <= before then
                 -- It went somewhere else (the bridge was moved?): take it
                 -- back and find the way again next time.
-                bcall("importItem", { name = name, count = moved }, bridgeDir)
+                bmove("importItem", bridgeDir, { name = name, count = moved })
                 if fs.exists(BRIDGE_DIR_FILE) then fs.delete(BRIDGE_DIR_FILE) end
                 bridgeDir = nil
                 return
