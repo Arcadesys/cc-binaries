@@ -14,7 +14,9 @@
 --            an EMPTY plain chest touching it (the buffer). The turtle
 --            then asks the whole network for exact inputs, and sends
 --            results and leftovers back in. Preferred when present.
---   output : a chest BELOW the turtle (pull results out of it with an RS
+--   output : a chest beside the turtle that an RS Importer drains
+--            (Auto picks it when inputs come from the network; or set
+--            "Output chest side"), or a chest BELOW the turtle (pull results out of it with an RS
 --            Importer), or back into the Interface ("Results go to").
 --            An Interface takes items into a free slot and sends them on
 --            to the network, so leave one of its slots unconfigured.
@@ -198,7 +200,7 @@ end
 
 -- The compressing part. `sides` is the list of input sides to use.
 -- `io` has log(text), wait(seconds, label), stopping().
-local function newCompressor(active, sides, io, resultsTo)
+local function newCompressor(active, sides, io, resultsTo, outputSide)
     local inputs, results = {}, {}
     for _, r in ipairs(active) do
         inputs[r.input] = true
@@ -263,6 +265,20 @@ local function newCompressor(active, sides, io, resultsTo)
     for _, s in ipairs(chests) do sources[#sources + 1] = s end
     if hasSpare then sources[#sources + 1] = SPARE end
 
+    -- "Output chest side": a chest the user named as the output, such as
+    -- one an RS Importer drains. It is never an input or the buffer.
+    local fixedOut = outputSide and outputSide ~= "Auto" and outputSide:lower() or nil
+    if fixedOut == "below" then fixedOut = OUTPUT end
+    if fixedOut then
+        if fixedOut ~= OUTPUT and not turnsFor[fixedOut] then
+            error("'Output chest side' must be Below, Front, Right, Back or Left.", 0)
+        end
+        local c = peripheral.wrap(fixedOut)
+        if not isChest(c) or isInterface(fixedOut) then
+            error("'Output chest side' is " .. outputSide .. ", but there's no chest there.", 0)
+        end
+    end
+
     -- An RS Bridge touching the turtle lets it ask the network for exact
     -- items. They pass through a buffer: an EMPTY plain chest below,
     -- above or beside the turtle. The buffer is never an input or output.
@@ -276,7 +292,7 @@ local function newCompressor(active, sides, io, resultsTo)
     if bridge then
         for _, s in ipairs({ OUTPUT, SPARE, "front", "right", "back", "left" }) do
             local c = peripheral.wrap(s)
-            if isChest(c) and not isInterface(s) and next(c.list()) == nil then
+            if s ~= fixedOut and isChest(c) and not isInterface(s) and next(c.list()) == nil then
                 buffer = s
                 break
             end
@@ -302,8 +318,10 @@ local function newCompressor(active, sides, io, resultsTo)
     end
 
     -- Where results go. "Auto" picks, in order: the side saved last time
-    -- (if it still has an inventory), an RS Bridge, an RS Interface, a
-    -- chest below, a plain chest beside the turtle. A chest beside that
+    -- (if it still has an inventory); when inputs come from the network
+    -- (an Interface or RS Bridge), a plain chest beside the turtle, which
+    -- is then the chest an RS Importer drains; an RS Bridge; an RS
+    -- Interface; a chest below; a plain chest beside. A chest beside that
     -- takes results is no longer an input.
     local function nameOf(side)
         if side == SPARE then return "the Interface above" end
@@ -313,10 +331,12 @@ local function newCompressor(active, sides, io, resultsTo)
     local out
     local function besideChest()
         for _, side in ipairs(SIDES) do
-            if isChest(peripheral.wrap(side)) and not isInterface(side) then return side end
+            if side ~= buffer and isChest(peripheral.wrap(side)) and not isInterface(side) then return side end
         end
     end
-    if resultsTo == "RS Bridge" then
+    if fixedOut and (resultsTo == "Auto" or resultsTo == "Chest beside" or resultsTo == "Chest below") then
+        out = fixedOut == OUTPUT and { kind = "below" } or { kind = "side", side = fixedOut }
+    elseif resultsTo == "RS Bridge" then
         if not bridge then
             error("'Results go to' is RS Bridge, but there's no working RS Bridge touching the turtle.", 0)
         end
@@ -340,6 +360,9 @@ local function newCompressor(active, sides, io, resultsTo)
             local h = fs.open(OUTPUT_FILE, "r")
             local saved = h and h.readAll() or ""
             if h then h.close() end
+            -- Choices saved before Importer chests were picked up start
+            -- without "v2:"; pick again.
+            saved = saved:match("^v2:(.*)$") or ""
             if saved == "bridge" and bridge then
                 out = { kind = "bridge" }
             elseif saved == "interface" and #interfaces > 0 then
@@ -348,10 +371,14 @@ local function newCompressor(active, sides, io, resultsTo)
                 out = { kind = "below" }
             else
                 local side = saved:match("^side:(%a+)$")
-                if side and turnsFor[side] and isChest(peripheral.wrap(side)) and not isInterface(side) then
+                if side and turnsFor[side] and side ~= buffer and isChest(peripheral.wrap(side)) and not isInterface(side) then
                     out = { kind = "side", side = side }
                 end
             end
+        end
+        if not out and (bridge or #interfaces > 0) then
+            local side = besideChest()
+            if side then out = { kind = "side", side = side } end
         end
         if not out then
             if bridge then
@@ -388,7 +415,7 @@ local function newCompressor(active, sides, io, resultsTo)
     do
         local h = fs.open(OUTPUT_FILE, "w")
         if h then
-            h.write(out.kind == "side" and ("side:" .. out.side) or out.kind)
+            h.write("v2:" .. (out.kind == "side" and ("side:" .. out.side) or out.kind))
             h.close()
         end
     end
@@ -484,6 +511,7 @@ local function newCompressor(active, sides, io, resultsTo)
             if bridgeBroken or turtleCount(name) >= want then return end
             local slot = freeSlot()
             if not slot or not bufferEmpty() then return end
+            local before = turtleCount(name)
             local moved = bridge.exportItem({ name = name, count = math.min(64, want - turtleCount(name)) }, buffer) or 0
             if moved <= 0 then return end
             while not bufferEmpty() do
@@ -498,6 +526,20 @@ local function newCompressor(active, sides, io, resultsTo)
                     bridgeBroken = true
                     return
                 end
+            end
+            if turtleCount(name) <= before then
+                -- The items left the buffer before the turtle got them:
+                -- something drains it, most likely an RS Importer. Then
+                -- it's an output chest, not a buffer.
+                bridgeBroken = true
+                io.log("Something empties the chest the RS Bridge uses (an RS Importer?). Using it for results instead. For the bridge, add another EMPTY chest that nothing drains.")
+                if out.kind == "bridge" and buffer ~= SPARE then
+                    out.kind = buffer == OUTPUT and "below" or "side"
+                    out.side = buffer ~= OUTPUT and buffer or nil
+                    out.where = nameOf(buffer)
+                    if buffer == OUTPUT then hasBelow = true end
+                end
+                return
             end
         end
     end
@@ -888,6 +930,7 @@ local job = {
         "2. Inputs: chests or RS Interfaces on any side (front, left, right, back), or an Interface on top. Leave a few empty slots in each chest. Set the Interface filter to only the inputs, and leave it one free slot.",
         "3. Results go to a chest BELOW (with an RS Importer), or back into the Interface: see 'Results go to'.",
         "Best: an RS Bridge touching the turtle and an EMPTY chest beside it. Then it searches the whole network.",
+        "With an RS Importer: put it on a chest beside the turtle, not on the turtle. Results go in that chest. 'Output chest side' picks it.",
         "4. Put an EMPTY chest ON TOP, connected to nothing. Leftovers and unknown items go there.",
         "5. In JEI, check that 9 cobblestone in a crafting table makes a compressed block.",
         "To add recipes, run 'edit /compress_recipes.lua'. See the README for the format.",
@@ -899,6 +942,7 @@ local job = {
         { key = "right", label = "Use chest on right", type = "bool", default = true },
         { key = "back", label = "Use chest behind", type = "bool", default = true },
         { key = "resultsTo", label = "Results go to", type = "choice", default = "Auto", choices = { "Auto", "RS Bridge", "Interface", "Chest below", "Chest beside" } },
+        { key = "outputSide", label = "Output chest side", type = "choice", default = "Auto", choices = { "Auto", "Below", "Front", "Right", "Back", "Left" } },
         { key = "upTo", label = "Compress up to", type = "choice", default = "4x", choices = TIERS },
         { key = "obsidianBlocks", label = "Refined obsidian blocks", type = "bool", default = false },
         { key = "wait", label = "Seconds between checks", type = "number", default = 5, min = 1, max = 300, step = 1 },
@@ -943,7 +987,7 @@ local job = {
             log = ctx.log,
             wait = ctx.wait,
             stopping = ctx.stopping,
-        }, resultsTo)
+        }, resultsTo, opts.outputSide)
         ctx.log("Results go to " .. c.output.where)
         if #c.chests == 0 and #c.interfaces == 0 then ctx.log("No input chest: waiting for an exporter") end
         if not c.hasSpare and not c.interfaceAbove then ctx.log("No chest on top: leftovers go to an input chest") end
@@ -992,12 +1036,15 @@ if #args > 0 then
             opts.resultsTo = "Chest below"
         elseif a == "beside" then
             opts.resultsTo = "Chest beside"
+        elseif a:match("^out=") then
+            local side = a:sub(5)
+            opts.outputSide = side:sub(1, 1):upper() .. side:sub(2):lower()
         elseif a:match("^[1-9]x$") then
             opts.upTo = a
         elseif a == "front" or a == "left" or a == "right" or a == "back" then
             opts[a] = true
         else
-            error("Usage: compressor [front] [left] [right] [back] [blocks] [1x..4x] [bridge|interface|below|beside]", 0)
+            error("Usage: compressor [front] [left] [right] [back] [blocks] [1x..4x] [bridge|interface|below|beside] [out=left|right|front|back|below]", 0)
         end
     end
     if not (opts.front or opts.left or opts.right or opts.back) then

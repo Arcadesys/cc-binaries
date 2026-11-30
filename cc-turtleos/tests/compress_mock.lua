@@ -272,10 +272,14 @@ local function count(list, name)
     return n
 end
 local function everywhere(name)
-    local n = count(tslots, name)
+    local n, nets = count(tslots, name), {}
     for _, c in pairs(world) do
         n = n + count(c.items, name)
-        if c.network then n = n + (c.network[name] or 0) end
+        -- An Interface and a bridge can share one network: count it once.
+        if c.network and not nets[c.network] then
+            nets[c.network] = true
+            n = n + (c.network[name] or 0)
+        end
     end
     return n
 end
@@ -488,19 +492,18 @@ for _, l in ipairs(logsI8) do if l:find("dirt", 1, true) then saidStuck = true e
 expect("says the dirt is stuck", saidStuck)
 
 -- A1. Austen's layout: Interface above, a plain chest beside, nothing
--- below. Auto sends results into the Interface; the chest is an input
--- and a safe place for anything unknown.
+-- below. Inputs come from the network, so Auto treats the chest beside
+-- as the output an RS Importer drains.
 local netA1 = { [COBBLE] = 90 }
 local _, _, logsA1 = run("auto: interface above, chest beside", { [3] = true }, function()
     world.top = newInterface({ [1] = COBBLE }, netA1)
     world.bottom = nil
     world[3].items[1] = { name = DIAMOND, count = 2 }
-    give(DIRT, 2)
 end, nil, 2)
-expect("10 compressed into the network", netA1[C1] == 10)
-expect("dirt put in the chest beside", count(world[3].items, DIRT) == 2)
-expect("says where results go", logsA1[1] == "Results go to the Interface above")
-expect("output saved", files["/.compress_output"] == "interface")
+expect("10 compressed into the chest beside", count(world[3].items, C1) == 10 and (netA1[C1] or 0) == 0)
+expect("no cobble put in the output chest", count(world[3].items, COBBLE) == 0)
+expect("says where results go", logsA1[1] == "Results go to the chest on the left")
+expect("output saved", files["/.compress_output"] == "v2:side:left")
 
 -- A2. Only a chest beside (left), nothing below: Auto uses it for results.
 local _, _, logsA2 = run("auto: chest beside only", { [3] = true, top = true }, function()
@@ -509,7 +512,7 @@ local _, _, logsA2 = run("auto: chest beside only", { [3] = true, top = true }, 
 end)
 expect("2 compressed into the chest beside", count(world[3].items, C1) == 2)
 expect("says chest on the left", logsA2[1] == "Results go to the chest on the left")
-expect("side saved", files["/.compress_output"] == "side:left")
+expect("side saved", files["/.compress_output"] == "v2:side:left")
 
 -- A3. The output chest beside isn't an input: cobble in it stays put.
 run("auto: output chest beside is not an input", { [1] = true, top = true }, function()
@@ -520,7 +523,7 @@ expect("cobble in the output chest untouched", count(world[1].items, COBBLE) == 
 
 -- A4. The saved side wins over a new chest below.
 run("auto: saved side kept", { [2] = true, top = true }, function()
-    files["/.compress_output"] = "side:back"
+    files["/.compress_output"] = "v2:side:back"
     give(COBBLE, 9)
 end)
 expect("result went to the saved chest behind", count(world[2].items, C1) == 1 and out(C1) == 0)
@@ -653,14 +656,13 @@ local function bridgeLayout(net)
     world.bottom = { bridge = true, items = {}, size = 0, network = NET }
     world.top = newInterface({}, NET)
 end
-local _, _, logs17 = run("rs bridge: cobble to 4x", { [1] = true, [3] = true }, function()
-    bridgeLayout({ [COBBLE] = 6561 + 100, [DEEP] = 20, [DIRT] = 7 })
-    give(DIAMOND, 1)
+local _, _, logs17 = run("rs bridge: cobble to 4x", { [1] = true }, function()
+    bridgeLayout({ [COBBLE] = 6561 + 100, [DEEP] = 20, [DIRT] = 7, [DIAMOND] = 0 })
 end, { upTo = "4x" })
 expect("bridge: 4x in the network", NET[C4] == 1)
 expect("bridge: leftovers back in the network", NET[C2] == 1 and NET[C1] == 2 and NET[COBBLE] == 1)
 expect("bridge: deepslate pressed too", NET[DEEP1] == 2 and NET[DEEP] == 2)
-expect("bridge: diamond never into the network", NET[DIAMOND] == nil and count(world[3].items, DIAMOND) == 1)
+expect("bridge: other items left alone", NET[DIAMOND] == 0)
 expect("bridge: dirt left alone", NET[DIRT] == 7)
 expect("bridge: buffer empty", next(world[1].items) == nil)
 expect("bridge: turtle empty", next(tslots) == nil)
@@ -677,7 +679,7 @@ end)
 local said18 = false
 for _, l in ipairs(logs18) do if l:find("EMPTY chest", 1, true) then said18 = true end end
 expect("no buffer: says so", said18)
-expect("no buffer: still compresses via the Interface", NET[C1] == 2)
+expect("no buffer: results go to the chest beside", count(world[1].items, C1) == 2)
 expect("no buffer: bridge never used", (world.bottom.exports or 0) == 0)
 
 -- 19. Bridge, stopped holding inputs: they go back into the network.
@@ -687,6 +689,56 @@ run("rs bridge: leftovers on stop", { [1] = true }, function()
 end, { upTo = "4x" })
 expect("stop: inputs back in the network", NET[COBBLE] == 5 and NET[C1] == 3)
 expect("stop: turtle empty", next(tslots) == nil)
+
+-- 20. Austen's new layout: Interface above, a chest on the left that an
+-- RS Importer drains, nothing below. The old saved choice ("interface",
+-- from before Importer chests) is ignored.
+local function importer(side, net, seen)
+    return function()
+        for k, v in pairs(world[side].items) do
+            seen[v.name] = true
+            net[v.name] = (net[v.name] or 0) + v.count
+            world[side].items[k] = nil
+        end
+    end
+end
+local net20, seen20 = { [COBBLE] = 200 }, {}
+local _, _, logs20 = run("importer chest beside, interface above", { [3] = true }, function()
+    world.top = newInterface({ [1] = COBBLE }, net20)
+    world.bottom = nil
+    files["/.compress_output"] = "interface"
+    exporter = importer(3, net20, seen20)
+end, nil, 2)
+expect("importer: 22 compressed into the network", net20[C1] == 22)
+expect("importer: only results went to its chest", seen20[C1] and not seen20[COBBLE])
+expect("importer: says chest on the left", logs20[1] == "Results go to the chest on the left")
+
+-- 21. A bridge whose only empty chest is drained by an Importer: the
+-- turtle notices, stops using the bridge, and uses that chest for results.
+local net21, seen21 = { [COBBLE] = 90 }, {}
+local _, _, logs21 = run("bridge buffer drained by an importer", { [1] = true }, function()
+    bridgeLayout(net21)
+    world.top.filter = { COBBLE }
+    exporter = importer(1, net21, seen21)
+end, nil, 2)
+local said21 = false
+for _, l in ipairs(logs21) do if l:find("RS Importer", 1, true) then said21 = true end end
+expect("drained buffer: says so", said21)
+expect("drained buffer: results in its chest or the network", (net21[C1] or 0) + count(world[1].items, C1) == 10)
+
+-- 22. Output chest side set: with a bridge and two empty chests, the
+-- named one gets results and the other is the buffer.
+local net22 = { [COBBLE] = 18 }
+run("output chest side set", { [1] = true, [3] = true }, function()
+    world.bottom = { bridge = true, items = {}, size = 0, network = net22 }
+end, { outputSide = "Left" })
+expect("side set: results in the left chest", count(world[3].items, C1) == 2)
+expect("side set: buffer empty", next(world[1].items) == nil)
+expect("side set: bridge fed it", (net22[COBBLE] or 0) == 0)
+
+-- 23. Output chest side set to a side with no chest: clear error.
+local ok23, res23 = run("output side with no chest", { top = true }, function() end, { outputSide = "Back" })
+expect("no chest there errors", not ok23 and res23:find("no chest there", 1, true) ~= nil)
 
 -- 15. No chest below / no crafting table.
 reset({})
