@@ -375,7 +375,9 @@ newWorld()
 fill(E("aluminum"), 40); fill(E("diamond"), 9)
 local _, _, logs5 = run("crop turned off", nil, 2)
 expect("aluminum kept", chestHas(E("aluminum")) == 40)
-expect("logged once", #logs5 == 1 and logs5[1]:find("Aluminum didn't craft", 1, true) ~= nil)
+local alu = 0
+for _, l in ipairs(logs5) do if l:find("Aluminum didn't craft", 1, true) then alu = alu + 1 end end
+expect("logged once", alu == 1)
 expect("diamond still made", drops[DIAMOND] == 1)
 
 -- 6. Full chest with no empty slot: still works through the buffer.
@@ -436,6 +438,7 @@ expect("nothing sent", next(drops) == nil and chestHas(INF) == 300 and chestHas(
 -- 13b. Something was left in the buffer: it goes to the main chest first.
 newWorld()
 world.up.items[1] = { name = GLASS, count = 5 }
+files["/.turtleos/essence_buffer"] = "top" -- found on an earlier run
 fill(E("diamond"), 9)
 run("junk in the buffer")
 expect("junk moved to the main chest", chestHas(GLASS) == 5 and drops[DIAMOND] == 1)
@@ -445,7 +448,7 @@ newWorld()
 world.up, world.buffer = nil, nil
 fill(E("diamond"), 9); fill(MASTER, 1)
 local ok13c, res13c = run("no buffer")
-expect("asks for an empty chest on top", not ok13c and res13c:find("EMPTY chest on the turtle's top", 1, true) ~= nil)
+expect("asks for an empty chest beside", not ok13c and res13c:find("EMPTY chest beside the turtle", 1, true) ~= nil)
 expect("nothing taken", chestHas(E("diamond")) == 9 and chestHas(MASTER) == 1)
 
 -- 14. Tube side is empty air: error, nothing thrown on the ground.
@@ -550,6 +553,33 @@ expect("SS: 9 supremium", drops[SUP] == 9 and chestHas(INF) == 2372 - 9 * 256)
 expect("SS: 15 diamonds, 1 essence left", drops[DIAMOND] == 15 and chestHas(E("diamond")) == 1)
 expect("SS: red essence untouched", chestHas(E("redstone")) == 56)
 expect("SS: glass untouched", chestHas(GLASS) == 30)
+
+-- 24. Austen's layout: the buffer is BESIDE the turtle (behind it), not
+-- on top. The turtle finds it and saves the side.
+newWorld()
+world.up = nil
+world[2] = newChest(27)
+world.buffer = world[2]
+fill(E("diamond"), 18); fill(MASTER, 1); fill(INF, 256)
+local _, _, logs24 = run("finds the buffer behind")
+expect("found and logged", table.concat(logs24, "|"):find("Buffer chest: back", 1, true) ~= nil)
+expect("saved to config", files["/.turtleos/essence_buffer"] == "back")
+expect("works through it", drops[DIAMOND] == 2 and drops[SUP] == 1)
+-- Next start: an empty chest also appears in front, but the saved one wins.
+world[0] = newChest(27)
+addTo(world[3].items, 108, E("diamond"), 9)
+drops = {}
+local _, _, logs24b = run("uses the saved buffer")
+expect("no new search", not table.concat(logs24b, "|"):find("Buffer chest", 1, true))
+expect("front chest unused", next(world[0].items) == nil and drops[DIAMOND] == 1)
+
+-- 25. A buffer side set in the options wins over the search.
+newWorld()
+world[0], world[2] = newChest(27), newChest(27)
+world.buffer = world[0]
+fill(E("diamond"), 9)
+run("buffer side from options", { buffer = "front" })
+expect("used the front chest", drops[DIAMOND] == 1 and files["/.turtleos/essence_buffer"] == nil)
 
 -- 11. Run as a program (no TurtleOS): sleep stops it.
 newWorld()

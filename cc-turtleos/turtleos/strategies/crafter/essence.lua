@@ -17,7 +17,9 @@
 --   3. crafts resource essence into its item (9 diamond essence -> 1
 --      diamond) whenever there is enough, and sends the items out.
 --
---   buffer: a small EMPTY chest on TOP (by default), connected to nothing.
+--   buffer: a small EMPTY chest beside the turtle, connected to nothing.
+--           The turtle finds it (the first empty chest beside, above or
+--           below it) and saves the side in /.turtleos/essence_buffer.
 --           A turtle can't pick one item out of a chest: suck() takes
 --           whatever the chest offers, and big chests with stack upgrades
 --           don't keep slot order. So the chest pushes the exact stack
@@ -53,6 +55,7 @@ local MAX_OUT = 6 * 64 -- room left for results with a full 3x3 grid
 local SIDES = { "front", "right", "back", "left" }
 local STATE_DIR = "/.turtleos"
 local FACING_FILE = STATE_DIR .. "/essence_facing"
+local BUFFER_FILE = STATE_DIR .. "/essence_buffer"
 
 -- =====================================================================
 -- RECIPES. Generated from the Mystical Agriculture 1.21 recipe files.
@@ -412,15 +415,51 @@ local function newWorker(opts, recipes, io)
     end
     local function same(a, b) return a.v == b.v and a.dir == b.dir end
 
-    local MAIN, BUFFER, TUBE = placeOf(opts.chest), placeOf(opts.buffer or "top"), placeOf(opts.tube)
+    local MAIN, TUBE = placeOf(opts.chest), placeOf(opts.tube)
+    local function isOutput(p)
+        for _, out in ipairs({ opts.supremiumTo, opts.craftedTo }) do
+            if (out == "up" and p.v == "top") or (out == "down" and p.v == "bottom") then return true end
+        end
+        return false
+    end
+
+    -- The buffer chest: the side the options name, or else the side saved
+    -- in /.turtleos/essence_buffer, or else the first EMPTY chest found
+    -- beside the turtle (then above, then below). The find is saved.
+    local function findBuffer()
+        if opts.buffer and opts.buffer ~= "find it" then return placeOf(opts.buffer) end
+        local function usable(p) return not same(p, MAIN) and not same(p, TUBE) and not isOutput(p) end
+        if fs.exists(BUFFER_FILE) then
+            local f = fs.open(BUFFER_FILE, "r")
+            local side = f.readAll()
+            f.close()
+            if sideIndex(side) or side == "top" or side == "bottom" then
+                local p = placeOf(side)
+                if usable(p) and wrapAt(p) then return p end
+            end
+        end
+        local candidates = {}
+        for dir = 0, 3 do candidates[#candidates + 1] = { dir = dir, label = SIDES[dir + 1] } end
+        candidates[#candidates + 1] = { v = "top", label = "top" }
+        candidates[#candidates + 1] = { v = "bottom", label = "bottom" }
+        for _, p in ipairs(candidates) do
+            local w = usable(p) and wrapAt(p)
+            if w and next(w.list()) == nil then
+                if not fs.exists(STATE_DIR) then fs.makeDir(STATE_DIR) end
+                local f = fs.open(BUFFER_FILE, "w")
+                f.write(p.label)
+                f.close()
+                io.log("Buffer chest: " .. p.label)
+                return p
+            end
+        end
+        error("Put an EMPTY chest beside the turtle, connected to nothing (the buffer)", 0)
+    end
+    local BUFFER = findBuffer()
     if same(BUFFER, MAIN) or same(BUFFER, TUBE) then
         error("The buffer chest needs a side of its own", 0)
     end
-    for _, out in ipairs({ opts.supremiumTo, opts.craftedTo }) do
-        if (out == "up" and BUFFER.v == "top") or (out == "down" and BUFFER.v == "bottom") then
-            error("The buffer chest can't also be an output", 0)
-        end
-    end
+    if isOutput(BUFFER) then error("The buffer chest can't also be an output", 0) end
 
     -- The turtle's own drop and suck toward a place (turning for sides).
     local function dropTo(p)
@@ -796,7 +835,7 @@ local job = {
         "1. Make a Crafting Turtle: craft a turtle with a crafting table. It needs no fuel and only turns.",
         "2. Big essence chest on the turtle's LEFT.",
         "3. A tube or pipe into your storage on the turtle's RIGHT.",
-        "4. An EMPTY chest on TOP, connected to nothing (the buffer).",
+        "4. An EMPTY chest beside it, connected to nothing (the buffer). It finds it.",
         "5. Put an Infusion Crystal (a Master one never wears out) in the chest.",
         "6. Change the sides below if yours are different.",
         "Other chests beside, above or below it are used too, except the tube side and output sides.",
@@ -807,7 +846,7 @@ local job = {
         { key = "tube", label = "Tube is on the", type = "choice", default = "right", choices = { "right", "left", "front", "back" } },
         { key = "supremiumTo", label = "Supremium goes to", type = "choice", default = "tube", choices = { "tube", "chest", "up", "down" } },
         { key = "craftedTo", label = "Crafted items go to", type = "choice", default = "tube", choices = { "tube", "chest", "up", "down" } },
-        { key = "buffer", label = "Empty buffer chest is", type = "choice", default = "top", choices = { "top", "bottom", "back", "front", "left", "right" } },
+        { key = "buffer", label = "Empty buffer chest is", type = "choice", default = "find it", choices = { "find it", "back", "front", "left", "right", "top", "bottom" } },
         { key = "extra", label = "Take essence from", type = "choice", default = "every chest", choices = { "every chest", "main chest only" } },
         { key = "fertilized", label = "Send Fertilized", type = "bool", default = true },
         { key = "supremium", label = "Make Supremium", type = "bool", default = true },

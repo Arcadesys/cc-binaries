@@ -191,7 +191,7 @@ For a Mystical Agriculture farm that collects essence in one big chest.
 1. **Make a Crafting Turtle**: craft a turtle together with a crafting table. It needs no fuel. It never moves; it only turns.
 2. **Big essence chest on the turtle's left.** Chests with stack upgrades (like Sophisticated Storage) are fine.
 3. **A tube or pipe on the turtle's right** that carries items into your storage system.
-4. **An empty chest on top** of the turtle, connected to nothing. This is the buffer. A turtle can't pick one item out of a big chest, so the big chest pushes the exact stack into the buffer and the turtle takes it from there. The buffer is always left empty. If yours has to go elsewhere, change **Empty buffer chest is**.
+4. **An empty chest beside the turtle** (for example behind it), connected to nothing. This is the buffer. A turtle can't pick one item out of a big chest, so the big chest pushes the exact stack into the buffer and the turtle takes it from there. The turtle finds the buffer by itself on its first run (the first empty chest beside, above or below it), says which side it picked, and saves it in `/.turtleos/essence_buffer`. To choose the side yourself, set **Empty buffer chest is**. The buffer is always left empty.
 5. **Put an Infusion Crystal in the chest.** A Master Infusion Crystal never wears out. The turtle takes it out for each Supremium and puts it back. It never sends a crystal into the tube or anywhere else: if anything goes wrong, or you stop the job, everything in the turtle goes back into the chest.
 6. In TurtleOS, pick **Crafter › Essence crafter**. If your chest or tube is on another side, change **Chest is on the** and **Tube is on the**. Turn on **Start on boot**.
 
