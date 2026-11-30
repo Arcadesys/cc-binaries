@@ -47,6 +47,7 @@
 local OUTPUT, SPARE = "bottom", "top"
 local USER_FILE = "/compress_recipes.lua"
 local FACING_FILE = "/.compress_facing"
+local OUTPUT_FILE = "/.compress_output" -- where results went last time
 local SIDES = { "front", "right", "back", "left" } -- right turns from home
 
 -- =====================================================================
@@ -190,7 +191,7 @@ local function newCompressor(active, sides, io, resultsTo)
             end
         end
     end
-    local hasBelow = peripheral.wrap(OUTPUT) ~= nil
+    local hasBelow = isChest(peripheral.wrap(OUTPUT))
     local spare = peripheral.wrap(SPARE)
     local hasSpare = isChest(spare)
     -- An Interface on top (the turtle right under it) is an input, not a
@@ -204,6 +205,87 @@ local function newCompressor(active, sides, io, resultsTo)
     local sources = {}
     for _, s in ipairs(chests) do sources[#sources + 1] = s end
     if hasSpare then sources[#sources + 1] = SPARE end
+
+    -- Where results go. "Auto" picks, in order: the side saved last time
+    -- (if it still has an inventory), an RS Interface, a chest below, a
+    -- plain chest beside the turtle. A chest beside that takes results is
+    -- no longer an input.
+    local function nameOf(side)
+        if side == SPARE then return "the Interface above" end
+        if side == OUTPUT then return "the chest below" end
+        return "the chest " .. ({ front = "in front", back = "behind", left = "on the left", right = "on the right" })[side]
+    end
+    local out
+    local function besideChest()
+        for _, side in ipairs(SIDES) do
+            if isChest(peripheral.wrap(side)) and not isInterface(side) then return side end
+        end
+    end
+    if resultsTo == "Interface" then
+        if #interfaces == 0 then
+            error("'Results go to' is Interface, but there's no RS Interface beside or above the turtle.", 0)
+        end
+        out = { kind = "interface" }
+    elseif resultsTo == "Chest below" then
+        if not hasBelow then
+            error("'Results go to' is Chest below, but there's nothing below the turtle. Set it to Auto.", 0)
+        end
+        out = { kind = "below" }
+    elseif resultsTo == "Chest beside" then
+        local side = besideChest()
+        if not side then error("'Results go to' is Chest beside, but there's no chest beside the turtle.", 0) end
+        out = { kind = "side", side = side }
+    else
+        if fs.exists(OUTPUT_FILE) then
+            local h = fs.open(OUTPUT_FILE, "r")
+            local saved = h and h.readAll() or ""
+            if h then h.close() end
+            if saved == "interface" and #interfaces > 0 then
+                out = { kind = "interface" }
+            elseif saved == "below" and hasBelow then
+                out = { kind = "below" }
+            else
+                local side = saved:match("^side:(%a+)$")
+                if side and turnsFor[side] and isChest(peripheral.wrap(side)) and not isInterface(side) then
+                    out = { kind = "side", side = side }
+                end
+            end
+        end
+        if not out then
+            if #interfaces > 0 then
+                out = { kind = "interface" }
+            elseif hasBelow then
+                out = { kind = "below" }
+            else
+                local side = besideChest()
+                if side then out = { kind = "side", side = side } end
+            end
+        end
+        if not out then
+            error("Nowhere to put results. Put a chest below the turtle, or a chest or RS Interface beside or above it.", 0)
+        end
+    end
+    if out.kind == "side" then
+        out.where = nameOf(out.side)
+        for i = #chests, 1, -1 do
+            if chests[i] == out.side then table.remove(chests, i) end
+        end
+        for i = #sources, 1, -1 do
+            if sources[i] == out.side then table.remove(sources, i) end
+        end
+    elseif out.kind == "interface" then
+        out.where = interfaces[1] == SPARE and "the Interface above"
+            or "the Interface " .. nameOf(interfaces[1]):gsub("^the chest ", "")
+    else
+        out.where = "the chest below"
+    end
+    do
+        local h = fs.open(OUTPUT_FILE, "w")
+        if h then
+            h.write(out.kind == "side" and ("side:" .. out.side) or out.kind)
+            h.close()
+        end
+    end
 
     local warned = {}
     local function warnOnce(text)
@@ -254,22 +336,27 @@ local function newCompressor(active, sides, io, resultsTo)
         return false
     end
 
-    -- Send a result to the Interface or the chest below, waiting while
-    -- both are full.
+    -- One try at sending a result where results go.
+    local function sendResult(slot)
+        if out.kind == "interface" then
+            for _, side in ipairs(interfaces) do
+                if dropInto(side, slot) then return true end
+            end
+            return false
+        elseif out.kind == "side" then
+            return dropInto(out.side, slot)
+        end
+        turtle.select(slot)
+        turtle.dropDown()
+        return turtle.getItemCount(slot) == 0
+    end
+
+    -- Send a result out, waiting while the output is full.
     local function toOutput(slot)
         while turtle.getItemCount(slot) > 0 do
-            if resultsTo == "Interface" then
-                for _, side in ipairs(interfaces) do
-                    if dropInto(side, slot) then return true end
-                end
-            end
-            if hasBelow then
-                turtle.select(slot)
-                turtle.dropDown()
-            end
-            if turtle.getItemCount(slot) == 0 then return true end
+            if sendResult(slot) then return true end
             if io.stopping() then return false end
-            io.wait(10, resultsTo == "Interface" and "Interface full: leave it a free slot" or "Output chest full")
+            io.wait(10, out.kind == "interface" and "Interface full: leave it a free slot" or "Output chest full")
         end
         return true
     end
@@ -565,15 +652,7 @@ local function newCompressor(active, sides, io, resultsTo)
                 turtle.select(slot)
                 local done = false
                 if results[name] and not inputs[name] then
-                    if resultsTo == "Interface" then
-                        for _, side in ipairs(interfaces) do
-                            if not done then done = dropInto(side, slot) end
-                        end
-                    end
-                    if not done and hasBelow then
-                        turtle.select(slot)
-                        done = turtle.dropDown() and turtle.getItemCount(slot) == 0
-                    end
+                    done = sendResult(slot)
                     -- Output full: keep it in a chest rather than the turtle.
                     if not done then done = stash(slot) end
                 else
@@ -594,6 +673,7 @@ local function newCompressor(active, sides, io, resultsTo)
         putBack = putBack,
         chests = chests,
         interfaces = interfaces,
+        output = out,
         interfaceAbove = interfaces[#interfaces] == SPARE,
         hasSpare = hasSpare,
     }
@@ -621,7 +701,7 @@ local job = {
         { key = "left", label = "Use chest on left", type = "bool", default = true },
         { key = "right", label = "Use chest on right", type = "bool", default = true },
         { key = "back", label = "Use chest behind", type = "bool", default = true },
-        { key = "resultsTo", label = "Results go to", type = "choice", default = "Chest below", choices = { "Chest below", "Interface" } },
+        { key = "resultsTo", label = "Results go to", type = "choice", default = "Auto", choices = { "Auto", "Interface", "Chest below", "Chest beside" } },
         { key = "obsidianBlocks", label = "Refined obsidian blocks", type = "bool", default = false },
         { key = "wait", label = "Seconds between checks", type = "number", default = 5, min = 1, max = 300, step = 1 },
     },
@@ -630,11 +710,7 @@ local job = {
         if type(turtle.craft) ~= "function" then
             error("No crafting table. Craft this turtle with a crafting table first.", 0)
         end
-        local below = peripheral.wrap(OUTPUT)
-        local resultsTo = opts.resultsTo == "Interface" and "Interface" or "Chest below"
-        if resultsTo == "Chest below" and not (below and below.list) then
-            error("No chest below the turtle", 0)
-        end
+        local resultsTo = opts.resultsTo or "Auto"
         if fileError then ctx.log("compress_recipes.lua: " .. tostring(fileError)) end
 
         local active = {}
@@ -662,9 +738,7 @@ local job = {
             wait = ctx.wait,
             stopping = ctx.stopping,
         }, resultsTo)
-        if resultsTo == "Interface" and #c.interfaces == 0 then
-            error("No RS Interface beside the turtle. Set 'Results go to' to 'Chest below'.", 0)
-        end
+        ctx.log("Results go to " .. c.output.where)
         if #c.chests == 0 and #c.interfaces == 0 then ctx.log("No input chest: waiting for an exporter") end
         if not c.hasSpare and not c.interfaceAbove then ctx.log("No chest on top: leftovers go to an input chest") end
 
@@ -698,7 +772,7 @@ if type(MODULE) == "string" and MODULE:find("strategies", 1, true) then return j
 -- Run as a program: `compressor` uses every side, `compressor front left`
 -- only those. Hold Ctrl+T to stop; the turtle puts its items back first.
 local args = { ... }
-local opts = { recipe = ALL, wait = 5, obsidianBlocks = false, resultsTo = "Chest below" }
+local opts = { recipe = ALL, wait = 5, obsidianBlocks = false, resultsTo = "Auto" }
 if #args > 0 then
     for _, s in ipairs(SIDES) do opts[s] = false end
     for _, a in ipairs(args) do
@@ -706,10 +780,14 @@ if #args > 0 then
             opts.obsidianBlocks = true
         elseif a == "interface" then
             opts.resultsTo = "Interface"
+        elseif a == "below" then
+            opts.resultsTo = "Chest below"
+        elseif a == "beside" then
+            opts.resultsTo = "Chest beside"
         elseif a == "front" or a == "left" or a == "right" or a == "back" then
             opts[a] = true
         else
-            error("Usage: compressor [front] [left] [right] [back] [blocks] [interface]", 0)
+            error("Usage: compressor [front] [left] [right] [back] [blocks] [interface|below|beside]", 0)
         end
     end
     if not (opts.front or opts.left or opts.right or opts.back) then

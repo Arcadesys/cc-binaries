@@ -259,6 +259,7 @@ local function reset(sides)
     tslots, sel, facing, floor, exporter = {}, 1, 0, 0, nil
     files = files or {}
     files["/.compress_facing"] = nil
+    files["/.compress_output"] = nil
 end
 local function give(name, n) return addTo(tslots, 16, name, n) end
 
@@ -333,7 +334,9 @@ local _, _, logs4 = run("full chest", { [0] = true, top = true }, function()
     world[0].items[1] = { name = DIAMOND, count = 1 }
     world[0].items[2] = { name = COBBLE, count = 64 }
 end)
-expect("logs empty slots", logs4[1] and logs4[1]:find("Empty a few slots", 1, true) ~= nil)
+local saidEmpty4 = false
+for _, l in ipairs(logs4) do if l:find("Empty a few slots", 1, true) then saidEmpty4 = true end end
+expect("logs empty slots", saidEmpty4)
 expect("nothing taken", count(world[0].items, COBBLE) == 64 and out(C1) == 0)
 
 -- 4b. A chest with stack upgrades: 403 dirt in slot 1, which moves 64
@@ -373,7 +376,7 @@ expect("turtle empty", next(tslots) == nil)
 local net = { [COBBLE] = 200, [DEEP] = 100 }
 run("interface input", { [3] = true, top = true }, function()
     world[3] = newInterface({ [1] = COBBLE, [2] = DEEP }, net)
-end, nil, 3)
+end, { resultsTo = "Chest below" }, 3)
 expect("22 cobble compressed", out(C1) == 22)
 expect("11 deepslate compressed", out(DEEP1) == 11)
 
@@ -409,13 +412,13 @@ expect("compressed block kept in the spare chest", count(world.top.items, C1) ==
 
 -- I5. "Results go to: Interface" with no Interface: clear error.
 local okI5, resI5 = run("no interface", { top = true }, function() end, { resultsTo = "Interface" })
-expect("errors without an interface", not okI5 and resI5:find("No RS Interface", 1, true) ~= nil)
+expect("errors without an interface", not okI5 and resI5:find("no RS Interface", 1, true) ~= nil)
 
 -- I6. Austen's layout: the turtle right under an Interface; chest below.
 local net6 = { [COBBLE] = 300, [NUGGET] = 50 }
 run("interface above, chest below", { top = true }, function()
     world.top = newInterface({ [1] = COBBLE, [2] = NUGGET }, net6)
-end, nil, 3)
+end, { resultsTo = "Chest below" }, 3)
 expect("33 cobble compressed", out(C1) == 33)
 expect("5 ingots made", out(INGOT) == 5)
 expect("leftovers back in the network", next(tslots) == nil and net6[COBBLE] + count(world.top.items, COBBLE) == 3)
@@ -441,6 +444,52 @@ expect("dirt not in the network", (net8[DIRT] or 0) == 0 and count(tslots, DIRT)
 local saidStuck = false
 for _, l in ipairs(logsI8) do if l:find("dirt", 1, true) then saidStuck = true end end
 expect("says the dirt is stuck", saidStuck)
+
+-- A1. Austen's layout: Interface above, a plain chest beside, nothing
+-- below. Auto sends results into the Interface; the chest is an input
+-- and a safe place for anything unknown.
+local netA1 = { [COBBLE] = 90 }
+local _, _, logsA1 = run("auto: interface above, chest beside", { [3] = true }, function()
+    world.top = newInterface({ [1] = COBBLE }, netA1)
+    world.bottom = nil
+    world[3].items[1] = { name = DIAMOND, count = 2 }
+    give(DIRT, 2)
+end, nil, 2)
+expect("10 compressed into the network", netA1[C1] == 10)
+expect("dirt put in the chest beside", count(world[3].items, DIRT) == 2)
+expect("says where results go", logsA1[1] == "Results go to the Interface above")
+expect("output saved", files["/.compress_output"] == "interface")
+
+-- A2. Only a chest beside (left), nothing below: Auto uses it for results.
+local _, _, logsA2 = run("auto: chest beside only", { [3] = true, top = true }, function()
+    world.bottom = nil
+    give(COBBLE, 18)
+end)
+expect("2 compressed into the chest beside", count(world[3].items, C1) == 2)
+expect("says chest on the left", logsA2[1] == "Results go to the chest on the left")
+expect("side saved", files["/.compress_output"] == "side:left")
+
+-- A3. The output chest beside isn't an input: cobble in it stays put.
+run("auto: output chest beside is not an input", { [1] = true, top = true }, function()
+    world.bottom = nil
+    world[1].items[1] = { name = COBBLE, count = 64 }
+end)
+expect("cobble in the output chest untouched", count(world[1].items, COBBLE) == 64 and count(world[1].items, C1) == 0)
+
+-- A4. The saved side wins over a new chest below.
+run("auto: saved side kept", { [2] = true, top = true }, function()
+    files["/.compress_output"] = "side:back"
+    give(COBBLE, 9)
+end)
+expect("result went to the saved chest behind", count(world[2].items, C1) == 1 and out(C1) == 0)
+
+-- A5. Nowhere for results: a clear message, nothing moved.
+local okA5, resA5 = run("auto: nowhere for results", { top = true }, function()
+    world.bottom = nil
+    give(COBBLE, 9)
+end)
+expect("explains where to put a chest", not okA5 and resA5:find("Put a chest below the turtle", 1, true) ~= nil)
+expect("cobble still safe", everywhere(COBBLE) == 9)
 
 -- 5. Exporter only: no chests, no spare. Leftovers go back to storage.
 run("exporter only", {}, function() give(COBBLE, 100) end)
