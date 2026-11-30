@@ -1170,7 +1170,7 @@
    "description": "Factory and TurtleOS turtle automation (turtles only)",
    "required": false,
    "turtle": true,
-   "size": 693826,
+   "size": 733687,
    "files": [
     {
      "src": "cc-factory/factory.lua",
@@ -1536,6 +1536,11 @@
      "src": "cc-turtleos/turtleos/strategies/crafter/compress.lua",
      "dest": "/pkg/turtleos/strategies/crafter/compress.lua",
      "size": 24803
+    },
+    {
+     "src": "cc-turtleos/turtleos/strategies/crafter/essence.lua",
+     "dest": "/pkg/turtleos/strategies/crafter/essence.lua",
+     "size": 39861
     },
     {
      "src": "cc-turtleos/turtleos/strategies/farmer/crops.lua",
