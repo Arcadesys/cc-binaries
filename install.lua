@@ -19,7 +19,7 @@ end
 base = base:gsub("/+$", "")
 
 local projects = {
-    { id = "arcadeos", label = "ArcadeOS (Advanced Computer)", path = "arcadeos/install.lua" },
+    { id = "fm", label = "Factory Manager (factory dashboard)", path = "factory-manager/install.lua" },
     { id = "arcade", label = "Pine games and arcade", path = "cc-arcade/get.lua" },
     { id = "turtleos", label = "TurtleOS (turtle jobs)", path = "cc-turtleos/install.lua" },
     { id = "factory", label = "cc-factory (turtle automation)", path = "cc-factory/dist/factory.lua", directory = "/cc-factory" },
@@ -43,7 +43,7 @@ if not choice then
 end
 if choice == "--help" or choice == "help" or choice == "list" then
     showMenu()
-    print("Or: install <arcadeos|arcade|turtleos|factory|screensaver> [options]")
+    print("Or: install <fm|arcade|turtleos|factory|screensaver> [options]")
     print("Use --base URL for a fork or branch.")
     return
 end

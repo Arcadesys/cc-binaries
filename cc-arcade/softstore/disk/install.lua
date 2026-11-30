@@ -40,8 +40,7 @@ if sw.kind=='arcade' then
  end
  args[#args+1]='--base'; args[#args+1]=sw.base
 elseif sw.kind=='arcadeos' then
- path='arcadeos/install.lua'
- args={'--base',sw.base}
+ error('ArcadeOS was retired. For the factory screen, run: wget run '..sw.base..'/factory-manager/install.lua',0)
 elseif sw.kind=='turtleos' then
  if not turtle then error('TurtleOS runs on turtles. Put this disk in a drive next to a turtle.',0) end
  path='cc-turtleos/install.lua'
@@ -49,8 +48,8 @@ elseif sw.kind=='turtleos' then
 else error('Unknown software kind '..tostring(sw.kind),0) end
 say('PINE SOFTWARE',colors.yellow)
 say('Installing '..sw.title..'...')
--- Recorded first: the ArcadeOS and TurtleOS installers start or reboot into what they
--- installed and never return here.
+-- Recorded first: the TurtleOS installer reboots into what it
+-- installed and never returns here.
 local done=readJSON(RECORD) or {}
 done[sw.id]=true; writeJSON(RECORD,done)
 local ok,err=run(path,table.unpack(args))

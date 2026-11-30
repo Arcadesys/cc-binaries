@@ -56,6 +56,6 @@ Run `tools/test_craftos.sh RESULT_DIRECTORY` (CraftOS-PC, headless). The tests c
 - layouts at three sizes
 - rendering every phase, plus the real event loop
 
-The tests also leave screen dumps (`*.json`) in the result directory, which `arcadeos/tools/render.py` turns into PNGs.
+The tests also leave screen dumps (`*.json`) in the result directory, which `tools/render.py` turns into PNGs.
 
 These are emulator checks. Networked play has not yet been tried between real Minecraft computers.

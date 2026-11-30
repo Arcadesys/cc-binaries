@@ -10,7 +10,7 @@ On a CC:Tweaked computer with HTTP enabled, run:
 wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/install.lua
 ```
 
-Choose ArcadeOS, Pine games and arcade, TurtleOS, cc-factory, or the screensaver by number, or enter `q` to cancel. Each choice runs its existing installer, which controls its own prompts, files, and startup behavior. TurtleOS is intended for turtles and reboots by default. cc-factory installs into `/cc-factory`; after installation, run `cd /cc-factory` and then `turtle_os`. An existing nonempty directory requires confirmation before modules are overwritten. See the [safe mining pilot guide](./cc-factory/SAFE_MINING.md) before mining.
+Choose Factory Manager, Pine games and arcade, TurtleOS, cc-factory, or the screensaver by number, or enter `q` to cancel. Each choice runs its existing installer, which controls its own prompts, files, and startup behavior. TurtleOS is intended for turtles and reboots by default. cc-factory installs into `/cc-factory`; after installation, run `cd /cc-factory` and then `turtle_os`. An existing nonempty directory requires confirmation before modules are overwritten. See the [safe mining pilot guide](./cc-factory/SAFE_MINING.md) before mining.
 
 You can also select a project directly and pass its installer options, for example:
 
@@ -22,17 +22,15 @@ To select cc-factory directly, append `factory` to the one-line installer comman
 
 Use `--base https://raw.githubusercontent.com/<owner>/cc-binaries/<branch>` to fetch both the selected installer and its files from a fork or branch. For an unpublished branch, the first URL must also point to that branch. The menu only becomes available at the `main` URL after this file is published there.
 
-## ArcadeOS
+## Factory Manager
 
-[`arcadeos/`](./arcadeos) is a Windows 1.0–style shell that runs everything below as apps, with tiled windows, menu bars, an icon strip and Windows 1.0 accessories. To install it on an Advanced Computer:
+[`factory-manager/`](./factory-manager) shows your factory on a monitor: power, item storage (through an RS Bridge), machines working or idle, and low-item alerts. It opens on a 3D view of the factory; tap the monitor for big-text pages. The computer's own screen lists the keys. On a computer, run:
 
 ```
-wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/arcadeos/install.lua
+wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/factory-manager/install.lua
 ```
 
-![ArcadeOS desktop](arcadeos/docs/desktop.png)
-
-See the [ArcadeOS README](./arcadeos/README.md) for usage and for writing apps.
+It starts right away and again whenever the computer turns on. Type `fm` to start it after quitting. If an old ArcadeOS install is on the computer, the installer offers to remove it. See the [Factory Manager README](./factory-manager/README.md).
 
 ## Arcade cabinets
 
