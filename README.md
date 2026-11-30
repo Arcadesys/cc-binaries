@@ -213,7 +213,15 @@ Every 10 seconds (the **Seconds between checks** option) it:
 
 If something is left in the buffer, the turtle moves it into the main chest first. It stops if nothing is on the tube side, so it never drops items on the ground.
 
-The recipes come from Mystical Agriculture's own recipe files. If a crop is turned off in your pack, the turtle says "didn't craft" once and leaves that essence alone. Essences that can make several things (Nature, Dye, Wood, Fish, Mystical Flower) are off; for the others with a choice, it makes the common one (Skeleton makes bones, Cow makes leather, and so on). Each choice is one line in the `RECIPES` table at the top of the file.
+The recipes come from Mystical Agriculture's own recipe files. If a crop is turned off in your pack, the turtle says "didn't craft" once and leaves that essence alone.
+
+**Choosing what an essence makes.** Some essences make more than one thing: End essence makes End Stone or Purpur Blocks, Skeleton essence makes bones or arrows, and so on. To choose, stop the crafter and run:
+
+```
+essence choose
+```
+
+A big-text list shows each of those essences and what it makes now. Type the number of an essence and press Enter, then type the number of what it should make (or **Off** to leave it in the chest). **N** shows the next page and **Q** goes back. Your choices are saved on the turtle in `/.turtleos/essence_choices`, so they survive reinstalls. Start the crafter again to use them. Out of the box, Nature, Dye, Wood, Fish and Mystical Flower essence are off, and the others make the common item (End makes End Stone, Skeleton makes bones).
 
 **Without TurtleOS.** The job file also runs as a program on its own, with the default sides:
 
@@ -233,7 +241,7 @@ return {
 }
 ```
 
-A line here replaces the built-in line for the same essence.
+A line here adds a choice for that essence and becomes what it makes, unless you picked something else with `essence choose`.
 
 ## Testing turtle scripts without Minecraft
 

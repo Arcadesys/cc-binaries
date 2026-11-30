@@ -56,12 +56,15 @@ local SIDES = { "front", "right", "back", "left" }
 local STATE_DIR = "/.turtleos"
 local FACING_FILE = STATE_DIR .. "/essence_facing"
 local BUFFER_FILE = STATE_DIR .. "/essence_buffer"
+local CHOICE_FILE = STATE_DIR .. "/essence_choices"
 
 -- =====================================================================
--- RECIPES. Generated from the Mystical Agriculture 1.21 recipe files.
+-- RECIPES. Generated from the Mystical Agriculture 1.21 recipe files:
+-- every crafting recipe made of one essence. Some essences make several
+-- things (End essence makes End Stone or Purpur Blocks); DEFAULTS below
+-- picks one, and "essence choose" on the turtle changes it.
 -- Crops your pack turns off simply won't craft: the turtle logs
 -- "didn't craft" once and skips that essence until it restarts.
--- To stop one, put "--" in front of its line.
 -- =====================================================================
 local RECIPES = {
     { "aluminum", "EEE|E E|EEE", 8, "c:ingots/aluminum" },
@@ -79,6 +82,9 @@ local RECIPES = {
     { "breeze", "EEE|E E|EEE", 4, "minecraft:breeze_rod" },
     { "bronze", "EEE|E E|EEE", 4, "c:ingots/bronze" },
     { "certus_quartz", "EEE|E E|EEE", 6, "ae2:certus_quartz_crystal" },
+    { "certus_quartz", "EEE|   |   ", 3, "ae2:certus_quartz_dust" },
+    { "chicken", "EEE|   |   ", 6, "minecraft:chicken" },
+    { "chicken", "E E| E |   ", 8, "minecraft:egg" },
     { "chicken", "E  | E |  E", 8, "minecraft:feather" },
     { "coal", "EEE|E E|EEE", 12, "minecraft:coal" },
     { "cobalt", "EEE|E E|EEE", 3, "tconstruct:cobalt_ingot" },
@@ -87,6 +93,7 @@ local RECIPES = {
     { "constantan", "EEE|E E|EEE", 4, "c:ingots/constantan" },
     { "copper", "EEE|E E|EEE", 6, "minecraft:copper_ingot" },
     { "copper_alloy", "EEE|E E|EEE", 6, "enderio:copper_alloy_ingot" },
+    { "cow", "EEE|   |   ", 6, "minecraft:beef" },
     { "cow", "E  | E |  E", 6, "minecraft:leather" },
     { "creeper", "EEE|   |   ", 6, "minecraft:gunpowder" },
     { "cyanite", "EEE|E E|EEE", 3, "bigreactors:cyanite_ingot" },
@@ -95,10 +102,27 @@ local RECIPES = {
     { "diamond", "EEE|EEE|EEE", 1, "minecraft:diamond" },
     { "dirt", "EEE|E E|EEE", 24, "minecraft:dirt" },
     { "draconium", "EEE|E E|EEE", 1, "draconicevolution:draconium_ingot" },
+    { "dye", "   |EE |  E", 6, "minecraft:black_dye" },
+    { "dye", "   | E |E E", 6, "minecraft:blue_dye" },
+    { "dye", "  E| E |  E", 6, "minecraft:brown_dye" },
+    { "dye", "E E| E |   ", 6, "minecraft:cyan_dye" },
+    { "dye", "  E| E |E  ", 6, "minecraft:gray_dye" },
+    { "dye", "  E|EE |   ", 6, "minecraft:green_dye" },
+    { "dye", "EE |   |  E", 6, "minecraft:light_blue_dye" },
+    { "dye", " E | E |  E", 6, "minecraft:light_gray_dye" },
+    { "dye", "  E|  E|E  ", 6, "minecraft:lime_dye" },
+    { "dye", " E |  E|E  ", 6, "minecraft:magenta_dye" },
+    { "dye", "  E|   |EE ", 6, "minecraft:orange_dye" },
+    { "dye", "E  |   |E E", 6, "minecraft:pink_dye" },
+    { "dye", "   |  E|E E", 6, "minecraft:purple_dye" },
+    { "dye", "  E| E | E ", 6, "minecraft:red_dye" },
+    { "dye", "EEE|   |   ", 6, "minecraft:white_dye" },
+    { "dye", "  E|E  | E ", 6, "minecraft:yellow_dye" },
     { "electrum", "EEE|E E|EEE", 4, "c:ingots/electrum" },
     { "elementium", "EEE|E E|EEE", 4, "botania:elementium_ingot" },
     { "emerald", "EEE|EEE|EEE", 1, "minecraft:emerald" },
     { "end", "EEE|E E|EEE", 24, "minecraft:end_stone" },
+    { "end", " E |E E| E ", 8, "minecraft:purpur_block" },
     { "end_steel", "EEE|E E|EEE", 2, "enderio:end_steel_ingot" },
     { "enderium", "EEE|E E|EEE", 2, "c:ingots/enderium" },
     { "enderman", "EEE|E E|EEE", 4, "minecraft:ender_pearl" },
@@ -106,7 +130,12 @@ local RECIPES = {
     { "energized_steel", "EEE|E E|EEE", 3, "powah:steel_energized" },
     { "experience", "EEE|E E|EEE", 8, "mysticalagriculture:experience_droplet" },
     { "fiery_ingot", "EEE|E E|EEE", 2, "twilightforest:fiery_ingot" },
+    { "fish", "E  | E |  E", 6, "minecraft:cod" },
+    { "fish", "EEE|E E|EEE", 6, "minecraft:pufferfish" },
+    { "fish", "   |EEE|   ", 6, "minecraft:salmon" },
+    { "fish", "E E| E |   ", 6, "minecraft:tropical_fish" },
     { "fluix", "EEE|E E|EEE", 6, "ae2:fluix_crystal" },
+    { "fluix", "EEE|   |   ", 3, "ae2:fluix_dust" },
     { "fluorite", "EEE|E E|EEE", 8, "mekanism:fluorite_gem" },
     { "flux_infused_gem", "EEE|E E|EEE", 1, "redstone_arsenal:flux_gem" },
     { "flux_infused_ingot", "EEE|E E|EEE", 3, "redstone_arsenal:flux_ingot" },
@@ -119,6 +148,8 @@ local RECIPES = {
     { "honey", "EEE|   |   ", 6, "minecraft:honeycomb" },
     { "hop_graphite", "EEE|E E|EEE", 3, "immersiveengineering:ingot_hop_graphite" },
     { "ice", "EEE|E E|EEE", 24, "minecraft:ice" },
+    { "ice", "EEE|EEE|EEE", 20, "minecraft:packed_ice" },
+    { "ice", " E |E E| E ", 12, "minecraft:snow_block" },
     { "invar", "EEE|E E|EEE", 4, "c:ingots/invar" },
     { "iridium", "EEE|E E|EEE", 2, "c:ingots/iridium" },
     { "iron", "EEE|E E|EEE", 6, "minecraft:iron_ingot" },
@@ -131,6 +162,37 @@ local RECIPES = {
     { "manasteel", "EEE|E E|EEE", 5, "botania:manasteel_ingot" },
     { "manyullyn", "EEE|E E|EEE", 2, "tconstruct:manyullyn_ingot" },
     { "menril", " E | E | E ", 8, "integrateddynamics:menril_berries" },
+    { "menril", "   |EEE|   ", 16, "integrateddynamics:menril_log" },
+    { "mystical_flower", "   |EE |  E", 6, "botania:black_mystical_flower" },
+    { "mystical_flower", "   | E |E E", 6, "botania:blue_mystical_flower" },
+    { "mystical_flower", "  E| E |  E", 6, "botania:brown_mystical_flower" },
+    { "mystical_flower", "E E| E |   ", 6, "botania:cyan_mystical_flower" },
+    { "mystical_flower", "  E| E |E  ", 6, "botania:gray_mystical_flower" },
+    { "mystical_flower", "  E|EE |   ", 6, "botania:green_mystical_flower" },
+    { "mystical_flower", "EE |   |  E", 6, "botania:light_blue_mystical_flower" },
+    { "mystical_flower", " E | E |  E", 6, "botania:light_gray_mystical_flower" },
+    { "mystical_flower", "  E|  E|E  ", 6, "botania:lime_mystical_flower" },
+    { "mystical_flower", " E |  E|E  ", 6, "botania:magenta_mystical_flower" },
+    { "mystical_flower", "  E|   |EE ", 6, "botania:orange_mystical_flower" },
+    { "mystical_flower", "E  | E |  E", 6, "botania:pink_mystical_flower" },
+    { "mystical_flower", "  E|  E| E ", 6, "botania:purple_mystical_flower" },
+    { "mystical_flower", "  E| E | E ", 6, "botania:red_mystical_flower" },
+    { "mystical_flower", "EEE|   |   ", 6, "botania:white_mystical_flower" },
+    { "mystical_flower", "  E|E  | E ", 6, "botania:yellow_mystical_flower" },
+    { "nature", "E  | E |  E", 8, "minecraft:apple" },
+    { "nature", "  E| E |  E", 12, "minecraft:bamboo" },
+    { "nature", "E  | E | E ", 8, "minecraft:beetroot" },
+    { "nature", "EEE| E |EEE", 16, "minecraft:cactus" },
+    { "nature", "  E|EE |   ", 8, "minecraft:carrot" },
+    { "nature", "E  |E  |  E", 8, "minecraft:cocoa_beans" },
+    { "nature", "EEE|EEE| E ", 8, "minecraft:lily_pad" },
+    { "nature", "EEE|EEE|EEE", 16, "minecraft:melon" },
+    { "nature", "   |EEE|   ", 8, "minecraft:potato" },
+    { "nature", "EEE|E E|EEE", 16, "minecraft:pumpkin" },
+    { "nature", " E |EEE|E E", 16, "minecraft:sugar_cane" },
+    { "nature", " E | E | E ", 12, "minecraft:vine" },
+    { "nature", "EE |  E|   ", 8, "minecraft:wheat" },
+    { "nether", " E |E E| E ", 8, "minecraft:nether_bricks" },
     { "nether", "EEE|E E|EEE", 24, "minecraft:netherrack" },
     { "nether_quartz", "EEE|E E|EEE", 12, "minecraft:quartz" },
     { "netherite", "EEE|E E|EEE", 1, "minecraft:netherite_ingot" },
@@ -143,10 +205,13 @@ local RECIPES = {
     { "pig", "EEE|   |   ", 6, "minecraft:porkchop" },
     { "pig_iron", "EEE|E E|EEE", 4, "tconstruct:pig_iron_ingot" },
     { "platinum", "EEE|E E|EEE", 2, "c:ingots/platinum" },
+    { "prismarine", "E  | E |  E", 8, "minecraft:prismarine_crystals" },
     { "prismarine", "EEE|   |   ", 8, "minecraft:prismarine_shard" },
     { "pulsating_alloy", "EEE|E E|EEE", 3, "enderio:pulsating_alloy_ingot" },
     { "quartz_enriched_iron", "EEE|E E|EEE", 8, "refinedstorage:quartz_enriched_iron" },
     { "queens_slime", "EEE|E E|EEE", 2, "tconstruct:queens_slime_ingot" },
+    { "rabbit", "EEE|   |   ", 6, "minecraft:rabbit" },
+    { "rabbit", " E |E E|   ", 3, "minecraft:rabbit_foot" },
     { "rabbit", "  E| E |E  ", 8, "minecraft:rabbit_hide" },
     { "redstone", "EEE|E E|EEE", 12, "minecraft:redstone" },
     { "redstone_alloy", "EEE|E E|EEE", 5, "enderio:redstone_alloy_ingot" },
@@ -156,21 +221,30 @@ local RECIPES = {
     { "rose_gold", "EEE|E E|EEE", 3, "tconstruct:rose_gold_ingot" },
     { "rubber", "EEE|   |   ", 8, "c:rubbers" },
     { "ruby", "EEE|E E|EEE", 6, "c:gems/ruby" },
+    { "saltpeter", "   |EEE|   ", 8, "c:dusts/niter" },
     { "saltpeter", "EEE|   |   ", 8, "c:dusts/saltpeter" },
     { "sapphire", "EEE|E E|EEE", 6, "c:gems/sapphire" },
     { "sculk", "   |EEE|   ", 16, "minecraft:sculk" },
+    { "sculk", "EEE|E E|EEE", 3, "minecraft:sculk_catalyst" },
+    { "sculk", "EEE| E |EEE", 2, "minecraft:sculk_sensor" },
+    { "sculk", "E E|EEE|E E", 2, "minecraft:sculk_shrieker" },
+    { "sculk", " E | E | E ", 12, "minecraft:sculk_vein" },
+    { "sheep", "EEE|   |   ", 6, "minecraft:mutton" },
     { "sheep", "EEE|E E|EEE", 6, "minecraft:white_wool" },
     { "signalum", "EEE|E E|EEE", 4, "c:ingots/signalum" },
     { "silicon", "EEE|   |   ", 8, "c:silicon" },
     { "silver", "EEE|E E|EEE", 4, "c:ingots/silver" },
+    { "skeleton", "EEE|   |   ", 8, "minecraft:arrow" },
     { "skeleton", "EEE|E E|EEE", 12, "minecraft:bone" },
     { "sky_stone", "EEE|E E|EEE", 16, "ae2:sky_stone_block" },
     { "slime", "EEE|   |   ", 8, "minecraft:slime_ball" },
     { "slimesteel", "EEE|E E|EEE", 4, "tconstruct:slimesteel_ingot" },
     { "soularium", "EEE|E E|EEE", 4, "enderio:soularium_ingot" },
     { "soulium", "EEE|E E|EEE", 4, "mysticalagriculture:soulium_dust" },
+    { "spider", "EEE|E E|EEE", 4, "minecraft:spider_eye" },
     { "spider", "EEE|   |   ", 8, "minecraft:string" },
     { "spirited_crystal", "EEE|EEE|EEE", 1, "powah:crystal_spirited" },
+    { "squid", " E | E | E ", 4, "minecraft:glow_ink_sac" },
     { "squid", "EEE|   |   ", 6, "minecraft:ink_sac" },
     { "starmetal", "EEE|E E|EEE", 4, "astralsorcery:starmetal_ingot" },
     { "steel", "EEE|E E|EEE", 3, "c:ingots/steel" },
@@ -183,90 +257,44 @@ local RECIPES = {
     { "uraninite", "EEE|E E|EEE", 2, "powah:uraninite" },
     { "uranium", "EEE|E E|EEE", 2, "c:ingots/uranium" },
     { "vibrant_alloy", "EEE|E E|EEE", 2, "enderio:vibrant_alloy_ingot" },
+    { "wood", " E | E |  E", 16, "minecraft:acacia_log" },
+    { "wood", "   |  E|EE ", 16, "minecraft:birch_log" },
+    { "wood", "  E| E |E  ", 16, "minecraft:cherry_log" },
+    { "wood", "  E|  E|  E", 16, "minecraft:dark_oak_log" },
+    { "wood", "E  | E | E ", 16, "minecraft:jungle_log" },
+    { "wood", "E  |EE |   ", 16, "minecraft:mangrove_log" },
+    { "wood", "EEE|   |   ", 16, "minecraft:oak_log" },
+    { "wood", " EE|E  |   ", 16, "minecraft:spruce_log" },
     { "yellorium", "EEE|E E|EEE", 4, "bigreactors:yellorium_ingot" },
     { "zinc", "EEE|E E|EEE", 4, "c:ingots/zinc" },
     { "zombie", "EEE|   |   ", 12, "minecraft:rotten_flesh" },
-    -- Essences that make more than one thing. Remove the "--" in front
-    -- of a line to turn it on (one line per essence).
-    --    { "certus_quartz", "EEE|   |   ", 3, "ae2:certus_quartz_dust" },
-    --    { "chicken", "EEE|   |   ", 6, "minecraft:chicken" },
-    --    { "chicken", "E E| E |   ", 8, "minecraft:egg" },
-    --    { "cow", "EEE|   |   ", 6, "minecraft:beef" },
-    --    { "dye", "   |EE |  E", 6, "minecraft:black_dye" },
-    --    { "dye", "   | E |E E", 6, "minecraft:blue_dye" },
-    --    { "dye", "  E| E |  E", 6, "minecraft:brown_dye" },
-    --    { "dye", "E E| E |   ", 6, "minecraft:cyan_dye" },
-    --    { "dye", "  E| E |E  ", 6, "minecraft:gray_dye" },
-    --    { "dye", "  E|EE |   ", 6, "minecraft:green_dye" },
-    --    { "dye", "EE |   |  E", 6, "minecraft:light_blue_dye" },
-    --    { "dye", " E | E |  E", 6, "minecraft:light_gray_dye" },
-    --    { "dye", "  E|  E|E  ", 6, "minecraft:lime_dye" },
-    --    { "dye", " E |  E|E  ", 6, "minecraft:magenta_dye" },
-    --    { "dye", "  E|   |EE ", 6, "minecraft:orange_dye" },
-    --    { "dye", "E  |   |E E", 6, "minecraft:pink_dye" },
-    --    { "dye", "   |  E|E E", 6, "minecraft:purple_dye" },
-    --    { "dye", "  E| E | E ", 6, "minecraft:red_dye" },
-    --    { "dye", "EEE|   |   ", 6, "minecraft:white_dye" },
-    --    { "dye", "  E|E  | E ", 6, "minecraft:yellow_dye" },
-    --    { "end", " E |E E| E ", 8, "minecraft:purpur_block" },
-    --    { "fish", "E  | E |  E", 6, "minecraft:cod" },
-    --    { "fish", "EEE|E E|EEE", 6, "minecraft:pufferfish" },
-    --    { "fish", "   |EEE|   ", 6, "minecraft:salmon" },
-    --    { "fish", "E E| E |   ", 6, "minecraft:tropical_fish" },
-    --    { "fluix", "EEE|   |   ", 3, "ae2:fluix_dust" },
-    --    { "ice", "EEE|EEE|EEE", 20, "minecraft:packed_ice" },
-    --    { "ice", " E |E E| E ", 12, "minecraft:snow_block" },
-    --    { "menril", "   |EEE|   ", 16, "integrateddynamics:menril_log" },
-    --    { "mystical_flower", "   |EE |  E", 6, "botania:black_mystical_flower" },
-    --    { "mystical_flower", "   | E |E E", 6, "botania:blue_mystical_flower" },
-    --    { "mystical_flower", "  E| E |  E", 6, "botania:brown_mystical_flower" },
-    --    { "mystical_flower", "E E| E |   ", 6, "botania:cyan_mystical_flower" },
-    --    { "mystical_flower", "  E| E |E  ", 6, "botania:gray_mystical_flower" },
-    --    { "mystical_flower", "  E|EE |   ", 6, "botania:green_mystical_flower" },
-    --    { "mystical_flower", "EE |   |  E", 6, "botania:light_blue_mystical_flower" },
-    --    { "mystical_flower", " E | E |  E", 6, "botania:light_gray_mystical_flower" },
-    --    { "mystical_flower", "  E|  E|E  ", 6, "botania:lime_mystical_flower" },
-    --    { "mystical_flower", " E |  E|E  ", 6, "botania:magenta_mystical_flower" },
-    --    { "mystical_flower", "  E|   |EE ", 6, "botania:orange_mystical_flower" },
-    --    { "mystical_flower", "E  | E |  E", 6, "botania:pink_mystical_flower" },
-    --    { "mystical_flower", "  E|  E| E ", 6, "botania:purple_mystical_flower" },
-    --    { "mystical_flower", "  E| E | E ", 6, "botania:red_mystical_flower" },
-    --    { "mystical_flower", "EEE|   |   ", 6, "botania:white_mystical_flower" },
-    --    { "mystical_flower", "  E|E  | E ", 6, "botania:yellow_mystical_flower" },
-    --    { "nature", "E  | E |  E", 8, "minecraft:apple" },
-    --    { "nature", "  E| E |  E", 12, "minecraft:bamboo" },
-    --    { "nature", "E  | E | E ", 8, "minecraft:beetroot" },
-    --    { "nature", "EEE| E |EEE", 16, "minecraft:cactus" },
-    --    { "nature", "  E|EE |   ", 8, "minecraft:carrot" },
-    --    { "nature", "E  |E  |  E", 8, "minecraft:cocoa_beans" },
-    --    { "nature", "EEE|EEE| E ", 8, "minecraft:lily_pad" },
-    --    { "nature", "EEE|EEE|EEE", 16, "minecraft:melon" },
-    --    { "nature", "   |EEE|   ", 8, "minecraft:potato" },
-    --    { "nature", "EEE|E E|EEE", 16, "minecraft:pumpkin" },
-    --    { "nature", " E |EEE|E E", 16, "minecraft:sugar_cane" },
-    --    { "nature", " E | E | E ", 12, "minecraft:vine" },
-    --    { "nature", "EE |  E|   ", 8, "minecraft:wheat" },
-    --    { "nether", " E |E E| E ", 8, "minecraft:nether_bricks" },
-    --    { "prismarine", "E  | E |  E", 8, "minecraft:prismarine_crystals" },
-    --    { "rabbit", "EEE|   |   ", 6, "minecraft:rabbit" },
-    --    { "rabbit", " E |E E|   ", 3, "minecraft:rabbit_foot" },
-    --    { "saltpeter", "   |EEE|   ", 8, "c:dusts/niter" },
-    --    { "sculk", "EEE|E E|EEE", 3, "minecraft:sculk_catalyst" },
-    --    { "sculk", "EEE| E |EEE", 2, "minecraft:sculk_sensor" },
-    --    { "sculk", "E E|EEE|E E", 2, "minecraft:sculk_shrieker" },
-    --    { "sculk", " E | E | E ", 12, "minecraft:sculk_vein" },
-    --    { "sheep", "EEE|   |   ", 6, "minecraft:mutton" },
-    --    { "skeleton", "EEE|   |   ", 8, "minecraft:arrow" },
-    --    { "spider", "EEE|E E|EEE", 4, "minecraft:spider_eye" },
-    --    { "squid", " E | E | E ", 4, "minecraft:glow_ink_sac" },
-    --    { "wood", " E | E |  E", 16, "minecraft:acacia_log" },
-    --    { "wood", "   |  E|EE ", 16, "minecraft:birch_log" },
-    --    { "wood", "  E| E |E  ", 16, "minecraft:cherry_log" },
-    --    { "wood", "  E|  E|  E", 16, "minecraft:dark_oak_log" },
-    --    { "wood", "E  | E | E ", 16, "minecraft:jungle_log" },
-    --    { "wood", "E  |EE |   ", 16, "minecraft:mangrove_log" },
-    --    { "wood", "EEE|   |   ", 16, "minecraft:oak_log" },
-    --    { "wood", " EE|E  |   ", 16, "minecraft:spruce_log" },
+}
+
+-- What an essence makes when it can make more than one thing and you
+-- haven't chosen yet ("off" = leave it in the chest). Change it on the
+-- turtle with: essence choose
+local DEFAULTS = {
+    ["certus_quartz"] = "ae2:certus_quartz_crystal",
+    ["chicken"] = "minecraft:feather",
+    ["cow"] = "minecraft:leather",
+    ["dye"] = "off",
+    ["end"] = "minecraft:end_stone",
+    ["fish"] = "off",
+    ["fluix"] = "ae2:fluix_crystal",
+    ["ice"] = "minecraft:ice",
+    ["menril"] = "integrateddynamics:menril_berries",
+    ["mystical_flower"] = "off",
+    ["nature"] = "off",
+    ["nether"] = "minecraft:netherrack",
+    ["prismarine"] = "minecraft:prismarine_shard",
+    ["rabbit"] = "minecraft:rabbit_hide",
+    ["saltpeter"] = "c:dusts/saltpeter",
+    ["sculk"] = "minecraft:sculk",
+    ["sheep"] = "minecraft:white_wool",
+    ["skeleton"] = "minecraft:bone",
+    ["spider"] = "minecraft:string",
+    ["squid"] = "minecraft:ink_sac",
+    ["wood"] = "off",
 }
 
 local function label(id)
@@ -298,15 +326,52 @@ local function parse(r)
     return { id = id, name = label(id), slots = slots, count = math.max(1, count), makes = makes }
 end
 
-local function loadRecipes()
-    local list, byId, problems = {}, {}, {}
-    local function add(r)
+-- What it makes: "minecraft:purpur_block" -> "Purpur block",
+-- "c:dusts/saltpeter" -> "Saltpeter".
+local function makesLabel(makes)
+    if type(makes) ~= "string" then return "?" end
+    local short = makes:match("([^:/]+)$") or makes
+    short = short:gsub("_", " ")
+    return short:sub(1, 1):upper() .. short:sub(2)
+end
+
+-- Saved choices: essence id -> what it makes, or "off".
+local function loadChoices()
+    if not fs.exists(CHOICE_FILE) then return {} end
+    local f = fs.open(CHOICE_FILE, "r")
+    local text = f.readAll()
+    f.close()
+    local t = textutils.unserialize(text or "")
+    return type(t) == "table" and t or {}
+end
+
+local function saveChoices(t)
+    if not fs.exists(STATE_DIR) then fs.makeDir(STATE_DIR) end
+    local f = fs.open(CHOICE_FILE, "w")
+    f.write(textutils.serialize(t))
+    f.close()
+end
+
+-- Every recipe, grouped by essence: { id, name, options = { rec, ... },
+-- default = makes or "off" }, in RECIPES order. A line in
+-- /essence_recipes.lua adds an option and becomes that essence's default.
+local function loadGroups()
+    local groups, byId, problems = {}, {}, {}
+    local function add(r, fromUser)
         local rec, problem = parse(r)
         if not rec then problems[#problems + 1] = problem return end
-        if byId[rec.id] then list[byId[rec.id]] = rec else
-            list[#list + 1] = rec
-            byId[rec.id] = #list
+        local g = byId[rec.id]
+        if not g then
+            g = { id = rec.id, name = rec.name, options = {} }
+            groups[#groups + 1] = g
+            byId[rec.id] = g
         end
+        local replaced = false
+        for i, o in ipairs(g.options) do
+            if o.makes == rec.makes then g.options[i] = rec replaced = true end
+        end
+        if not replaced then g.options[#g.options + 1] = rec end
+        if fromUser then g.default = rec.makes end
     end
     for _, r in ipairs(RECIPES) do add(r) end
     if fs.exists(USER_FILE) then
@@ -318,8 +383,34 @@ local function loadRecipes()
             if not ok then
                 problems[#problems + 1] = "essence_recipes.lua: " .. tostring(user)
             elseif type(user) == "table" then
-                for _, r in ipairs(user) do add(r) end
+                for _, r in ipairs(user) do add(r, true) end
             end
+        end
+    end
+    for _, g in ipairs(groups) do
+        if not g.default then
+            local short = g.id:match("^mysticalagriculture:(.+)_essence$")
+            g.default = (short and DEFAULTS[short]) or g.options[1].makes
+        end
+    end
+    return groups, problems
+end
+
+-- The recipe each essence uses now: the saved choice, else the default.
+-- Returns the list of recipes to craft (one per essence, "off" left out).
+local function loadRecipes()
+    local groups, problems = loadGroups()
+    local choices = loadChoices()
+    local list = {}
+    for _, g in ipairs(groups) do
+        local want = choices[g.id] or g.default
+        local pick
+        for _, o in ipairs(g.options) do
+            if o.makes == want then pick = o end
+        end
+        if want ~= "off" then
+            if not pick then pick = g.options[1] end
+            list[#list + 1] = pick
         end
     end
     return list, problems
@@ -839,6 +930,7 @@ local job = {
         "5. Put an Infusion Crystal (a Master one never wears out) in the chest.",
         "6. Change the sides below if yours are different.",
         "Other chests beside, above or below it are used too, except the tube side and output sides.",
+        "To pick what an essence makes (End: Purpur or End Stone), run this file with 'choose'.",
         "To add recipes, run 'edit /essence_recipes.lua'. See the README.",
     },
     options = {
@@ -889,6 +981,89 @@ local job = {
 -- Loaded by TurtleOS (require passes the module name): be a job.
 if type(MODULE) == "string" and MODULE:find("strategies", 1, true) then return job end
 
+-- "essence choose": pick what each essence makes, on a plain big-text
+-- screen. Type a number and press Enter. N = next page. Q = back.
+local function chooseMenu()
+    local color = function(c) if term.isColor and term.isColor() then term.setTextColor(c) end end
+    local w, h = term.getSize()
+    local per = math.max(1, h - 3)
+    local function fit(t) return #t > w and t:sub(1, w) or t end
+
+    -- Show `items` (strings) in pages; returns the chosen index or nil.
+    local function pick(title, items, current)
+        local pages = math.max(1, math.ceil(#items / per))
+        local page = current and math.ceil(current / per) or 1
+        while true do
+            if term.setBackgroundColor then term.setBackgroundColor(colors.black) end
+            term.clear()
+            term.setCursorPos(1, 1)
+            color(colors.yellow)
+            print(fit(pages > 1 and ("%s  %d/%d"):format(title, page, pages) or title))
+            for i = 1, per do
+                local idx = (page - 1) * per + i
+                if not items[idx] then break end
+                color(idx == current and colors.lime or colors.white)
+                print(fit(("%d %s"):format(i, items[idx])))
+            end
+            color(colors.yellow)
+            write(pages > 1 and "Number. N next. Q back: " or "Number. Q back: ")
+            color(colors.white)
+            local answer = (read() or ""):lower():gsub("%s", "")
+            if answer == "q" or answer == "" then return nil end
+            if answer == "n" then
+                page = page % pages + 1
+            else
+                local n = tonumber(answer)
+                local idx = n and (page - 1) * per + n
+                if n and n >= 1 and n <= per and items[idx] then return idx end
+            end
+        end
+    end
+
+    local groups = loadGroups()
+    local multi = {}
+    for _, g in ipairs(groups) do
+        if #g.options > 1 then multi[#multi + 1] = g end
+    end
+    table.sort(multi, function(a, b) return a.name < b.name end)
+    local choices = loadChoices()
+    local function current(g) return choices[g.id] or g.default end
+    local function show(g)
+        local c = current(g)
+        return c == "off" and "OFF" or makesLabel(c)
+    end
+
+    local last
+    while true do
+        local items = {}
+        for i, g in ipairs(multi) do items[i] = g.name .. ": " .. show(g) end
+        local gi = pick("PICK AN ESSENCE", items, last)
+        if not gi then break end
+        last = gi
+        local g = multi[gi]
+        local opts, now = { "Off: leave it in the chest" }, 1
+        for i, o in ipairs(g.options) do
+            opts[i + 1] = ("%s (%d)"):format(makesLabel(o.makes), o.count)
+            if o.makes == current(g) then now = i + 1 end
+        end
+        local oi = pick(g.name:upper() .. " MAKES", opts, now)
+        if oi then
+            choices[g.id] = oi == 1 and "off" or g.options[oi - 1].makes
+            saveChoices(choices)
+        end
+    end
+    term.clear()
+    term.setCursorPos(1, 1)
+    color(colors.lime)
+    print("Saved. Restart the crafter to use it.")
+    color(colors.white)
+end
+
+if MODULE == "choose" then
+    chooseMenu()
+    return
+end
+
 -- Run as a program until Ctrl+T. Big, plain lines for the small screen.
 local function say(text, color)
     if term.isColor and term.isColor() then term.setTextColor(color or colors.white) end
@@ -900,6 +1075,7 @@ local opts = {}
 for _, o in ipairs(job.options) do opts[o.key] = o.default end
 say("ESSENCE CRAFTER", colors.yellow)
 say("Hold Ctrl+T to stop")
+say("To pick recipes: essence choose")
 job.run(opts, {
     status = function() end,
     log = function(text) say(text, colors.yellow) lastWait = nil end,
