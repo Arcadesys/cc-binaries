@@ -8,7 +8,8 @@
 -- Under each group a big blocky label (3x5 font, so it reads from across the
 -- room even at the monitor's sharpest text size) gives the number and either
 -- the group's name or, when something is wrong, LOW / FULL / OFF.
--- Tap anywhere to switch to the text pages.
+-- The camera swings slowly from side to side. Tap anywhere to switch to the
+-- text pages.
 local V3 = {}
 
 V3.PINE_PATHS = { "/factory-manager/vendor" }
@@ -170,28 +171,48 @@ function V3.buildObjects(pine, frame, s)
     return objs
 end
 
--- Pull the camera back until all three groups fit, whatever the monitor's
--- shape. Pine3D's vertical scale follows the width, so wide, short monitors
--- need the camera further away.
+-- The camera swings slowly from side to side by this many degrees, so the
+-- picture is never still.
+V3.SWAY = 18
+
+-- Camera `dist` away from the middle of the floor, turned `angle` degrees.
+function V3.cameraAt(dist, rz, angle)
+    local a = math.rad(angle or 0)
+    return { x = -dist * math.cos(a), y = 3, z = -dist * math.sin(a), rotX = -90, rotY = angle or 0, rotZ = rz }
+end
+
+-- Pull the camera back until all three groups fit at every angle of the
+-- swing, whatever the monitor's shape. Pine3D's vertical scale follows the
+-- width, so wide, short monitors need the camera further away.
 function V3.fitCamera(frame, pxW, pxH)
     local H, Z = V3.TOWER_H, V3.GROUP_Z
-    for dist = 8, 30 do
+    local pts = {}
+    for _, z in ipairs({ Z[1] - 0.8, Z[3] + 1.3 }) do
+        for _, x in ipairs({ -0.8, 1.3 }) do
+            pts[#pts + 1] = { x, 0, z }
+            pts[#pts + 1] = { x, H, z }
+        end
+    end
+    for dist = 8, 40 do
         for rz = -6, -20, -2 do
-            local cam = { x = -dist, y = 3, z = 0, rotX = -90, rotY = 0, rotZ = rz }
-            frame:setCamera(cam)
-            local _, top1 = frame:map3dTo2d(-0.75, H, Z[1] - 0.75)
-            local _, top2 = frame:map3dTo2d(0.85, H, Z[2])
-            local _, bot = frame:map3dTo2d(-0.75, 0, Z[1])
-            local left = frame:map3dTo2d(-0.75, 0, Z[1] - 0.75)
-            local right = frame:map3dTo2d(-0.75, 0, Z[3] + 1.3)
-            if math.min(top1, top2) >= 2 and bot <= pxH - 3 and left >= 2 and right <= pxW - 2 then
-                V3.camera = cam
-                return cam
+            local fits = true
+            for _, ang in ipairs({ -V3.SWAY, 0, V3.SWAY }) do
+                frame:setCamera(V3.cameraAt(dist, rz, ang))
+                for _, p in ipairs(pts) do
+                    local x, y, front = frame:map3dTo2d(p[1], p[2], p[3])
+                    if not front or x < 2 or x > pxW - 2 or y < 2 or y > pxH - 3 then fits = false break end
+                end
+                if not fits then break end
+            end
+            if fits then
+                V3.camera = { dist = dist, rz = rz }
+                frame:setCamera(V3.cameraAt(dist, rz, 0))
+                return V3.camera
             end
         end
     end
-    V3.camera = { x = -30, y = 3, z = 0, rotX = -90, rotY = 0, rotZ = -10 }
-    frame:setCamera(V3.camera)
+    V3.camera = { dist = 40, rz = -10 }
+    frame:setCamera(V3.cameraAt(40, -10, 0))
     return V3.camera
 end
 
@@ -220,13 +241,16 @@ function V3.new(mon, pine)
         if not ok then error(err, 0) end
         frame:setBackgroundColor(colors.black)
         frame:setFoV(60)
-        V3.fitCamera(frame, W * 2, self.layout.sceneH * 3)
+        self.cam = V3.fitCamera(frame, W * 2, self.layout.sceneH * 3)
     end
 
     function self:draw(s, cfg)
         local w, h = mon.getSize()
         if not frame or w ~= W or h ~= H then rebuild() end
         local L = self.layout
+        -- slow side-to-side swing (about 18 seconds there and back)
+        local angle = V3.SWAY * math.sin(os.clock() * 0.35)
+        frame:setCamera(V3.cameraAt(self.cam.dist, self.cam.rz, angle))
         frame:drawObjects(V3.buildObjects(pine, frame, s))
         frame:drawBuffer()
         -- label band
@@ -260,7 +284,7 @@ function V3.new(mon, pine)
             local text = "!" .. #s.alerts
             V3.bigText(mon, 2, 2, text, colors.black, colors.yellow, L.g)
         end
-        return { tapAll = true }
+        return { tapAll = true, animate = true }
     end
 
     return self

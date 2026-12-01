@@ -87,7 +87,34 @@ end
 
 local mon
 local calls
+-- A fingerprint of everything on the monitor, to see whether it moved.
+local function picture(m)
+    local w, h = m.getSize()
+    local out = {}
+    for y = 1, h do for x = 1, w do
+        local c = m.cells[y * 1000 + x] or { " ", 0, 0 }
+        out[#out + 1] = c[1] .. c[2] .. "/" .. c[3]
+    end end
+    return table.concat(out, ",")
+end
+local frames = {}
 return {
+    { "the vault keeps moving between readings", function(T)
+        mon = factory()
+        T.ok(shell.run(INSTALLER, "--no-run"), "installer ran")
+        T.ok(shell.run("fm"), "fm ran")
+    end, script = {
+        wait(3),
+        function() frames[1] = picture(mon); _G.__t1 = os.clock() end,
+        wait(4),
+        function() frames[2] = picture(mon); _G.__t2 = os.clock() end,
+        function()
+            assert(__screen.text():find("Page: VAULT", 1, true), __screen.text())
+            assert(__t2 - __t1 < 2, "frames come often: " .. (__t2 - __t1) .. " s apart")
+            assert(frames[1] ~= frames[2], "the picture changed between frames")
+        end,
+        { "char", "q" },
+    } },
     { "the search screen and text pages settle: no resize loop", function(T)
         mon = factory()
         T.ok(shell.run(INSTALLER, "--no-run"), "installer ran")
