@@ -3886,11 +3886,12 @@ local function run(args)
  local c=config.read()
  if not c then print('House is not configured. Free race demo: race'); print('Configure: house setup station <wired-modem> <host-id>'); return end
  if command=='host' then assert(c.role=='host','Configure this computer as the host'); return require('derby.server').run(c) end
+ if command=='pair' then return require('derby.pair').run(c) end
  local client=require('derby.client').new(c)
  if command=='display' then return M.display(client,ui.target(),false)
  elseif command=='cashier' then assert(c.role=='cashier','Configure this computer as cashier'); return require('derby.cashier').run(client,ui.target())
  elseif command=='station' then return require('derby.station').run(client,ui.target()) end
- error('Use: house host|display|station|cashier|setup|test or race --demo',0)
+ error('Use: house host|display|station|cashier|pair|setup|test or race --demo',0)
 end
 function M.run(args)
  local t=require('derby.ui').target()
@@ -4109,7 +4110,11 @@ function M.newKey()
  for i=1,32 do out[i]=string.format('%x',math.random(0,15)) end
  return table.concat(out)
 end
-function M.hash(key) return sha256.hex('pine-house-card:'..key) end
+local hashes={} -- the same card is hashed once per run
+function M.hash(key)
+ if not hashes[key] then hashes[key]=sha256.hex('pine-house-card:'..key) end
+ return hashes[key]
+end
 function M.validHash(h) return type(h)=='string' and #h==64 and h:match('^[0-9a-f]+$')~=nil end
 function M.validDisk(id) return type(id)=='number' and id==id and id>=0 and id%1==0 end
 -- Credentials are kept in this computer's memory only (never written to its disk), so a
@@ -4285,20 +4290,47 @@ function M.new(c)
  local state=db:get(); local api={config=c}
  function api:localState() return store.copy(state) end
  function api:saveLocal(s) db:save(s); state=s end
+ local sign=require('derby.sign')
+ local me=os.getComputerID()
+ local lastSeq=0
+ -- seq is the clock in milliseconds, so it keeps going up after a restart too.
+ local function nextSeq()
+  lastSeq=math.max(os.epoch('utc'),lastSeq+1); return lastSeq
+ end
+ -- A paired computer signs with its station key and proves the card with a value made
+ -- from the card's key. An unpaired one still uses the old protocol, which sends the key.
  local function transport(q)
-  -- Attach the card's key and disk ID on the way out. They are never saved with a
-  -- pending request, so the station's own disk never holds a card secret.
+  local paired=sign.validKey(c.stationKey)
+  local seq=paired and nextSeq() or nil
   if type(q)=='table' and type(q.account)=='string' and q.card==nil then
    local cred=card.credential(q.account)
-   if cred then q=store.copy(q); q.card={key=cred.key,disk=cred.disk} end
+   if cred and paired then
+    q=store.copy(q)
+    q.card={disk=cred.disk,proof=cred.key and sign.cardProof(card.hash(cred.key),me,seq,q.account) or nil}
+   elseif cred then q=store.copy(q); q.card={key=cred.key,disk=cred.disk} end
   end
-  local token=tostring(os.getComputerID())..':'..tostring(os.epoch('utc'))..':'..tostring(math.random(1,999999))
-  rednet.send(c.host,{token=token,request=q},M.protocol)
+  if paired and type(q)=='table' and type(q.cardHash)=='string' then
+   q=store.copy(q); q.cardBox=sign.box(c.stationKey,seq,q.cardHash); q.cardHash=nil
+  end
+  local protocol,token,message=M.protocol
+  if paired then
+   protocol=sign.protocol; message=sign.request(c.stationKey,me,seq,q)
+  else
+   token=tostring(me)..':'..tostring(os.epoch('utc'))..':'..tostring(math.random(1,999999))
+   message={token=token,request=q}
+  end
+  rednet.send(c.host,message,protocol)
   local timer=os.startTimer(2)
   while true do
    local e,a,b,p=os.pullEvent()
    if e=='timer' and a==timer then return {ok=false,error='House offline; request retained for retry',offline=true} end
-   if e=='rednet_message' and a==c.host and p==M.protocol and type(b)=='table' and b.token==token and type(b.result)=='table' then os.cancelTimer(timer); return b.result end
+   if e=='rednet_message' and a==c.host and p==protocol and type(b)=='table' then
+    if paired and b.seq==seq then
+     -- A reply that fails its signature is ignored, as if it never came.
+     local r=sign.openReply(c.stationKey,b,seq,type(q)=='table' and q.op=='snapshot')
+     if r then os.cancelTimer(timer); return r end
+    elseif not paired and b.token==token and type(b.result)=='table' then os.cancelTimer(timer); return b.result end
+   end
   end
  end
  function api:read(q) return transport(q) end
@@ -5135,6 +5167,55 @@ return {version='sim-3-calibration-100000-v2',simulation=3,samples=100000,wins={
  places={['5']={3,1},['10']={5,2},['20']={10,5}}}
 ]])
 
+writeFile('derby/pair.lua', [[
+-- house pair: pairs this computer with the house bank so its messages are signed.
+-- It shows a 6-digit code. At the house bank, press K and type that code.
+local config=require('derby.config')
+local sign=require('derby.sign')
+local M={}
+local function show(t,code,line,color)
+ t.setBackgroundColor(colors.black); t.clear()
+ t.setTextColor(colors.white); t.setCursorPos(2,2); t.write('PAIR WITH THE HOUSE BANK')
+ local ok,big=pcall(require,'casino.bigtext')
+ local text=code:sub(1,3)..' '..code:sub(4)
+ if ok and big.width(text) then big.draw(t,2,4,text,colors.yellow,colors.black)
+ else t.setTextColor(colors.yellow); t.setCursorPos(2,5); t.write(text) end
+ t.setTextColor(colors.white)
+ t.setCursorPos(2,8); t.write('At the house bank: press K,')
+ t.setCursorPos(2,9); t.write('then type the code above.')
+ t.setTextColor(color or colors.lightGray); t.setCursorPos(2,11); t.write(line or 'Waiting... Q stops.')
+end
+-- Returns true once the house bank confirms. Waits up to five minutes.
+function M.run(c,t)
+ c=c or config.read(); t=t or term.current()
+ assert(c and c.role and c.role~='host','Set this computer up as a house cabinet, kiosk, wall or cashier first')
+ assert(c.host,'House bank ID missing')
+ config.network(c)
+ local key,code=sign.newKey(),sign.newCode()
+ local nonce=tostring(os.epoch('utc'))..':'..tostring(math.random(1,999999))
+ local me=os.getComputerID()
+ local offer=sign.pairOffer(key,code,me,c.role,nonce)
+ local deadline=os.epoch('utc')+300000
+ show(t,code)
+ rednet.send(c.host,offer,sign.protocol)
+ local timer=os.startTimer(2)
+ while true do
+  local e,a,b,p=os.pullEvent()
+  if e=='timer' and a==timer then
+   if os.epoch('utc')>deadline then show(t,code,'Timed out. Run house pair again.',colors.red); return false end
+   rednet.send(c.host,offer,sign.protocol); timer=os.startTimer(2)
+  elseif e=='rednet_message' and a==c.host and p==sign.protocol and sign.checkDone(key,b,me,nonce) then
+   os.cancelTimer(timer); c.stationKey=key; config.write(c)
+   show(t,code,'Paired. Messages are signed now.',colors.lime)
+   return true
+  elseif e=='char' and (a=='q' or a=='Q') then
+   os.cancelTimer(timer); show(t,code,'Stopped. Not paired.',colors.orange); return false
+  end
+ end
+end
+return M
+]])
+
 writeFile('derby/palette.lua', [[
 local M={values={0xf5f5f5,0xcd783c,0xaf52af,0x8cc5e0,0xffe36b,0x79bc51,0x5c3a24,0x455162,0xc6ced8,0x287e91,0x8751b5,0x17395e,0x886044,0x486b40,0xbc443a,0x10151c}}
 function M.apply(t)
@@ -5843,6 +5924,7 @@ local house=require('derby.house')
 local service=require('derby.service')
 local ledger=require('derby.ledger')
 local ui=require('derby.ui')
+local sign=require('derby.sign')
 local M={}
 function M.run(c)
  config.network(c)
@@ -5857,14 +5939,63 @@ function M.run(c)
   if ok then db:changeCurrency(ledger.changeCurrency(db:get(),c.currency,stock)) end
  end
  local host=service.new(db,c,peripheral.wrap)
+ -- Signed protocol state. Station keys live in this computer's /house-config.json.
+ c.keys=c.keys or {}; c.clients=c.clients or {}
+ local lastSeq,offers,refused={}, {}, 0
+ local function pairedCounts()
+  local paired,total=0,0
+  for id in pairs(c.clients) do total=total+1; if sign.validKey(c.keys[id]) then paired=paired+1 end end
+  return paired,total
+ end
+ local function saveConfig() if config.write then pcall(config.write,c) end end
+ -- Handles one signed message. Anything that fails a check is dropped without a reply.
+ local function signed(from,b)
+  if b.pair=='offer' then
+   if b.station==from and (b.role=='station' or b.role=='display' or b.role=='cashier') and type(b.nonce)=='string' then
+    offers[tostring(from)..':'..b.nonce]={offer=b,at=os.epoch('utc'),id=tostring(from)}
+    return 'Computer '..from..' wants to pair. Press K, type its code.'
+   end
+   return
+  end
+  local id=tostring(from); local key=c.keys[id]; local role=c.clients[id]
+  if b.station~=from or not sign.validKey(key) or not role then refused=refused+1; return end
+  local q=sign.openRequest(key,b)
+  if not q or b.seq<=(lastSeq[id] or 0) or math.abs(b.seq-os.epoch('utc'))>sign.window then refused=refused+1; return end
+  lastSeq[id]=b.seq
+  if type(q.cardBox)=='string' and #q.cardBox==64 and q.cardBox:match('^[0-9a-f]+$') then
+   q.cardHash=sign.unbox(key,b.seq,q.cardBox)
+  end
+  q.cardBox=nil
+  local result=host:request(q,role,from,{seq=b.seq,station=from})
+  rednet.send(from,sign.reply(key,b.seq,result,q.op=='snapshot'),sign.protocol)
+ end
+ -- The operator typed the code a station is showing: find the offer it opens.
+ local function pair(code)
+  local now=os.epoch('utc')
+  for k,o in pairs(offers) do
+   if now-o.at>300000 then offers[k]=nil
+   else
+    local key=sign.openOffer(o.offer,code)
+    if key then
+     c.keys[o.id]=key; c.clients[o.id]=o.offer.role; lastSeq[o.id]=nil; saveConfig()
+     for other,p in pairs(offers) do if p.id==o.id then offers[other]=nil end end
+     rednet.send(tonumber(o.id),sign.pairDone(key,tonumber(o.id),o.offer.nonce),sign.protocol)
+     return {ok=true,message='Paired computer '..o.id..' as '..o.offer.role}
+    end
+   end
+  end
+  return {ok=false,error='No computer is showing that code. Start pairing on it first.'}
+ end
  local t=term.current(); local message='P: start after live acceptance. F: recognise funded bank.'
  local function draw()
   local s=host:state(); ui.clear(t,'HOUSE HOST | ID '..os.getComputerID())
   ui.line(t,3,' Bank: '..s.bank..' credits backing | Available: '..ledger.available(s))
   ui.line(t,5,' '..(s.paused and 'PAUSED' or 'RUNNING')..' | '..(s.race and s.race.id..' '..s.race.phase or 'Awaiting first race'))
-  ui.line(t,7,' [P] Pause/start  [C] Cancel unstarted race')
+  ui.line(t,7,' [P] Pause/start  [C] Cancel race  [K] Pair')
   ui.line(t,9,' [F] Recognise added stock  [M] Apply currency config')
   ui.line(t,11,' [R] Reconcile transfer  [U] Refund interrupted game')
+  local paired,total=pairedCounts()
+  ui.line(t,12,' Paired '..paired..' of '..total..' | Old protocol '..(c.acceptV1==false and 'OFF' or 'ON')..' [O]'..(refused>0 and (' | '..refused..' refused') or ''))
   local y=13
   for id,p in pairs(s.pending) do ui.line(t,y,' PENDING '..id..' '..p.kind..' '..tostring(p.requestedItems or p.amount)); y=y+1 end
   for id,r in pairs(s.rounds) do if r.status=='open' and r.game~='derby' then ui.line(t,y,' OPEN '..id..' '..r.game); y=y+1 end end
@@ -5875,9 +6006,16 @@ function M.run(c)
   local e,a,b,p=os.pullEvent()
   if e=='timer' and a==timer then
    host:tick(os.epoch('utc')%2147483646); timer=os.startTimer(.1); draw()
+  elseif e=='rednet_message' and p==sign.protocol and type(b)=='table' then
+   local note=signed(a,b)
+   if note then message=note; draw() end
   elseif e=='rednet_message' and p=='pine-derby-house-v1' and type(b)=='table' and type(b.token)=='string' then
-   local role=c.clients[tostring(a)]
-   local result=role and host:request(b.request,role,a) or {ok=false,error='Computer not registered at house host'}
+   -- The old protocol trusts the sender's ID, which anyone on the cable can fake. A
+   -- paired computer never uses it, so its ID is refused here.
+   local id=tostring(a); local role=c.clients[id]; local result
+   if sign.validKey(c.keys[id]) then result={ok=false,error='This computer is paired; update its software'}
+   elseif c.acceptV1==false then result={ok=false,error='Old protocol is off. Pair this computer at the house bank'}
+   else result=role and host:request(b.request,role,a) or {ok=false,error='Computer not registered at house host'} end
    rednet.send(a,{token=b.token,result=result},p)
   elseif e=='key' then
    local result
@@ -5886,6 +6024,13 @@ function M.run(c)
    elseif a==keys.c then result=host:operator('cancel')
    elseif a==keys.m then result=host:operator('currency')
    elseif a==keys.f then result=host:operator('fund')
+   elseif a==keys.k then
+    t.setCursorPos(1,15); t.clearLine(); write('Code shown on the computer: '); result=pair((read() or ''):gsub('%s',''))
+    if result.ok then message=result.message; draw(); result=nil end
+   elseif a==keys.o then
+    local paired,total=pairedCounts()
+    if c.acceptV1~=false and paired<total then result={ok=false,error='Pair all '..total..' computers first ('..paired..' done)'}
+    else c.acceptV1=c.acceptV1==false; saveConfig(); result={ok=true} end
    elseif a==keys.r or a==keys.u then
     t.setCursorPos(1,15); t.clearLine(); write(a==keys.r and 'Transaction ID: ' or 'Round ID: '); local id=read()
     if a==keys.r then write('Verified items actually moved: '); result=host:operator('reconcile',id,tonumber(read()))
@@ -5905,6 +6050,7 @@ local house=require('derby.house')
 local inventory=require('derby.inventory')
 local currency=require('derby.currency')
 local card=require('derby.card')
+local sign=require('derby.sign')
 local M={}
 -- Requests that spend or reveal an account's credits must carry its card's key and disk ID.
 -- Settle, refund, increase and roundStatus act on a round the requesting computer already
@@ -5953,7 +6099,7 @@ function M.new(storage,config,wrap)
   return hashes[key]
  end
  -- Returns nil when the card may act on the account, or the reason it may not.
- local function cardProblem(q,role)
+ local function cardProblem(q,role,ctx)
   local a=type(q.account)=='string' and s.accounts[q.account]
   if not a then return nil end -- the ledger reports unknown accounts itself
   if not a.cardHash then
@@ -5964,15 +6110,19 @@ function M.new(storage,config,wrap)
    return 'Old card: visit the cashier once to secure it'
   end
   local c=q.card
-  if type(c)~='table' or type(c.key)~='string' or #c.key>128 or c.disk~=a.diskID or hashOf(c.key)~=a.cardHash then
-   return 'Card not recognised. Use the card the cashier issued.'
-  end
+  local bad='Card not recognised. Use the card the cashier issued.'
+  if type(c)~='table' or c.disk~=a.diskID then return bad end
+  if ctx and ctx.seq then
+   -- Signed protocol: a proof made from the card's fingerprint and this message's seq.
+   if not sign.same(c.proof,sign.cardProof(a.cardHash,ctx.station,ctx.seq,q.account)) then return bad end
+  elseif type(c.key)~='string' or #c.key>128 or hashOf(c.key)~=a.cardHash then return bad end
  end
  function api:state() return store.copy(s) end
- function api:request(q,role,owner)
+ -- ctx is set for signed (pine-casino-v2) messages: {seq=, station=}.
+ function api:request(q,role,owner,ctx)
   if type(q)~='table' or type(q.op)~='string' then return denied('Invalid request') end
   if CARD_CHECKED[q.op] then
-   local problem=cardProblem(q,role)
+   local problem=cardProblem(q,role,ctx)
    if problem and q.op=='snapshot' then q=store.copy(q); q.account=nil
    elseif problem then return denied(problem) end
   end
@@ -6208,6 +6358,16 @@ local function band(a,b) return nibbles(AND,a,b) end
 local function bnot(a) return MOD-1-a end
 local function rrot(x,n) local lo=x%P[n]; return (x-lo)/P[n]+lo*P[32-n] end
 local function shr(x,n) return (x-x%P[n])/P[n] end
+-- CC:Tweaked has bit32, which is many times faster. Signed house messages hash on
+-- every bet, so use it when it is there. Stock Lua 5.3/5.4 tests use the plain path.
+if type(bit32)=='table' and bit32.bxor and bit32.rrotate then
+ local b=bit32
+ bxor=function(x,y) return b.bxor(x,y) end
+ band=function(x,y) return b.band(x,y) end
+ bnot=function(x) return b.bnot(x) end
+ rrot=function(x,n) return b.rrotate(x,n) end
+ shr=function(x,n) return b.rshift(x,n) end
+end
 local K={
  0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
  0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
@@ -6253,6 +6413,134 @@ function M.hex(message)
  local out={}
  for i=1,8 do out[i]=string.format('%08x',math.floor(h[i])) end
  return table.concat(out)
+end
+return M
+]])
+
+writeFile('derby/sign.lua', [[
+-- Signed house messages (protocol pine-casino-v2).
+--
+-- Every computer in the house is paired with the house bank once and both keep a shared
+-- secret, the station key. Each request is signed with it, so a computer someone plugs
+-- into the casino cable can't pretend to be a cabinet. Each message also carries seq, a
+-- number that only goes up, so an old message copied off the cable can't be sent again.
+--
+-- The request travels as a JSON string and the signature covers that exact string, so
+-- nothing depends on both ends turning a table into text the same way.
+local sha256=require('derby.sha256')
+local M={protocol='pine-casino-v2',window=120000} -- seq must be within 2 minutes of now
+
+local function bytes(hex) return (hex:gsub('..',function(h) return string.char(tonumber(h,16)) end)) end
+local function xorByte(a,b)
+ local r,bit=0,1
+ for _=1,8 do
+  local x,y=a%2,b%2
+  if x~=y then r=r+bit end
+  a=(a-x)/2; b=(b-y)/2; bit=bit*2
+ end
+ return r
+end
+local pads={} -- key -> inner and outer pad strings, worked out once per key
+local function padsFor(key)
+ local p=pads[key]; if p then return p end
+ local k=#key>64 and bytes(sha256.hex(key)) or key
+ local inner,outer={},{}
+ for i=1,64 do
+  local b=k:byte(i) or 0
+  inner[i]=string.char(xorByte(b,0x36)); outer[i]=string.char(xorByte(b,0x5c))
+ end
+ p={table.concat(inner),table.concat(outer)}; pads[key]=p; return p
+end
+-- HMAC-SHA256 as 64 hex characters.
+function M.hmac(key,message)
+ assert(type(key)=='string' and #key>0,'Signing key required')
+ local p=padsFor(key)
+ return sha256.hex(p[2]..bytes(sha256.hex(p[1]..message)))
+end
+-- Comparing signatures character by character is fine here: nobody can time it.
+function M.same(a,b) return type(a)=='string' and type(b)=='string' and #a==#b and a==b end
+function M.validKey(k) return type(k)=='string' and #k==32 and k:match('^[0-9a-f]+$')~=nil end
+function M.newKey()
+ local out={}
+ for i=1,32 do out[i]=string.format('%x',math.random(0,15)) end
+ return table.concat(out)
+end
+
+-- What a station signs: who it is, the seq and the exact request text.
+local function requestText(station,seq,body) return 'req:'..tostring(station)..':'..string.format('%d',seq)..':'..body end
+local function replyText(seq,body) return 'rep:'..string.format('%d',seq)..':'..body end
+
+function M.request(key,station,seq,request)
+ local body=textutils.serializeJSON(request)
+ return {v=2,station=station,seq=seq,body=body,sig=M.hmac(key,requestText(station,seq,body))}
+end
+-- Returns the request table, or nil and why it was refused.
+function M.openRequest(key,envelope)
+ if type(envelope)~='table' or envelope.v~=2 or type(envelope.body)~='string' or #envelope.body>16000 then return nil,'Bad message' end
+ if type(envelope.seq)~='number' or envelope.seq%1~=0 then return nil,'Bad message' end
+ if not M.same(envelope.sig,M.hmac(key,requestText(envelope.station,envelope.seq,envelope.body))) then return nil,'Bad signature' end
+ local ok,q=pcall(textutils.unserializeJSON,envelope.body)
+ if not ok or type(q)~='table' then return nil,'Bad message' end
+ return q
+end
+-- Race pictures (snapshot) are large and only shown on screen, so they go unsigned:
+-- hashing them on every frame would stall the house bank. Every money reply is signed.
+function M.reply(key,seq,result,unsigned)
+ local body=textutils.serializeJSON(result)
+ return {v=2,seq=seq,body=body,sig=not unsigned and M.hmac(key,replyText(seq,body)) or nil}
+end
+function M.openReply(key,envelope,seq,allowUnsigned)
+ if type(envelope)~='table' or envelope.v~=2 or envelope.seq~=seq or type(envelope.body)~='string' then return nil end
+ if envelope.sig==nil and not allowUnsigned then return nil end
+ if envelope.sig~=nil and not M.same(envelope.sig,M.hmac(key,replyText(seq,envelope.body))) then return nil end
+ local ok,r=pcall(textutils.unserializeJSON,envelope.body)
+ if ok and type(r)=='table' then return r end
+end
+
+-- Card proof: the station reads the card's key, turns it into the same fingerprint the
+-- house bank already stores (card.hash), and signs this message's station and seq with
+-- it. The key and the fingerprint never cross the cable.
+function M.cardProof(cardHash,station,seq,account)
+ return M.hmac(cardHash,'card:'..tostring(station)..':'..string.format('%d',seq)..':'..tostring(account))
+end
+
+local function xorHex(a,b)
+ local out={}
+ for i=1,#a do out[i]=string.format('%x',xorByte(tonumber(a:sub(i,i),16),tonumber(b:sub(i,i),16))) end
+ return table.concat(out)
+end
+-- A new card's fingerprint (create, bindCard) is hidden the same way, with a pad made
+-- from the station key and this message's seq, so it never crosses the cable readable.
+local function padHex(key,seq,length)
+ local out,n='',0
+ while #out<length do n=n+1; out=out..M.hmac(key,'box:'..string.format('%d',seq)..':'..n) end
+ return out:sub(1,length)
+end
+function M.box(key,seq,hex) return xorHex(hex,padHex(key,seq,#hex)) end
+M.unbox=M.box
+
+-- Pairing. The station makes a key and shows a 6-digit code; the operator types the
+-- code at the house bank. The key crosses the cable once, hidden with a pad made from
+-- the code, and a check value lets the bank know it typed the right code.
+local function pad(code,station,nonce)
+ return sha256.hex('pine-pair:'..tostring(code)..':'..tostring(station)..':'..tostring(nonce)):sub(1,32)
+end
+function M.newCode() return string.format('%06d',math.random(0,999999)) end
+function M.pairOffer(key,code,station,role,nonce)
+ return {pair='offer',v=2,station=station,role=role,nonce=nonce,box=xorHex(key,pad(code,station,nonce)),
+  check=M.hmac(key,'pair:'..tostring(station)..':'..tostring(role)..':'..tostring(nonce))}
+end
+-- Returns the station key when code is the code that station is showing.
+function M.openOffer(offer,code)
+ if type(offer)~='table' or type(offer.box)~='string' or #offer.box~=32 or not offer.box:match('^[0-9a-f]+$') then return nil end
+ local key=xorHex(offer.box,pad(code,offer.station,offer.nonce))
+ if M.same(offer.check,M.hmac(key,'pair:'..tostring(offer.station)..':'..tostring(offer.role)..':'..tostring(offer.nonce))) then return key end
+end
+function M.pairDone(key,station,nonce)
+ return {pair='done',v=2,station=station,nonce=nonce,sig=M.hmac(key,'paired:'..tostring(station)..':'..tostring(nonce))}
+end
+function M.checkDone(key,msg,station,nonce)
+ return type(msg)=='table' and msg.pair=='done' and msg.nonce==nonce and M.same(msg.sig,M.hmac(key,'paired:'..tostring(station)..':'..tostring(nonce)))
 end
 return M
 ]])

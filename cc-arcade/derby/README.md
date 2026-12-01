@@ -107,8 +107,37 @@ copy of that old card could secure it first, so secure old cards promptly. An
 operator who must keep old cards playing can set `"legacyCards": true` in
 `/house-config.json`; that turns the protection off for unsecured cards.
 
-Not covered: a lost card cannot be replaced yet, and the wired network must
-stay where players can't reach it.
+Not covered: a lost card cannot be replaced yet.
+
+## Pairing and signed messages
+
+The old protocol trusts the computer ID a message claims, and sends the card key
+in plain text. Anyone who puts their own computer on the casino cable could fake a
+cabinet or copy a key. Paired computers use `pine-casino-v2` instead:
+
+1. On the cabinet, kiosk, race wall or cashier: admin menu, **PAIR WITH HOUSE
+   BANK** (or type `house pair`). It shows a 6-digit code.
+2. On the house bank: press **K** and type that code. The bank saves the
+   computer's key and role, so you no longer list computer IDs by hand.
+3. When the bank shows `Paired N of N`, press **O** to turn the old protocol off.
+
+What changes once paired:
+
+- Every request is signed with the computer's own key (HMAC-SHA256). The bank
+  drops anything unsigned, wrongly signed, or with a `seq` it has already seen.
+- Every money reply is signed, so a fake bank can't tell a cabinet it was paid.
+  Race pictures (`snapshot`) are not signed: they are large and only shown.
+- The card key and its fingerprint never cross the cable. The cabinet sends a
+  card proof made from the fingerprint and the message's `seq`. A new card's
+  fingerprint is hidden with a pad from the cashier's key. Existing cards keep
+  working with no visit to the cashier.
+- A paired computer's ID is refused on the old protocol, so it can't be faked
+  there either.
+
+Limits: pairing sends the key once, hidden with the code. Someone recording the
+cable at that moment could try all million codes, so pair when nobody else is
+around. Anyone who can open a computer's terminal can read its key: claim the
+casino chunks so others can't break or open the computers.
 
 ## Iron and pay to play
 

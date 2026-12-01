@@ -44,8 +44,11 @@ function M.new()
   local noop=function() end
   local terminal=setmetatable({getSize=function() return 51,19 end},{__index=function() return noop end})
   env.term={current=function() return terminal end}
-  env.colors={yellow=16,white=1,black=32768,blue=2048}
-  env.keys={q=16,p=25,c=46,f=33,r=19,u=22}
+  env.colors={yellow=16,white=1,black=32768,blue=2048,lime=32,orange=2,red=16384,lightGray=256}
+  env.keys={q=16,p=25,c=46,f=33,r=19,u=22,k=37,o=24}
+  -- Operator typing at the host: hub.typed holds the lines read() returns, in order.
+  env.write=noop
+  env.read=function() return table.remove(hub.typed or {},1) end
   env.os={getComputerID=function() return id end,epoch=function() return math.floor(hub.now*1000) end,
    startTimer=function(seconds) hub.serial=hub.serial+1; node.timers[hub.serial]=hub.now+seconds; return hub.serial end,
    cancelTimer=function(timer) node.timers[timer]=nil end,

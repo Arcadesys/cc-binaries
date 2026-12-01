@@ -4,6 +4,7 @@ local house=require('derby.house')
 local inventory=require('derby.inventory')
 local currency=require('derby.currency')
 local card=require('derby.card')
+local sign=require('derby.sign')
 local M={}
 -- Requests that spend or reveal an account's credits must carry its card's key and disk ID.
 -- Settle, refund, increase and roundStatus act on a round the requesting computer already
@@ -52,7 +53,7 @@ function M.new(storage,config,wrap)
   return hashes[key]
  end
  -- Returns nil when the card may act on the account, or the reason it may not.
- local function cardProblem(q,role)
+ local function cardProblem(q,role,ctx)
   local a=type(q.account)=='string' and s.accounts[q.account]
   if not a then return nil end -- the ledger reports unknown accounts itself
   if not a.cardHash then
@@ -63,15 +64,19 @@ function M.new(storage,config,wrap)
    return 'Old card: visit the cashier once to secure it'
   end
   local c=q.card
-  if type(c)~='table' or type(c.key)~='string' or #c.key>128 or c.disk~=a.diskID or hashOf(c.key)~=a.cardHash then
-   return 'Card not recognised. Use the card the cashier issued.'
-  end
+  local bad='Card not recognised. Use the card the cashier issued.'
+  if type(c)~='table' or c.disk~=a.diskID then return bad end
+  if ctx and ctx.seq then
+   -- Signed protocol: a proof made from the card's fingerprint and this message's seq.
+   if not sign.same(c.proof,sign.cardProof(a.cardHash,ctx.station,ctx.seq,q.account)) then return bad end
+  elseif type(c.key)~='string' or #c.key>128 or hashOf(c.key)~=a.cardHash then return bad end
  end
  function api:state() return store.copy(s) end
- function api:request(q,role,owner)
+ -- ctx is set for signed (pine-casino-v2) messages: {seq=, station=}.
+ function api:request(q,role,owner,ctx)
   if type(q)~='table' or type(q.op)~='string' then return denied('Invalid request') end
   if CARD_CHECKED[q.op] then
-   local problem=cardProblem(q,role)
+   local problem=cardProblem(q,role,ctx)
    if problem and q.op=='snapshot' then q=store.copy(q); q.account=nil
    elseif problem then return denied(problem) end
   end
