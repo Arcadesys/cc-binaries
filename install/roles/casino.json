@@ -4,6 +4,7 @@
   "line": "Every game costs credits, pays out iron",
   "color": "lime",
   "needs": "computer",
+  "offerPin": true,
   "question": "CASINO: WHAT IS THIS COMPUTER?",
   "jobs": [
     { "key": "cabinet", "title": "GAME CABINET", "line": "Slots, Jack, Box, race and arcade games", "color": "yellow",

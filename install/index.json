@@ -2194,9 +2194,9 @@
   "core": [
    {
     "dest": "/cc/install.lua",
-    "size": 24961,
+    "size": 38089,
     "src": "install.lua",
-    "sum": 1491808164
+    "sum": 3510862741
    }
   ],
   "factory": [
@@ -2645,6 +2645,7 @@
    ],
    "line": "Every game costs credits, pays out iron",
    "needs": "computer",
+   "offerPin": true,
    "order": 4,
    "question": "CASINO: WHAT IS THIS COMPUTER?",
    "title": "CASINO"
@@ -2776,5 +2777,5 @@
    "title": "ONE WALLPAPER"
   }
  },
- "version": "2844146cbb7d"
+ "version": "6e84e2dd0d42"
 }

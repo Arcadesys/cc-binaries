@@ -178,7 +178,7 @@ return {
         T.ok(shell.run(ROOT, "factory", "--no-run"), "installed")
         _G.__asked = {}
         T.ok(boot(), "booted")
-    end, script = {
+    end, script = { 3,
         function()
             assert(#__asked == 1 and __asked[1]:find("version.txt", 1, true), "one small check: " .. table.concat(__asked, " "))
             assert(screenHas("FACTORY MANAGER"), __screen.text())
@@ -198,7 +198,7 @@ return {
         put("/.factory-manager", "{ watch = {} }")
         _G.__asked = {}
         T.ok(boot(), "booted")
-    end, script = {
+    end, script = { 3,
         function()
             assert(read("/factory-manager/data.lua") == read("/src/factory-manager/data.lua"), "updated")
             assert(read("/.factory-manager") == "{ watch = {} }", "settings kept")
@@ -215,7 +215,7 @@ return {
         T.ok(shell.run(ROOT, "factory", "--no-run"), "installed")
         computer({ offline = true })
         T.ok(boot(), "booted")
-    end, script = {
+    end, script = { 3,
         function() assert(screenHas("FACTORY MANAGER"), "started offline:\n" .. __screen.text()) end,
         { "char", "q" },
     } },
@@ -229,7 +229,7 @@ return {
         put("/.install.json", textutils.serializeJSON(state))
         computer({ bad = function(url) if url:find("view.lua", 1, true) then return "-- stale" end end })
         T.ok(boot(), "booted")
-    end, script = {
+    end, script = { 30,
         function()
             assert(read("/factory-manager/view.lua") == read("/src/factory-manager/view.lua"), "old file kept")
             assert(readJSON("/.install.json").version == "000000000000", "still the old version")
@@ -245,7 +245,7 @@ return {
         put("/.install.json", textutils.serializeJSON(state))
         _G.__asked = {}
         T.ok(boot(), "booted")
-    end, script = {
+    end, script = { 3,
         function() assert(#__asked == 0, "asked nothing: " .. table.concat(__asked, " ")) end,
         { "char", "q" },
     } },
@@ -357,6 +357,162 @@ return {
         T.ok(fs.exists("/arcade/race.lua"), "race installed")
         T.ok(not fs.exists("/.install.json"), "not a role install")
     end },
+
+    { "boot: A opens the admin menu; Q starts the program", function(T)
+        computer()
+        T.ok(shell.run(ROOT, "factory", "--no-run"), "installed")
+        T.ok(boot(), "booted")
+    end, script = {
+        { "char", "a" },
+        function()
+            for _, word in ipairs({ "ADMIN: FACTORY", "UPDATE NOW", "CHANGE WHAT IT IS", "UPDATES ARE ON", "SET ADMIN PIN", "INFO", "REMOVE EVERYTHING", "Q starts it" }) do
+                assert(screenHas(word), word .. ":\n" .. __screen.text())
+            end
+            assert(not screenHas("CASINO JOB") and not screenHas("GO BACK"), __screen.text())
+            shot("6-admin")
+        end,
+        { "char", "q" },
+        function() assert(screenHas("FACTORY MANAGER"), __screen.text()) end,
+        { "char", "q" },
+    } },
+
+    { "install on an installed computer: admin menu; updates off; info", function(T)
+        computer()
+        T.ok(shell.run(ROOT, "factory", "--no-run"), "installed")
+        T.ok(shell.run(HOME), "admin ran")
+        T.eq(readJSON("/.install.json").auto, false, "updates off saved")
+    end, script = {
+        { "char", "3" },
+        function() assert(screenHas("UPDATES ARE OFF"), __screen.text()) end,
+        { "char", "5" },
+        function()
+            for _, word in ipairs({ "ABOUT THIS COMPUTER", "Version:", "OFF", "Disk free:" }) do
+                assert(screenHas(word), word .. ":\n" .. __screen.text())
+            end
+        end,
+        { "char", "x" },
+        { "char", "q" },
+    } },
+
+    { "casino offers a PIN; the admin menu and a new role need it", function(T)
+        computer()
+        __devices.modem_0 = { types = { "modem" }, methods = { isWireless = function() return false end } }
+        _G.__answers = { "7", "1234", "1234" }
+        T.ok(shell.run(ROOT, "casino", "cashier", "--no-run"), "installed")
+        T.ok(readJSON("/.install.json").pin, "PIN saved")
+        T.ok(not read("/.install.json"):find("1234", 1, true), "not saved as typed")
+        _G.__answers = { "1", "2", "3" }
+        T.ok(shell.run(HOME), "ran")
+        T.ok(screenHas("No admin menu without the PIN."), __screen.text())
+        _G.__answers = { "9", "9", "9" }
+        T.ok(not shell.run(HOME, "disco", "--no-run"), "refused")
+        T.ok(screenHas("Wrong PIN"), __screen.text())
+        T.eq(readJSON("/.install.json").role_key, "casino", "unchanged")
+        _G.__answers = { "1234" }
+        T.ok(shell.run(HOME, "--no-run"), "admin ran")
+    end, script = {
+        function() assert(screenHas("ADMIN: CASINO: CASHIER"), __screen.text()) end,
+        { "char", "q" },
+    } },
+
+    { "admin: change casino job from cashier to kiosk, same house bank", function(T)
+        computer()
+        __devices.modem_0 = { types = { "modem" }, methods = { isWireless = function() return false end } }
+        _G.__answers = { "7", "" }
+        T.ok(shell.run(ROOT, "casino", "cashier", "--no-run"), "installed")
+        T.ok(shell.run(HOME, "--no-run"), "admin ran")
+        local c = readJSON("/house-config.json")
+        T.ok(c, "house config:\n" .. __screen.text())
+        T.ok(c.role == "station" and c.host == 7, textutils.serializeJSON(c))
+        T.eq(readJSON("/house-config.json.old").role, "cashier", "old settings kept")
+        local state = readJSON("/.install.json")
+        T.eq(state.job, "kiosk", "kiosk now")
+        T.ok(fs.exists("/arcade/race.lua"), "race installed")
+        T.ok(screenHas("list computer 1 as a station"), __screen.text())
+    end, script = {
+        function() assert(screenHas("CHANGE CASINO JOB"), __screen.text()) end,
+        { "char", "3" },
+        function() assert(screenHas("CASINO: WHAT IS THIS COMPUTER?"), __screen.text()) end,
+        { "char", "3" },
+    } },
+
+    { "admin: go back to the last version; updates then skip the bad one", function(T)
+        computer()
+        T.ok(shell.run(ROOT, "factory", "--no-run"), "installed")
+        local state = readJSON("/.install.json")
+        state.version = "000000000000"; state.files["/factory-manager/data.lua"].sum = 1
+        put("/.install.json", textutils.serializeJSON(state))
+        put("/factory-manager/data.lua", "-- old")
+        T.ok(shell.run(HOME, "update"), "updated")
+        T.eq(read("/factory-manager/data.lua"), read("/src/factory-manager/data.lua"), "new file")
+        T.ok(fs.exists("/.install-prev/state.json"), "old version kept")
+        local new = readJSON("/.install.json").version
+        T.ok(shell.run(HOME, "--no-run"), "admin ran")
+        T.eq(read("/factory-manager/data.lua"), "-- old", "old file back")
+        state = readJSON("/.install.json")
+        T.eq(state.version, "000000000000", "old version")
+        T.eq(state.skip, new, "skips the taken-back version")
+        T.ok(not fs.exists("/.install-prev"), "backup used up")
+        T.ok(shell.run(HOME, "update"), "update ran")
+        T.ok(screenHas("Staying on version 000000000000"), __screen.text())
+        T.eq(read("/factory-manager/data.lua"), "-- old", "still old")
+    end, script = {
+        function() assert(screenHas("GO BACK TO LAST VERSION"), __screen.text()) end,
+        { "char", "4" },
+        function() assert(screenHas("Back on version 000000000000"), __screen.text()) end,
+        { "char", "x" },
+        { "char", "q" },
+    } },
+
+    { "two quick crashes after an update go back to the last version", function(T)
+        computer()
+        T.ok(shell.run(ROOT, "factory", "--no-run"), "installed")
+        put("/ok.lua", "print('old version ran')")
+        put("/crash.lua", "error('boom', 0)")
+        local state = readJSON("/.install.json")
+        state.version = "000000000000"; state.files["/factory-manager/data.lua"].sum = 1
+        state.start = { run = "/ok.lua" }
+        put("/.install.json", textutils.serializeJSON(state))
+        put("/factory-manager/data.lua", "-- old")
+        T.ok(shell.run(HOME, "update"), "updated")
+        state = readJSON("/.install.json"); state.start = { run = "/crash.lua" }
+        put("/.install.json", textutils.serializeJSON(state))
+        boot()
+        T.eq(readJSON("/.install.json").crashes, 1, "one crash counted")
+        T.eq(read("/factory-manager/data.lua"), read("/src/factory-manager/data.lua"), "still new after one")
+        boot()
+        T.ok(screenHas("old version ran"), __screen.text())
+        T.eq(read("/factory-manager/data.lua"), "-- old", "went back")
+        state = readJSON("/.install.json")
+        T.eq(state.version, "000000000000", "old version")
+        T.eq(state.crashes, nil, "count cleared")
+    end },
+
+    { "Ctrl+T is not a crash", function(T)
+        computer()
+        T.ok(shell.run(ROOT, "factory", "--no-run"), "installed")
+        local state = readJSON("/.install.json"); state.auto = false; state.start = { run = "/stop.lua" }
+        put("/.install.json", textutils.serializeJSON(state))
+        put("/stop.lua", "error('Terminated', 0)")
+        boot()
+        T.eq(readJSON("/.install.json").crashes, nil, "not counted")
+    end },
+
+    { "admin: remove everything keeps settings", function(T)
+        computer()
+        T.ok(shell.run(ROOT, "factory", "--no-run"), "installed")
+        put("/.factory-manager", "{ watch = {} }")
+        T.ok(shell.run(HOME, "--no-run"), "admin ran")
+        for _, p in ipairs({ "/factory-manager/fm.lua", "/startup.lua", "/.install.json", HOME, "/factory-manager" }) do
+            T.ok(not fs.exists(p), "removed " .. p)
+        end
+        T.eq(read("/.factory-manager"), "{ watch = {} }", "settings kept")
+        T.ok(screenHas("REMOVED"), __screen.text())
+    end, script = {
+        { "char", "6" },
+        function() assert(screenHas("REMOVE EVERYTHING?") and screenHas("NO, KEEP IT"), __screen.text()) end,
+        { "char", "2" },
+    } },
 
     { "help lists the roles", function(T)
         computer()
