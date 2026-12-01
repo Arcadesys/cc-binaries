@@ -112,18 +112,22 @@ return {
         { "char", "q" },
     } },
 
-    { "install arcade: every game, free play, startup checks for updates", function(T)
+    { "install arcade: free play games fit a 1 MB computer, startup checks for updates", function(T)
         computer()
         local ran = shell.run(ROOT, "arcade", "--no-run")
         T.ok(ran, "installer ran:\n" .. __screen.text() .. "\nFREE " .. fs.getFreeSpace("/"))
         T.ok(fs.exists("/arcade/pinearcade.lua"), "Pine Arcade menu")
-        for _, f in ipairs({ "pine-ball/ball.lua", "pine-links/golf.lua", "pine-face/face.lua", "wordle.lua", "house.lua", "get.lua" }) do
+        for _, f in ipairs({ "pine-ball/ball.lua", "pine-links/golf.lua", "pine-face/face.lua", "wordle.lua", "get.lua",
+                "pinejack.lua", "pinebox.lua", "casino/voice.lua", "attract.lua", "attract/clips/pineball.txt" }) do
             T.ok(fs.exists("/arcade/" .. f), "installed " .. f)
         end
-        -- Every game, including Slots, Jack, Box and the race, in free play (no house set up).
-        for _, f in ipairs({ "pineslots.lua", "pinejack.lua", "pinebox.lua", "race.lua", "casino/voice.lua" }) do
-            T.ok(fs.exists("/arcade/" .. f), "installed " .. f)
+        -- Slots and the Grand Prix are Casino only, and so is the house tool (the race engine).
+        for _, f in ipairs({ "pineslots.lua", "race.lua", "house.lua", "derby/scene.lua",
+                "attract/clips/pineslots.txt", "attract/clips/race.txt" }) do
+            T.ok(not fs.exists("/arcade/" .. f), "left out " .. f)
         end
+        -- Room to spare on CC:Tweaked's default 1,000,000-byte disk (Austen hit "out of space").
+        T.ok(fs.getFreeSpace("/") >= 150000, "free space " .. fs.getFreeSpace("/"))
         T.ok(not fs.exists("/house-config.json"), "not joined to the house: free play")
         T.ok(read("/startup.lua"):find(STARTUP, 1, true), read("/startup.lua"))
         T.ok(fs.exists(HOME), "installer kept for updates")
@@ -132,7 +136,8 @@ return {
         T.eq(state.version, read("/src/install/version.txt"):match("%x+"), "version saved")
         T.ok(state.files["/arcade/pinearcade.lua"], "files tracked")
         local get = readJSON("/arcade/.get.json")
-        T.ok(get.catalog.pinearcade and get.catalog.wordle and get.catalog.house, "Pine Arcade sees the games")
+        T.ok(get.catalog.pinearcade and get.catalog.wordle and not get.catalog.pineslots and not get.catalog.race,
+            "Pine Arcade sees the free play games only")
         T.ok(screenHas("It checks for updates each time it starts."), __screen.text())
         shot("4-arcade-done")
     end },
