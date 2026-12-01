@@ -124,6 +124,10 @@ credit from the house card each time a new game starts, through
 house station (`house setup station <wired-modem> <host-id>`) and add its ID to
 the host's station list; a computer that is not a house station plays free.
 
+A good game pays iron back: the prize lands on the card as credits, which the
+cashier turns into iron. The steps per game live in `casino/prizes.lua`; change
+them on a game computer with `/casino-prizes.json` (see the main README).
+
 Gambling games keep their own bet steps. `/casino-limits.json` on a game
 computer, such as `{"minBet": 2, "maxBet": 20}`, trims Pine Jack's and Pine Shut
 the Box's steps to that range. Pine Slots keeps its 1 to 5 line bets.

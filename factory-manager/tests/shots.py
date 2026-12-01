@@ -57,7 +57,10 @@ if __name__ == "__main__":
     os.makedirs(out, exist_ok=True)
     lua, disk = ccsim.new_computer()
     g = lua.globals()
-    res = g.__run_tests(b"/src/factory-manager/tests/test_search.lua")
+    # A second argument picks another suite: test_root_install.lua shows the installer.
+    suite = sys.argv[2] if len(sys.argv) > 2 else "test_search.lua"
+    prefix = "fm-" if suite == "test_search.lua" else "install-"
+    res = g.__run_tests(("/src/factory-manager/tests/" + suite).encode())
     for i in range(1, len(res) + 1):
         if not res[i][b"ok"]:
             sys.exit(res[i][b"err"].decode())
@@ -66,4 +69,4 @@ if __name__ == "__main__":
         s = shots[i]
         # every monitor is the same physical size, so text size sets the cell size
         scale = 1968 / (s[b"w"] * 6)
-        render(s, os.path.join(out, "fm-" + s[b"name"].decode() + ".png"), scale)
+        render(s, os.path.join(out, prefix + s[b"name"].decode() + ".png"), scale)

@@ -347,11 +347,13 @@ local makeRequire = assert(loadfile("rom/modules/main/cc/require.lua", nil, _G))
 shell = {}
 function shell.setAlias(a, p) aliases[a] = p end
 function shell.aliases() return aliases end
-function shell.dir() return "" end
+local cwd = ""
+function shell.dir() return cwd end
+function shell.setDir(d) cwd = fs.combine(s(d)) end
 function shell.resolve(p) return fs.combine(p) end
 function shell.resolveProgram(p)
     p = aliases[p] or p
-    for _, c in ipairs({ p, p .. ".lua" }) do
+    for _, c in ipairs({ fs.combine(cwd, p), fs.combine(cwd, p) .. ".lua", p, p .. ".lua" }) do
         if fs.exists(c) and not fs.isDir(c) then return fs.combine(c) end
     end
 end
@@ -385,8 +387,10 @@ function __run_tests(path)
     env.require, env.package = makeRequire(env, fs.getDir(s(path)))
     local suite = assert(loadfile(s(path), nil, env))()
     for _, case in ipairs(suite) do
+      if not __ONLY or case[1]:find(__ONLY, 1, true) then
         disk.wipe()
         __devices, __answers, aliases = {}, {}, {}
+        shell.setDir("")
         term.redirect(screen)
         term.setBackgroundColor(32768); term.setTextColor(1); term.clear(); term.setCursorPos(1, 1)
         local T = {}
@@ -395,6 +399,7 @@ function __run_tests(path)
         function T.log(msg) print(msg) end
         local ok, err = __run(function() case[2](T) end, case.script)
         results[#results + 1] = { name = case[1], ok = ok, err = ok and "" or s(err) }
+      end
     end
     return results
 end
