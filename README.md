@@ -4,7 +4,7 @@ ComputerCraft programs for All the Mods 10: a factory dashboard, turtle jobs, a 
 
 One line installs any of them. Every computer then keeps itself up to date.
 
-![The installer's menu: FACTORY, TURTLE, ARCADE, CASINO, DISCO and MORE, each on its own coloured band](docs/img/install-menu.png)
+![The installer's menu: FACTORY, TURTLE, ARCADE, CASINO, DISCO, THEATER and MORE, each on its own coloured band](docs/img/install-menu.png)
 
 ## Contents
 

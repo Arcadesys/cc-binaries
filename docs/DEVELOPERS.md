@@ -19,7 +19,8 @@ A big menu asks what the computer is for. Tap a choice or type its number:
 | 3 | **ARCADE** | Pine Arcade and its games (Ball, Links, Lanes, Dungeon, Face, Wordle). Free to play, no house card. |
 | 4 | **CASINO** | Asks which casino computer this is: game cabinet, race wall, betting kiosk, cashier or house bank. Every game costs credits; every game pays out in iron. |
 | 5 | **DISCO** | Pine Wallpapers in disco mode: one computer drives every colour monitor attached to it. |
-| 6 | MORE | Single programs: Storage Vault, one wallpaper, one arcade game, cc-factory, the screensaver. |
+| 6 | **THEATER** | Pine Tube: YouTube videos redrawn as a 3D cinema on the biggest colour monitor, sound on every speaker. Needs the converter running on a real computer; the installer asks for its address. See [pinetube/README.md](../pinetube/README.md). |
+| 7 | MORE | Single programs: Storage Vault, one wallpaper, one arcade game, cc-factory, the screensaver. |
 
 Or skip the menu with one line per computer:
 
@@ -29,6 +30,7 @@ wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/install.lu
 wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/install.lua arcade
 wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/install.lua casino
 wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/install.lua disco
+wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/install.lua theater
 ```
 
 **Updates at every start.** The installer keeps itself at `/cc/install.lua` and `startup.lua` runs it first. It checks one small file on GitHub (`install/version.txt`), waits at most 5 seconds, and downloads only the files that changed. Offline, it starts anyway. A turtle in the middle of a saved job is not updated. Files of the old role are removed when you pick a new one; settings files are kept.

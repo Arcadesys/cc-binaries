@@ -2382,9 +2382,9 @@
   "core": [
    {
     "dest": "/cc/install.lua",
-    "size": 40483,
+    "size": 42925,
     "src": "install.lua",
-    "sum": 3686950070
+    "sum": 638926469
    }
   ],
   "factory": [
@@ -2465,6 +2465,44 @@
     "size": 12321,
     "src": "factory-manager/view3d.lua",
     "sum": 4097673923
+   }
+  ],
+  "pinetube": [
+   {
+    "dest": "/pinetube/bigtext.lua",
+    "size": 3512,
+    "src": "storage-vault/bigtext.lua",
+    "sum": 75002022
+   },
+   {
+    "dest": "/pinetube/tube.lua",
+    "size": 19334,
+    "src": "pinetube/tube.lua",
+    "sum": 688545020
+   },
+   {
+    "dest": "/pinetube/vendor/LICENSE",
+    "size": 1062,
+    "src": "storage-vault/vendor/LICENSE",
+    "sum": 3067892184
+   },
+   {
+    "dest": "/pinetube/vendor/Pine3D.lua",
+    "size": 69417,
+    "src": "storage-vault/vendor/Pine3D.lua",
+    "sum": 3801559646
+   },
+   {
+    "dest": "/pinetube/vendor/betterblittle.lua",
+    "size": 6135,
+    "src": "storage-vault/vendor/betterblittle.lua",
+    "sum": 2116493240
+   },
+   {
+    "dest": "/pinetube/views.lua",
+    "size": 13040,
+    "src": "pinetube/views.lua",
+    "sum": 1101330754
    }
   ],
   "turtleos": [
@@ -2921,6 +2959,38 @@
    "more": true,
    "title": "SCREENSAVER"
   },
+  "theater": {
+   "aliases": {
+    "tube": "/pinetube/tube.lua"
+   },
+   "ask": [
+    {
+     "check": "/health",
+     "example": "http://192.168.1.20:8460",
+     "expect": "pinetube",
+     "hint": "The Pine Tube converter prints it when it starts.",
+     "question": "CONVERTER ADDRESS?",
+     "setting": "pinetube.server",
+     "title": "CONVERTER ADDRESS"
+    }
+   ],
+   "color": "red",
+   "done": "It asks what to watch and plays it on the monitor.",
+   "line": "YouTube videos as a 3D cinema (needs the converter)",
+   "needs": "computer",
+   "order": 6,
+   "packages": [
+    "core",
+    "pinetube"
+   ],
+   "start": {
+    "args": [
+     "theater"
+    ],
+    "run": "/pinetube/tube.lua"
+   },
+   "title": "THEATER"
+  },
   "turtle": {
    "color": "green",
    "done": "Pick a job from the TurtleOS menu.",
@@ -2981,5 +3051,5 @@
    "title": "ONE WALLPAPER"
   }
  },
- "version": "86d6ac78d96b"
+ "version": "32f4b5261f5e"
 }

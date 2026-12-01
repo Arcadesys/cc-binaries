@@ -41,6 +41,16 @@
       "/wallpapers/vendor/LICENSE": "storage-vault/vendor/LICENSE"
     }
   },
+  "pinetube": {
+    "files": {
+      "/pinetube/tube.lua": "pinetube/tube.lua",
+      "/pinetube/views.lua": "pinetube/views.lua",
+      "/pinetube/bigtext.lua": "storage-vault/bigtext.lua",
+      "/pinetube/vendor/Pine3D.lua": "storage-vault/vendor/Pine3D.lua",
+      "/pinetube/vendor/betterblittle.lua": "storage-vault/vendor/betterblittle.lua",
+      "/pinetube/vendor/LICENSE": "storage-vault/vendor/LICENSE"
+    }
+  },
   "turtleos": {
     "folder": { "from": "cc-turtleos", "to": "/", "include": ["boot.lua", "turtleos/**/*.lua"] }
   }
