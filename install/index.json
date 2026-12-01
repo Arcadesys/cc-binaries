@@ -2926,6 +2926,7 @@
    "color": "lime",
    "jobs": [
     {
+     "_why": "Lanes, Links and Dungeon are left out so the cabinet fits a 1 MB computer (Austen, 2026-12-01). They are on Arcade computers.",
      "arcade": [
       "pinearcade",
       "pineslots",
@@ -2933,9 +2934,6 @@
       "pinebox",
       "race",
       "pineball",
-      "pinelinks",
-      "pinelanes",
-      "pinedungeon",
       "pineface",
       "wordle"
      ],
@@ -2943,7 +2941,7 @@
      "done": "Each game costs credits from the house card. Good games pay iron.",
      "house": "station",
      "key": "cabinet",
-     "line": "Slots, Jack, Box, race and arcade games",
+     "line": "Slots, Jack, Box, race, Ball, Face, Wordle",
      "packages": [
       "core",
       "arcade/pinearcade",
@@ -2952,9 +2950,6 @@
       "arcade/pinebox",
       "arcade/race",
       "arcade/pineball",
-      "arcade/pinelinks",
-      "arcade/pinelanes",
-      "arcade/pinedungeon",
       "arcade/pineface",
       "arcade/wordle",
       "arcade/house",
@@ -3237,5 +3232,5 @@
    "title": "ONE WALLPAPER"
   }
  },
- "version": "7e80b1388c00"
+ "version": "d1b04416acdb"
 }

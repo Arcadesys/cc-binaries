@@ -279,6 +279,20 @@ return {
         end,
     } },
 
+    { "install casino, cabinet: fits a 1 MB computer without Lanes, Links or Dungeon", function(T)
+        computer()
+        _G.__answers = { "" }
+        T.ok(shell.run(ROOT, "casino", "cabinet", "--no-run"), "installer ran:\n" .. __screen.text() .. "\nFREE " .. fs.getFreeSpace("/"))
+        for _, f in ipairs({ "pineslots.lua", "pinejack.lua", "pinebox.lua", "race.lua", "house.lua", "pine-ball/ball.lua", "pine-face/face.lua", "wordle.lua" }) do
+            T.ok(fs.exists("/arcade/" .. f), "installed " .. f)
+        end
+        -- Austen: the cabinet leaves out bowling, golf and Dungeon (they are on Arcade computers).
+        for _, f in ipairs({ "pine-lanes/bowl.lua", "pine-links/golf.lua", "pine-dungeon/dungeon.lua" }) do
+            T.ok(not fs.exists("/arcade/" .. f), "left out " .. f)
+        end
+        T.ok(fs.getFreeSpace("/") >= 150000, "free space " .. fs.getFreeSpace("/"))
+    end },
+
     { "install update from the older installer: same job, house kept, no questions", function(T)
         computer()
         __devices.modem_0 = { types = { "modem" }, methods = { isWireless = function() return false end } }
