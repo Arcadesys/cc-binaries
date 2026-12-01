@@ -1,6 +1,6 @@
 # Pine Face
 
-A Faceball 2000–style first-person tag game for CC:Tweaked, drawn in Pine3D. Four Smileys roam one maze. Three hits tag a Smiley, the shooter scores a point, and the tagged Smiley respawns two seconds later at the spawn point farthest from everyone else, with a brief white-flashing shield. The first to 10 tags wins.
+A first-person maze tag game for CC:Tweaked in the style of early-90s Smiley shooters, drawn in Pine3D. Four Smileys roam a maze. Three hits tag a Smiley, the shooter scores a point, and the tagged Smiley respawns two seconds later at the spawn point farthest from everyone else, with a brief white-flashing shield. The first to 10 tags wins.
 
 Each player uses their own Advanced Computer (or a computer with a color monitor), connected by any modem, wired or wireless. Bots play any seat without a person, so a match always has four Smileys, and one computer with no modem plays you against three bots.
 
@@ -18,13 +18,26 @@ Players join in the lobby and fill seats 2–4. The host presses ENTER (or START
 
 `--terminal` uses the computer's own screen; `--monitor NAME` picks a monitor. Without either, the first color monitor attached is used. The minimum display is 39×19 characters; at 46 columns or more a radar appears beside the view.
 
+## Arenas
+
+The host picks the arena in the lobby with M (or the ARENA button). All four are original mazes built for 2–4 players: each seat starts in its own corner, and there are spare respawn points in the middle.
+
+| Arena | Size | Feel |
+|---|---|---|
+| PINE MAZE | 16×16 | Twisty corridors and short sightlines. |
+| RING ROAD | 18×18 | An outer loop around a walled core with a crossroads inside. Good for chases. |
+| PILLAR HALL | 16×16 | One big room broken up by pillars. Long sightlines, so keep sidestepping. |
+| TWIN COURTS | 20×16 | Two courtyards joined by a central hall and side doors. |
+
 ## Controls
 
 | Action | Keys | Buttons (click or monitor tap) |
 |---|---|---|
 | Move forward or back | Up/Down or W/S (hold) | ↑ GO, ↓ BACK |
-| Turn | Left/Right or A/D (hold) | ← TURN, TURN → |
-| Fire (one shot in the air at a time) | Space or Left Ctrl | FIRE |
+| Turn | Left/Right arrows (hold) | ← TURN, TURN → |
+| Sidestep (strafe) | A/D, or comma/period (hold) | |
+| Fire (one shot in the air at a time; a quick tap counts) | Space or either Ctrl | FIRE |
+| Pick the arena (host, lobby or results) | M | ARENA |
 | Start or restart the match (host) | Enter | START, NEW MATCH |
 | Scores during play | Tab | |
 | Help | F1 or H | HELP |
@@ -38,7 +51,7 @@ Each tap on a button holds that control briefly; for continuous movement, hold t
 
 `lib/world.lua` is the whole game: the arena, movement with wall sliding, bullets, hits, tags, respawns and the win. It runs at a fixed ten ticks per second and has no clock, terminal or network dependency, so a match from a given seed always plays the same way. `lib/bot.lua` routes bots through the maze by breadth-first search, turns them toward any rival in plain sight, and fires once they are lined up.
 
-`lib/net.lua` speaks rednet protocol `pine-face-v1`. The host advertises itself with `rednet.host`, owns the only copy of the world, steps it, and sends every player a compact snapshot each tick. Players send only which keys they're holding. `lib/render.lua` builds the walls, floor, Smileys and bullets as Pine3D objects once, and each frame draws only those near you and in front of you. `lib/ui.lua` draws the scoreboard, hearts, radar, lobby and results.
+`lib/net.lua` speaks rednet protocol `pine-face-v2` (every computer in a match needs this version). The host advertises itself with `rednet.host`, owns the only copy of the world, steps it, and sends every player a compact snapshot each tick. Players send only which keys they're holding. The host remembers a fire press until its next tick, so a quick tap is never lost between two ticks. `lib/render.lua` builds the walls, floor, Smileys and bullets as Pine3D objects once per arena, and each frame draws only those near you and in front of you. `lib/ui.lua` draws the scoreboard, hearts, radar, lobby and results.
 
 ## Tests
 

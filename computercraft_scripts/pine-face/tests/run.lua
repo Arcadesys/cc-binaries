@@ -14,6 +14,26 @@ for z=1,s.height do for x=1,s.width do
   end
 end end
 check(world.tile(s,0,0)=="#" and world.tile(s,99,3)=="#","outside is wall")
+-- Every arena: square edges, four seat starts in different places, spare respawns,
+-- every floor tile reachable, and seat starts spread out for 2-4 players.
+check(#world.arenas>=4,"several arenas")
+for n,a in ipairs(world.arenas) do
+  local st=world.new(1,n)
+  check(st.arena==n and st.width==#a.rows[1],a.name.." loads")
+  check(#st.spawns>=8 and st.seatSpawn[1] and st.seatSpawn[4],a.name.." has seat starts and respawns")
+  local from=st.spawns[st.seatSpawn[1]]
+  for z=1,st.height do for x=1,st.width do
+    if z==1 or x==1 or z==st.height or x==st.width then check(world.tile(st,x,z)=="#",a.name.." walled edge") end
+    if world.tile(st,x,z)~="#" then
+      check(bot.route(st,from.x,from.z,x,z) or (x==from.x and z==from.z),a.name.." tile "..x..","..z.." reachable")
+    end
+  end end
+  for i=1,4 do for j=i+1,4 do
+    local a1,b1=st.spawns[st.seatSpawn[i]],st.spawns[st.seatSpawn[j]]
+    check((a1.x-b1.x)^2+(a1.z-b1.z)^2>=36,a.name.." seats "..i.." and "..j.." start apart")
+  end end
+end
+check(world.new(1,99).arena==1,"unknown arena falls back to the first")
 -- Fresh players: distinct spawns, full health, unshielded.
 for i,p in ipairs(s.players) do
   check(p.hp==W.HP and p.alive and p.score==0,"seat "..i.." ready")
@@ -40,6 +60,13 @@ p.x,p.z,p.yaw=3,3,0
 world.step(r,{W.RIGHT});check(p.yaw==15,"right turn adds yaw")
 world.step(r,{W.LEFT});check(p.yaw==0,"left turn")
 world.step(r,{W.LEFT});check(p.yaw==345,"yaw wraps")
+-- Sidestep: right-angled to facing, and a diagonal is no faster than straight ahead.
+p.x,p.z,p.yaw=3,3,0
+world.step(r,{W.SRIGHT});check(math.abs(p.x-3)<1e-9 and math.abs(p.z-3-W.SPEED)<1e-9,"sidestep right moves south when facing east")
+world.step(r,{W.SLEFT});check(math.abs(p.z-3)<1e-9,"sidestep left moves back")
+world.step(r,{W.FWD+W.SRIGHT})
+check(math.abs(math.sqrt((p.x-3)^2+(p.z-3)^2)-W.SPEED)<1e-9,"diagonal is no faster")
+p.x,p.z,p.yaw=3,3,0
 -- Bullets: one at a time, stopped by walls, hit and tag.
 r=room(box);for i=3,4 do r.players[i].alive=false;r.players[i].respawn=9999;r.players[i].x=-50 end
 local a,b=r.players[1],r.players[2]
@@ -89,6 +116,9 @@ for i=1,4 do
   check(math.abs(copy.players[i].x-s.players[i].x)<.01 and copy.players[i].yaw==math.floor(s.players[i].yaw+.5)%360,"snapshot seat "..i)
 end
 check(copy.bullets[1] and copy.bullets[4] and copy.tiles and copy.width==16,"snapshot bullets and arena")
+local s3=world.new(5,3)
+local copy3=world.fromSnapshot(textutils.unserialize(textutils.serialize(world.snapshot(s3))),copy)
+check(copy3.arena==3 and copy3.width==s3.width and copy3.height==s3.height,"snapshot switches the arena")
 -- Four bots play a full match from a fixed seed.
 local function botMatch(seed)
   local m=world.new(seed);local bots={}
@@ -107,6 +137,14 @@ local scores={};for i,pl in ipairs(m.players) do scores[i]=pl.score end
 check(m.phase=="over" and m.winner,"bot match finishes: tick "..m.tick.." scores "..table.concat(scores,","))
 local m2=botMatch(42)
 check(m2.tick==m.tick and m2.winner==m.winner,"bot matches are deterministic")
+for n,a in ipairs(world.arenas) do
+  local am=world.new(1,n);local ab={}
+  for i=1,4 do ab[i]=bot.new(10+i) end
+  while am.phase=="play" and am.tick<6000 do
+    local inputs={};for i=1,4 do inputs[i]=ab[i]:input(am,i) end;world.step(am,inputs)
+  end
+  check(am.phase=="over","bots finish a match in "..a.name)
+end
 -- Networking through a fake rednet hub: host plus two clients, then a dropout.
 local net=require("lib.net")
 local clock=0
@@ -161,6 +199,20 @@ local solo=net.host({rn=endpoint(20),now=now,find=function() end})
 check(not solo.online and solo.seats[2].kind=="B","no modem means solo against bots")
 solo:start();for _=1,20 do solo:tick(W.FWD) end
 check(solo.state.tick==20,"solo host steps locally")
+-- Arenas over the network, and a fire tap that comes and goes between two host ticks.
+local ah=net.host({rn=endpoint(30),now=now,find=find,name="ARENA",seed=3});nodes[30]=ah
+local ac=net.client({rn=endpoint(31),now=now,find=find,name="FRED",hostId=30});nodes[31]=ac
+ac:join();pump()
+check(ah:nextArena() and ah.arena==2,"host picks the next arena");pump()
+check(ac:view().arena==2,"players see the chosen arena in the lobby")
+ah:start();pump()
+check(ac.state.arena==2 and ac.state.width==#world.arenas[2].rows[1],"players get the chosen arena")
+check(not ah:nextArena(),"arena is fixed during a match")
+for _=1,20 do clock=clock+100;ac:tick(0);pump();ah:tick(0);pump() end
+clock=clock+100;ac:tick(W.FIRE);pump();ac:tick(0);pump()
+ah:tick(0);pump()
+check(ah.state.bullets[2],"a quick fire tap between ticks still fires")
+ah:tick(0);check(ah.seats[2].fire==nil,"the latched shot is used once")
 -- Input: held keys make a mask; taps pulse.
 local input=require("lib.input")
 local inp=input.new()
@@ -168,6 +220,13 @@ check(inp:event({"key",keys.up,false})=="held" and inp:mask()==W.FWD,"holding up
 check(inp:event({"key",keys.w,false})==nil and inp:event({"key_up",keys.up})==nil and inp:mask()==W.FWD,"two keys for one action")
 check(inp:event({"key_up",keys.w})=="held" and inp:mask()==0,"release stops")
 check(inp:event({"key",keys.enter,false})=="start" and inp:event({"key",keys.enter,true})==nil,"enter starts, repeats ignored")
+check(inp:event({"key",keys.a,false})=="held" and inp:mask()==W.SLEFT,"A sidesteps left")
+inp:event({"key_up",keys.a});check(inp:event({"key",keys.left,false})=="held" and inp:mask()==W.LEFT,"left arrow turns")
+inp:event({"key_up",keys.left})
+check(inp:event({"key",keys.space,false})=="held","fire pressed");inp:event({"key_up",keys.space})
+check(inp:mask()==W.FIRE,"a fire tap lasts until the next tick")
+inp:decay();check(inp:mask()==0,"fire tap used up")
+check(inp:event({"key",keys.m,false})=="arena","M picks the arena")
 local ui=require("lib.ui")
 local lay=ui.layout(51,19,{phase="play",role="host"})
 local fire;for _,b in ipairs(lay.buttons) do if b.id=="fire" then fire=b end end

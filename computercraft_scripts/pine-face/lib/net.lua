@@ -1,9 +1,9 @@
--- Sessions over rednet protocol pine-face-v1. The host owns the only world and steps it;
+-- Sessions over rednet protocol pine-face-v2 (v2 adds arenas and strafing). The host owns the only world and steps it;
 -- clients send held-key masks and draw the host's snapshots. Seat 1 is always the host.
 -- `rn` is the rednet API (or a test double) and `now` returns milliseconds.
 local world=require("lib.world")
 local bot=require("lib.bot")
-local net={PROTOCOL="pine-face-v1",TIMEOUT=3000,KEEPALIVE=500}
+local net={PROTOCOL="pine-face-v2",TIMEOUT=3000,KEEPALIVE=500}
 local function openModems(rn,find)
   local any=false
   if not rn then return false end
@@ -21,7 +21,8 @@ local Host={};Host.__index=Host
 function net.host(opts)
   opts=opts or {}
   local self=setmetatable({rn=opts.rn,now=opts.now or function() return os.epoch("utc") end,
-    phase="lobby",seed=opts.seed or 1,seats={},message="",role="host",mySeat=1},Host)
+    phase="lobby",seed=opts.seed or 1,seats={},message="",role="host",mySeat=1,
+    arena=world.arenaIndex(opts.arena)},Host)
   self.seats[1]={kind="H",name=opts.name or "HOST",isLocal=true}
   for i=2,world.SEATS do self.seats[i]={kind="B",name="BOT"} end
   if not opts.solo and self.rn and openModems(self.rn,opts.find or defaultFind) then
@@ -45,7 +46,7 @@ function Host:remotes()
 end
 function Host:lobbyMsg()
   local n,k=self:names()
-  return {t="lobby",n=n,k=k,ph=self.phase}
+  return {t="lobby",n=n,k=k,ph=self.phase,a=self.arena}
 end
 function Host:announce(msg)
   for _,r in ipairs(self:remotes()) do self:send(r.id,msg) end
@@ -77,7 +78,10 @@ function Host:handle(sender,msg,protocol)
   local seat,s=seatFor(self,sender)
   if not seat or s.kind~="R" then return false end
   s.last=now
-  if msg.t=="in" then s.mask=tonumber(msg.mask) or 0
+  if msg.t=="in" then
+    s.mask=tonumber(msg.mask) or 0
+    -- Latch fire: a shot pressed and released between two ticks still goes off.
+    if world.bit(s.mask,world.FIRE) then s.fire=true end
   elseif msg.t=="leave" then self:drop(seat,s.name.." left; a bot takes P"..seat..".") end
   return true
 end
@@ -93,9 +97,17 @@ function Host:checkTimeouts()
     if s.kind=="R" and now-s.last>net.TIMEOUT then self:drop(i,"P"..i.." timed out; a bot takes over.") end
   end
 end
+-- Pick the next arena (lobby or results screen only).
+function Host:nextArena()
+  if self.phase=="play" then return false end
+  self.arena=self.arena%#world.arenas+1
+  self.message="Arena: "..world.arenas[self.arena].name.."."
+  self:announce(self:lobbyMsg())
+  return true
+end
 function Host:start()
   self.seed=self.seed+1
-  self.state=world.new(self.seed)
+  self.state=world.new(self.seed,self.arena)
   for i,s in ipairs(self.seats) do s.bot=nil;s.mask=0 end
   self.phase="play";self.message=""
   self:announce({t="start"})
@@ -122,7 +134,10 @@ function Host:tick(localMask)
   local inputs={}
   for i,s in ipairs(self.seats) do
     if s.isLocal then inputs[i]=localMask or 0
-    elseif s.kind=="R" then inputs[i]=s.mask or 0
+    elseif s.kind=="R" then
+      local m=s.mask or 0
+      if s.fire and not world.bit(m,world.FIRE) then m=m+world.FIRE end
+      inputs[i]=m;s.fire=nil
     else
       s.bot=s.bot or bot.new(self.seed*10+i)
       inputs[i]=s.bot:input(self.state,i)
@@ -136,7 +151,7 @@ end
 function Host:view()
   local n,k=self:names()
   return {role="host",phase=self.phase,state=self.state,mySeat=1,names=n,kinds=k,
-    message=self.message,online=self.online}
+    message=self.message,online=self.online,arena=self.arena}
 end
 function Host:close()
   if self.online then
@@ -173,7 +188,7 @@ function Client:handle(sender,msg,protocol)
   self.lastHeard=self.now()
   if msg.t=="seat" then self.mySeat=msg.seat;if self.phase=="joining" then self.phase="lobby" end
     self.message="You are P"..msg.seat..". Waiting for the host to start."
-  elseif msg.t=="lobby" then self.names=msg.n;self.kinds=msg.k
+  elseif msg.t=="lobby" then self.names=msg.n;self.kinds=msg.k;self.arena=msg.a or self.arena
   elseif msg.t=="full" then self.phase="lost";self.message="That game is full."
   elseif msg.t=="start" then self.phase="play";self.message=""
   elseif msg.t=="end" then self.phase="lost";self.message="The host closed the game."
@@ -200,7 +215,8 @@ function Client:tick(mask)
 end
 function Client:view()
   return {role="client",phase=self.phase,state=self.state,mySeat=self.mySeat,names=self.names or {},
-    kinds=self.kinds or "",message=self.message,online=self.online,hostId=self.hostId}
+    kinds=self.kinds or "",message=self.message,online=self.online,hostId=self.hostId,
+    arena=self.arena or (self.state and self.state.arena)}
 end
 function Client:close()
   if self.online and self.hostId and self.phase~="lost" then
