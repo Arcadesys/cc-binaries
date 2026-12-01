@@ -27,36 +27,60 @@ local function snapshot(state)
   return {x=p.x,z=p.z,hp=p.hp,potions=p.potions,gold=p.gold,floor=state.floor,
     kills=state.kills,foes=foes}
 end
--- The world is pure, so sound is read off what a turn changed. The player's own result
--- sounds at once; the monsters' reply (damage, Warden telegraphs) lands just after.
 -- Iron prize when a game ends (options.prize from the entry script; casino/prizes.lua).
 function App:award(value)
   if not self.options.prize then return end
   local ok, iron, message = pcall(self.options.prize, value)
   if ok and message then return message, iron end
 end
+local STEPS={"step","step_moss","step_gravel","step_sculk"}
+local DAMAGE={"spike","arrow","explode","boom","slam"}
+-- The world lists what happened this turn in state.events. The player's own result sounds
+-- at once; the dungeon's reply (traps, arrows, blasts, Warden telegraphs) lands just after,
+-- each a little later than the one before so the speaker plays them one by one.
 function App:hear(before,action,consumed)
   local state,sound=self.state,self.sound
   local now=snapshot(state)
-  if now.floor~=before.floor then sound:play("descend")
-  elseif state.phase=="won" then sound:play("win")
-  elseif not consumed then sound:play("blocked")
-  elseif now.kills>before.kills then sound:play(state.message:find("Warden falls",1,true) and "champion" or "kill")
-  elseif now.foes<before.foes then sound:play("hit")
-  elseif action=="attack" then sound:play("whiff")
-  elseif action=="turn_left" or action=="turn_right" then sound:play("turn")
-  elseif now.hp>before.hp and now.potions<before.potions then sound:play("heal")
-  elseif now.x~=before.x or now.z~=before.z then
-    sound:play("step")
-    if now.gold>before.gold then sound:play("coin",120) elseif now.potions>before.potions then sound:play("steak",120) end
+  local events={}
+  for _,e in ipairs(state.events or {}) do events[e]=true end
+  local function killed(kind) return events["kill:"..kind] end
+  if now.floor~=before.floor then sound:play("descend");return
+  elseif state.phase=="won" then sound:play("win");return
+  elseif not consumed then sound:play(events.locked and "locked" or "blocked");return
+  elseif killed("W") then sound:play("champion")
+  elseif killed("k") then sound:play("kill_k")
+  elseif killed("c") then sound:play("kill_c")
+  elseif killed("z") then sound:play("kill")
+  elseif events["hit:W"] then sound:play("hit_W")
+  elseif events["hit:k"] then sound:play("hit_k")
+  elseif events["hit:c"] then sound:play("hit_c")
+  elseif events["hit:z"] then sound:play("hit")
+  elseif events.whiff then sound:play("whiff")
+  elseif events.door then sound:play("door")
+  elseif events.vault then sound:play("vault")
+  elseif events.chest then sound:play("chest")
+  elseif events.turn then sound:play("turn")
+  elseif events.heal then sound:play("heal")
+  elseif events.step then
+    sound:play(STEPS[state.floor] or "step")
+    for _,pickup in ipairs({"coin","steak","key","apple"}) do
+      if events[pickup] then sound:play(pickup,120) end
+    end
   end
-  if now.floor~=before.floor or not consumed then return end
-  local message=state.message
-  if message:find("SONIC BOOM",1,true) then sound:play("boom",180)
-  elseif now.hp<before.hp then sound:play("hurt",180) end
-  if message:find("CHARGES",1,true) then sound:play("warn",360) end
-  if message:find("roars",1,true) then sound:play("roar",360) end
-  if state.phase=="lost" then sound:play("lose",600) end
+  local at=180
+  local function later(cue) sound:play(cue,at);at=at+260 end
+  for _,kind in ipairs({"z","k","W"}) do if events["alert:"..kind] then later("alert_"..kind) end end
+  if events.hiss then later("hiss") end
+  if events.fizzle then later("fizzle") end
+  if events.boom_miss then later("boom_miss") end
+  local loud=false
+  for _,e in ipairs(DAMAGE) do if events[e] then later(e);loud=true end end
+  if events.hurt and not loud then later("hurt") end
+  if events.charge then later("warn") end
+  if events.roar then later("roar") end
+  if state.phase=="lost" then later("lose")
+  elseif events.hurt and now.hp<=3 then later("heartbeat")
+  elseif events.clank then later("clank") end
 end
 function App:action(action)
   if not action then return false end
