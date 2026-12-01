@@ -59,7 +59,11 @@ local function writeStartup(state)
  end
  if fs.exists('/startup.lua') and not ours() then fs.delete('/startup.lua.bak'); fs.move('/startup.lua','/startup.lua.bak'); say('Kept your old startup as /startup.lua.bak',colors.lightGray) end
  local run={('%q'):format(p.entry)}
- if state.monitor and p.monitor~=false then run[#run+1]=('%q'):format('--monitor'); run[#run+1]=('%q'):format(state.monitor) end
+ -- A game at boot is a cabinet: it starts in attract mode (attract.lua), which plays a
+ -- silent demo until someone taps, then the game.
+ local cabinet=p.kind=='game' and fs.exists(fs.combine(o.dir,'attract.lua'))
+ if cabinet then run={('%q'):format('attract.lua'),('%q'):format(state.boot)} end
+ if state.monitor and (p.monitor~=false or cabinet) then run[#run+1]=('%q'):format('--monitor'); run[#run+1]=('%q'):format(state.monitor) end
  local s=fs.open('/startup.lua','w')
  s.write(MARKER..'\n-- Change with "get boot <program|off>" in '..o.dir..', or from the Pine Arcade menu.\n')
  s.write(('shell.setDir(%q)\nshell.run(%s)\n'):format(o.dir,table.concat(run,', ')))

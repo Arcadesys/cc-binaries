@@ -19,6 +19,750 @@ end
 print('Installing Arcade OS...')
 
 
+writeFile('attract/app.lua', [[
+-- Attract mode: one game on one cabinet. While nobody plays, the screen loops the game's
+-- title card and a demo of the game playing itself, with TOUCH TO PLAY along the bottom,
+-- all of it silent (Austen: no sound at all until someone taps). A tap, click or key
+-- starts the real game under Pine Arcade's exit guard: the X in the top-right corner
+-- leaves it, and so does nobody touching it for a while (attract.idle seconds, with a
+-- countdown first). Then the cabinet goes back to attract mode.
+--
+-- Settings (set NAME VALUE in the shell):
+--   attract.idle   seconds without input before a game goes back to attract (90)
+--   attract.demo   seconds of demo between title cards (45)
+--   attract.title  seconds the title card shows (8)
+local harness=require('attract.harness')
+local exit=require('pinearcade.exit')
+local M={}
+local STATE='.get.json'
+-- Games attract mode knows when no .get.json says otherwise (a copy of the repository).
+M.games={
+ pineball={title='Pine Ball',entry='pine-ball/ball.lua',description='Baseball against the CPU or a two-player duel'},
+ pinelinks={title='Pine Links',entry='pine-links/golf.lua',description='Mini golf: a par 3 with a swing meter'},
+ pinelanes={title='Pine Lanes',entry='pine-lanes/bowl.lua',description='Ten-frame bowling for one to four players'},
+ pinedungeon={title='Pine Dungeon',entry='pine-dungeon/dungeon.lua',description='First-person dungeon crawler with a map'},
+ pineface={title='Pine Face',entry='pine-face/face.lua',description='Smiley tag for four players'},
+ pineslots={title='Pine Slots',entry='pineslots.lua',description='Pull the arm and line up the reels'},
+ pinejack={title='Pine Jack',entry='pinejack.lua',description='Blackjack against the house'},
+ pinebox={title='Pine Shut the Box',entry='pinebox.lua',description='Roll the dice and shut the tiles'},
+ race={title='Pine Grand Prix',entry='race.lua',description='Four cars, one winner',monitor=false},
+ wordle={title='Daily Wordle',entry='wordle.lua',description="Guess the day's Minecraft word in six tries"},
+}
+-- Furball games need this much screen for their demo; smaller cabinets show the title card.
+M.minimum={pineball={39,19},pinelinks={39,19},pinelanes={39,19},pinedungeon={39,19},pineface={39,19}}
+local function readJSON(path)
+ if not fs.exists(path) then return nil end
+ local f=fs.open(path,'r'); local v=textutils.unserializeJSON(f.readAll()); f.close(); return v
+end
+-- The game named name as installed in dir: {name, title, entry, description, monitor}.
+function M.item(dir,name)
+ local state=readJSON(fs.combine(dir,STATE))
+ local p=state and state.catalog and state.catalog[name] or M.games[name]
+ if not p then return nil end
+ return {name=name,title=p.title,entry=p.entry,description=p.description,monitor=p.monitor}
+end
+local function setting(name,default)
+ if settings and settings.get then local v=tonumber(settings.get(name)); if v then return v end end
+ return default
+end
+local function log(text)
+ local ok=pcall(function()
+  local f=fs.open('/attract.log','a'); if not f then return end
+  f.writeLine(os.date and os.date('!%Y-%m-%d %H:%M:%S') or ''); f.writeLine(tostring(text)); f.close()
+ end)
+ return ok
+end
+-- opts: dir (install folder), game (name), target, args (as given), clock(), pull(),
+--   launch(item, gameArgs) (default: shell.run the entry), idle, demo, title (seconds)
+function M.run(opts)
+ local dir=opts.dir or ''
+ local name=opts.game
+ if not name or name=='' then
+  print('Usage: attract <game> [--terminal | --monitor NAME]')
+  print('Games: pineball pinelinks pinelanes pinedungeon pineface pineslots pinejack pinebox race wordle')
+  return
+ end
+ local item=assert(M.item(dir,name),'No game called '..name..' here. Install it first (get '..name..').')
+ local t=opts.target
+ local args=opts.args or {}
+ local clock=opts.clock or function() return os.epoch('utc')/1000 end
+ local pull=opts.pull or os.pullEventRaw
+ local monitorName
+ for i,a in ipairs(args) do if a=='--monitor' then monitorName=args[i+1] end end
+ if not monitorName and peripheral.getName then local ok,n=pcall(peripheral.getName,t); if ok then monitorName=n end end
+ local idle=opts.idle or setting('attract.idle',90)
+ local demoSecs=opts.demo or setting('attract.demo',45)
+ local titleSecs=opts.title or setting('attract.title',8)
+ local found,spec=pcall(require,'attract.demos.'..name)
+ if not found or type(spec)~='table' then spec=nil end
+ local launch=opts.launch or function(it,gameArgs)
+  local path='/'..fs.combine(dir,it.entry)
+  if not fs.exists(path) then return false,'NOT INSTALLED' end
+  return shell.run(path,table.unpack(gameArgs))
+ end
+ local palette=require('casino.palette')
+ local restore=require('derby.palette').save(t)
+ local function fits()
+  local m=M.minimum[name]; if not m then return true end
+  local w,h=t.getSize(); return w>=m[1] and h>=m[2]
+ end
+ -- Title card until a player arrives or its time is up: 'play', 'done' or 'stop'.
+ local function titleCard()
+  palette.apply(t)
+  t.setBackgroundColor(colors.black); t.clear()
+  local card=require('attract.title').new(t,item)
+  local stop=clock()+titleSecs
+  local timer=os.startTimer(0)
+  while true do
+   local ev=table.pack(pull())
+   if ev[1]=='terminate' then return 'stop' end
+   if harness.isPlayer(ev,monitorName,spec and spec.redstone) then return 'play' end
+   if ev[1]=='timer' and ev[2]==timer then
+    local now=clock()
+    if now>=stop and spec and fits() then return 'done' end
+    card:draw(now)
+    timer=os.startTimer(.1)
+   elseif ev[1]=='monitor_resize' or ev[1]=='term_resize' then card=require('attract.title').new(t,item) end
+  end
+ end
+ local function play()
+  restore()
+  t.setBackgroundColor(colors.black); t.setTextColor(colors.white); t.clear(); t.setCursorPos(1,1)
+  local gameArgs={}
+  if item.monitor~=false then
+   for i,a in ipairs(args) do
+    if a=='--terminal' then gameArgs[#gameArgs+1]=a
+    elseif a=='--monitor' then gameArgs[#gameArgs+1]=a; gameArgs[#gameArgs+1]=args[i+1] end
+   end
+  end
+  local ok,problem=exit.run(function() return launch(item,gameArgs) end,
+   {title=item.title,monitor=monitorName~=nil and item.monitor~=false,idle=idle,clock=clock})
+  if not ok and not problem then
+   -- A crash: leave what it printed up for a few seconds (or until a tap), then carry on.
+   local w,h=term.getSize()
+   term.setCursorPos(1,h); term.setBackgroundColor(colors.yellow); term.setTextColor(colors.black)
+   term.write(('BACK TO THE TITLE IN A MOMENT'..(' '):rep(w)):sub(1,w))
+   local timer=os.startTimer(8)
+   repeat local e,a=pull() until (e=='timer' and a==timer) or e=='key' or e=='mouse_click' or e=='monitor_touch' or e=='terminate'
+  end
+ end
+ local broken=false
+ local ok,err=pcall(function()
+  while true do
+   local r=titleCard()
+   if r=='done' and not broken then
+    restore()
+    local why
+    r,why=harness.demo(spec,{target=t,seconds=demoSecs,monitorName=monitorName,clock=clock,pull=pull,
+     ctx={dir=dir,title=item.title}})
+    if why then broken=true; log('Demo for '..name..' stopped: '..tostring(why)) end
+   end
+   if r=='stop' then return end
+   if r=='play' then play() end
+  end
+ end)
+ restore()
+ t.setBackgroundColor(colors.black); t.setTextColor(colors.white); t.clear(); t.setCursorPos(1,1)
+ if not ok then error(err,0) end
+end
+return M
+]])
+
+writeFile('attract/demos/pineball.lua', [[
+-- Pine Ball attract demo: a game against the CPU where the bot swings at most pitches,
+-- sometimes early, sometimes late, and lets a few go by.
+local pine=require('attract.pine')
+local M={}
+function M.run(ctx)
+ pine.run(ctx,{folder='pine-ball',options={mode='cpu',innings=3},
+  step=function(app,dt) app:advance(dt*1000) end,
+  brain=function(app,now,m,req)
+   local phase=app.phase
+   local waited=pine.waited(m,phase,now)
+   if phase=='SETUP' then if waited>1.5 then app:action('start') end
+   elseif phase=='INTRO' then if waited>1.5 then app:action('swing') end
+   elseif phase=='FINAL' then if waited>6 then app:action('restart') end
+   elseif (phase=='WINDUP' or phase=='PITCH') and app.pitch and not app.swing then
+    if m.pitch~=app.pitch then
+     m.pitch=app.pitch; m.take=math.random()<.2
+     -- Timing off by up to 90 ms either way: perfect, good, weak or a miss.
+     m.off=(math.random()*2-1)*90
+    end
+    local drive=req('lib.baseball').SWING_DRIVE_MS or 0
+    if not m.take and app.clock>=app.pitch.arrivesAt-drive+m.off then app:action('swing') end
+   end
+  end})
+end
+return M
+]])
+
+writeFile('attract/demos/pinebox.lua', [[
+-- Pine Shut the Box attract demo: a practice round (free play wallet) where the bot rolls
+-- and takes the game's suggested tiles.
+local M={}
+function M.run(ctx)
+ require('pinebox.game').run({target=ctx.target,wallet=require('casino.wallet').exhibition('PINE SHUT THE BOX'),
+  sound=ctx.silent,voice=ctx.quiet,button=function() end})
+end
+-- START, ROLL and TAKE by their hotkeys, and the middle button for whatever else is asked.
+local STEPS={keys.s,keys.r,keys.t,keys.up}
+function M.bot(ctx,now)
+ ctx.next=ctx.next or now+1.5
+ if now<ctx.next then return end
+ ctx.next=now+1.3+math.random()*.5
+ ctx.step=(ctx.step or 0)%#STEPS+1
+ return {{'key',STEPS[ctx.step],false}}
+end
+return M
+]])
+
+writeFile('attract/demos/pinedungeon.lua', [[
+-- Pine Dungeon attract demo: the bot wanders the dungeon, fights what it meets and drinks
+-- a potion when it is hurt. Only the player's own actions are used (forward, turn_left,
+-- turn_right, attack, heal, new), so the demo keeps working as the dungeon changes.
+local pine=require('attract.pine')
+local M={}
+function M.run(ctx)
+ pine.run(ctx,{folder='pine-dungeon',frame=.45,
+  brain=function(app,now,m)
+   local state=app.state
+   local playing=state.phase=='play' and not app.overlay
+   if not playing then
+    m.over=m.over or now
+    if now-m.over>5 then m.over=nil; app.overlay=nil; app:action('new') end
+    return
+   end
+   m.over=nil
+   local p=state.player or {}
+   if p.hp and p.maxHp and p.hp<p.maxHp*.4 and (p.potions or 0)>0 and math.random()<.5 then app:action('heal'); return end
+   local x,z,hp=p.x,p.z,p.hp
+   local r=math.random()
+   if m.blocked or r<.12 then
+    app:action(math.random()<.5 and 'turn_left' or 'turn_right'); m.blocked=false
+   elseif r<.22 then app:action('attack')
+   else
+    app:action('forward')
+    -- Didn't move (a wall or a monster): fight once, then turn next time.
+    if p.x==x and p.z==z and hp==p.hp then app:action('attack'); m.blocked=true end
+   end
+  end})
+end
+return M
+]])
+
+writeFile('attract/demos/pineface.lua', [[
+-- Pine Face attract demo: a solo match, with the game's own bot driving seat 1 too, so four
+-- bots chase each other round the arena. No network: the demo never shows up on other
+-- cabinets as a lobby.
+local pine=require('attract.pine')
+local M={}
+local noop=function() end
+local offline={open=noop,close=noop,isOpen=function() return false end,broadcast=noop,send=noop,
+ receive=function() return nil end,host=noop,unhost=noop,lookup=function() return nil end}
+function M.run(ctx)
+ pine.run(ctx,{folder='pine-face',frame=.1,
+  options=function(c) return {solo=true,rednet=offline,now=function() return c.clock()*1000 end} end,
+  setup=function(app,req)
+   local driver=req('lib.bot').new(math.random(1,9999))
+   app.mask=function(self)
+    local s=self.session
+    return s.state and driver:input(s.state,1) or 0
+   end
+  end,
+  step=function(app,dt,now) app:update(now*1000) end,
+  brain=function(app,now,m)
+   local phase=app.session.phase
+   local waited=pine.waited(m,phase,now)
+   if (phase=='lobby' and waited>1.5) or (phase=='over' and waited>6) then app:command('start') end
+  end})
+end
+return M
+]])
+
+writeFile('attract/demos/pinejack.lua', [[
+-- Pine Jack attract demo: practice blackjack (free play wallet, nothing is staked) where the
+-- bot deals, hits about half the time and otherwise stands.
+local M={}
+function M.run(ctx)
+ require('pinejack.game').run({target=ctx.target,wallet=require('casino.wallet').exhibition('PINE JACK'),
+  sound=ctx.silent,voice=ctx.quiet,button=function() end})
+end
+-- Every 1.2 to 1.8 seconds: maybe HIT (H), then the middle button (DEAL, or STAND).
+function M.bot(ctx,now)
+ ctx.next=ctx.next or now+1.5
+ if now<ctx.next then return end
+ ctx.next=now+1.2+math.random()*.6
+ if math.random()<.45 then return {{'key',keys.h,false}} end
+ return {{'key',keys.up,false}}
+end
+return M
+]])
+
+writeFile('attract/demos/pinelanes.lua', [[
+-- Pine Lanes attract demo: one bowler who picks a mascot, nudges the throw a little each
+-- time and bowls the frames out.
+local pine=require('attract.pine')
+local M={}
+local function set(app,name,fx) app:action('select_'..name); app:action(('set@%.3f'):format(fx)) end
+function M.run(ctx)
+ pine.run(ctx,{folder='pine-lanes',
+  step=function(app,dt) app:tick(dt) end,
+  brain=function(app,now,m)
+   local phase=app.phase
+   local waited=pine.waited(m,phase,now)
+   if phase=='SETUP' then if waited>1.5 then app:action('start') end
+   elseif phase=='MASCOTS' then
+    if waited>.8 and not m.picked then m.picked=true; for _=1,math.random(0,3) do app:action('mascot_next') end end
+    if waited>2 then app:action('mascot_confirm'); m.picked=nil end
+   elseif phase=='AIM' then
+    if waited>.8 and not m.set then
+     m.set=true
+     set(app,'position',.4+math.random()*.2); set(app,'aim',.45+math.random()*.1)
+     set(app,'power',.7+math.random()*.25); set(app,'hook',.4+math.random()*.2)
+    end
+    if waited>2.2 then app:action('roll'); m.set=nil end
+   elseif phase=='RESULT' then if waited>2 then app:action('continue') end
+   elseif phase=='FINAL' then if waited>6 then app:action('restart') end end
+  end})
+end
+return M
+]])
+
+writeFile('attract/demos/pinelinks.lua', [[
+-- Pine Links attract demo: the bot takes the game's own suggested shot each time, with a
+-- little wobble in aim and power, and plays the hole out.
+local pine=require('attract.pine')
+local M={}
+function M.run(ctx)
+ pine.run(ctx,{folder='pine-links',
+  step=function(app,dt) app:tick(dt) end,
+  brain=function(app,now,m)
+   local phase=app.phase
+   local waited=pine.waited(m,phase,now)
+   if phase=='TITLE' then if waited>1.5 then app:action('start') end
+   elseif phase=='SCORECARD' then if waited>6 then app:action('start') end
+   elseif phase=='AIM' and waited>2.2 then
+    app.aim=(app.aim+(math.random()-.5)*6+540)%360-180
+    app.power=math.max(1,math.min(100,app.power*(.9+math.random()*.2)))
+    app:updateForecast()
+    app:action('swing')
+   end
+  end})
+end
+return M
+]])
+
+writeFile('attract/demos/pineslots.lua', [[
+-- Pine Slots attract demo: practice spins (free play wallet), sometimes at max bet.
+local M={}
+M.redstone=true -- the pull arm is a player too
+local KEYS
+function M.run(ctx)
+ KEYS={[keys.space]='arm',[keys.two]='max',[keys.one]='bet'}
+ require('pineslots.machine').run({target=ctx.target,wallet=require('casino.wallet').exhibition('PINE SLOTS'),
+  sound=ctx.silent,voice=ctx.quiet,
+  -- Only the bot's keys: the real pull arm and buttons end the demo instead.
+  controls={poll=function() return {} end,key=function(_,k) return KEYS[k] end}})
+end
+function M.bot(ctx,now)
+ ctx.next=ctx.next or now+1.5
+ if now<ctx.next then return end
+ ctx.next=now+4+math.random()*1.5
+ if math.random()<.25 then return {{'key',keys.two,false},{'key',keys.space,false}} end
+ return {{'key',keys.space,false}}
+end
+return M
+]])
+
+writeFile('attract/demos/race.lua', [[
+-- Pine Grand Prix attract demo: the practice races the race wall runs with no house, on
+-- this screen, with the cars' engines and the announcer kept quiet.
+local M={}
+function M.run(ctx)
+ require('derby.app').display(nil,ctx.target,true)
+end
+return M
+]])
+
+writeFile('attract/demos/wordle.lua', [[
+-- Daily Wordle attract demo: never today's word. The demo plays an earlier day's puzzle and
+-- solves it in four or five guesses, so passers-by see the tiles flip without a spoiler.
+local M={}
+local DAY=86400000
+-- An earlier day's puzzle (never today's or a coming day's word): its date in UTC
+-- milliseconds, its word, the list and today's word.
+local function playDay()
+ local rules=require('wordle.rules')
+ local list=rules.words
+ local todayPuzzle=rules.daily(os.epoch('utc'))
+ local today=todayPuzzle.word
+ -- Days already played: puzzles 1 .. number-1 (the list repeats once it runs out).
+ local past=math.min(#list,todayPuzzle.number-1)
+ local pick
+ for _=1,20 do
+  pick=past>=1 and list[math.random(1,past)] or list[#list]
+  if pick[2]~=today then break end
+ end
+ return rules.dayOf(pick[1])*DAY,pick[2],list,today
+end
+function M.run(ctx)
+ local ms,word,list,today=playDay()
+ local guesses={}
+ local pool=require('wordle.guesses'):gsub('[^%u]','')
+ local count=math.random(3,4)
+ while #guesses<count do
+  -- Wrong guesses come from the accepted-guess list, not from the answers.
+  local i=math.random(0,math.floor(#pool/5)-1)
+  local w=pool:sub(i*5+1,i*5+5)
+  if w:match('^%u%u%u%u%u$') and w~=word and w~=today then guesses[#guesses+1]=w end
+ end
+ guesses[#guesses+1]=word
+ ctx.typing=table.concat(guesses,'\n')..'\n'
+ require('wordle.app').run({target=ctx.target,args={},now=function() return ms end,
+  sound=ctx.silent,voice=ctx.quiet,button=function() end})
+end
+-- One letter every .3 seconds, ENTER after each word, then a pause while it flips.
+function M.bot(ctx,now)
+ if not ctx.typing then return end
+ ctx.next=ctx.next or now+1.5
+ if now<ctx.next then return end
+ ctx.at=(ctx.at or 0)+1
+ local c=ctx.typing:sub(ctx.at,ctx.at)
+ if c=='' then ctx.typing=nil; return end
+ if c=='\n' then ctx.next=now+3; return {{'key',keys.enter,false}} end
+ ctx.next=now+.3
+ return {{'char',c:lower()}}
+end
+return M
+]])
+
+writeFile('attract/harness.lua', [[
+-- Runs one game's demo for attract mode: the game plays itself on the screen while a
+-- TOUCH TO PLAY band stays on top. The demo is silent and leaves no trace:
+--  * speakers are hidden from it (Austen: attract mode makes no sound until someone taps),
+--  * files it opens to write go nowhere, and it can't delete, move or copy files,
+--  * real input never reaches it: a tap, click or key ends the demo instead.
+-- Those swaps are made only while the demo itself is running, and put back at once.
+--
+-- A demo spec (attract/demos/<game>.lua) is a table:
+--   run(ctx)        plays the game on ctx.target until the demo is stopped
+--   bot(ctx, now)   optional: events to feed the game this tenth of a second (a list of
+--                   {'key', keys.up} style tables); the game sees them as real input
+--   redstone        true when a redstone change (a pull arm) counts as a player
+local exit=require('pinearcade.exit')
+local M={}
+M.BANNER='TOUCH TO PLAY'
+local noop=function() end
+-- Events that mean a person is here.
+function M.isPlayer(ev,monitorName,redstone)
+ local e=ev[1]
+ if e=='monitor_touch' then return monitorName==nil or ev[2]==monitorName end
+ if e=='mouse_click' or e=='key' or e=='char' or e=='paste' then return true end
+ if e=='redstone' then return redstone==true end
+ return false
+end
+local function isType(name,kind)
+ if peripheral.hasType then return peripheral.hasType(name,kind) end
+ return peripheral.getType(name)==kind
+end
+-- A quiet stand-in for casino.sound and the casino host.
+M.silent={play=noop,tick=noop,event=noop,stop=noop}
+M.quiet={say=noop,event=noop,tick=noop,preload=noop,stop=noop,on=false}
+local nullFile={write=noop,writeLine=noop,flush=noop,close=noop,seek=function() return 0 end}
+-- Returns swap(on): hide speakers and file changes while on.
+function M.sandbox()
+ local real={open=fs.open,delete=fs.delete,move=fs.move,copy=fs.copy,makeDir=fs.makeDir,
+  find=peripheral.find,wrap=peripheral.wrap,getNames=peripheral.getNames,isPresent=peripheral.isPresent}
+ local fake={
+  open=function(path,mode)
+   if type(mode)=='string' and (mode:find('w',1,true) or mode:find('a',1,true)) then return nullFile end
+   return real.open(path,mode)
+  end,
+  delete=noop,move=noop,copy=noop,makeDir=noop,
+  find=function(kind,filter) if kind=='speaker' then return end return real.find(kind,filter) end,
+  wrap=function(name) if name and isType(name,'speaker') then return nil end return real.wrap(name) end,
+  getNames=function()
+   local out={}
+   for _,n in ipairs(real.getNames()) do if not isType(n,'speaker') then out[#out+1]=n end end
+   return out
+  end,
+  isPresent=function(name) if name and real.isPresent(name) and isType(name,'speaker') then return false end return real.isPresent(name) end,
+ }
+ return function(on)
+  local set=on and fake or real
+  fs.open,fs.delete,fs.move,fs.copy,fs.makeDir=set.open,set.delete,set.move,set.copy,set.makeDir
+  peripheral.find,peripheral.wrap,peripheral.getNames,peripheral.isPresent=set.find,set.wrap,set.getNames,set.isPresent
+ end
+end
+-- Rows the band takes: 1 on small screens, 3 when there's room, 4 (big letters) on big ones.
+function M.bandRows(w,h)
+ if h>=30 and w>=40 then return 4 end
+ if h>=24 then return 3 end
+ return 1
+end
+-- Draw the band on t with the screen's lightest colour behind its darkest, leaving the
+-- cursor and colours as they were.
+function M.band(t,text,light,dark)
+ if not light then light,dark=exit.contrast(t) end
+ local w,h=t.getSize()
+ local rows=M.bandRows(w,h)
+ local cx,cy=t.getCursorPos()
+ local fg,bg=t.getTextColor(),t.getBackgroundColor()
+ t.setBackgroundColor(light); t.setTextColor(dark)
+ local y1=h-rows+1
+ local big=rows==4 and require('casino.bigtext')
+ local bw=big and big.width(text)
+ for y=y1,h do t.setCursorPos(1,y); t.write((' '):rep(w)) end
+ if bw and bw<=w then
+  big.draw(t,math.floor((w-bw)/2)+1,y1+1,text,dark,light)
+ else
+  local line=text
+  if #line>w then line=line:sub(1,w) end
+  t.setCursorPos(math.floor((w-#line)/2)+1,y1+math.floor((rows-1)/2)); t.write(line)
+ end
+ t.setCursorPos(cx,cy); t.setTextColor(fg); t.setBackgroundColor(bg)
+end
+-- A stand-in for screen t that puts the band back after any draw that could cover it.
+function M.banded(t,text)
+ local p={}
+ for k,v in pairs(t) do p[k]=v end
+ local light,dark=exit.contrast(t)
+ local function stamp() M.band(t,text,light,dark) end
+ local function low()
+  local w,h=t.getSize(); local _,y=t.getCursorPos()
+  return y>h-M.bandRows(w,h)
+ end
+ for _,k in ipairs({'write','blit','clearLine'}) do
+  if t[k] then local fn=t[k]; p[k]=function(...) local hit=low(); local r=table.pack(fn(...)); if hit then stamp() end; return table.unpack(r,1,r.n) end end
+ end
+ for _,k in ipairs({'clear','scroll','setTextScale'}) do
+  if t[k] then local fn=t[k]; p[k]=function(...) local r=table.pack(fn(...)); stamp(); return table.unpack(r,1,r.n) end end
+ end
+ for _,k in ipairs({'setPaletteColor','setPaletteColour'}) do
+  if t[k] then local fn=t[k]; p[k]=function(...) fn(...); light,dark=exit.contrast(t); stamp() end end
+ end
+ p.stamp=stamp
+ local mt=getmetatable(t)
+ if type(mt)=='table' then setmetatable(p,mt) end
+ return p
+end
+local function savePalette(t)
+ if not t.getPaletteColor then return noop end
+ local p={}
+ for i=0,15 do p[i]={t.getPaletteColor(2^i)} end
+ return function() for i=0,15 do t.setPaletteColor(2^i,table.unpack(p[i])) end end
+end
+-- Run spec's demo on opts.target for opts.seconds.
+-- opts: target, seconds, monitorName, banner, clock() (seconds), pull() (os.pullEventRaw),
+--   ctx (extra fields for the demo: require for a furball game, title, ...)
+-- Returns 'play' (a person touched it), 'done' (time up, or the demo ended), 'stop'
+-- (Ctrl+T), and the demo's error when it crashed.
+function M.demo(spec,opts)
+ local t=opts.target
+ local clock=opts.clock or function() return os.epoch('utc')/1000 end
+ local pull=opts.pull or os.pullEventRaw
+ local screen=M.banded(t,opts.banner or M.BANNER)
+ local ctx={target=screen,clock=clock,silent=M.silent,quiet=M.quiet,random=math.random,cleanups={}}
+ for k,v in pairs(opts.ctx or {}) do ctx[k]=v end
+ function ctx.cleanup(fn) ctx.cleanups[#ctx.cleanups+1]=fn end
+ local scale; if t.getTextScale then local ok,v=pcall(t.getTextScale); if ok then scale=v end end
+ local restorePalette=savePalette(t)
+ local home=term.current()
+ local swap=M.sandbox()
+ local co=coroutine.create(function() term.redirect(screen); return spec.run(ctx) end)
+ local filter,result,problem
+ local function resume(...)
+  swap(true)
+  local r=table.pack(coroutine.resume(co,...))
+  swap(false)
+  if not r[1] then problem=r[2]; result='done'
+  elseif coroutine.status(co)=='dead' then result='done'
+  else filter=r[2] end
+ end
+ local deadline=clock()+(opts.seconds or 60)
+ screen.stamp()
+ resume()
+ local beat=os.startTimer(.1)
+ while not result do
+  local ev=table.pack(pull())
+  if ev[1]=='terminate' then result='stop'
+  elseif M.isPlayer(ev,opts.monitorName,spec.redstone) then result='play'
+  elseif ev[1]=='timer' and ev[2]==beat then
+   local now=clock()
+   if now>=deadline then result='done'
+   else
+    if spec.bot then
+     for _,e in ipairs(spec.bot(ctx,now) or {}) do
+      if result then break end
+      if filter==nil or filter==e[1] then resume(table.unpack(e)) end
+     end
+    end
+    beat=os.startTimer(.1)
+   end
+  elseif filter==nil or filter==ev[1] then resume(table.unpack(ev,1,ev.n)) end
+ end
+ for _,fn in ipairs(ctx.cleanups) do pcall(fn) end
+ term.redirect(home)
+ if scale then pcall(t.setTextScale,scale) end
+ pcall(restorePalette)
+ t.setBackgroundColor(colors.black); t.setTextColor(colors.white); t.clear(); t.setCursorPos(1,1)
+ return result,problem
+end
+return M
+]])
+
+writeFile('attract/pine.lua', [[
+-- Attract demos for the furball Pine3D games (pine-ball, pine-links, ...): the game's own
+-- App and renderer, with a small "brain" pressing its buttons instead of a player. The
+-- game's code is not changed; the demo only calls the same actions a player's taps make.
+local M={}
+-- The game's own require, as its entry script (e.g. pine-ball/ball.lua) builds it: its
+-- folder first, then the arcade's shared Pine3D (derby/vendor) and modules.
+function M.loader(dir,folder)
+ local base='/'..fs.combine(dir,folder)
+ local env=setmetatable({},{__index=_G})
+ env.require,env.package=require('cc.require').make(env,base)
+ env.package.path=env.package.path..';/'..fs.combine(base,'..','derby')..'/?.lua'
+ env.package.path=env.package.path..';/'..fs.combine(base,'..')..'/?.lua'
+ return env.require
+end
+-- game: {folder, options (extra App.new options, or a function(ctx, require) returning
+--   them), step(app, dt, now), brain(app, now, memory, require), frame (seconds between
+--   draws, default .1), setup(app, require, ctx)}
+function M.run(ctx,game)
+ local req=ctx.require or M.loader(ctx.dir or '',game.folder)
+ local App=req('lib.app'); local render=req('lib.render')
+ local t=ctx.target
+ local options={sound=ctx.silent,seed=math.random(1,999999)}
+ local extra=game.options
+ if type(extra)=='function' then extra=extra(ctx,req) end
+ for k,v in pairs(extra or {}) do options[k]=v end
+ local app=App.new(options)
+ term.redirect(t)
+ local r=render.new(t)
+ ctx.cleanup(function() if r.close then r:close() end end)
+ local w,h=t.getSize()
+ app.smallDisplay=w<39 or h<19; app.small=app.smallDisplay
+ if game.setup then game.setup(app,req,ctx) end
+ local memory={}
+ local last=ctx.clock()
+ local frame=game.frame or .1
+ local timer=os.startTimer(frame)
+ r:draw(app:view())
+ while true do
+  local _,id=os.pullEvent('timer')
+  if id==timer then
+   local now=ctx.clock()
+   local dt=math.min(.25,now-last); last=now
+   if game.step then game.step(app,dt,now) end
+   game.brain(app,now,memory,req)
+   r:draw(app:view())
+   if r.buttons then app.buttons=r.buttons end
+   timer=os.startTimer(frame)
+  end
+ end
+end
+-- How long the app has been in its current phase (phase read by get(app)).
+function M.waited(memory,phase,now)
+ if memory.phase~=phase then memory.phase=phase; memory.since=now end
+ return now-memory.since
+end
+return M
+]])
+
+writeFile('attract/title.lua', [[
+-- Attract mode's title card: the game's name in big letters, its Pine Arcade emblem turning
+-- on a pedestal, one line about the game, and the TOUCH TO PLAY band along the bottom.
+-- Casino palette, light text on black, nothing told by colour alone.
+local harness=require('attract.harness')
+local M={}
+local function line(t,y,text,fg,bg)
+ local w,h=t.getSize(); if y<1 or y>h then return end
+ if #text>w then text=text:sub(1,w) end
+ local pad=math.max(0,math.floor((w-#text)/2))
+ t.setCursorPos(1,y); t.setBackgroundColor(bg or colors.black); t.setTextColor(fg or colors.white)
+ t.write(((' '):rep(pad)..text..(' '):rep(w)):sub(1,w))
+end
+-- Rows of the layout for a w x h screen: title rows, 3D rows (may be 0), description row.
+function M.layout(w,h)
+ local band=harness.bandRows(w,h)
+ local big=h>=16 and 2 or 1
+ local top=1+big+1 -- a blank row, the title, a blank row under it
+ local about=h-band-1
+ local scene=about-top-2
+ if w<20 or scene<5 then scene=0 end
+ return {band=band,big=big,titleY=2,sceneY=top+1,sceneRows=scene,aboutY=about}
+end
+-- item: {name, title, description}
+function M.new(t,item)
+ local pine,mesh,emblems
+ local w,h=t.getSize()
+ local L=M.layout(w,h)
+ local f,objects
+ local function build()
+  objects=nil
+  if L.sceneRows<=0 then return end
+  pine=pine or require('derby.vendor.Pine3D'); mesh=mesh or require('casino.mesh'); emblems=emblems or require('pinearcade.emblems')
+  local old=term.redirect(t)
+  f=pine.newFrame(1,L.sceneY,w,L.sceneRows); f:setBackgroundColor(colors.black)
+  f:setFoV(w/L.sceneRows>3 and 60 or 50)
+  mesh.look(f,-6.4,2.6,0,0,1.15,0)
+  local floor={}
+  mesh.quad(floor,{-40,-.36,-40},{40,-.36,-40},{40,-.36,40},{-40,-.36,40},colors.black,{0,1,0})
+  objects={f:newObject(floor,0,0,0),f:newObject(emblems.pedestal(true),0,0,0),f:newObject(emblems.model(item.name,item.title,false),0,0,0)}
+  term.redirect(old)
+ end
+ local ok=pcall(build)
+ if not ok then objects=nil end
+ local api={}
+ function api:draw(now)
+  local ww,hh=t.getSize()
+  if ww~=w or hh~=h then w,h=ww,hh; L=M.layout(w,h); if not pcall(build) then objects=nil end end
+  local title=(item.title or item.name or 'GAME'):upper()
+  t.setBackgroundColor(colors.black)
+  for y=1,L.sceneY-1 do line(t,y,'') end
+  local big=require('casino.bigtext')
+  local bw=L.big==2 and big.width(title)
+  if bw and bw<=w then
+   big.draw(t,math.floor((w-bw)/2)+1,L.titleY,title,colors.yellow,colors.black)
+  else line(t,L.titleY,title,colors.yellow) end
+  if objects then
+   local previous=term.redirect(t)
+   objects[3]:setRot(0,now*.9,0)
+   objects[3]:setPos(0,math.sin(now*2)*.06,0)
+   f:drawObjects(objects); f:drawBuffer()
+   term.redirect(previous)
+  else
+   for y=L.sceneY,L.aboutY-1 do line(t,y,'') end
+  end
+  line(t,L.aboutY-1,'')
+  -- A description too long for the screen ends at a whole word.
+  local about=item.description or ''
+  if #about>w then about=about:sub(1,w):match('^(.*%S)%s') or about:sub(1,w) end
+  line(t,L.aboutY,about,colors.white)
+  harness.band(t,harness.BANNER)
+ end
+ return api
+end
+return M
+]])
+
+writeFile('attract.lua', [[
+-- Attract mode for an arcade cabinet: one game plays itself, silently, with TOUCH TO PLAY
+-- on screen until someone taps; then the real game starts, and comes back here when it
+-- ends or nobody has touched it for a while (set attract.idle SECONDS, 90 by default).
+-- attract <game> [--terminal | --monitor NAME]
+-- Hold Ctrl+T at the computer to leave attract mode.
+local args={...}
+local game=table.remove(args,1)
+local target
+for i,a in ipairs(args) do
+ if a=='--terminal' then target=term.current() end
+ if a=='--monitor' then target=assert(peripheral.wrap(args[i+1] or ''),'No monitor named '..tostring(args[i+1])); target.setTextScale(1) end
+end
+require('attract.app').run({dir=fs.getDir(shell.getRunningProgram()),game=game,target=target or require('derby.ui').target(),args=args})
+]])
+
 writeFile('audio.lua', [[
 -- audio.lua
 -- Simple Audio Manager for Arcade Games
@@ -4011,7 +4755,7 @@ function M.new(odds)
 end
 function M.nextRace(s,seed)
  s.raceNumber=s.raceNumber+1
- s.race={id='race-'..s.raceNumber,phase='OPEN',elapsed=0,seed=seed,tickets={},payouts=s.odds.payouts,oddsVersion=s.odds.version}
+ s.race={id='race-'..s.raceNumber,phase='OPEN',elapsed=0,seed=seed,tickets={},payouts=s.odds.payouts,places=s.odds.places,oddsVersion=s.odds.version}
 end
 function M.bet(s,q)
  -- A malformed registered-client request must not stop the host when building
@@ -4036,16 +4780,25 @@ function M.bet(s,q)
  local round=race.id..':'..q.account
  local r=ledger.apply(s,{op='reserve',id=q.id,round=round,account=q.account,stake=q.stake,maximum=math.max(q.stake,payout),game='derby',owner='host'})
  if not r.ok then return r end
- local ticket={horse=q.horse,stake=q.stake,returns=payout,round=round,transaction=q.id}
+ -- Money back for 2nd and 3rd (4th gets nothing), fixed when the ticket is sold.
+ local back=race.places and race.places[tostring(q.stake)]
+ local ticket={horse=q.horse,stake=q.stake,returns=payout,second=back and back[1] or nil,third=back and back[2] or nil,round=round,transaction=q.id}
  race.tickets[q.account]=ticket
  s.ticketReceipts[q.id]={account=q.account,race=q.race,horse=q.horse,stake=q.stake,ticket=ticket}
  return {ok=true,ticket=ticket,balance=r.balance}
+end
+-- What a ticket pays for its car's finishing place.
+function M.won(t,order)
+ if order[1]==t.horse then return t.returns end
+ if order[2]==t.horse then return t.second or 0 end
+ if order[3]==t.horse then return t.third or 0 end
+ return 0
 end
 local function settle(s,cancel)
  local race=s.race
  for account,t in pairs(race.tickets) do
   local r=ledger.apply(s,{op=cancel and 'refund' or 'settle',id=race.id..':result:'..account,round=t.round,account=account,
-   amount=not cancel and race.sim.order[1]==t.horse and t.returns or 0,owner='host'})
+   amount=not cancel and M.won(t,race.sim.order) or 0,owner='host'})
   assert(r.ok,r.error)
   t.paid=r.paid
  end
@@ -4088,7 +4841,7 @@ function M.retire(s,odds)
   assert(r.ok,r.error); t.paid=r.paid
  end
  race.sim=nil; race.phase='CANCELLED'; race.elapsed=0
- race.payouts=s.odds and s.odds.payouts or race.payouts; race.oddsVersion=s.odds and s.odds.version or race.oddsVersion
+ race.payouts=s.odds and s.odds.payouts or race.payouts; race.places=s.odds and s.odds.places or race.places; race.oddsVersion=s.odds and s.odds.version or race.oddsVersion
  return true
 end
 function M.snapshot(s,account)
@@ -4096,7 +4849,7 @@ function M.snapshot(s,account)
  if not r then return {ok=true,paused=s.paused} end
  local seconds=r.phase=='OPEN' and math.ceil((M.betting-r.elapsed)/10) or r.phase=='LOCKED' and math.ceil((50-r.elapsed)/10) or 0
  local waiting=(r.phase=='OPEN' and not next(r.tickets)) or nil
- return {ok=true,id=r.id,phase=r.phase,waiting=waiting,paused=s.paused or next(s.pending)~=nil,seconds=seconds,payouts=r.payouts,
+ return {ok=true,id=r.id,phase=r.phase,waiting=waiting,paused=s.paused or next(s.pending)~=nil,seconds=seconds,payouts=r.payouts,places=r.places,
   positions=r.sim and sim.positions(r.sim) or M.zeros(),lanes=r.sim and sim.lanesOf(r.sim) or M.grid(),tick=r.sim and r.sim.tick or 0,
   order=r.sim and r.sim.order or {},ticket=account and r.tickets[account] or nil,oddsVersion=r.oddsVersion}
 end
@@ -4372,12 +5125,14 @@ return M
 ]])
 
 writeFile('derby/odds.json', [[
-{"meanSeconds":42.8136236113,"payouts":[{"10":31,"20":62,"5":15},{"10":44,"20":88,"5":22},{"10":29,"20":58,"5":14},{"10":44,"20":89,"5":22}],"samples":100000,"simulation":3,"version":"sim-3-calibration-100000-v1","wins":[28920,20288,30670,20122]}]])
+{"meanSeconds":42.8136236113,"payouts":[{"10":24,"20":48,"5":11},{"10":36,"20":70,"5":17},{"10":21,"20":42,"5":10},{"10":38,"20":76,"5":19}],"places":{"10":[5,2],"20":[10,5],"5":[3,1]},"samples":100000,"second":[26256,21846,36499,15399],"simulation":3,"third":[26652,29446,23440,20462],"version":"sim-3-calibration-100000-v2","wins":[28920,20288,30670,20122]}]])
 
 writeFile('derby/odds.lua', [[
 -- Generated by tools/calibrate.lua, seeds 1..100000. Total returns include stake.
-return {version='sim-3-calibration-100000-v1',simulation=3,samples=100000,wins={28920,20288,30670,20122},meanSeconds=42.8136236113,
- payouts={{['5']=15,['10']=31,['20']=62},{['5']=22,['10']=44,['20']=88},{['5']=14,['10']=29,['20']=58},{['5']=22,['10']=44,['20']=89}}}
+return {version='sim-3-calibration-100000-v2',simulation=3,samples=100000,wins={28920,20288,30670,20122},meanSeconds=42.8136236113,
+ payouts={{['5']=11,['10']=24,['20']=48},{['5']=17,['10']=36,['20']=70},{['5']=10,['10']=21,['20']=42},{['5']=19,['10']=38,['20']=76}},
+ second={26256,21846,36499,15399},third={26652,29446,23440,20462},
+ places={['5']={3,1},['10']={5,2},['20']={10,5}}}
 ]])
 
 writeFile('derby/palette.lua', [[
@@ -4602,7 +5357,8 @@ function M.new(t)
    local n=v.seconds or 0
    local time=n<60 and (n..'S') or ('%d:%02d'):format(math.floor(n/60),n%60)
    local text=v.waiting and 'PLACE YOUR BETS' or v.phase=='LOCKED' and ('STARTING IN '..time) or ('BETS CLOSE IN '..time)
-   local note=v.waiting and 'THE CLOCK STARTS WITH THE FIRST BET' or nil
+   local note=v.waiting and 'THE CLOCK STARTS WITH THE FIRST BET' or
+    (v.phase=='OPEN' and v.places) and '2ND AND 3RD GET SOME BACK' or nil
    local y=L.viewTop+3
    local gw=M.giantWidth(clean(text))
    local rows=2
@@ -5714,6 +6470,11 @@ function M.pays(snapshot,car,stake)
  local p=snapshot and snapshot.payouts and snapshot.payouts[car]
  return p and p[tostring(stake)]
 end
+-- Money back for 2nd and 3rd at a stake: second, third (nil if this house has none).
+function M.back(snapshot,stake)
+ local b=snapshot and snapshot.places and snapshot.places[tostring(stake)]
+ if b then return b[1],b[2] end
+end
 -- Screen areas for a w x h kiosk.
 function M.layout(w,h)
  local big=h>=24 and w>=50
@@ -5868,10 +6629,14 @@ function M.new(client,t,options)
   end
   -- Your ticket, over the bottom of the list.
   if ticket then
-   local won=s.phase=='RESULT' and s.order and s.order[1]==ticket.horse
-   local lost=s.phase=='RESULT' and s.order and s.order[1] and not won
-   local text=won and ('YOU WON '..ticket.returns..' CREDITS') or lost and 'NOT THIS TIME' or
+   local done=s.phase=='RESULT' and s.order and s.order[1]
+   local won=done and s.order[1]==ticket.horse
+   local at; if done then for k,i in ipairs(s.order) do if i==ticket.horse then at=k end end end
+   local back=at==2 and ticket.second or at==3 and ticket.third or 0
+   local text=won and ('YOU WON '..ticket.returns..' CREDITS') or
+    (done and back>0) and (M.ordinal[at]..' PLACE: '..back..' BACK') or done and 'NOT THIS TIME' or
     ('CAR '..ticket.horse..' BET '..ticket.stake..' PAYS '..ticket.returns)
+   won=won or (done and back>0)
    local y=h-(L.big and 2 or 1)+1
    fill(t,h-reserve+1,h,won and colors.lime or colors.white)
    centred(t,y,text,colors.black,won and colors.lime or colors.white,L.big)
@@ -5889,11 +6654,16 @@ function M.new(client,t,options)
     local p=M.pays(s,self.car,stake)
     y=y+centred(t,y,'BET '..stake..' PAYS '..tostring(p or '--'),colors.white,colors.black,L.big)+(L.big and 1 or 0)
    end
+   local second,third=M.back(s,5)
+   if second and y<=L.bottom then y=y+centred(t,y,'2ND: HALF BACK  3RD: QUARTER BACK',colors.yellow,colors.black,false)+1 end
    if y<=L.bottom then centred(t,y,'Pays include your stake.',colors.lightGray,colors.black,false) end
   else
    local p=M.pays(s,self.car,self.stake)
    y=y+centred(t,y,'BET '..self.stake..' ON CAR '..self.car,colors.white,colors.black,L.big)+(L.big and 1 or 0)
    if y<=L.bottom then y=y+centred(t,y,'PAYS '..tostring(p or '--')..' IF IT WINS',colors.yellow,colors.black,L.big)+1 end
+   local second,third=M.back(s,self.stake)
+   if second and y<=L.bottom then y=y+centred(t,y,'2ND GETS '..second..' BACK',colors.yellow,colors.black,L.big)+(L.big and 1 or 0)
+    if y<=L.bottom then y=y+centred(t,y,'3RD GETS '..third..' BACK',colors.yellow,colors.black,L.big)+1 end end
    if y<=L.bottom then centred(t,y,'One ticket per race.',colors.lightGray,colors.black,false) end
   end
   buttons.draw(t,self:options())
@@ -10871,7 +11641,12 @@ writeFile('pinearcade/exit.lua', [=[
 --    an error there shuts the whole computer down.
 --  * Afterwards the screen, palettes, monitor text scales and speakers are put back.
 -- The game never receives the tap, click or terminate that asked it to leave.
+-- With opts.idle (seconds), a game nobody touches is left too (attract mode uses this):
+-- for the last M.WARN seconds a bar along the bottom counts down, and the tap that keeps
+-- the game going is not passed to it.
 local M={}
+M.WARN=15
+M.INPUT={key=true,char=true,mouse_click=true,mouse_drag=true,mouse_scroll=true,monitor_touch=true,paste=true,redstone=true}
 M.EXIT='Pine Arcade: left the game'
 M.TRIES=10
 local HEX='0123456789abcdef'
@@ -10976,9 +11751,20 @@ local function guide(t,title)
  line(y+7,'THE X IS IN THE TOP RIGHT CORNER')
  line(y+8,'OR HOLD CTRL+T')
 end
+-- The idle countdown bar on screen t.
+function M.warn(t,seconds)
+ local light,dark=M.contrast(t)
+ local w,h=t.getSize()
+ local text=('STILL PLAYING? TAP THE SCREEN  %d'):format(math.max(0,math.ceil(seconds)))
+ if #text>w then text=('TAP TO KEEP PLAYING %d'):format(math.max(0,math.ceil(seconds))):sub(1,w) end
+ local pad=math.floor((w-#text)/2)
+ t.setCursorPos(1,h); t.setBackgroundColor(light); t.setTextColor(dark)
+ t.write(((' '):rep(pad)..text..(' '):rep(w)):sub(1,w))
+end
 -- opts: title, monitor (true when the game is expected on a monitor: the computer's
--- screen then explains how to leave), clock(). Returns 'left' when the player left,
--- otherwise what start() returned.
+-- screen then explains how to leave), idle (seconds without input before the game is
+-- left), clock() (seconds). Returns 'left' when the player left, 'idle' when nobody played
+-- for opts.idle seconds, otherwise what start() returned.
 function M.run(start,opts)
  opts=opts or {}
  local home=term.current()
@@ -10995,6 +11781,7 @@ function M.run(start,opts)
  local terminal=watch(home)
  local pull,wrap,find=os.pullEventRaw,peripheral.wrap,peripheral.find
  local leaving=false
+ local idled=false
  -- True only while the game (or a coroutine it started) is running.
  local inGame=false
  local function restore()
@@ -11042,10 +11829,33 @@ function M.run(start,opts)
  term.redirect(terminal.proxy)
  local ok,err=pcall(function()
   resume()
+  local clock=opts.clock or function() return os.epoch('utc')/1000 end
+  local lastInput=opts.idle and clock()
+  local beat=opts.idle and os.startTimer(1)
+  local warned=false
+  local function warn()
+   if not opts.idle then return end
+   local left=opts.idle-(clock()-lastInput)
+   if left<=M.WARN then
+    warned=true
+    for _,s in ipairs(screens) do if s.name~=nil or not opts.monitor then pcall(M.warn,s.real,left) end end
+   end
+  end
   while coroutine.status(co)~='dead' and not leaving do
    local ev=table.pack(pull())
    if wantsOut(ev) then leaving=true
-   elseif filter==nil or filter==ev[1] then resume(table.unpack(ev,1,ev.n)) end
+   elseif beat and ev[1]=='timer' and ev[2]==beat then
+    if clock()-lastInput>=opts.idle then leaving=true; idled=true
+    else beat=os.startTimer(1); warn() end
+   else
+    local swallow=false
+    if opts.idle and M.INPUT[ev[1]] then
+     -- The tap that answers the countdown only keeps the game going.
+     swallow=warned and ev[1]~='redstone'
+     lastInput=clock(); warned=false
+    end
+    if not swallow and (filter==nil or filter==ev[1]) then resume(table.unpack(ev,1,ev.n)); warn() end
+   end
   end
   -- Each resume raises M.EXIT inside the game; a game that catches it gets a few more
   -- chances to unwind, then is dropped.
@@ -11065,6 +11875,7 @@ function M.run(start,opts)
  end
  for _,sp in ipairs({find('speaker')}) do if sp.stop then pcall(sp.stop) end end
  if not ok then error(err,0) end
+ if idled then return 'idle' end
  if leaving then return 'left' end
  if result and result[1] then return table.unpack(result,2,result.n) end
  return false

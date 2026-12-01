@@ -337,6 +337,14 @@ return {
         T.eq(#__asked, 0, "no update while a job is saved")
     end },
 
+    { "install arcade --game: a one-game cabinet boots into attract mode", function(T)
+        computer()
+        T.ok(shell.run(ROOT, "arcade", "--no-run", "--game", "pineball"), "installer ran")
+        T.ok(fs.exists("/arcade/attract.lua") and fs.exists("/arcade/attract/demos/pineball.lua"), "attract mode installed")
+        T.eq(readJSON("/arcade/.get.json").boot, "pineball", "the cabinet plays Pine Ball")
+        T.ok(screenHas("in attract mode"), __screen.text())
+    end },
+
     { "get boot on a managed arcade keeps the update check in startup", function(T)
         computer()
         T.ok(shell.run(ROOT, "arcade", "--no-run"), "installed")
@@ -404,7 +412,14 @@ return {
         _G.__answers = { "7", "1234", "1234" }
         T.ok(shell.run(ROOT, "casino", "cashier", "--no-run"), "installed")
         T.ok(readJSON("/.install.json").pin, "PIN saved")
-        T.ok(not read("/.install.json"):find("1234", 1, true), "not saved as typed")
+        -- No value anywhere in the file is the PIN as typed. (A plain text search
+        -- would also hit file sizes such as 12349 in the install record.)
+        local function plain(v)
+            if v == "1234" or v == 1234 then return true end
+            if type(v) == "table" then for _, x in pairs(v) do if plain(x) then return true end end end
+            return false
+        end
+        T.ok(not plain(readJSON("/.install.json")), "not saved as typed")
         _G.__answers = { "1", "2", "3" }
         T.ok(shell.run(HOME), "ran")
         T.ok(screenHas("No admin menu without the PIN."), __screen.text())

@@ -1,5 +1,11 @@
 {
  "arcade": {
+  "attract": {
+   "description": "One game on a cabinet: a silent demo with TOUCH TO PLAY until someone taps",
+   "entry": "attract.lua",
+   "kind": "tool",
+   "title": "Attract mode"
+  },
   "config": {
    "description": "Teach the LEFT / CENTER / RIGHT cabinet buttons",
    "entry": "config.lua",
@@ -87,6 +93,182 @@
   }
  },
  "packages": {
+  "arcade/attract": [
+   {
+    "dest": "/arcade/attract.lua",
+    "size": 791,
+    "src": "cc-arcade/attract.lua",
+    "sum": 61869791
+   },
+   {
+    "dest": "/arcade/attract/app.lua",
+    "size": 7241,
+    "src": "cc-arcade/attract/app.lua",
+    "sum": 3642535883
+   },
+   {
+    "dest": "/arcade/attract/demos/pineball.lua",
+    "size": 1100,
+    "src": "cc-arcade/attract/demos/pineball.lua",
+    "sum": 852781424
+   },
+   {
+    "dest": "/arcade/attract/demos/pinebox.lua",
+    "size": 684,
+    "src": "cc-arcade/attract/demos/pinebox.lua",
+    "sum": 3907382029
+   },
+   {
+    "dest": "/arcade/attract/demos/pinedungeon.lua",
+    "size": 1227,
+    "src": "cc-arcade/attract/demos/pinedungeon.lua",
+    "sum": 1032427194
+   },
+   {
+    "dest": "/arcade/attract/demos/pineface.lua",
+    "size": 1107,
+    "src": "cc-arcade/attract/demos/pineface.lua",
+    "sum": 2554231833
+   },
+   {
+    "dest": "/arcade/attract/demos/pinejack.lua",
+    "size": 668,
+    "src": "cc-arcade/attract/demos/pinejack.lua",
+    "sum": 453108824
+   },
+   {
+    "dest": "/arcade/attract/demos/pinelanes.lua",
+    "size": 1228,
+    "src": "cc-arcade/attract/demos/pinelanes.lua",
+    "sum": 2876018998
+   },
+   {
+    "dest": "/arcade/attract/demos/pinelinks.lua",
+    "size": 778,
+    "src": "cc-arcade/attract/demos/pinelinks.lua",
+    "sum": 612040091
+   },
+   {
+    "dest": "/arcade/attract/demos/pineslots.lua",
+    "size": 804,
+    "src": "cc-arcade/attract/demos/pineslots.lua",
+    "sum": 1621104672
+   },
+   {
+    "dest": "/arcade/attract/demos/race.lua",
+    "size": 253,
+    "src": "cc-arcade/attract/demos/race.lua",
+    "sum": 3335805017
+   },
+   {
+    "dest": "/arcade/attract/demos/wordle.lua",
+    "size": 1918,
+    "src": "cc-arcade/attract/demos/wordle.lua",
+    "sum": 1535349190
+   },
+   {
+    "dest": "/arcade/attract/harness.lua",
+    "size": 7629,
+    "src": "cc-arcade/attract/harness.lua",
+    "sum": 3574213552
+   },
+   {
+    "dest": "/arcade/attract/pine.lua",
+    "size": 2325,
+    "src": "cc-arcade/attract/pine.lua",
+    "sum": 2057509038
+   },
+   {
+    "dest": "/arcade/attract/title.lua",
+    "size": 3021,
+    "src": "cc-arcade/attract/title.lua",
+    "sum": 2356734065
+   },
+   {
+    "dest": "/arcade/casino/bigtext.lua",
+    "size": 3280,
+    "src": "cc-arcade/casino/bigtext.lua",
+    "sum": 1506755766
+   },
+   {
+    "dest": "/arcade/casino/font.lua",
+    "size": 1708,
+    "src": "cc-arcade/casino/font.lua",
+    "sum": 3107052824
+   },
+   {
+    "dest": "/arcade/casino/mesh.lua",
+    "size": 1551,
+    "src": "cc-arcade/casino/mesh.lua",
+    "sum": 549453171
+   },
+   {
+    "dest": "/arcade/casino/palette.lua",
+    "size": 642,
+    "src": "cc-arcade/casino/palette.lua",
+    "sum": 3581920872
+   },
+   {
+    "dest": "/arcade/derby/card.lua",
+    "size": 2380,
+    "src": "cc-arcade/derby/card.lua",
+    "sum": 3299684309
+   },
+   {
+    "dest": "/arcade/derby/palette.lua",
+    "size": 432,
+    "src": "cc-arcade/derby/palette.lua",
+    "sum": 783911058
+   },
+   {
+    "dest": "/arcade/derby/sha256.lua",
+    "size": 3243,
+    "src": "cc-arcade/derby/sha256.lua",
+    "sum": 4065576402
+   },
+   {
+    "dest": "/arcade/derby/ui.lua",
+    "size": 1686,
+    "src": "cc-arcade/derby/ui.lua",
+    "sum": 137640686
+   },
+   {
+    "dest": "/arcade/derby/vendor/LICENSE",
+    "size": 1062,
+    "src": "cc-arcade/derby/vendor/LICENSE",
+    "sum": 3067892184
+   },
+   {
+    "dest": "/arcade/derby/vendor/Pine3D.lua",
+    "size": 69417,
+    "src": "cc-arcade/derby/vendor/Pine3D.lua",
+    "sum": 3801559646
+   },
+   {
+    "dest": "/arcade/derby/vendor/REVISION.txt",
+    "size": 422,
+    "src": "cc-arcade/derby/vendor/REVISION.txt",
+    "sum": 3262549384
+   },
+   {
+    "dest": "/arcade/derby/vendor/betterblittle.lua",
+    "size": 6135,
+    "src": "cc-arcade/derby/vendor/betterblittle.lua",
+    "sum": 2116493240
+   },
+   {
+    "dest": "/arcade/pinearcade/emblems.lua",
+    "size": 10201,
+    "src": "cc-arcade/pinearcade/emblems.lua",
+    "sum": 1920801604
+   },
+   {
+    "dest": "/arcade/pinearcade/exit.lua",
+    "size": 9938,
+    "src": "cc-arcade/pinearcade/exit.lua",
+    "sum": 3893626196
+   }
+  ],
   "arcade/config": [
    {
     "dest": "/arcade/config.lua",
@@ -98,9 +280,9 @@
   "arcade/get": [
    {
     "dest": "/arcade/get.lua",
-    "size": 10821,
+    "size": 11132,
     "src": "cc-arcade/get.lua",
-    "sum": 3226752562
+    "sum": 30261031
    }
   ],
   "arcade/house": [
@@ -202,9 +384,9 @@
    },
    {
     "dest": "/arcade/derby/house.lua",
-    "size": 5796,
+    "size": 6313,
     "src": "cc-arcade/derby/house.lua",
-    "sum": 50521748
+    "sum": 3555367290
    },
    {
     "dest": "/arcade/derby/inventory.lua",
@@ -220,9 +402,9 @@
    },
    {
     "dest": "/arcade/derby/odds.lua",
-    "size": 351,
+    "size": 468,
     "src": "cc-arcade/derby/odds.lua",
-    "sum": 3223414363
+    "sum": 1964213485
    },
    {
     "dest": "/arcade/derby/palette.lua",
@@ -232,9 +414,9 @@
    },
    {
     "dest": "/arcade/derby/render.lua",
-    "size": 12279,
+    "size": 12349,
     "src": "cc-arcade/derby/render.lua",
-    "sum": 3380798193
+    "sum": 861599217
    },
    {
     "dest": "/arcade/derby/scene.lua",
@@ -274,9 +456,9 @@
    },
    {
     "dest": "/arcade/derby/station.lua",
-    "size": 11511,
+    "size": 12420,
     "src": "cc-arcade/derby/station.lua",
-    "sum": 2695097722
+    "sum": 3614512141
    },
    {
     "dest": "/arcade/derby/store.lua",
@@ -468,9 +650,9 @@
    },
    {
     "dest": "/arcade/pinearcade/exit.lua",
-    "size": 8075,
+    "size": 9938,
     "src": "cc-arcade/pinearcade/exit.lua",
-    "sum": 116496173
+    "sum": 3893626196
    },
    {
     "dest": "/arcade/pinearcade/render.lua",
@@ -1938,9 +2120,9 @@
    },
    {
     "dest": "/arcade/derby/house.lua",
-    "size": 5796,
+    "size": 6313,
     "src": "cc-arcade/derby/house.lua",
-    "sum": 50521748
+    "sum": 3555367290
    },
    {
     "dest": "/arcade/derby/inventory.lua",
@@ -1956,15 +2138,15 @@
    },
    {
     "dest": "/arcade/derby/odds.json",
-    "size": 246,
+    "size": 359,
     "src": "cc-arcade/derby/odds.json",
-    "sum": 802832229
+    "sum": 3264240343
    },
    {
     "dest": "/arcade/derby/odds.lua",
-    "size": 351,
+    "size": 468,
     "src": "cc-arcade/derby/odds.lua",
-    "sum": 3223414363
+    "sum": 1964213485
    },
    {
     "dest": "/arcade/derby/palette.lua",
@@ -1974,9 +2156,9 @@
    },
    {
     "dest": "/arcade/derby/render.lua",
-    "size": 12279,
+    "size": 12349,
     "src": "cc-arcade/derby/render.lua",
-    "sum": 3380798193
+    "sum": 861599217
    },
    {
     "dest": "/arcade/derby/scene.lua",
@@ -2016,9 +2198,9 @@
    },
    {
     "dest": "/arcade/derby/station.lua",
-    "size": 11511,
+    "size": 12420,
     "src": "cc-arcade/derby/station.lua",
-    "sum": 2695097722
+    "sum": 3614512141
    },
    {
     "dest": "/arcade/derby/store.lua",
@@ -2200,9 +2382,9 @@
   "core": [
    {
     "dest": "/cc/install.lua",
-    "size": 40531,
+    "size": 42925,
     "src": "install.lua",
-    "sum": 251813232
+    "sum": 638926469
    }
   ],
   "factory": [
@@ -2545,8 +2727,10 @@
     "arcade/race",
     "arcade/house",
     "arcade/config",
+    "arcade/attract",
     "arcade/get"
    ],
+   "pickGame": true,
    "start": {
     "arcade": "pinearcade"
    },
@@ -2589,8 +2773,10 @@
       "arcade/wordle",
       "arcade/house",
       "arcade/config",
+      "arcade/attract",
       "arcade/get"
      ],
+     "pickGame": true,
      "start": {
       "arcade": "pinearcade"
      },
@@ -2610,6 +2796,7 @@
       "arcade/race",
       "arcade/house",
       "arcade/config",
+      "arcade/attract",
       "arcade/get"
      ],
      "start": {
@@ -2635,6 +2822,7 @@
       "arcade/race",
       "arcade/house",
       "arcade/config",
+      "arcade/attract",
       "arcade/get"
      ],
      "start": {
@@ -2659,6 +2847,7 @@
       "core",
       "arcade/house",
       "arcade/config",
+      "arcade/attract",
       "arcade/get"
      ],
      "start": {
@@ -2683,6 +2872,7 @@
       "core",
       "arcade/house",
       "arcade/config",
+      "arcade/attract",
       "arcade/get"
      ],
      "start": {
@@ -2861,5 +3051,5 @@
    "title": "ONE WALLPAPER"
   }
  },
- "version": "e6c673592b60"
+ "version": "32f4b5261f5e"
 }

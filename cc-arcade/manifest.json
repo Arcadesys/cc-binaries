@@ -103,7 +103,7 @@
     },
     {
      "path": "pinearcade/exit.lua",
-     "size": 8075
+     "size": 9938
     },
     {
      "path": "pinearcade/render.lua",
@@ -575,7 +575,7 @@
     },
     {
      "path": "derby/house.lua",
-     "size": 5796
+     "size": 6313
     },
     {
      "path": "derby/inventory.lua",
@@ -587,11 +587,11 @@
     },
     {
      "path": "derby/odds.json",
-     "size": 246
+     "size": 359
     },
     {
      "path": "derby/odds.lua",
-     "size": 351
+     "size": 468
     },
     {
      "path": "derby/palette.lua",
@@ -599,7 +599,7 @@
     },
     {
      "path": "derby/render.lua",
-     "size": 12279
+     "size": 12349
     },
     {
      "path": "derby/scene.lua",
@@ -627,7 +627,7 @@
     },
     {
      "path": "derby/station.lua",
-     "size": 11511
+     "size": 12420
     },
     {
      "path": "derby/store.lua",
@@ -845,7 +845,7 @@
     },
     {
      "path": "derby/house.lua",
-     "size": 5796
+     "size": 6313
     },
     {
      "path": "derby/inventory.lua",
@@ -857,7 +857,7 @@
     },
     {
      "path": "derby/odds.lua",
-     "size": 351
+     "size": 468
     },
     {
      "path": "derby/palette.lua",
@@ -865,7 +865,7 @@
     },
     {
      "path": "derby/render.lua",
-     "size": 12279
+     "size": 12349
     },
     {
      "path": "derby/scene.lua",
@@ -893,7 +893,7 @@
     },
     {
      "path": "derby/station.lua",
-     "size": 11511
+     "size": 12420
     },
     {
      "path": "derby/store.lua",
@@ -933,6 +933,129 @@
     {
      "path": "config.lua",
      "size": 1731
+    }
+   ]
+  },
+  "attract": {
+   "title": "Attract mode",
+   "entry": "attract.lua",
+   "description": "One game on a cabinet: a silent demo with TOUCH TO PLAY until someone taps",
+   "files": [
+    {
+     "path": "attract.lua",
+     "size": 791
+    },
+    {
+     "path": "attract/app.lua",
+     "size": 7241
+    },
+    {
+     "path": "attract/demos/pineball.lua",
+     "size": 1100
+    },
+    {
+     "path": "attract/demos/pinebox.lua",
+     "size": 684
+    },
+    {
+     "path": "attract/demos/pinedungeon.lua",
+     "size": 1227
+    },
+    {
+     "path": "attract/demos/pineface.lua",
+     "size": 1107
+    },
+    {
+     "path": "attract/demos/pinejack.lua",
+     "size": 668
+    },
+    {
+     "path": "attract/demos/pinelanes.lua",
+     "size": 1228
+    },
+    {
+     "path": "attract/demos/pinelinks.lua",
+     "size": 778
+    },
+    {
+     "path": "attract/demos/pineslots.lua",
+     "size": 804
+    },
+    {
+     "path": "attract/demos/race.lua",
+     "size": 253
+    },
+    {
+     "path": "attract/demos/wordle.lua",
+     "size": 1918
+    },
+    {
+     "path": "attract/harness.lua",
+     "size": 7629
+    },
+    {
+     "path": "attract/pine.lua",
+     "size": 2325
+    },
+    {
+     "path": "attract/title.lua",
+     "size": 3021
+    },
+    {
+     "path": "casino/bigtext.lua",
+     "size": 3280
+    },
+    {
+     "path": "casino/font.lua",
+     "size": 1708
+    },
+    {
+     "path": "casino/mesh.lua",
+     "size": 1551
+    },
+    {
+     "path": "casino/palette.lua",
+     "size": 642
+    },
+    {
+     "path": "derby/card.lua",
+     "size": 2380
+    },
+    {
+     "path": "derby/palette.lua",
+     "size": 432
+    },
+    {
+     "path": "derby/sha256.lua",
+     "size": 3243
+    },
+    {
+     "path": "derby/ui.lua",
+     "size": 1686
+    },
+    {
+     "path": "derby/vendor/LICENSE",
+     "size": 1062
+    },
+    {
+     "path": "derby/vendor/Pine3D.lua",
+     "size": 69417
+    },
+    {
+     "path": "derby/vendor/REVISION.txt",
+     "size": 422
+    },
+    {
+     "path": "derby/vendor/betterblittle.lua",
+     "size": 6135
+    },
+    {
+     "path": "pinearcade/emblems.lua",
+     "size": 10201
+    },
+    {
+     "path": "pinearcade/exit.lua",
+     "size": 9938
     }
    ]
   },
@@ -1549,7 +1672,8 @@
  },
  "tools": [
   "house",
-  "config"
+  "config",
+  "attract"
  ],
  "launcher": "pinearcade",
  "kiosks": [
@@ -1569,6 +1693,7 @@
   "wordle",
   "softstore",
   "house",
-  "config"
+  "config",
+  "attract"
  ]
 }

@@ -10,7 +10,7 @@ function M.new(odds)
 end
 function M.nextRace(s,seed)
  s.raceNumber=s.raceNumber+1
- s.race={id='race-'..s.raceNumber,phase='OPEN',elapsed=0,seed=seed,tickets={},payouts=s.odds.payouts,oddsVersion=s.odds.version}
+ s.race={id='race-'..s.raceNumber,phase='OPEN',elapsed=0,seed=seed,tickets={},payouts=s.odds.payouts,places=s.odds.places,oddsVersion=s.odds.version}
 end
 function M.bet(s,q)
  -- A malformed registered-client request must not stop the host when building
@@ -35,16 +35,25 @@ function M.bet(s,q)
  local round=race.id..':'..q.account
  local r=ledger.apply(s,{op='reserve',id=q.id,round=round,account=q.account,stake=q.stake,maximum=math.max(q.stake,payout),game='derby',owner='host'})
  if not r.ok then return r end
- local ticket={horse=q.horse,stake=q.stake,returns=payout,round=round,transaction=q.id}
+ -- Money back for 2nd and 3rd (4th gets nothing), fixed when the ticket is sold.
+ local back=race.places and race.places[tostring(q.stake)]
+ local ticket={horse=q.horse,stake=q.stake,returns=payout,second=back and back[1] or nil,third=back and back[2] or nil,round=round,transaction=q.id}
  race.tickets[q.account]=ticket
  s.ticketReceipts[q.id]={account=q.account,race=q.race,horse=q.horse,stake=q.stake,ticket=ticket}
  return {ok=true,ticket=ticket,balance=r.balance}
+end
+-- What a ticket pays for its car's finishing place.
+function M.won(t,order)
+ if order[1]==t.horse then return t.returns end
+ if order[2]==t.horse then return t.second or 0 end
+ if order[3]==t.horse then return t.third or 0 end
+ return 0
 end
 local function settle(s,cancel)
  local race=s.race
  for account,t in pairs(race.tickets) do
   local r=ledger.apply(s,{op=cancel and 'refund' or 'settle',id=race.id..':result:'..account,round=t.round,account=account,
-   amount=not cancel and race.sim.order[1]==t.horse and t.returns or 0,owner='host'})
+   amount=not cancel and M.won(t,race.sim.order) or 0,owner='host'})
   assert(r.ok,r.error)
   t.paid=r.paid
  end
@@ -87,7 +96,7 @@ function M.retire(s,odds)
   assert(r.ok,r.error); t.paid=r.paid
  end
  race.sim=nil; race.phase='CANCELLED'; race.elapsed=0
- race.payouts=s.odds and s.odds.payouts or race.payouts; race.oddsVersion=s.odds and s.odds.version or race.oddsVersion
+ race.payouts=s.odds and s.odds.payouts or race.payouts; race.places=s.odds and s.odds.places or race.places; race.oddsVersion=s.odds and s.odds.version or race.oddsVersion
  return true
 end
 function M.snapshot(s,account)
@@ -95,7 +104,7 @@ function M.snapshot(s,account)
  if not r then return {ok=true,paused=s.paused} end
  local seconds=r.phase=='OPEN' and math.ceil((M.betting-r.elapsed)/10) or r.phase=='LOCKED' and math.ceil((50-r.elapsed)/10) or 0
  local waiting=(r.phase=='OPEN' and not next(r.tickets)) or nil
- return {ok=true,id=r.id,phase=r.phase,waiting=waiting,paused=s.paused or next(s.pending)~=nil,seconds=seconds,payouts=r.payouts,
+ return {ok=true,id=r.id,phase=r.phase,waiting=waiting,paused=s.paused or next(s.pending)~=nil,seconds=seconds,payouts=r.payouts,places=r.places,
   positions=r.sim and sim.positions(r.sim) or M.zeros(),lanes=r.sim and sim.lanesOf(r.sim) or M.grid(),tick=r.sim and r.sim.tick or 0,
   order=r.sim and r.sim.order or {},ticket=account and r.tickets[account] or nil,oddsVersion=r.oddsVersion}
 end
