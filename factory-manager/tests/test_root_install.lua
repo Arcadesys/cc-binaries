@@ -75,12 +75,12 @@ local function boot() return shell.run("/startup.lua") end
 local STARTUP = 'shell.run("/cc/install.lua", "boot")'
 
 return {
-    { "menu: five big roles plus MORE; casino asks which job", function(T)
+    { "menu: six big roles plus MORE; casino asks which job", function(T)
         computer()
         T.ok(shell.run(ROOT), "installer ran")
     end, script = {
         function()
-            for _, word in ipairs({ "WHAT IS THIS COMPUTER FOR?", "1  FACTORY", "2  TURTLE", "3  ARCADE", "4  CASINO", "5  DISCO", "6  MORE" }) do
+            for _, word in ipairs({ "WHAT IS THIS COMPUTER FOR?", "1  FACTORY", "2  TURTLE", "3  ARCADE", "4  CASINO", "5  DISCO", "6  THEATER", "7  MORE" }) do
                 assert(screenHas(word), "menu shows " .. word .. ":\n" .. __screen.text())
             end
             shot("1-menu")
@@ -102,7 +102,7 @@ return {
         computer()
         T.ok(shell.run(ROOT), "installer ran")
     end, script = {
-        { "char", "6" },
+        { "char", "7" },
         function()
             for _, word in ipairs({ "MORE PROGRAMS", "STORAGE VAULT", "ONE WALLPAPER", "ONE ARCADE GAME", "CC-FACTORY", "SCREENSAVER" }) do
                 assert(screenHas(word), word .. ":\n" .. __screen.text())
@@ -518,10 +518,64 @@ return {
         { "char", "2" },
     } },
 
+    { "install theater: Pine Tube, asks for the converter and checks it", function(T)
+        computer()
+        local get = http.get
+        http.get = function(url, ...)
+            if tostring(url):find("10.0.0.5:8460", 1, true) then
+                __asked[#__asked + 1] = url
+                return { readAll = function() return '{"pinetube":1,"yt_dlp":true}' end, close = function() end }
+            end
+            return get(url, ...)
+        end
+        settings.unset("pinetube.server")
+        _G.__answers = { "10.0.0.5:8460/" }
+        T.ok(shell.run(ROOT, "theater", "--no-run"), "installer ran")
+        for _, f in ipairs({ "tube.lua", "views.lua", "bigtext.lua", "vendor/Pine3D.lua", "vendor/betterblittle.lua" }) do
+            T.ok(fs.exists("/pinetube/" .. f), "installed " .. f)
+        end
+        T.eq(settings.get("pinetube.server"), "http://10.0.0.5:8460", "address saved, http:// added, slash dropped")
+        local knocked = false
+        for _, u in ipairs(__asked) do if u == "http://10.0.0.5:8460/health" then knocked = true end end
+        T.ok(knocked, "knocked on the converter")
+        local state = readJSON("/.install.json")
+        T.eq(state.role_key, "theater", "role saved")
+        T.eq(state.start.run, "/pinetube/tube.lua", "starts Pine Tube")
+        T.eq(state.start.args[1], "theater", "in theater mode")
+        T.eq(shell.aliases().tube, "/pinetube/tube.lua", "tube command")
+        shot("5-theater-done")
+        -- The admin menu can change the address; an address that doesn't answer is kept, with a warning.
+        _G.__answers = { "10.0.0.9:8460" }
+        T.ok(shell.run(HOME, "--no-run"), "admin ran")
+        T.eq(settings.get("pinetube.server"), "http://10.0.0.9:8460", "new address saved")
+    end, script = {
+        function()
+            assert(screenHas("SET CONVERTER ADDRESS") and screenHas("Now: http://10.0.0.5:8460"), __screen.text())
+            shot("6-theater-admin")
+            os.queueEvent("mouse_click", 1, 10, row("SET CONVERTER ADDRESS"))
+        end,
+        function()
+            assert(screenHas("Couldn't reach it") and screenHas("Saved anyway"), __screen.text())
+            shot("7-theater-unreachable")
+        end,
+        { "char", "x" },
+        function() assert(screenHas("ADMIN: THEATER"), __screen.text()) end,
+        { "char", "q" },
+    } },
+
+    { "install tube: the old name finds THEATER; Enter skips the address", function(T)
+        computer()
+        settings.unset("pinetube.server")
+        _G.__answers = { "" }
+        T.ok(shell.run(ROOT, "tube", "--no-run"), "installer ran")
+        T.eq(readJSON("/.install.json").role_key, "theater", "same role")
+        T.eq(settings.get("pinetube.server"), nil, "nothing saved")
+    end },
+
     { "help lists the roles", function(T)
         computer()
         T.ok(shell.run(ROOT, "list"), "ran")
-        for _, k in ipairs({ "install factory", "install turtle", "install arcade", "install casino", "install disco", "install update" }) do
+        for _, k in ipairs({ "install factory", "install turtle", "install arcade", "install casino", "install disco", "install theater", "install update" }) do
             T.ok(screenHas(k), k)
         end
     end },
