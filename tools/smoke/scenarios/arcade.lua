@@ -17,7 +17,7 @@ local function playEverything(T)
         if T.find("CHOOSE WHAT STARTS AT BOOT") then break end
         local x, y = T.find("PLAY ")
         if not x then T.shot("no-play"); T.fail("no PLAY button on the menu") end
-        local title = T.lines()[y]:sub(x + 5):match("^(.-)%s*$")
+        local title = T.lines()[y]:sub(x + 5):match("^(.-)%s%s") or T.lines()[y]:sub(x + 5):match("^(.-)%s*$")
         if seen[title] then T.fail("went round the menu without reaching STARTUP") end
         seen[title] = true
         n = n + 1

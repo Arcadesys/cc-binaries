@@ -6,12 +6,8 @@ local function setup(T)
 end
 
 local function install(T)
-    T.installRole("THEATER", { { "CONVERTER ADDRESS?", function()
-        T.answer(T.base)
-        if T.waitFor({ "Found it.", "Couldn't reach" }) ~= "Found it." then
-            T.fail("the installer could not reach the converter stand-in")
-        end
-    end } })
+    T.installRole("THEATER", { { "CONVERTER ADDRESS?", function() T.answer(T.base) end } })
+    if not T.saw("Found it.") then T.fail("the installer could not reach the converter stand-in") end
     T.reboot()
 end
 

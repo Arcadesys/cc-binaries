@@ -46,6 +46,22 @@ local W, H = native.getSize()
 local screen = window.create(native, 1, 1, W, H, true)
 term.redirect(screen)
 term.native = function() return screen end
+-- Everything ever written to the computer's screen, for text that comes and goes.
+local transcript, transcriptSize = {}, 0
+for _, k in ipairs({ "write", "blit" }) do
+    local f = screen[k]
+    screen[k] = function(text, ...)
+        if type(text) == "string" and text:find("%S") then
+            transcript[#transcript + 1] = text
+            transcriptSize = transcriptSize + #text
+            if transcriptSize > 200000 then
+                transcript = { table.concat(transcript, "\n"):sub(-100000) }
+                transcriptSize = #transcript[1]
+            end
+        end
+        return f(text, ...)
+    end
+end
 
 -- A parent for monitors nobody can see: every call is a no-op.
 local nowhere = setmetatable({
@@ -189,6 +205,13 @@ function T.picture(name)
     local out = {}
     for y = 1, h do local t, f, b = s.getLine(y); out[y] = t .. f .. b end
     return table.concat(out, "\n")
+end
+-- Whether text was ever written to the computer's screen (it may be gone now).
+function T.saw(text)
+    for i = #transcript, 1, -1 do
+        if transcript[i]:find(text, 1, true) then return true end
+    end
+    return false
 end
 -- Where text is on a screen: x, y of its first letter.
 function T.find(text, name)

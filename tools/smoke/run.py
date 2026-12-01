@@ -95,8 +95,9 @@ def run_one(exe, name, base, out, timeout):
     began = time.time()
     try:
         env = dict(os.environ)
-        # No sound card on a CI machine: SDL's dummy driver keeps speakers working.
-        env.setdefault("SDL_AUDIODRIVER", "dummy")
+        # No sound card on a CI machine: SDL plays the speakers into /dev/null.
+        env.setdefault("SDL_AUDIODRIVER", "disk")
+        env.setdefault("SDL_DISKAUDIOFILE", os.devnull)
         proc = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=timeout, env=env)
         (results / "screen.txt").write_text(proc.stdout[-200000:])
         (results / "stderr.txt").write_text(proc.stderr[-50000:])
