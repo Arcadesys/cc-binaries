@@ -1,0 +1,26 @@
+{
+  "about": "The casino host's lines. Each clip is voice/host/<name>.dfpwm, made with tools/voice/crunch.py from an ElevenLabs take. Text in [brackets] is delivery direction for the voice model.",
+  "voice": "PICK_PENDING",
+  "model": "eleven_v4",
+  "lines": {
+    "race/open":   "[excited] Place your bets, race fans! The Pine Grand Prix is ON!",
+    "race/closed": "[shouting] Bets are closed! Drivers, start your engines!",
+    "race/go":     "[shouting] And they're OFF!",
+    "race/final":  "[shouting] FINAL LAP! Hang on to your seats!",
+    "race/photo":  "[excited] Too close to call! It's a photo finish!",
+    "race/lead1":  "[excited] Red Blaze takes the lead!",
+    "race/lead2":  "[excited] Blue Comet moves to the front!",
+    "race/lead3":  "[excited] Green Ghost slips into first!",
+    "race/lead4":  "[excited] Gold Storm storms ahead!",
+    "race/win1":   "[shouting] Checkered flag! RED BLAZE WINS IT!",
+    "race/win2":   "[shouting] Checkered flag! BLUE COMET WINS IT!",
+    "race/win3":   "[shouting] Checkered flag! GREEN GHOST WINS IT!",
+    "race/win4":   "[shouting] Checkered flag! GOLD STORM WINS IT!",
+    "host/win":    "[excited] WINNER! Look at those credits roll!",
+    "host/bigwin": "[shouting] Oh, BABY! Jackpot city! You're on FIRE!",
+    "host/lose":   "[laughs] Ooh, so close! Go again, champ!",
+    "jack/blackjack": "[shouting] BLACKJACK! Twenty-one, baby!",
+    "jack/bust":   "[laughs] Busted! Ouch! The house says thank you!",
+    "box/shut":    "[shouting] You SHUT THE BOX! Un-be-lievable!"
+  }
+}

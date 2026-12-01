@@ -145,6 +145,10 @@
      "size": 2593
     },
     {
+     "path": "casino/voice.lua",
+     "size": 5814
+    },
+    {
      "path": "casino/wallet.lua",
      "size": 5310
     },
@@ -214,7 +218,7 @@
     },
     {
      "path": "pineslots/machine.lua",
-     "size": 8073
+     "size": 8231
     },
     {
      "path": "pineslots/reels.lua",
@@ -270,6 +274,10 @@
     {
      "path": "casino/testmode.lua",
      "size": 2593
+    },
+    {
+     "path": "casino/voice.lua",
+     "size": 5814
     },
     {
      "path": "casino/wallet.lua",
@@ -341,7 +349,7 @@
     },
     {
      "path": "pinejack/game.lua",
-     "size": 14510
+     "size": 14931
     },
     {
      "path": "pinejack/render.lua",
@@ -397,6 +405,10 @@
     {
      "path": "casino/testmode.lua",
      "size": 2593
+    },
+    {
+     "path": "casino/voice.lua",
+     "size": 5814
     },
     {
      "path": "casino/wallet.lua",
@@ -476,7 +488,7 @@
     },
     {
      "path": "pinebox/game.lua",
-     "size": 17021
+     "size": 17231
     },
     {
      "path": "pinebox/render.lua",
@@ -522,8 +534,16 @@
      "size": 2593
     },
     {
+     "path": "casino/voice.lua",
+     "size": 5814
+    },
+    {
+     "path": "derby/announcer.lua",
+     "size": 2797
+    },
+    {
      "path": "derby/app.lua",
-     "size": 4129
+     "size": 4291
     },
     {
      "path": "derby/cage.lua",
@@ -776,8 +796,16 @@
      "size": 2593
     },
     {
+     "path": "casino/voice.lua",
+     "size": 5814
+    },
+    {
+     "path": "derby/announcer.lua",
+     "size": 2797
+    },
+    {
      "path": "derby/app.lua",
-     "size": 4129
+     "size": 4291
     },
     {
      "path": "derby/cage.lua",

@@ -21,6 +21,7 @@ function M.run(opts)
  local random=opts.random or math.random
  local button=opts.button or function(e,p) if e=='redstone' then return require('input').getButton(e,p) end end
  local sound=opts.sound or sounds()
+ local host=opts.voice or require('casino.voice').host()
  local view=renderer.new(t)
  local betIndex=1
  -- Bet steps inside the casino's limits (casino/limits.lua).
@@ -102,6 +103,7 @@ function M.run(opts)
     local left=rules.sum(board)
     say(solo and ('NO WAY TO MAKE %d. ROUND OVER'):format(total) or ('NO %d. %s SCORES %d'):format(total,who(p),left))
     sound:play(clock(),'didgeridoo',1,4); sound:play(clock()+.35,'didgeridoo',1,1)
+    if solo then host:say('host/lose',{now=true}) end
     if r then settle(r,0) end
     wait(1.8); return left
    end
@@ -125,7 +127,7 @@ function M.run(opts)
    if board==0 then
     info='BOARD CLEARED!'
     say(solo and ('GRAND PRIZE! YOU WIN %d CREDITS'):format(prize) or tag..'SHUT THE BOX!',true)
-    celebrate=clock()+4
+    celebrate=clock()+4; host:say('box/shut',{now=true})
     local tune={12,16,19,24,19,24,28,31,24,28,31,36}
     for i,q in ipairs(tune) do sound:play(clock()+i*.12,'bell',1,math.min(24,q)) ; sound:play(clock()+i*.12,'pling',.6,math.min(24,q-12)) end
     if r then settle(r,prize) end
@@ -203,7 +205,7 @@ function M.run(opts)
    say(('TIE AT %d: %s SPLIT %d'):format(low,table.concat(names,' & '),pot),true)
   else say(('%s WINS WITH %d: +%d CREDITS'):format(who(won[1]),low,pot),true) end
   for key,r in pairs(players.rounds) do settle(r,paid[key] or 0) end
-  celebrate=clock()+3
+  celebrate=clock()+3; host:say('host/win',{now=true})
   for i,q in ipairs({12,16,19,24}) do sound:play(clock()+i*.12,'bell',1,q) end
   wait(4)
   players=nil
@@ -296,7 +298,7 @@ function M.run(opts)
     if b>0 then sound:play(now,b>12 and 'snare' or 'hat',math.min(1,.3+b/20),10+random(0,8)) end
    end
   end
-  sound:tick(now)
+  sound:tick(now); host:tick()
  end
  local function draw(now)
   local view_tiles={}
@@ -329,6 +331,7 @@ function M.run(opts)
  local timer=os.startTimer(0)
  while true do
   local e,a,b,c=os.pullEvent()
+  host:event(e,a,b)
   local forwarding=request and request.event
   if forwarding and (not request.filter or request.filter==e) then resume(e,a,b,c) end
   if e=='timer' and a==timer then
