@@ -7,7 +7,7 @@
    "files": [
     {
      "path": "casino/app.lua",
-     "size": 1362
+     "size": 1537
     },
     {
      "path": "casino/font.lua",
@@ -24,6 +24,10 @@
     {
      "path": "casino/sound.lua",
      "size": 564
+    },
+    {
+     "path": "casino/testmode.lua",
+     "size": 2593
     },
     {
      "path": "casino/wallet.lua",
@@ -114,7 +118,7 @@
    "files": [
     {
      "path": "casino/app.lua",
-     "size": 1362
+     "size": 1537
     },
     {
      "path": "casino/mesh.lua",
@@ -127,6 +131,10 @@
     {
      "path": "casino/sound.lua",
      "size": 564
+    },
+    {
+     "path": "casino/testmode.lua",
+     "size": 2593
     },
     {
      "path": "casino/wallet.lua",
@@ -221,7 +229,7 @@
    "files": [
     {
      "path": "casino/app.lua",
-     "size": 1362
+     "size": 1537
     },
     {
      "path": "casino/font.lua",
@@ -242,6 +250,10 @@
     {
      "path": "casino/sound.lua",
      "size": 564
+    },
+    {
+     "path": "casino/testmode.lua",
+     "size": 2593
     },
     {
      "path": "casino/wallet.lua",
@@ -336,7 +348,7 @@
    "files": [
     {
      "path": "casino/app.lua",
-     "size": 1362
+     "size": 1537
     },
     {
      "path": "casino/font.lua",
@@ -357,6 +369,10 @@
     {
      "path": "casino/sound.lua",
      "size": 564
+    },
+    {
+     "path": "casino/testmode.lua",
+     "size": 2593
     },
     {
      "path": "casino/wallet.lua",
@@ -470,8 +486,12 @@
      "size": 564
     },
     {
+     "path": "casino/testmode.lua",
+     "size": 2593
+    },
+    {
      "path": "derby/app.lua",
-     "size": 3496
+     "size": 4124
     },
     {
      "path": "derby/cage.lua",
@@ -591,11 +611,15 @@
    "files": [
     {
      "path": "casino/coin.lua",
-     "size": 3682
+     "size": 3812
     },
     {
      "path": "casino/sound.lua",
      "size": 564
+    },
+    {
+     "path": "casino/testmode.lua",
+     "size": 2593
     },
     {
      "path": "credits.lua",
@@ -704,8 +728,12 @@
      "size": 564
     },
     {
+     "path": "casino/testmode.lua",
+     "size": 2593
+    },
+    {
      "path": "derby/app.lua",
-     "size": 3496
+     "size": 4124
     },
     {
      "path": "derby/cage.lua",
@@ -831,7 +859,11 @@
    "files": [
     {
      "path": "casino/coin.lua",
-     "size": 3682
+     "size": 3812
+    },
+    {
+     "path": "casino/testmode.lua",
+     "size": 2593
     },
     {
      "path": "credits.lua",
@@ -949,7 +981,11 @@
    "files": [
     {
      "path": "casino/coin.lua",
-     "size": 3682
+     "size": 3812
+    },
+    {
+     "path": "casino/testmode.lua",
+     "size": 2593
     },
     {
      "path": "credits.lua",
@@ -1067,7 +1103,11 @@
    "files": [
     {
      "path": "casino/coin.lua",
-     "size": 3682
+     "size": 3812
+    },
+    {
+     "path": "casino/testmode.lua",
+     "size": 2593
     },
     {
      "path": "credits.lua",
@@ -1195,7 +1235,11 @@
    "files": [
     {
      "path": "casino/coin.lua",
-     "size": 3682
+     "size": 3812
+    },
+    {
+     "path": "casino/testmode.lua",
+     "size": 2593
     },
     {
      "path": "credits.lua",
@@ -1293,7 +1337,11 @@
    "files": [
     {
      "path": "casino/coin.lua",
-     "size": 3682
+     "size": 3812
+    },
+    {
+     "path": "casino/testmode.lua",
+     "size": 2593
     },
     {
      "path": "credits.lua",

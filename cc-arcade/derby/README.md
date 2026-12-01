@@ -109,6 +109,15 @@ Gambling games keep their own bet steps. `/casino-limits.json` on a game
 computer, such as `{"minBet": 2, "maxBet": 20}`, trims Pine Jack's and Pine Shut
 the Box's steps to that range. Pine Slots keeps its 1 to 5 line bets.
 
+## Test mode
+
+`house test on` gives this computer a pretend house card with 100 credits
+(`house test on 500` for more). Every casino and arcade game on the computer
+uses it. You don't need a host, cashier or floppy. Credits carry from game to
+game in `/casino-test.json`. They are not real and never reach the house bank.
+`house test off` goes back to real cards. The horse race keeps its own
+`race --demo`.
+
 ## Betting and recovery
 
 The schedule opens betting for 60 seconds, locks for 5 seconds, runs the race,
