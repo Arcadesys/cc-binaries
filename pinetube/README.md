@@ -45,17 +45,23 @@ so games stay smooth, updates yt-dlp each time it starts, and restarts once a we
 At the end it prints two lines:
 
 ```
-  CONVERTER ADDRESS:  http://house.local:8460
-  APPROVE REQUESTS:   http://house.local:8460/admin?key=...
+  CONVERTER:          http://localhost:8460 on this Pi
+  APPROVE REQUESTS:   http://house.local:8461/admin?key=...
 ```
 
 **Bookmark the approval page.** Players can't play just anything: they ask for a video
 in Minecraft, it shows up on that page, and only the ones you **APPROVE** play.
 **TURN DOWN** drops a request; **REMOVE** takes an approved video away. Approving
 starts converting it, so it plays at once later. The key is in
-`~/pinetube/cache/admin-key.txt` if you lose the link.
+`~/pinetube/cache/admin-key.txt` if you lose the link. The page is on its own port
+(8461), so it only answers on your home network.
 
-**CC:Tweaked blocks home-network addresses by default.** Allow the Pi in the world's
+**Minecraft reaches the Pi through a tunnel.** Point the tunnel at
+`http://localhost:8460` (port 8460 only, never 8461) and give the computers the
+tunnel's address. Public addresses need no CC:Tweaked config.
+
+**If the Minecraft server is on the home network instead:** CC:Tweaked blocks
+home-network addresses by default. Allow the Pi in the world's
 `serverconfig/computercraft-server.toml`, above the `$private` deny rule, then restart
 the Minecraft server (the setup prints the Pi's IP for this):
 

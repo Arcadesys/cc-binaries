@@ -125,6 +125,23 @@ def main():
         press('approve', 'nope')
         check(pt.Server(tmp, None).admin_key == key, 'the admin key stays the same after a restart')
 
+        public = ThreadingHTTPServer(('127.0.0.1', 0), pt.make_handler(server, admin=False))
+        threading.Thread(target=public.serve_forever, daemon=True).start()
+        pub = 'http://127.0.0.1:%d' % public.server_address[1]
+        try:
+            urlopen(pub + '/admin?key=' + key, timeout=10); pc = 200
+        except HTTPError as e:
+            pc = e.code
+        check(pc == 404, 'the public port (the tunnel) has no admin page, even with the key')
+        try:
+            urlopen(Request(pub + '/admin', data=urlencode({'key': key, 'do': 'approve', 'video': 'x'}).encode()), timeout=10); pc = 200
+        except HTTPError as e:
+            pc = e.code
+        check(pc == 404, '... and no admin buttons')
+        with urlopen(pub + '/request?q=' + quote('dog video'), timeout=10) as r:
+            check(r.read().decode().startswith('requested'), 'requests still work on the public port')
+        public.shutdown()
+
         server.open = True
         loads.clear()
         r = json.loads(get('/load?q=' + quote('anything at all')))

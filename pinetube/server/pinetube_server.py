@@ -46,7 +46,9 @@ Players can't play just anything: they ask, and the owner approves.
 /load?q=..                    only plays approved videos (and --media files); anything
                               else is filed as a request and refused with a message
 /admin?key=..                 the owner's page: approve or turn down requests, remove
-                              videos. The key is printed at start (cache/admin-key.txt)
+                              videos. The key is printed at start (cache/admin-key.txt).
+                              Only on the admin port (--admin-port, default 8461), so
+                              a tunnel to the main port never shows it
 
 Network note: CC:Tweaked refuses private addresses (127.0.0.1, 192.168.x.x ...) until
 you allow them in computercraft-server.toml. See ../README.md.
@@ -353,7 +355,8 @@ class Server:
             self.jobs = {k: v for k, v in self.jobs.items() if v is not j}
 
 
-def make_handler(server):
+def make_handler(server, admin=True):
+    """admin=False: the public port (what a tunnel exposes) has no /admin page."""
     class Handler(BaseHTTPRequestHandler):
         def send(self, code, body, kind):
             self.send_response(code)
@@ -370,7 +373,7 @@ def make_handler(server):
 
         def do_POST(self):
             """The admin page's buttons: key, do (approve, reject, remove), video."""
-            if urlparse(self.path).path != '/admin':
+            if not admin or urlparse(self.path).path != '/admin':
                 return self.json({'error': 'not found'}, 404)
             size = min(int(self.headers.get('Content-Length') or 0), 4096)
             form = {k: v[0] for k, v in parse_qs(self.rfile.read(size).decode(errors='replace')).items()}
@@ -429,7 +432,7 @@ def make_handler(server):
             if url.path == '/library':
                 return self.text(''.join('%s\t%s\n' % (v['url'], v['title'].replace('\t', ' '))
                                          for v in server.library.approved))
-            if url.path == '/admin':
+            if url.path == '/admin' and admin:
                 if not secrets.compare_digest(qs.get('key', ''), server.admin_key):
                     return self.send(403, b'Wrong or missing key. It is in the converter cache folder: admin-key.txt',
                                      'text/plain; charset=utf-8')
@@ -514,6 +517,8 @@ def main():
     ap.add_argument('--media', default=None, help='folder of your own video files the computers may play by name')
     ap.add_argument('--open', action='store_true', help='play anything asked for, no approval needed')
     ap.add_argument('--name', default=None, help='address to print instead of the LAN IP, like house.local')
+    ap.add_argument('--admin-port', type=int, default=8461,
+                    help='port of the approval page, kept off the main port (0: on the main port)')
     a = ap.parse_args()
     if not shutil.which('ffmpeg'):
         sys.exit('Pine Tube needs ffmpeg on the PATH.')
@@ -525,14 +530,18 @@ def main():
     print()
     print('  CONVERTER ADDRESS:  ' + address)
     if not a.open:
-        print('  APPROVE REQUESTS:   ' + address + '/admin?key=' + srv.admin_key)
+        admin_at = address if not a.admin_port else address.rsplit(':', 1)[0] + ':' + str(a.admin_port)
+        print('  APPROVE REQUESTS:   ' + admin_at + '/admin?key=' + srv.admin_key)
     print()
     print('  Give that address to the THEATER computer in Minecraft: the installer asks')
     print('  for it, or type  tube server ' + address)
     print('  Same machine as the Minecraft server? http://127.0.0.1:' + str(a.port) + ' also works,')
     print('  once config/computercraft-server.toml allows it (see README.md).')
     print()
-    ThreadingHTTPServer((a.host, a.port), make_handler(srv)).serve_forever()
+    if a.admin_port and not a.open:
+        admin_httpd = ThreadingHTTPServer((a.host, a.admin_port), make_handler(srv, admin=True))
+        threading.Thread(target=admin_httpd.serve_forever, daemon=True).start()
+    ThreadingHTTPServer((a.host, a.port), make_handler(srv, admin=not a.admin_port)).serve_forever()
 
 
 if __name__ == '__main__':

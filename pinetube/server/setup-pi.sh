@@ -13,13 +13,15 @@
 #   * prints the converter address and your approval page
 #
 # Settings (optional, as environment variables):
-#   PINETUBE_NAME=house.local   the name Minecraft uses for this Pi (default: hostname.local)
-#   PINETUBE_PORT=8460
+#   PINETUBE_NAME=house.local   this Pi's name on the home network (default: hostname.local)
+#   PINETUBE_PORT=8460          the converter; point a tunnel here
+#   PINETUBE_ADMIN_PORT=8461    the approval page; home network only, never tunnel it
 #   PINETUBE_MEDIA=~/Videos     also play your own video files from this folder
 set -euo pipefail
 
 DIR="$HOME/pinetube"
 PORT="${PINETUBE_PORT:-8460}"
+ADMIN_PORT="${PINETUBE_ADMIN_PORT:-8461}"
 NAME="${PINETUBE_NAME:-$(hostname).local}"
 RAW="https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/pinetube/server/pinetube_server.py"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" 2>/dev/null && pwd || true)"
@@ -69,7 +71,7 @@ WorkingDirectory=$DIR
 Environment=PATH=$DIR/venv/bin:/usr/local/bin:/usr/bin:/bin
 # A fresh yt-dlp each start: YouTube changes often and old ones stop working.
 ExecStartPre=-$DIR/venv/bin/pip install -q -U "yt-dlp[default]"
-ExecStart=$DIR/venv/bin/python3 -u $DIR/pinetube_server.py --port $PORT --cache $DIR/cache --name $NAME $MEDIA_ARG
+ExecStart=$DIR/venv/bin/python3 -u $DIR/pinetube_server.py --port $PORT --admin-port $ADMIN_PORT --cache $DIR/cache --name $NAME $MEDIA_ARG
 Restart=always
 RestartSec=10
 # Restart weekly (which updates yt-dlp again).
@@ -101,14 +103,18 @@ cat <<DONE
 
   Pine Tube converter is running.
 
-  CONVERTER ADDRESS:  http://$NAME:$PORT      (or http://$IP:$PORT)
-  APPROVE REQUESTS:   http://$NAME:$PORT/admin?key=$KEY
+  CONVERTER:          http://localhost:$PORT on this Pi
+                      (home network: http://$NAME:$PORT or http://$IP:$PORT)
+  APPROVE REQUESTS:   http://$NAME:$ADMIN_PORT/admin?key=$KEY
 
   Bookmark the approval page. Players ask for videos in Minecraft, and only the
-  ones you approve there play.
+  ones you approve there play. It only answers on your home network.
 
-  The Minecraft server must be allowed to reach this Pi. In the world's
-  serverconfig/computercraft-server.toml, above the \$private deny rule, add:
+  Minecraft server elsewhere: point your tunnel at http://localhost:$PORT (port
+  $PORT only, never $ADMIN_PORT) and give the computers the tunnel's address.
+
+  Minecraft server on this network: allow the Pi in the world's
+  serverconfig/computercraft-server.toml, above the \$private deny rule:
 
   [[http.rules]]
       host = "$IP"
