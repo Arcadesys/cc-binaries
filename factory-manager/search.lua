@@ -84,7 +84,7 @@ end
 ---------------------------------------------------------------- keyboard
 -- The Pine Wordle rows, plus a row for space, clear and show.
 S.ROWS = { "QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM<" }
-S.LAST = { { "SPACE", 4 }, { "CLEAR", 3 }, { "SHOW", 3 } }
+S.LAST = { { "SPACE", 4 }, { "CLEAR", 3 }, { "SHOW", 3 }, { "SEND", 3 } }
 
 -- Text size for the search screen: the largest that fits the keyboard.
 S.SCALES = { 5, 4.5, 4, 3.5, 3, 2.5, 2, 1.5, 1, 0.5 }
@@ -146,7 +146,8 @@ function S.keyLayout(w, h)
 end
 
 -- The whole search screen. Returns the layout for hit testing.
-function S.draw(t, query, res, V3)
+-- `status` is a line of plain words about the last SEND ("Sent 64 Iron Ingot").
+function S.draw(t, query, res, V3, status)
     local w, h = t.getSize()
     fill(t, 1, 1, w, h, colors.black)
     -- title bar with a close button
@@ -192,11 +193,18 @@ function S.draw(t, query, res, V3)
             local more = ("Also: %s"):format(table.concat(names, ", "))
             if res.total > #res.others + 1 then more = more .. (" and %d more"):format(res.total - #res.others - 1) end
             put(t, 2, y, more:sub(1, w - 2), colors.white, colors.black)
+            y = y + 1
+        end
+        if status and status ~= "" then
+            -- black on yellow, and always words: SENT or NOTHING SENT
+            local sy = math.min(y + 1, bottom)
+            fill(t, 1, sy, w, sy, colors.yellow)
+            put(t, 2, sy, tostring(status):sub(1, w - 2), colors.black, colors.yellow)
         end
     end
-    -- keys: black letters on white, SHOW on yellow
+    -- keys: black letters on white, SHOW and SEND on yellow
     for _, k in ipairs(keys) do
-        local bg = k[5] == "SHOW" and colors.yellow or colors.white
+        local bg = (k[5] == "SHOW" or k[5] == "SEND") and colors.yellow or colors.white
         fill(t, k[1], k[2], k[3], k[4], bg)
         local label = k[5]
         local kw = k[3] - k[1] + 1
@@ -217,10 +225,11 @@ function S.hit(layout, x, y)
 end
 
 -- Apply a key to the query. Returns the new query and an action
--- ("close" / "show") or nil.
+-- ("close" / "show" / "send") or nil.
 function S.press(query, value)
     if value == "CLOSE" then return query, "close" end
     if value == "SHOW" then return query, "show" end
+    if value == "SEND" then return query, "send" end
     if value == "DEL" then return query:sub(1, -2) end
     if value == "CLEAR" then return "" end
     if value == "SPACE" then

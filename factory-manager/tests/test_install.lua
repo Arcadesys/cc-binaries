@@ -1,7 +1,7 @@
 -- Factory Manager installer, on a fresh simulated 1 MB computer.
 -- Run with: python3 factory-manager/tests/ccsim.py
 local INSTALLER = "/src/factory-manager/install.lua"
-local FILES = { "fm.lua", "data.lua", "view.lua", "view3d.lua", "search.lua",
+local FILES = { "fm.lua", "data.lua", "view.lua", "view3d.lua", "search.lua", "send.lua",
     "vendor/Pine3D.lua", "vendor/betterblittle.lua", "vendor/LICENSE" }
 local VAULT = { "vault.lua", "scene.lua", "bigtext.lua" }
 local STARTUP = 'shell.setAlias("fm", "/factory-manager/fm.lua")\nshell.run("/factory-manager/fm.lua")\n'

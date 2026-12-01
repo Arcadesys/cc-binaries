@@ -17,6 +17,7 @@ local data = load("data")
 local V = load("view")
 local V3 = load("view3d")
 local Search = load("search")
+local Send = load("send")
 V.init(data)
 
 local CONFIG = "/.factory-manager"
@@ -162,6 +163,7 @@ local shownSize
 -- True while the page was picked at start, not by a tap or a key.
 local autoPage = false
 local searchOpen, query = false, ""
+local searchStatus -- plain words about the last SEND
 
 local function applyScale()
     if not mon then return end
@@ -211,7 +213,7 @@ end
 local function drawMonitor()
     if not mon then return end
     if searchOpen then
-        local ok, res = pcall(Search.draw, mon, query, Search.find(state.storage.items, query), V3)
+        local ok, res = pcall(Search.draw, mon, query, Search.find(state.storage.items, query), V3, searchStatus)
         if ok then layout = res return end
         message = "Search error: " .. tostring(res)
         searchOpen = false
@@ -310,7 +312,7 @@ end
 ---------------------------------------------------------------- search
 local function openSearch()
     if not mon then return false end
-    searchOpen, query = true, ""
+    searchOpen, query, searchStatus = true, "", nil
     applyScale()
     redraw()
     return true
@@ -345,11 +347,34 @@ local function showFound()
     return true
 end
 
+-- SEND: move the best match out of storage and into a chest. The chest is
+-- the one touching the bridge on this side by default (see send.lua).
+local function sendFound()
+    local res = Search.find(state.storage.items, query)
+    if not res.best then
+        searchStatus = "Nothing to send. Type a name."
+        redraw()
+        return
+    end
+    local r = Send.send(peripheral, state.storage.name, res.best, cfg.sendCount or 64, cfg)
+    if r.learn then
+        cfg.chest = r.learn
+        saveConfig(cfg)
+    end
+    searchStatus = r.text
+    message = r.text
+    -- counts changed: read storage again so the answer is true
+    state = data.collect(peripheral, cfg)
+    redraw()
+end
+
 local function searchKey(value)
     local action
     query, action = Search.press(query, value)
+    if action ~= "send" then searchStatus = nil end
     if action == "close" then closeSearch()
     elseif action == "show" then if not showFound() then redraw() end
+    elseif action == "send" then sendFound()
     else redraw() end
 end
 

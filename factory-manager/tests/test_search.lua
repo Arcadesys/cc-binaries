@@ -36,6 +36,7 @@ local function factory()
         if nw ~= w or nh ~= h then os.queueEvent("monitor_resize", "monitor_0") end
     end
     local scan = 0
+    _G.__exports = {}
     _G.__devices = {
         rs_bridge_0 = { types = { "rs_bridge" }, methods = {
             isOnline = function() return true end,
@@ -51,6 +52,12 @@ local function factory()
             end,
             getUsedItemStorage = function() return 2900000 end,
             getMaxItemStorage = function() return 4096000 end,
+            -- a chest touches the bridge's north side only
+            exportItem = function(filter, dir)
+                __exports[#__exports + 1] = ("%s x%d %s"):format(filter.name, filter.count, dir)
+                if dir == "north" then return filter.count end
+                return 0
+            end,
         } },
         monitor_0 = { types = { "monitor" }, obj = mon },
     }
@@ -168,12 +175,13 @@ return {
         T.eq((Search.press(q, "DEL")), "IR", "delete")
         T.eq((Search.press(q, "CLEAR")), "", "clear")
         T.eq(select(2, Search.press(q, "SHOW")), "show", "show")
+        T.eq(select(2, Search.press(q, "SEND")), "send", "send")
         T.eq(select(2, Search.press(q, "CLOSE")), "close", "close")
     end },
     { "keyboard fits and every key can be tapped", function(T)
         for _, size in ipairs({ { 36, 22 }, { 41, 27 }, { 54, 32 }, { 82, 40 } }) do
             local keys = Search.keyLayout(size[1], size[2])
-            T.eq(#keys, 30, "26 letters, DEL, SPACE, CLEAR and SHOW")
+            T.eq(#keys, 31, "26 letters, DEL, SPACE, CLEAR, SHOW and SEND")
             for _, k in ipairs(keys) do
                 T.ok(k[1] >= 1 and k[3] <= size[1] and k[2] >= 1 and k[4] <= size[2], "key " .. k[5] .. " on screen")
                 local hit = Search.hit({ keys = keys }, k[1], k[2])
@@ -216,6 +224,20 @@ return {
             assert(find(mon, "in storage"), mon.text())
             assert(find(mon, "Also: Iron Ore"), mon.text())
             shot(mon, "4-search-yes")
+            tap(mon, "SEND")
+        end,
+        wait(4),
+        function()
+            assert(find(mon, "Sent 64 Iron Ingot"), "SEND says what it did:\n" .. mon.text())
+            -- one probe item to find the chest, then the rest of the stack
+            assert(#__exports == 2, "one probe, then the rest: " .. table.concat(__exports, "; "))
+            assert(__exports[1]:find("iron_ingot x1 north", 1, true), __exports[1])
+            assert(__exports[2]:find("iron_ingot x63 north", 1, true), __exports[2])
+            local h = fs.open("/.factory-manager", "r")
+            local saved = h.readAll()
+            h.close()
+            assert(saved:find('chest = "north"', 1, true), "remembers the chest:\n" .. saved)
+            shot(mon, "4b-search-sent")
             tap(mon, "CLEAR")
         end,
         function()

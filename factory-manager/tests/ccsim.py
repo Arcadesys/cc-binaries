@@ -168,7 +168,7 @@ if __name__ == "__main__":
     if not os.path.isdir(ROM):
         sys.exit("CC:Tweaked ROM not found at " + ROM + " (see the top of this file)")
     failed = 0
-    for name in ("test_fm.lua", "test_install.lua", "test_search.lua"):
+    for name in ("test_fm.lua", "test_install.lua", "test_search.lua", "test_send.lua"):
         print("== " + name)
         failed += run_suite("/src/factory-manager/tests/" + name)
     print("ALL PASSED" if failed == 0 else "%d FAILED" % failed)
