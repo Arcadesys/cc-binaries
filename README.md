@@ -22,6 +22,10 @@ To select cc-factory directly, append `factory` to the one-line installer comman
 
 Use `--base https://raw.githubusercontent.com/<owner>/cc-binaries/<branch>` to fetch both the selected installer and its files from a fork or branch. For an unpublished branch, the first URL must also point to that branch. The menu only becomes available at the `main` URL after this file is published there.
 
+## Storage Vault
+
+[`storage-vault/`](./storage-vault) is a 3D show of your Refined Storage network on a monitor: the disk drive lit by how full it is, a tower for each of your biggest items, and cubes flying in and out as counts change, with broadcast-style camera shots. On a computer, run `wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/storage-vault/install.lua` (add `demo` to try it without a network).
+
 ## Factory Manager
 
 [`factory-manager/`](./factory-manager) shows your factory on a monitor: power, item storage (through an RS Bridge), machines working or idle, and low-item alerts. It opens on a 3D view of the factory; tap the monitor for big-text pages. The computer's own screen lists the keys. On a computer, run:
