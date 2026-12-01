@@ -140,7 +140,7 @@ if want('race') then
  local race=sim.new(tonumber(os.getenv('RACE_SEED') or 31))
  local now=0
  local function frame(phase,seconds)
-  view:draw({phase=phase,id='race-12',positions=sim.positions(race),lanes=sim.lanesOf(race),order=race.order,tick=race.tick,seconds=seconds,payouts=odds.payouts},now,false)
+  view:draw({phase=phase,id='race-12',positions=sim.positions(race),lanes=sim.lanesOf(race),order=race.order,tick=race.tick,seconds=seconds,payouts=odds.payouts,places=odds.places},now,false)
  end
  local function save(name)
   local path=('%s/race-%s.json'):format(out,name)
@@ -163,7 +163,7 @@ if want('kiosk') then
  env.os.epoch=function() return 0 end
  local sim=env.require('derby.sim'); local odds=env.require('derby.odds')
  local race=sim.new(31)
- local snap={ok=true,id='race-12',phase='OPEN',paused=false,seconds=42,payouts=odds.payouts,positions={0,0,0,0},lanes={0,1,2,3},order={},tick=0}
+ local snap={ok=true,id='race-12',phase='OPEN',paused=false,seconds=42,payouts=odds.payouts,places=odds.places,positions={0,0,0,0},lanes={0,1,2,3},order={},tick=0}
  local balance=100
  local client={}
  function client:read(q)
@@ -172,7 +172,8 @@ if want('kiosk') then
  end
  function client:mutate(q)
   local pays=odds.payouts[q.horse][tostring(q.stake)]
-  snap.ticket={horse=q.horse,stake=q.stake,returns=pays,round='race-12:test',transaction='1'}; balance=balance-q.stake
+  local back=odds.places[tostring(q.stake)]
+  snap.ticket={horse=q.horse,stake=q.stake,returns=pays,second=back[1],third=back[2],round='race-12:test',transaction='1'}; balance=balance-q.stake
   return {ok=true,ticket=snap.ticket,balance=balance}
  end
  local k=env.require('derby.station').new(client,monitor,{card=function() return {account='test-card'} end})
