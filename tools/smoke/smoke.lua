@@ -541,6 +541,7 @@ table.insert(tasks, 1, driver)
 -- to the program under test (so Ctrl+T acts like the player's).
 local outcome
 local event = {}
+local loopOK, loopErr = pcall(function()
 while not outcome do
     for i = 1, #tasks do
         local t = tasks[i]
@@ -567,6 +568,8 @@ while not outcome do
     end
     if not outcome then event = table.pack(os.pullEventRaw()) end
 end
+end)
+if not loopOK then outcome = "smoke driver crashed: " .. tostring(loopErr) end
 
 if outcome == "reboot" then
     log("reboot")

@@ -168,6 +168,12 @@ def main():
                 print("   --- last of %s" % log)
                 for line in log.read_text().splitlines()[-25:]:
                     print("   " + line)
+            screen = out / name / "screen.txt"
+            if screen.exists():
+                lines = [l.rstrip() for l in screen.read_text().splitlines() if l.strip()]
+                print("   --- last of the computer's screen")
+                for line in lines[-20:]:
+                    print("   | " + line)
     pictures(out)
     if missing:
         failed.append("missing scenarios")
