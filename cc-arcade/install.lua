@@ -31,7 +31,7 @@ writeFile('attract/app.lua', [[
 --   attract.idle   seconds without input before a game goes back to attract (90)
 --   attract.demo   seconds of demo between title cards (45)
 --   attract.title  seconds the title card shows (8)
-local harness=require('attract.harness')
+local reel=require('attract.reel')
 local exit=require('pinearcade.exit')
 local M={}
 local STATE='.get.json'
@@ -49,7 +49,7 @@ M.games={
  wordle={title='Daily Wordle',entry='wordle.lua',description="Guess the day's Minecraft word in six tries"},
 }
 -- Furball games need this much screen for their demo; smaller cabinets show the title card.
-M.minimum={pineball={39,19},pinelinks={39,19},pinelanes={39,19},pinedungeon={39,19},pineface={39,19}}
+M.minimum=reel.minimum
 local function readJSON(path)
  if not fs.exists(path) then return nil end
  local f=fs.open(path,'r'); local v=textutils.unserializeJSON(f.readAll()); f.close(); return v
@@ -64,13 +64,6 @@ end
 local function setting(name,default)
  if settings and settings.get then local v=tonumber(settings.get(name)); if v then return v end end
  return default
-end
-local function log(text)
- local ok=pcall(function()
-  local f=fs.open('/attract.log','a'); if not f then return end
-  f.writeLine(os.date and os.date('!%Y-%m-%d %H:%M:%S') or ''); f.writeLine(tostring(text)); f.close()
- end)
- return ok
 end
 -- opts: dir (install folder), game (name), target, args (as given), clock(), pull(),
 --   launch(item, gameArgs) (default: shell.run the entry), idle, demo, title (seconds)
@@ -93,38 +86,12 @@ function M.run(opts)
  local idle=opts.idle or setting('attract.idle',90)
  local demoSecs=opts.demo or setting('attract.demo',45)
  local titleSecs=opts.title or setting('attract.title',8)
- local found,spec=pcall(require,'attract.demos.'..name)
- if not found or type(spec)~='table' then spec=nil end
  local launch=opts.launch or function(it,gameArgs)
   local path='/'..fs.combine(dir,it.entry)
   if not fs.exists(path) then return false,'NOT INSTALLED' end
   return shell.run(path,table.unpack(gameArgs))
  end
- local palette=require('casino.palette')
  local restore=require('derby.palette').save(t)
- local function fits()
-  local m=M.minimum[name]; if not m then return true end
-  local w,h=t.getSize(); return w>=m[1] and h>=m[2]
- end
- -- Title card until a player arrives or its time is up: 'play', 'done' or 'stop'.
- local function titleCard()
-  palette.apply(t)
-  t.setBackgroundColor(colors.black); t.clear()
-  local card=require('attract.title').new(t,item)
-  local stop=clock()+titleSecs
-  local timer=os.startTimer(0)
-  while true do
-   local ev=table.pack(pull())
-   if ev[1]=='terminate' then return 'stop' end
-   if harness.isPlayer(ev,monitorName,spec and spec.redstone) then return 'play' end
-   if ev[1]=='timer' and ev[2]==timer then
-    local now=clock()
-    if now>=stop and spec and fits() then return 'done' end
-    card:draw(now)
-    timer=os.startTimer(.1)
-   elseif ev[1]=='monitor_resize' or ev[1]=='term_resize' then card=require('attract.title').new(t,item) end
-  end
- end
  local function play()
   restore()
   t.setBackgroundColor(colors.black); t.setTextColor(colors.white); t.clear(); t.setCursorPos(1,1)
@@ -146,17 +113,11 @@ function M.run(opts)
    repeat local e,a=pull() until (e=='timer' and a==timer) or e=='key' or e=='mouse_click' or e=='monitor_touch' or e=='terminate'
   end
  end
- local broken=false
+ local broken={}
  local ok,err=pcall(function()
   while true do
-   local r=titleCard()
-   if r=='done' and not broken then
-    restore()
-    local why
-    r,why=harness.demo(spec,{target=t,seconds=demoSecs,monitorName=monitorName,clock=clock,pull=pull,
-     ctx={dir=dir,title=item.title}})
-    if why then broken=true; log('Demo for '..name..' stopped: '..tostring(why)) end
-   end
+   local r=reel.loop({items={item},target=t,dir=dir,monitorName=monitorName,clock=clock,pull=pull,
+    title=titleSecs,demo=demoSecs,broken=broken,restore=restore})
    if r=='stop' then return end
    if r=='play' then play() end
   end
@@ -666,6 +627,94 @@ end
 function M.waited(memory,phase,now)
  if memory.phase~=phase then memory.phase=phase; memory.since=now end
  return now-memory.since
+end
+return M
+]])
+
+writeFile('attract/reel.lua', [[
+-- The attract reel: while nobody plays, a cabinet shows one game after another, each as a
+-- title card then a demo of the game playing itself, TOUCH TO PLAY along the bottom. It is
+-- silent (Austen: no sound at all until someone taps). A tap, click or key ends it.
+-- Used by attract mode for one game (attract/app.lua, a reel of one) and by the Pine
+-- Arcade menu for every installed game (pinearcade/app.lua).
+local harness=require('attract.harness')
+local M={}
+-- Furball games need this much screen for their demo; smaller screens show the title card.
+M.minimum={pineball={39,19},pinelinks={39,19},pinelanes={39,19},pinedungeon={39,19},pineface={39,19}}
+-- The demo spec for a game, or nil when it has none.
+function M.spec(name)
+ local found,spec=pcall(require,'attract.demos.'..name)
+ if found and type(spec)=='table' and spec.run then return spec end
+ return nil
+end
+local function fits(t,name)
+ local m=M.minimum[name]; if not m then return true end
+ local w,h=t.getSize(); return w>=m[1] and h>=m[2]
+end
+local function log(text)
+ pcall(function()
+  local f=fs.open('/attract.log','a'); if not f then return end
+  f.writeLine(os.date and os.date('!%Y-%m-%d %H:%M:%S') or ''); f.writeLine(tostring(text)); f.close()
+ end)
+end
+-- The title card for item until a player arrives or seconds pass: 'play', 'done' or 'stop'.
+-- opts: target, clock(), pull(), monitorName, seconds, redstone
+function M.card(item,opts)
+ local t=opts.target
+ require('casino.palette').apply(t)
+ t.setBackgroundColor(colors.black); t.clear()
+ local card=require('attract.title').new(t,item)
+ local stop=opts.clock()+(opts.seconds or 8)
+ local timer=os.startTimer(0)
+ while true do
+  local ev=table.pack(opts.pull())
+  if ev[1]=='terminate' then return 'stop' end
+  if harness.isPlayer(ev,opts.monitorName,opts.redstone) then return 'play' end
+  if ev[1]=='timer' and ev[2]==timer then
+   local now=opts.clock()
+   if now>=stop then return 'done' end
+   card:draw(now)
+   timer=os.startTimer(.1)
+  elseif ev[1]=='monitor_resize' or ev[1]=='term_resize' then card=require('attract.title').new(t,item) end
+ end
+end
+-- Loop through items until a player arrives.
+-- opts: items ({name, title, description}...), target, dir, monitorName, clock(), pull(),
+--   title (seconds per title card, 8), demo (seconds per demo, 45), start (index of the
+--   first item, 1), broken (a table to remember demos that crashed, kept between calls),
+--   restore() (puts the screen's own palette back before a demo), rounds (stop with
+--   'done' after this many games went by untouched; default: never), ctx(item) (extra
+--   fields for a demo's ctx)
+-- Returns 'play', 'done' or 'stop', and the index of the game that was showing.
+function M.loop(opts)
+ local items=opts.items
+ local t=opts.target
+ local clock=opts.clock or function() return os.epoch('utc')/1000 end
+ local pull=opts.pull or os.pullEventRaw
+ local broken=opts.broken or {}
+ if #items==0 then return 'play',1 end
+ local i=opts.start or 1
+ i=(i-1)%#items+1
+ local shown=0
+ while true do
+  local item=items[i]
+  local spec=not broken[item.name] and fits(t,item.name) and M.spec(item.name) or nil
+  local r=M.card(item,{target=t,clock=clock,pull=pull,monitorName=opts.monitorName,seconds=opts.title or 8,
+   redstone=spec and spec.redstone})
+  if r=='done' and spec then
+   if opts.restore then opts.restore() end
+   local why
+   local ctx={dir=opts.dir or '',title=item.title}
+   for k,v in pairs(opts.ctx and opts.ctx(item) or {}) do ctx[k]=v end
+   r,why=harness.demo(spec,{target=t,seconds=opts.demo or 45,monitorName=opts.monitorName,clock=clock,pull=pull,ctx=ctx})
+   if why then broken[item.name]=true; log('Demo for '..item.name..' stopped: '..tostring(why)) end
+  end
+  if r=='play' or r=='stop' then return r,i end
+  shown=shown+1
+  if opts.rounds and shown>=opts.rounds then return 'done',i end
+  -- One game with no demo: its title card simply shows again.
+  i=i%#items+1
+ end
 end
 return M
 ]])
@@ -11155,13 +11204,19 @@ main()
 ]])
 
 writeFile('pinearcade/app.lua', [[
--- Pine Arcade: a Pine3D menu of the games get.lua installed beside it. Touch first: tap the
--- < and > tabs (or either side of the carousel) to turn it, PLAY to play the game in front,
--- or the game itself (or STARTUP) for its card, where it can be made what this computer
--- boots into. Cabinet buttons and keys still work: LEFT and RIGHT turn, CENTER picks. The last tile, STARTUP, boots into this menu or into nothing.
+-- Pine Arcade: the menu of the games get.lua installed beside it.
+-- It opens on a grid of game tiles, 4 or 6 to a page, each looping a short clip of the game
+-- being played (attract/clips). The page turns by itself every 10 seconds; the tall < and >
+-- buttons turn it by hand. Touching a tile opens that game's attract mode (its title card
+-- and a demo of it playing itself); touching again starts the game. Everything is silent
+-- until someone touches the screen (Austen). The STARTUP tile opens the carousel, where a
+-- game's card makes it what this computer boots into. Cabinet buttons and keys work too:
+-- LEFT and RIGHT move the highlight from tile to tile, CENTER opens it.
 -- Boot changes go through `get boot`, so the installer's saved state stays the truth.
 local render=require('pinearcade.render')
 local exit=require('pinearcade.exit')
+local grid=require('pinearcade.grid')
+local clips=require('pinearcade.clips')
 local M={}
 local STATE='.get.json'
 local function readJSON(path)
@@ -11193,55 +11248,98 @@ local CUES={
  denied={{0,'bass',1,6},{.12,'bass',1,3}},
 }
 M.cues=CUES
+local function setting(name,default)
+ if settings and settings.get then local v=tonumber(settings.get(name)); if v then return v end end
+ return default
+end
+-- What the grid, the carousel and a game launch share.
 -- opts: dir (install folder holding .get.json), target, args (as given to pinearcade),
--- clock(), button(event,p1), launch(item,args) -> ok[, problem], pause(item) (waits after a
--- game stops, so its error can be read), setBoot(name|'off') -> ok, sound (casino.sound's
--- play(at,instrument,volume,pitch) and tick(now), timed by clock())
-function M.run(opts)
- local dir=opts.dir
- local state=readJSON(fs.combine(dir,STATE))
- assert(state and state.catalog,'Pine Arcade lists what get.lua installed in '..dir..'. Install with: get all')
- local items=M.items(state)
- local t=opts.target
- local args=opts.args or {}
- local clock=opts.clock or function() return os.epoch('utc')/1000 end
- local button=opts.button or require('input').getButton
- local monitorName
- for i,a in ipairs(args) do if a=='--monitor' then monitorName=args[i+1] end end
- if not monitorName and peripheral.getName then local ok,name=pcall(peripheral.getName,t); if ok then monitorName=name end end
- local launch=opts.launch or function(item,gameArgs)
-  local path='/'..fs.combine(dir,item.entry)
+-- clock(), pull() (os.pullEventRaw), button(event,p1), launch(item,args) -> ok[, problem],
+-- pause(item) (waits after a game stops, so its error can be read), setBoot(name|'off') ->
+-- ok, sound (casino.sound's play(at,instrument,volume,pitch) and tick(now), timed by
+-- clock()), attract(item, ctx) -> 'play'|'done'|'stop' (a game's attract mode; default
+-- attract.reel), idle (seconds without input before a game, the carousel or a page of the
+-- grid gives up: pinearcade.idle, 60), page (seconds a page shows: pinearcade.page, 10)
+local function setup(opts)
+ local c={opts=opts}
+ c.dir=opts.dir
+ c.state=readJSON(fs.combine(c.dir,STATE))
+ assert(c.state and c.state.catalog,'Pine Arcade lists what get.lua installed in '..c.dir..'. Install with: get all')
+ c.items=M.items(c.state)
+ c.t=opts.target
+ c.args=opts.args or {}
+ c.clock=opts.clock or function() return os.epoch('utc')/1000 end
+ c.pull=opts.pull or os.pullEventRaw
+ c.button=opts.button or require('input').getButton
+ for i,a in ipairs(c.args) do if a=='--monitor' then c.monitorName=c.args[i+1] end end
+ if not c.monitorName and peripheral.getName then local ok,name=pcall(peripheral.getName,c.t); if ok then c.monitorName=name end end
+ c.idle=opts.idle or setting('pinearcade.idle',60)
+ c.gameIdle=opts.gameIdle or setting('attract.idle',90)
+ c.page=opts.page or setting('pinearcade.page',10)
+ c.launch=opts.launch or function(item,gameArgs)
+  local path='/'..fs.combine(c.dir,item.entry)
   if not fs.exists(path) then return false,'NOT INSTALLED, RUN GET UPDATE' end
   return shell.run(path,table.unpack(gameArgs))
  end
- local pause=opts.pause or function()
+ c.pause=opts.pause or function()
   -- Whatever the game printed is still on screen; hold it until a key, click or touch.
   local w,h=term.getSize()
   term.setCursorPos(1,h); term.setBackgroundColor(colors.yellow); term.setTextColor(colors.black)
   term.write(('PRESS A KEY OR TAP TO GO BACK'..(' '):rep(w)):sub(1,w))
-  repeat local e=os.pullEventRaw() until e=='key' or e=='mouse_click' or e=='monitor_touch' or e=='terminate'
+  repeat local e=c.pull() until e=='key' or e=='mouse_click' or e=='monitor_touch' or e=='terminate'
  end
- local setBoot=opts.setBoot or function(name)
+ c.setBoot=opts.setBoot or function(name)
   -- get.lua prints as it works; keep that off the menu.
   local hidden=window.create(term.current(),1,1,51,19,false)
   local old=term.redirect(hidden)
-  local ok=shell.run('/'..fs.combine(dir,'get.lua'),'boot',name,'--dir','/'..fs.combine(dir,''))
+  local ok=shell.run('/'..fs.combine(c.dir,'get.lua'),'boot',name,'--dir','/'..fs.combine(c.dir,''))
   term.redirect(old)
   return ok
  end
- local sound=opts.sound or require('casino.sound')()
- local function cue(name)
-  local at=clock()
-  for _,n in ipairs(CUES[name]) do sound:play(at+n[1],n[2],n[3],n[4]) end
-  sound:tick(at)
+ c.sound=opts.sound or require('casino.sound')()
+ function c.cue(name)
+  local at=c.clock()
+  for _,n in ipairs(CUES[name]) do c.sound:play(at+n[1],n[2],n[3],n[4]) end
+  c.sound:tick(at)
  end
- local palette=require('casino.palette')
- local restore=require('derby.palette').save(t)
- palette.apply(t)
+ c.palette=require('casino.palette')
+ c.restore=require('derby.palette').save(c.t)
+ return c
+end
+-- Play it under the exit guard: an X in its top-right corner (and Ctrl+T) always brings the
+-- player back, whatever the game does with its input, and so does nobody touching it for
+-- c.gameIdle seconds. Returns what exit.run does.
+local function playGame(c,it)
+ local t=c.t
+ c.restore()
+ t.setBackgroundColor(colors.black); t.setTextColor(colors.white); t.clear(); t.setCursorPos(1,1)
+ -- The screen chosen for the menu carries over to games that take the same options.
+ local gameArgs={}
+ if it.monitor~=false then
+  for i,a in ipairs(c.args) do
+   if a=='--terminal' then gameArgs[#gameArgs+1]=a
+   elseif a=='--monitor' then gameArgs[#gameArgs+1]=a; gameArgs[#gameArgs+1]=c.args[i+1] end
+  end
+ end
+ c.cue('launch')
+ local idle=c.gameIdle>0 and c.gameIdle or nil
+ local ok,problem=exit.run(function() return c.launch(it,gameArgs) end,
+  {title=it.title,monitor=c.monitorName~=nil and it.monitor~=false,idle=idle,clock=idle and c.clock})
+ -- A crash keeps its output up until a key or touch, so it can be read.
+ if not ok and not problem then c.pause(it) end
+ return ok,problem
+end
+-- The carousel: every game on a pedestal, each with a card to play it or make it start at
+-- boot, and the STARTUP tile. Returns 'back' (the X, or nobody there for c.idle seconds) or
+-- 'stop' (Ctrl+T).
+local function carousel(c,start)
+ local t,state,items,clock=c.t,c.state,c.items,c.clock
+ local cue,say=c.cue
+ c.palette.apply(t)
  local view=render.new(t,items)
  local n=#items
- local index=1 -- unbounded, so the carousel always turns the short way
- local pos,zoom,spin=0,0,0
+ local index=start or 1 -- unbounded, so the carousel always turns the short way
+ local pos,zoom,spin=index-1,0,0
  local mode='browse'
  local flash,flashUntil
  local function selected() return (index-1)%n+1 end
@@ -11256,7 +11354,7 @@ function M.run(opts)
   for name,p in pairs(state.catalog) do if p.kind=='launcher' then return name end end
   return 'off'
  end
- local function say(text) flash=text; flashUntil=clock()+3 end
+ function say(text) flash=text; flashUntil=clock()+3 end
  local function options()
   local it=item()
   if mode=='browse' then
@@ -11279,35 +11377,19 @@ function M.run(opts)
    tabs=mode=='browse'})
  end
  local function changeBoot(name)
-  if setBoot(name) then
-   state=readJSON(fs.combine(dir,STATE)) or state
+  if c.setBoot(name) then
+   state=readJSON(fs.combine(c.dir,STATE)) or state; c.state=state
    local b=bootTitle()
    say(b and b..' NOW STARTS AT BOOT' or 'NOTHING STARTS AT BOOT NOW')
    cue(b and 'bootOn' or 'bootOff')
   else say('COULD NOT CHANGE THE STARTUP'); cue('denied') end
  end
  local function play(it)
-  restore()
-  t.setBackgroundColor(colors.black); t.setTextColor(colors.white); t.clear(); t.setCursorPos(1,1)
-  -- The screen chosen for the menu carries over to games that take the same options.
-  local gameArgs={}
-  if it.monitor~=false then
-   for i,a in ipairs(args) do
-    if a=='--terminal' then gameArgs[#gameArgs+1]=a
-    elseif a=='--monitor' then gameArgs[#gameArgs+1]=a; gameArgs[#gameArgs+1]=args[i+1] end
-   end
-  end
-  cue('launch')
-  -- The game runs under the exit guard: an X in its top-right corner (and Ctrl+T) always
-  -- brings the player back here, whatever the game does with its input.
-  local ok,problem=exit.run(function() return launch(it,gameArgs) end,
-   {title=it.title,monitor=monitorName~=nil and it.monitor~=false})
-  local left=ok=='left'
-  -- A crash keeps its output up until a key or touch, so it can be read.
-  if not ok and not problem then pause(it) end
-  palette.apply(t); t.setBackgroundColor(colors.black); t.clear()
+  local ok,problem=playGame(c,it)
+  c.palette.apply(t); t.setBackgroundColor(colors.black); t.clear()
   mode='browse'
-  if left then say('LEFT '..it.title:upper())
+  if ok=='left' then say('LEFT '..it.title:upper())
+  elseif ok=='idle' then say(it.title:upper()..' WAS LEFT IDLE')
   elseif problem then say(it.title:upper()..' '..problem)
   elseif not ok then say(it.title:upper()..' STOPPED') end
  end
@@ -11334,46 +11416,265 @@ function M.run(opts)
   end
  end
  local last=clock()
+ local lastInput=clock()
  local timer=os.startTimer(.05)
- cue('welcome')
- -- The casino host greets the player once, when the menu opens (if the arcade has a speaker).
+ while true do
+  local e,p1,p2,p3=c.pull()
+  if e=='terminate' then return 'stop' end
+  if exit.INPUT[e] then lastInput=clock() end
+  local b
+  if e=='timer' and p1==timer then
+   local now=clock(); local dt=math.min(.2,now-last); last=now
+   if c.idle>0 and now-lastInput>=c.idle then return 'back' end
+   pos=pos+(index-1-pos)*math.min(1,dt*9)
+   if math.abs(index-1-pos)<.002 then pos=index-1 end
+   zoom=zoom+((mode=='card' and 1 or 0)-zoom)*math.min(1,dt*8)
+   spin=spin+dt*(mode=='card' and 2 or .8)
+   c.sound:tick(now)
+   draw()
+   timer=os.startTimer(.05)
+  elseif e=='key' and KEYS_BACK[p1] and mode=='card' then b='LEFT'
+  elseif e=='mouse_click' and not c.monitorName then b=pointer(p2,p3)
+  elseif e=='monitor_touch' and p1==c.monitorName then b=pointer(p2,p3)
+  elseif e=='key' or e=='char' or e=='redstone' then b=c.button(e,p1) end
+  if b=='EXIT' then return 'back' end
+  if b then
+   press(b); draw()
+   -- A game takes the screen and its own timers; start ours again afterwards.
+   timer=os.startTimer(.05); last=clock(); lastInput=clock()
+  end
+ end
+end
+-- The carousel on its own (what the STARTUP tile opens), for tests: same opts as M.run.
+function M.carousel(opts)
+ local c=setup(opts)
+ local ok,err=pcall(carousel,c,1)
+ c.restore()
+ c.t.setBackgroundColor(colors.black); c.t.setTextColor(colors.white); c.t.clear(); c.t.setCursorPos(1,1)
+ if not ok then error(err,0) end
+end
+-- A game's attract mode, once round: its title card, then its demo. 'play' when touched.
+local function attract(c,it)
+ if c.opts.attract then return c.opts.attract(it,c) end
+ local found,reel=pcall(require,'attract.reel')
+ if not found then return 'play' end
+ c.broken=c.broken or {}
+ return (reel.loop({items={it},rounds=1,target=c.t,dir=c.dir,monitorName=c.monitorName,clock=c.clock,pull=c.pull,
+  title=setting('attract.title',6),demo=setting('attract.demo',30),broken=c.broken,restore=c.restore,ctx=c.opts.demoCtx}))
+end
+function M.run(opts)
+ local c=setup(opts)
+ local t,items,clock=c.t,c.items,c.clock
+ for _,it in ipairs(items) do if it.name~='boot' then it.clip=clips.load(c.dir,it.name) end end
+ local L,pages
+ local function layout()
+  L=grid.layout(t.getSize())
+  pages=math.max(1,math.ceil(#items/L.perPage))
+ end
+ layout()
+ local page=1
+ local focus -- the item the keys and cabinet buttons have reached, when someone used them
+ local turnAt=clock()+c.page
+ local lastInput=-math.huge
+ local here=false -- someone has touched it since it last went quiet
+ local greeted=false
  local found,voice=pcall(require,'casino.voice')
- local host=found and type(voice)=='table' and voice.host and select(2,pcall(voice.host)) or nil
- if type(host)~='table' then host=nil end
- if host then pcall(host.say,host,'arcade/welcome') end
+ local host
+ -- The casino host greets the first person to touch the grid (if the arcade has a speaker).
+ local function greet()
+  if greeted then return end
+  greeted=true
+  c.cue('welcome')
+  if host==nil then
+   host=found and type(voice)=='table' and voice.host and select(2,pcall(voice.host)) or false
+   if type(host)~='table' then host=false end
+  end
+  if host then pcall(host.say,host,'arcade/welcome') end
+ end
+ local frame=-1
+ local function draw()
+  local onPage=focus and math.ceil(focus/L.perPage)==page and focus-(page-1)*L.perPage or nil
+  grid.draw(t,L,{items=items,page=page,pages=pages,focus=onPage,frame=frame})
+ end
+ local function fresh()
+  c.palette.apply(t); t.setBackgroundColor(colors.black); t.clear()
+  layout(); page=math.min(page,pages)
+  turnAt=clock()+c.page; frame=-1
+ end
+ local function turn(by)
+  page=(page-1+by)%pages+1
+  turnAt=clock()+c.page
+  if focus then focus=(page-1)*L.perPage+1 end
+ end
+ -- Open an item: a game's attract mode (and the game when touched), or the carousel.
+ local function open(it)
+  if it.name=='boot' then
+   c.cue('choose')
+   local r=carousel(c,#items)
+   return r
+  end
+  local r=attract(c,it)
+  if r=='play' then playGame(c,it) end
+  return r
+ end
+ c.palette.apply(t)
+ local timer=os.startTimer(0)
  local ok,err=pcall(function()
   while true do
-   local e,p1,p2,p3=os.pullEventRaw()
+   local e,p1,p2,p3=c.pull()
    if e=='terminate' then return end
    if host then pcall(host.event,host,e,p1,p2,p3) end
+   local now=clock()
    local b
    if e=='timer' and p1==timer then
-    local now=clock(); local dt=math.min(.2,now-last); last=now
-    pos=pos+(index-1-pos)*math.min(1,dt*9)
-    if math.abs(index-1-pos)<.002 then pos=index-1 end
-    zoom=zoom+((mode=='card' and 1 or 0)-zoom)*math.min(1,dt*8)
-    spin=spin+dt*(mode=='card' and 2 or .8)
-    sound:tick(now); if host then pcall(host.tick,host) end
-    draw()
-    timer=os.startTimer(.05)
-   elseif e=='key' and KEYS_BACK[p1] and mode=='card' then b='LEFT'
-   elseif e=='mouse_click' and not monitorName then b=pointer(p2,p3)
-   elseif e=='monitor_touch' and p1==monitorName then b=pointer(p2,p3)
-   elseif e=='key' or e=='char' or e=='redstone' then b=button(e,p1) end
-   if b=='EXIT' then return end
+    if here and c.idle>0 and now-lastInput>=c.idle then here=false; greeted=false; focus=nil end
+    if now>=turnAt then turn(1) frame=-1 end
+    local f=math.floor(now/.5)
+    if f~=frame then frame=f; draw() end
+    c.sound:tick(now); if host then pcall(host.tick,host) end
+    timer=os.startTimer(.1)
+   elseif e=='monitor_resize' or e=='term_resize' then fresh(); draw()
+   elseif e=='mouse_click' and not c.monitorName then b=grid.hit(L,p2,p3)
+   elseif e=='monitor_touch' and p1==c.monitorName then b=grid.hit(L,p2,p3)
+   elseif e=='key' or e=='char' or e=='redstone' then
+    local k=c.button(e,p1)
+    if k then b='KEY_'..k end
+   end
    if b then
-    press(b); draw()
-    -- A game takes the screen and its own timers; start ours again afterwards.
-    timer=os.startTimer(.05); last=clock()
+    here=true; lastInput=now
+    if b=='EXIT' then return end
+    local it
+    if type(b)=='number' then it=items[(page-1)*L.perPage+b]
+    elseif b=='LEFT' or b=='RIGHT' then greet(); c.cue(b=='LEFT' and 'left' or 'right'); turn(b=='LEFT' and -1 or 1)
+    elseif b=='KEY_LEFT' or b=='KEY_RIGHT' then
+     greet()
+     local by=b=='KEY_LEFT' and -1 or 1
+     focus=focus and (focus-1+by)%#items+1 or (page-1)*L.perPage+1
+     page=math.ceil(focus/L.perPage); turnAt=clock()+c.page
+     c.cue(by<0 and 'left' or 'right')
+    elseif b=='KEY_CENTER' then
+     if focus then it=items[focus] else greet(); focus=(page-1)*L.perPage+1 end
+    end
+    if it then
+     local r=open(it)
+     if r=='stop' then return end
+     lastInput=clock()
+     fresh()
+    end
+    frame=-1
+    timer=os.startTimer(0)
    end
   end
  end)
- restore()
+ c.restore()
  t.setBackgroundColor(colors.black); t.setTextColor(colors.white); t.clear(); t.setCursorPos(1,1)
  if not ok then error(err,0) end
 end
 return M
 ]])
+
+writeFile('pinearcade/clips.lua', [=[
+-- Gameplay clips for the Pine Arcade menu tiles: attract/clips/<game>.txt, recorded by
+-- tools/screens/clips.lua from each game's attract demo. A clip is small pixel frames in
+-- the casino palette; shown(w, h) turns them into blit rows for a w x h character tile,
+-- two pixels across and three down per character, stretched or shrunk to fit.
+local M={}
+local LETTERS='abcdefghijklmnop'
+local HEX='0123456789abcdef'
+local index={}
+for i=1,16 do index[LETTERS:sub(i,i)]=i end
+-- Text of a clip file -> {w, h, step, frames = {{row of colour numbers 1..16}...}}.
+function M.parse(text)
+ local lines={}
+ for line in text:gmatch('[^\n]+') do lines[#lines+1]=line end
+ local w,h,step=(lines[1] or ''):match('^clip (%d+) (%d+) ([%d%.]+)')
+ if not w then return nil end
+ local clip={w=tonumber(w),h=tonumber(h),step=tonumber(step),frames={}}
+ local frame,before
+ for i=2,#lines do
+  local line=lines[i]
+  if line=='-' then
+   before=frame; frame={}; clip.frames[#clip.frames+1]=frame
+  elseif frame then
+   local y=#frame+1
+   if line=='=' then frame[y]=before[y]
+   elseif line=='^' then frame[y]=frame[y-1]
+   else
+    -- A patch starts with the column it changes from; a whole row has none.
+    local from,runs=line:match('^(%d+):(.*)$')
+    local row
+    if from then
+     row={}
+     for x,c in ipairs(before[y]) do row[x]=c end
+    else row={}; runs=line end
+    local x=tonumber(from) or 1
+    for letter,n in runs:gmatch('(%a)(%d*)') do
+     local c=index[letter]
+     for _=1,tonumber(n) or 1 do row[x]=c; x=x+1 end
+    end
+    frame[y]=row
+   end
+  end
+ end
+ return clip
+end
+-- The clip for game name in install folder dir, or nil.
+function M.load(dir,name)
+ local path='/'..fs.combine(dir or '','attract/clips/'..name..'.txt')
+ if not fs.exists(path) then return nil end
+ local f=fs.open(path,'r'); local text=f.readAll(); f.close()
+ return M.parse(text)
+end
+-- One character from six pixels (left to right, top to bottom): text, fg, bg as blit chars.
+local function cell(p)
+ local count,first,second={},nil,nil
+ for i=1,6 do count[p[i]]=(count[p[i]] or 0)+1 end
+ for c,n in pairs(count) do
+  if not first or n>count[first] or (n==count[first] and c<first) then second=first; first=c
+  elseif not second or n>count[second] or (n==count[second] and c<second) then second=c end
+ end
+ if not second then return ' ',HEX:sub(first,first),HEX:sub(first,first) end
+ -- The bottom-right pixel is always the background colour.
+ local bg=p[6]==second and second or first
+ local fg=bg==first and second or first
+ local bits=0
+ for i=1,5 do if p[i]==fg then bits=bits+2^(i-1) end end
+ return string.char(128+bits),HEX:sub(fg,fg),HEX:sub(bg,bg)
+end
+-- Frame i of the clip for a w x h tile: {{text, fg, bg} per row}. Each frame is made the
+-- first time it is shown at that size and kept, so no single draw takes long.
+function M.frame(clip,w,h,i)
+ clip.sizes=clip.sizes or {}
+ local key=w..'x'..h
+ local made=clip.sizes[key]
+ if not made then made={}; clip.sizes[key]=made end
+ i=(i-1)%#clip.frames+1
+ if made[i] then return made[i] end
+ local frame=clip.frames[i]
+ local pw,ph=w*2,h*3
+ -- Keep the clip's shape and fill the tile, trimming its edges.
+ local scale=math.max(pw/clip.w,ph/clip.h)
+ local ox,oy=(pw-clip.w*scale)/2,(ph-clip.h*scale)/2
+ local rows={}
+ for cy=1,h do
+  local text,fg,bg={},{},{}
+  for cx=1,w do
+   local p={}
+   for k=1,6 do
+    local px=(cx-1)*2+(k-1)%2; local py=(cy-1)*3+math.floor((k-1)/2)
+    local sx=math.floor((px+.5-ox)/scale)+1; local sy=math.floor((py+.5-oy)/scale)+1
+    local row=sy>=1 and frame[sy]
+    p[k]=row and sx>=1 and row[sx] or 16
+   end
+   text[cx],fg[cx],bg[cx]=cell(p)
+  end
+  rows[cy]={table.concat(text),table.concat(fg),table.concat(bg)}
+ end
+ made[i]=rows
+ return rows
+end
+return M
+]=])
 
 writeFile('pinearcade/emblems.lua', [[
 -- Pine3D emblems for the Pine Arcade carousel, one per game, each standing on y=0 about
@@ -11882,6 +12183,164 @@ function M.run(start,opts)
 end
 return M
 ]=])
+
+writeFile('pinearcade/grid.lua', [[
+-- Pine Arcade's game grid: 4 or 6 game tiles to a page, each looping a short clip of the
+-- game being played, with its name underneath. Tall < and > buttons on the sides turn the
+-- page; the X in the top-right corner leaves. Light text on dark, the name of every tile
+-- in words, nothing told by colour alone.
+local clips=require('pinearcade.clips')
+local exit=require('pinearcade.exit')
+local M={}
+local HEX='0123456789abcdef'
+local function blitColor(c) local i=0; while c>1 do c=c/2; i=i+1 end return HEX:sub(i+1,i+1) end
+local function fill(t,x,y,w,h,bg)
+ local s=(' '):rep(w); local b=blitColor(bg):rep(w)
+ for row=y,y+h-1 do t.setCursorPos(x,row); t.blit(s,b,b) end
+end
+local function text(t,x,y,w,s,fg,bg,center)
+ if w<=0 then return end
+ if #s>w then s=s:sub(1,w) end
+ local pad=center and math.floor((w-#s)/2) or 0
+ s=((' '):rep(pad)..s..(' '):rep(w)):sub(1,w)
+ t.setCursorPos(x,y); t.blit(s,blitColor(fg):rep(w),blitColor(bg):rep(w))
+end
+-- Rows the TOUCH A GAME band takes at the bottom.
+function M.bandRows(w,h)
+ if h>=30 and w>=40 then return 3 end
+ return 1
+end
+-- Where everything goes on a w x h screen.
+function M.layout(w,h)
+ local L={w=w,h=h}
+ local box=exit.box(w,h)
+ L.header=math.max(box.y2,h>=24 and 3 or 1)
+ L.band=M.bandRows(w,h)
+ L.arrow=w>=80 and 7 or w>=40 and 4 or 3
+ local x1,x2=L.arrow+2,w-L.arrow-1
+ local y1,y2=L.header+2,h-L.band-1
+ if h<16 then y1=L.header+1; y2=h-L.band end
+ L.cols=(x2-x1+1)>=3*18+2 and 3 or 2
+ L.rows=(y2-y1+1)>=2*5+1 and 2 or 1
+ L.perPage=L.cols*L.rows
+ local tw=math.floor((x2-x1+1-(L.cols-1))/L.cols)
+ local th=math.floor((y2-y1+1-(L.rows-1))/L.rows)
+ -- Centre the grid in the space between the arrows.
+ local gx=x1+math.floor(((x2-x1+1)-(tw*L.cols+L.cols-1))/2)
+ local gy=y1+math.floor(((y2-y1+1)-(th*L.rows+L.rows-1))/2)
+ L.tiles={}
+ for r=1,L.rows do for c=1,L.cols do
+  L.tiles[#L.tiles+1]={x=gx+(c-1)*(tw+1),y=gy+(r-1)*(th+1),w=tw,h=th}
+ end end
+ L.left={x=1,y=L.header+1,w=L.arrow,h=h-L.band-L.header}
+ L.right={x=w-L.arrow+1,y=L.header+1,w=L.arrow,h=h-L.band-L.header}
+ return L
+end
+-- What a touch at x, y means: 'EXIT', 'LEFT', 'RIGHT', the number of a tile on the page,
+-- or nil.
+function M.hit(L,x,y)
+ if exit.hit(L.w,L.h,x,y) then return 'EXIT' end
+ local function inside(r) return x>=r.x and x<r.x+r.w and y>=r.y and y<r.y+r.h end
+ if inside(L.left) then return 'LEFT' end
+ if inside(L.right) then return 'RIGHT' end
+ for i,r in ipairs(L.tiles) do
+  -- A touch in the gap beside a tile still counts for it.
+  if x>=r.x-1 and x<=r.x+r.w and y>=r.y-1 and y<=r.y+r.h then return i end
+ end
+end
+-- A tall arrow button: a solid white triangle pointing the way the page turns, on dark grey.
+local function arrow(t,r,dir)
+ fill(t,r.x,r.y,r.w,r.h,colors.gray)
+ local inner=math.max(1,r.w-2)
+ local reach=math.max(1,math.min(math.floor(r.h/2)-1,inner*2))
+ local mid=r.y+math.floor((r.h-1)/2)
+ for y=mid-reach,mid+reach do
+  local d=math.abs(y-mid)
+  local width=math.max(1,math.floor(inner*(reach-d)/reach+.5))
+  -- Pointing left, the rows line up on the right and the widest reaches the left edge.
+  local x=dir<0 and r.x+1+inner-width or r.x+1
+  fill(t,x,y,width,1,colors.white)
+ end
+end
+local function startup(t,r,item)
+ fill(t,r.x,r.y,r.w,r.h-1,colors.blue)
+ local lines={'CHOOSE WHAT','STARTS WHEN','THIS COMPUTER','TURNS ON'}
+ local top=r.y+math.max(0,math.floor((r.h-1-#lines)/2))
+ for i,s in ipairs(lines) do if top+i-1<r.y+r.h-1 then text(t,r.x,top+i-1,r.w,s,colors.white,colors.blue,true) end end
+end
+-- One tile: the clip (or a plain panel), then the name on a yellow bar. The tile with the
+-- keyboard's focus has its name between arrows and on white.
+-- Words wrapped to lines of at most w characters.
+local function wrap(s,w)
+ local lines,line={},''
+ for word in (s or ''):gmatch('%S+') do
+  if line=='' then line=word elseif #line+1+#word<=w then line=line..' '..word else lines[#lines+1]=line; line=word end
+ end
+ if line~='' then lines[#lines+1]=line end
+ return lines
+end
+-- One tile: the clip across the top at its own shape (or a plain panel), what the game is
+-- in the rows left under it, then the name on a yellow bar. The tile with the keyboard's
+-- focus has its name between arrows and on white.
+local function tile(t,r,item,frame,focused)
+ local area=r.h-1
+ if area>=1 then
+  local clip=item.clip
+  if clip then
+   local rows=math.max(1,math.min(area,math.ceil(r.w*2*clip.h/clip.w/3)))
+   -- Too little room under the clip for words: centre the clip instead.
+   local top=r.y
+   if area-rows<3 then top=r.y+math.floor((area-rows)/2) end
+   fill(t,r.x,r.y,r.w,area,colors.black)
+   for i,row in ipairs(clips.frame(clip,r.w,rows,frame)) do t.setCursorPos(r.x,top+i-1); t.blit(row[1],row[2],row[3]) end
+   if area-rows>=3 then
+    local lines=wrap(item.description,r.w-2)
+    local y=r.y+rows+1
+    for _,line in ipairs(lines) do
+     if y>r.y+area-1 then break end
+     text(t,r.x,y,r.w,line,colors.white,colors.black,true); y=y+1
+    end
+   end
+  elseif item.name=='boot' then startup(t,r,item)
+  else fill(t,r.x,r.y,r.w,area,colors.gray) end
+ end
+ local name=(item.title or item.name):upper()
+ if focused then name='> '..name..' <' end
+ text(t,r.x,r.y+r.h-1,r.w,name,colors.black,focused and colors.white or colors.yellow,true)
+end
+-- Draw the page. s: {items, page, pages, focus (number on the page, or nil), frame, band}
+function M.draw(t,L,s)
+ t.setBackgroundColor(colors.black); t.clear()
+ -- Header: the arcade's name and the page.
+ local pageText=('PAGE %d OF %d'):format(s.page,s.pages)
+ local box=exit.box(L.w,L.h)
+ local room=box.x1-2
+ local big=L.header>=3 and require('casino.bigtext')
+ local title='PINE ARCADE'
+ if big and big.width(title)+#pageText+2<=room then
+  big.draw(t,2,1,title,colors.yellow,colors.black)
+  text(t,room-#pageText+1,2,#pageText,pageText,colors.white,colors.black)
+ else
+  text(t,2,1,room-1,title,colors.yellow,colors.black)
+  if #title+#pageText+3<=room then text(t,room-#pageText+1,1,#pageText,pageText,colors.white,colors.black) end
+ end
+ exit.stamp(t)
+ arrow(t,L.left,-1); arrow(t,L.right,1)
+ local first=(s.page-1)*L.perPage
+ for i,r in ipairs(L.tiles) do
+  local item=s.items[first+i]
+  if item then tile(t,r,item,s.frame+(i-1)*7,s.focus==i) end
+ end
+ -- The band along the bottom: dark text on the lightest colour.
+ local by=L.h-L.band+1
+ fill(t,1,by,L.w,L.band,colors.white)
+ local band=s.band or 'TOUCH A GAME TO SEE IT PLAY'
+ local bt=L.band>=3 and require('casino.bigtext')
+ if bt and bt.width(band)<=L.w then bt.draw(t,math.floor((L.w-bt.width(band))/2)+1,by+1,band,colors.black,colors.white)
+ else text(t,1,by+math.floor((L.band-1)/2),L.w,band,colors.black,colors.white,true) end
+end
+return M
+]])
 
 writeFile('pinearcade/render.lua', [[
 -- Pine Arcade screen: a Pine3D carousel of emblems on pedestals, big < and > tabs on its

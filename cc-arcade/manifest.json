@@ -10,6 +10,10 @@
      "size": 1537
     },
     {
+     "path": "casino/bigtext.lua",
+     "size": 3280
+    },
+    {
      "path": "casino/font.lua",
      "size": 1708
     },
@@ -95,7 +99,11 @@
     },
     {
      "path": "pinearcade/app.lua",
-     "size": 10156
+     "size": 15925
+    },
+    {
+     "path": "pinearcade/clips.lua",
+     "size": 3731
     },
     {
      "path": "pinearcade/emblems.lua",
@@ -104,6 +112,10 @@
     {
      "path": "pinearcade/exit.lua",
      "size": 9938
+    },
+    {
+     "path": "pinearcade/grid.lua",
+     "size": 6637
     },
     {
      "path": "pinearcade/render.lua",
@@ -947,7 +959,47 @@
     },
     {
      "path": "attract/app.lua",
-     "size": 7241
+     "size": 5708
+    },
+    {
+     "path": "attract/clips/pineball.txt",
+     "size": 2316
+    },
+    {
+     "path": "attract/clips/pinebox.txt",
+     "size": 3161
+    },
+    {
+     "path": "attract/clips/pinedungeon.txt",
+     "size": 1562
+    },
+    {
+     "path": "attract/clips/pineface.txt",
+     "size": 2085
+    },
+    {
+     "path": "attract/clips/pinejack.txt",
+     "size": 1266
+    },
+    {
+     "path": "attract/clips/pinelanes.txt",
+     "size": 2017
+    },
+    {
+     "path": "attract/clips/pinelinks.txt",
+     "size": 1848
+    },
+    {
+     "path": "attract/clips/pineslots.txt",
+     "size": 3513
+    },
+    {
+     "path": "attract/clips/race.txt",
+     "size": 4567
+    },
+    {
+     "path": "attract/clips/wordle.txt",
+     "size": 1200
     },
     {
      "path": "attract/demos/pineball.lua",
@@ -996,6 +1048,10 @@
     {
      "path": "attract/pine.lua",
      "size": 2325
+    },
+    {
+     "path": "attract/reel.lua",
+     "size": 3930
     },
     {
      "path": "attract/title.lua",

@@ -114,7 +114,8 @@ return {
 
     { "install arcade: every game, free play, startup checks for updates", function(T)
         computer()
-        T.ok(shell.run(ROOT, "arcade", "--no-run"), "installer ran")
+        local ran = shell.run(ROOT, "arcade", "--no-run")
+        T.ok(ran, "installer ran:\n" .. __screen.text() .. "\nFREE " .. fs.getFreeSpace("/"))
         T.ok(fs.exists("/arcade/pinearcade.lua"), "Pine Arcade menu")
         for _, f in ipairs({ "pine-ball/ball.lua", "pine-links/golf.lua", "pine-face/face.lua", "wordle.lua", "house.lua", "get.lua" }) do
             T.ok(fs.exists("/arcade/" .. f), "installed " .. f)

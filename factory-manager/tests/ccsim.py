@@ -22,7 +22,7 @@ import lupa.lua54 as lupa
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 ROM = os.environ.get("CCT_ROM", "/tmp/cct/projects/core/src/main/resources/data/computercraft/lua/rom")
-CAPACITY = 1000000  # CC:Tweaked's default computer disk size
+CAPACITY = int(os.environ.get("CCSIM_CAPACITY", 1000000))  # CC:Tweaked's default computer disk size
 
 
 class Disk:

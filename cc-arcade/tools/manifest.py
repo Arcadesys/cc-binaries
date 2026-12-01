@@ -19,8 +19,10 @@ PROGRAMS = {
     # Tools installed with every program.
     'house': ('House setup', 'house.lua', [], 'House host, station, cashier and display roles (house setup ...)'),
     'config': ('Button setup', 'config.lua', [], 'Teach the LEFT / CENTER / RIGHT cabinet buttons'),
-    # Attract mode: each game's demo is required by name at run time, so list them here.
-    'attract': ('Attract mode', 'attract.lua', sorted(f'attract/demos/{p.name}' for p in (root / 'attract' / 'demos').glob('*.lua')) + ['attract/pine.lua'],
+    # Attract mode: each game's demo is required by name at run time, so list them here,
+    # with the gameplay clips the Pine Arcade menu's tiles loop (tools/screens/clips.lua).
+    'attract': ('Attract mode', 'attract.lua', sorted(f'attract/demos/{p.name}' for p in (root / 'attract' / 'demos').glob('*.lua')) + ['attract/pine.lua']
+        + sorted(f'attract/clips/{p.name}' for p in (root / 'attract' / 'clips').glob('*.txt')),
         'One game on a cabinet: a silent demo with TOUCH TO PLAY until someone taps'),
 }
 # Furball's Pine3D ports live in computercraft_scripts/<folder> and install into a folder

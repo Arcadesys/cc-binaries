@@ -9,7 +9,7 @@
 --   attract.idle   seconds without input before a game goes back to attract (90)
 --   attract.demo   seconds of demo between title cards (45)
 --   attract.title  seconds the title card shows (8)
-local harness=require('attract.harness')
+local reel=require('attract.reel')
 local exit=require('pinearcade.exit')
 local M={}
 local STATE='.get.json'
@@ -27,7 +27,7 @@ M.games={
  wordle={title='Daily Wordle',entry='wordle.lua',description="Guess the day's Minecraft word in six tries"},
 }
 -- Furball games need this much screen for their demo; smaller cabinets show the title card.
-M.minimum={pineball={39,19},pinelinks={39,19},pinelanes={39,19},pinedungeon={39,19},pineface={39,19}}
+M.minimum=reel.minimum
 local function readJSON(path)
  if not fs.exists(path) then return nil end
  local f=fs.open(path,'r'); local v=textutils.unserializeJSON(f.readAll()); f.close(); return v
@@ -42,13 +42,6 @@ end
 local function setting(name,default)
  if settings and settings.get then local v=tonumber(settings.get(name)); if v then return v end end
  return default
-end
-local function log(text)
- local ok=pcall(function()
-  local f=fs.open('/attract.log','a'); if not f then return end
-  f.writeLine(os.date and os.date('!%Y-%m-%d %H:%M:%S') or ''); f.writeLine(tostring(text)); f.close()
- end)
- return ok
 end
 -- opts: dir (install folder), game (name), target, args (as given), clock(), pull(),
 --   launch(item, gameArgs) (default: shell.run the entry), idle, demo, title (seconds)
@@ -71,38 +64,12 @@ function M.run(opts)
  local idle=opts.idle or setting('attract.idle',90)
  local demoSecs=opts.demo or setting('attract.demo',45)
  local titleSecs=opts.title or setting('attract.title',8)
- local found,spec=pcall(require,'attract.demos.'..name)
- if not found or type(spec)~='table' then spec=nil end
  local launch=opts.launch or function(it,gameArgs)
   local path='/'..fs.combine(dir,it.entry)
   if not fs.exists(path) then return false,'NOT INSTALLED' end
   return shell.run(path,table.unpack(gameArgs))
  end
- local palette=require('casino.palette')
  local restore=require('derby.palette').save(t)
- local function fits()
-  local m=M.minimum[name]; if not m then return true end
-  local w,h=t.getSize(); return w>=m[1] and h>=m[2]
- end
- -- Title card until a player arrives or its time is up: 'play', 'done' or 'stop'.
- local function titleCard()
-  palette.apply(t)
-  t.setBackgroundColor(colors.black); t.clear()
-  local card=require('attract.title').new(t,item)
-  local stop=clock()+titleSecs
-  local timer=os.startTimer(0)
-  while true do
-   local ev=table.pack(pull())
-   if ev[1]=='terminate' then return 'stop' end
-   if harness.isPlayer(ev,monitorName,spec and spec.redstone) then return 'play' end
-   if ev[1]=='timer' and ev[2]==timer then
-    local now=clock()
-    if now>=stop and spec and fits() then return 'done' end
-    card:draw(now)
-    timer=os.startTimer(.1)
-   elseif ev[1]=='monitor_resize' or ev[1]=='term_resize' then card=require('attract.title').new(t,item) end
-  end
- end
  local function play()
   restore()
   t.setBackgroundColor(colors.black); t.setTextColor(colors.white); t.clear(); t.setCursorPos(1,1)
@@ -124,17 +91,11 @@ function M.run(opts)
    repeat local e,a=pull() until (e=='timer' and a==timer) or e=='key' or e=='mouse_click' or e=='monitor_touch' or e=='terminate'
   end
  end
- local broken=false
+ local broken={}
  local ok,err=pcall(function()
   while true do
-   local r=titleCard()
-   if r=='done' and not broken then
-    restore()
-    local why
-    r,why=harness.demo(spec,{target=t,seconds=demoSecs,monitorName=monitorName,clock=clock,pull=pull,
-     ctx={dir=dir,title=item.title}})
-    if why then broken=true; log('Demo for '..name..' stopped: '..tostring(why)) end
-   end
+   local r=reel.loop({items={item},target=t,dir=dir,monitorName=monitorName,clock=clock,pull=pull,
+    title=titleSecs,demo=demoSecs,broken=broken,restore=restore})
    if r=='stop' then return end
    if r=='play' then play() end
   end

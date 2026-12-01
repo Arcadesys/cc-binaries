@@ -50,6 +50,7 @@ function M.new(w,h)
  -- Read back one cell, for tests.
  function t.char(x,y) return s.text[y][x] end
  function t.bg(x,y) return s.bgs[y][x] end
+ function t.fgAt(x,y) return s.fgs[y][x] end
  function t.getLine(y) return table.concat(s.text[y]) end
  -- A JSON dump of the screen for png.py.
  function t.dump()
