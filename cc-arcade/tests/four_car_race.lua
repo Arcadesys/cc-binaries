@@ -119,9 +119,9 @@ for t=2,60,.1 do
  local shot,cam,on=d:update({phase='RUNNING',positions={.4,.39,.38,.37},lanes={0,1,2,3}},t)
  seen[shot]=true
  check(cam.eye[2]>0,'Camera stays above the ground ('..shot..')')
- if shot~='battle' then check(on and #on==1,'A single-car shot names its car'); carsSeen[on[1]]=true end
+ if shot~='battle' and shot~='overhead' then check(on and #on==1,'A single-car shot names its car'); carsSeen[on[1]]=true end
 end
-for _,name in ipairs({'chase','trackside','incar','heli','headon','battle'}) do check(seen[name],'Uses the '..name..' shot') end
+for _,name in ipairs({'chase','trackside','incar','heli','overhead','headon','battle'}) do check(seen[name],'Uses the '..name..' shot') end
 for i=1,4 do check(carsSeen[i],'The cameras visit car '..i) end
 -- No strobing: a second pass right after a battle cut doesn't cut again.
 do
@@ -132,18 +132,40 @@ do
  e:update({phase='RUNNING',positions={.3,.32,.1,.31},lanes={0,1,2,3}},4)
  eq(e.since,since,'A pass a second later holds the shot')
 end
--- The track: a closed loop with a hill, and lanes side by side.
+-- The track: a flat closed loop that fits on one screen, one road width, round corners
+-- no tighter than a car can take, and cars that face the way they drive.
 do
  local scene=require('derby.scene')
  local x0,z0=scene.pose(0,1.5); local x1,z1=scene.pose(1,1.5)
  check(math.abs(x0-x1)<1e-6 and math.abs(z0-z1)<1e-6,'The circuit closes')
  local top=0; for k=0,99 do local _,_,_,y=scene.pose(k/100,1.5); top=math.max(top,y) end
- check(top>2,'The circuit climbs a hill')
+ eq(top,0,'The circuit is flat')
  local ax,az=scene.pose(.3,0); local bx,bz=scene.pose(.3,3)
  local gap=math.sqrt((ax-bx)^2+(az-bz)^2)
  check(math.abs(gap-3*scene.laneWidth)<.05,'Lanes sit side by side')
- local turns=0; for k=0,199 do if math.abs(scene.curve(k/200))>.025 then turns=turns+1 end end
- check(turns>40,'The circuit is twisty')
+ local turns,tight=0,0
+ for k=0,399 do local c=math.abs(scene.curve(k/400)); if c>.025 then turns=turns+1 end; tight=math.max(tight,c) end
+ check(turns>40,'The circuit has corners')
+ check(1/tight-1.5*scene.laneWidth>=9,'Even the inside lane turns no tighter than radius 9')
+ local x0,x1,z0,z1=scene.bounds()
+ check(x1-x0<=150 and z1-z0<=80,'The whole circuit fits in one wide view')
+ -- Heading matches the direction of travel in every lane, all the way round.
+ local worst=0
+ for lane=0,3 do for k=0,999 do
+  local xa,za,a=scene.pose(k/1000,lane); local xb,zb=scene.pose((k+1)/1000,lane)
+  local dx,dz=xb-xa,zb-za; local l=math.sqrt(dx*dx+dz*dz)
+  local dot=(dx*math.cos(a)-dz*math.sin(a))/l
+  worst=math.max(worst,math.deg(math.acos(math.min(1,dot))))
+ end end
+ check(worst<3,'Cars face along the road ('..worst..' degrees off at worst)')
+ -- On screen: a car swings round smoothly, leans a little into a lane change, and a
+ -- jump (a new race) snaps straight to the road.
+ local h=scene.steer(nil,0,0,1,0,0); eq(h,0,'Straight ahead')
+ h=scene.steer(0,0,0,1,0,math.pi/2)
+ check(h>0 and h<math.pi/2,'Turns toward a new heading over a few frames')
+ local lean=scene.steer(0,0,0,1,-.3,0)
+ check(lean>.1 and lean<=math.pi/6,'Leans into a lane change, no more than 30 degrees')
+ eq(scene.steer(0,0,0,-50,0,math.pi),math.pi,'A jump backwards snaps to the road')
 end
 eq((d:update({phase='RUNNING',positions={.95,.9,.9,.9},lanes={0,1,2,3}},41)),'finish','Finish camera for the last stretch')
 eq((d:update({phase='RESULT',positions={1,1,1,1},lanes={0,1,2,3},order={2,1,3,4}},42)),'finish','Finish camera for the result')

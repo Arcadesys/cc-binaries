@@ -3805,6 +3805,7 @@ writeFile('derby/director.lua', [=[
 --  headon     on the road ahead of a car, looking back as it bears down on the lens
 --  trackside  a fixed TV camera post beside the track, panning as the car goes by
 --  heli       high above one car, slowly circling
+--  overhead   the whole circuit from high above, like an old top-down arcade racer
 --  battle     side-on, tracking the two cars fighting over a place
 --  finish     low at the finish line for the last stretch and the result
 -- Every few seconds the director cuts to the next camera AND the next car down the
@@ -3816,8 +3817,9 @@ local M={}
 M.hold=4 -- seconds per shot
 M.settle=2 -- a pass can't cut away from a shot younger than this
 M.rest=10 -- seconds between battle cuts for passes
-M.order={'chase','trackside','incar','heli','trackside','headon','chase','battle'}
+M.order={'chase','trackside','incar','heli','overhead','trackside','headon','chase','battle'}
 M.single={chase=true,incar=true,headon=true,trackside=true,heli=true}
+M.overheadHeight,M.overheadBack,M.overheadFov=98,104,62
 
 -- Places, best first, from race progress.
 function M.ranks(positions)
@@ -3846,6 +3848,16 @@ function M.post(p)
  for n,post in ipairs(scene.posts) do
   local d=(post[1]-u-.015)%1
   if not gap or d<gap then best,gap=n,d end
+ end
+ -- Never look back across the start line: the gantry would fill the picture. Use the
+ -- post behind the car instead and watch it drive away.
+ if u+.015+gap>=1 then
+  local back,bgap
+  for n,post in ipairs(scene.posts) do
+   local d=(u-post[1])%1
+   if not bgap or d<bgap then back,bgap=n,d end
+  end
+  return back
  end
  return best
 end
@@ -3941,6 +3953,11 @@ function M.camera(shot,v,ranks,focus,t,post)
   -- Zoom in like a TV camera operator: tighter the further away the car is.
   local dist=math.sqrt((tx-x)^2+(tz-z)^2)
   eye={x,y,z}; target={tx,ty+.5,tz}; fov=math.max(16,math.min(55,700/math.max(dist,1)))
+ elseif shot=='overhead' then
+  -- The whole circuit at once, from high above the near side of the track.
+  local x0,x1,z0,z1=scene.bounds()
+  local cx,cz=(x0+x1)/2,(z0+z1)/2
+  eye={cx,M.overheadHeight,cz+M.overheadBack}; target={cx,0,cz-2}; fov=M.overheadFov
  elseif shot=='heli' then
   local x,z,_,y=world(v,car)
   local a=t*.25
@@ -4360,7 +4377,7 @@ local director=require('derby.director')
 local bigtext=require('casino.bigtext')
 local M={}
 M.minW,M.minH=39,19
-M.shotNames={grid='STARTING GRID',heli='HELICOPTER',chase='CHASE CAM',battle='BATTLE CAM',incar='IN CAR',headon='HEAD ON',trackside='TRACKSIDE',finish='FINISH LINE'}
+M.shotNames={grid='STARTING GRID',heli='HELICOPTER',overhead='WHOLE TRACK',chase='CHASE CAM',battle='BATTLE CAM',incar='IN CAR',headon='HEAD ON',trackside='TRACKSIDE',finish='FINISH LINE'}
 M.ordinal={'1ST','2ND','3RD','4TH'}
 local function line(t,y,text,fg,bg)
  local w,h=t.getSize(); if y>h or y<1 then return end
@@ -4493,7 +4510,7 @@ function M.new(t)
    target.lanes[i]=(v.lanes or {})[i] or i-1
   end
   if not shown or target.positions[1]<shown.positions[1]-.2 then
-   shown={positions={table.unpack(target.positions)},lanes={table.unpack(target.lanes)}}
+   shown={positions={table.unpack(target.positions)},lanes={table.unpack(target.lanes)},at={},yaw={}}
   end
   for i=1,sim.count do
    local ease=placed[i] and .08 or .45
@@ -4509,8 +4526,12 @@ function M.new(t)
   local running=v.phase=='RUNNING'
   for i,o in ipairs(cars) do
    local x,z,a,y,slope=scene.carPose(shown.positions[i],shown.lanes[i])
+   -- Face where the car is really going, turning smoothly (see scene.steer).
+   local last=shown.at[i] or {}
+   shown.yaw[i]=scene.steer(shown.yaw[i],last[1],last[2],x,z,a)
+   shown.at[i]={x,z}
    o:setModel(frames[i][running and math.floor((v.tick or 0)+i)%2+1 or 1][pitchIndex(slope or 0)])
-   o:setPos(x,y or 0,z); o:setRot(0,a,0)
+   o:setPos(x,y or 0,z); o:setRot(0,shown.yaw[i],0)
    objects[#objects+1]=o
   end
   -- Sky, then grass, then road, then everything that stands up: each layer is drawn
@@ -4555,11 +4576,12 @@ return M
 ]=])
 
 writeFile('derby/scene.lua', [=[
--- Pine3D world for the four-car race: a twisty road circuit with a hill, chicanes and a
--- hairpin, drawn in the flat-shaded style of early-90s PC racing games. Every polygon
--- is one solid colour; tops are bright and sides a darker shade of the same colour.
+-- Pine3D world for the four-car race: a flat circuit that fits on one screen, with one
+-- road width and round corners, drawn in the flat-shaded style of early-90s PC racing
+-- games. Every polygon is one solid colour; tops are bright and sides a darker shade of
+-- the same colour.
 --
--- y is up. The circuit is a closed spline. Track position is a fraction of one lap
+-- y is up. The circuit is built from straights and arcs. Track position is a fraction of one lap
 -- (0 = the start/finish line) and a lane (0 = inside line .. 3 = outside, fractions
 -- allowed). The race itself is simulated in derby/sim.lua and knows nothing about the
 -- shape; this file only turns its numbers into places on the map.
@@ -4567,79 +4589,76 @@ local mesh=require('casino.mesh')
 local font=require('casino.font')
 local bigtext=require('casino.bigtext')
 local M={}
-local pi,sin,cos,atan2,sqrt,floor=math.pi,math.sin,math.cos,math.atan,math.sqrt,math.floor
+local pi,sin,cos,sqrt,floor=math.pi,math.sin,math.cos,math.sqrt,math.floor
+-- Two-argument arctangent: math.atan2 where it exists (ComputerCraft, Lua 5.1/5.2),
+-- else math.atan(y, x). A one-argument atan would face cars backwards on half the lap.
+local atan2=math.atan2 or math.atan
 M.laneWidth=1.7
 M.lanes=4
 M.laps=3     -- the race is three laps; it starts and finishes on the front straight
 M.half=M.laneWidth*2 -- half the road width
 
--- The circuit: control points (x, z, height), driven in this order. An original layout:
--- a long front straight, a fast sweeper, a chicane, a climb over the back hill, a
--- hairpin and a twisty run back to the line.
-local S=1.3
-local points={
- {-20,0,0},{20,0,0},{42,0,0},{58,-8,0},{64,-26,0},{54,-42,0},{34,-44,0},{22,-36,.4},
- {10,-46,1},{-4,-38,1.8},{-20,-48,3},{-40,-60,4},{-62,-58,3.4},{-76,-42,2},{-70,-26,.8},
- {-54,-28,.2},{-44,-16,0},{-50,-4,0},{-40,0,0},
+-- The circuit: a flat, one-screen layout in the spirit of the old top-down arcade
+-- racers. Straights joined by round corners of a fixed radius, all at one road width,
+-- so a car never has to turn harder than it can. An original layout: the front
+-- straight, two wide corners, a back straight with a bite out of the middle (a dip
+-- into the infield and out again), two wide corners and home.
+-- Each piece is {length} for a straight or {degrees, radius} for a corner: positive
+-- degrees turn right (toward the infield), negative turn left.
+M.corner=18   -- radius of the four big corners
+M.bend=12     -- radius of the four bends in the bite
+M.pieces={
+ {50},{90,M.corner},{30},{90,M.corner},
+ {14},{90,M.bend},{14},{-90,M.bend},{24},{-90,M.bend},{14},{90,M.bend},{14},
+ {90,M.corner},{30},{90,M.corner},{50},
 }
-for _,p in ipairs(points) do p[1],p[2]=p[1]*S,p[2]*S end
-
--- Sample the spline finely, then resample at equal distances so a lap fraction maps
--- straight to a place on the road.
-local N=480
-local px,py,pz={},{},{}
+-- Walk the pieces once: where each starts (x, z, heading) and how far along it is.
+-- Heading a means travel along (cos a, -sin a), the way Pine3D turns a model that
+-- points along +x; right of travel is (-sin a, -cos a).
+local segs={}
 do
- local fine={}
- local n=#points
- local function cr(a,b,c,d,t)
-  local t2,t3=t*t,t*t*t
-  return .5*(2*b+(-a+c)*t+(2*a-5*b+4*c-d)*t2+(-a+3*b-3*c+d)*t3)
- end
- for k=1,n do
-  local a,b,c,d=points[(k-2)%n+1],points[k],points[k%n+1],points[(k+1)%n+1]
-  for j=0,23 do
-   local t=j/24
-   fine[#fine+1]={cr(a[1],b[1],c[1],d[1],t),cr(a[2],b[2],c[2],d[2],t),cr(a[3],b[3],c[3],d[3],t)}
+ local x,z,a,s=0,0,0,0
+ for _,p in ipairs(M.pieces) do
+  local g={x=x,z=z,a=a,s=s}
+  if p[2] then
+   local turn,r=math.rad(p[1]),p[2]
+   g.turn,g.r,g.len=turn,r,math.abs(turn)*r
+   local side=turn>0 and 1 or -1
+   g.cx,g.cz=x+side*r*-sin(a),z+side*r*-cos(a)
+   a=a+turn
+   x,z=g.cx-side*r*-sin(a),g.cz-side*r*-cos(a)
+  else
+   g.len=p[1]
+   x,z=x+cos(a)*p[1],z-sin(a)*p[1]
   end
+  s=s+g.len; segs[#segs+1]=g
  end
- local cum={0}
- for i=2,#fine+1 do
-  local p,q=fine[i-1],fine[(i-1)%#fine+1]
-  cum[i]=cum[i-1]+sqrt((q[1]-p[1])^2+(q[2]-p[2])^2)
- end
- M.length=cum[#cum]
- local j=1
- for i=0,N-1 do
-  local s=i/N*M.length
-  while cum[j+1]<s do j=j+1 end
-  local p,q=fine[j],fine[j%#fine+1]
-  local f=(s-cum[j])/(cum[j+1]-cum[j])
-  px[i],pz[i],py[i]=p[1]+(q[1]-p[1])*f,p[2]+(q[2]-p[2])*f,math.max(0,p[3]+(q[3]-p[3])*f)
- end
+ M.length=s
+ assert(math.abs(x)<1e-6 and math.abs(z)<1e-6 and math.abs(a-2*pi)<1e-6,'scene: the circuit must close')
 end
-local function sample(i) i=i%N; return px[i],py[i],pz[i] end
--- Direction of travel at sample i, as a unit vector (x, z).
-local function tangent(i)
- local x1,_,z1=sample(i-1); local x2,_,z2=sample(i+1)
- local dx,dz=x2-x1,z2-z1; local l=sqrt(dx*dx+dz*dz)
- return dx/l,dz/l
+-- Centre line at a distance along the road: x, z, heading, and how hard it turns
+-- there (radians per unit of road; + is right).
+local function centre(s)
+ s=s%M.length
+ local lo,hi=1,#segs
+ while lo<hi do local m=(lo+hi+1)//2; if segs[m].s<=s then lo=m else hi=m-1 end end
+ local g=segs[lo]; local d=s-g.s
+ if not g.turn then return g.x+cos(g.a)*d,g.z-sin(g.a)*d,g.a,0 end
+ local side=g.turn>0 and 1 or -1
+ local a=g.a+side*d/g.r
+ return g.cx-side*g.r*-sin(a),g.cz-side*g.r*-cos(a),a,side/g.r
 end
+-- Sample the centre line for tree placement.
+local N=480
+local px,pz={},{}
+for i=0,N-1 do px[i],pz[i]=centre(i/N*M.length) end
 
 -- Track position for a fraction of one lap and a lane: x, z, heading, height, slope.
--- Heading a means the car faces (cos a, -sin a), which is how Pine3D turns a model
--- that points along +x. Lane 0 is on the inside of the circuit.
+-- Lane 0 is on the inside of the circuit (right of travel). The circuit is flat.
 function M.pose(progress,lane)
- local u=(progress%1)*N
- local i=floor(u); local f=u-i
- local x1,y1,z1=sample(i); local x2,y2,z2=sample(i+1)
- local tx1,tz1=tangent(i); local tx2,tz2=tangent(i+1)
- local tx,tz=tx1+(tx2-tx1)*f,tz1+(tz2-tz1)*f
- local l=sqrt(tx*tx+tz*tz); tx,tz=tx/l,tz/l
- -- The inside of this clockwise circuit is to the right of travel: (tz, -tx).
+ local x,z,a=centre((progress%1)*M.length)
  local off=(1.5-(lane or 1.5))*M.laneWidth
- local x,z=x1+(x2-x1)*f+tz*off,z1+(z2-z1)*f-tx*off
- local slope=(y2-y1)/(M.length/N)
- return x,z,atan2(-tz,tx),y1+(y2-y1)*f,slope
+ return x-sin(a)*off,z-cos(a)*off,a,0,0
 end
 -- Where a car is for its share of the race (0..1) and lane.
 -- A little past 1 lets finished cars roll on down the straight.
@@ -4654,9 +4673,38 @@ function M.beside(progress,offset,height)
 end
 -- How hard the road turns at a lap fraction (radians per unit of road).
 function M.curve(progress)
- local i=floor((progress%1)*N)
- local ax,az=tangent(i-2); local bx,bz=tangent(i+2)
- return atan2(ax*bz-az*bx,ax*bx+az*bz)/(4*M.length/N)
+ local _,_,_,k=centre((progress%1)*M.length)
+ return k
+end
+-- How far the whole circuit reaches, for the overhead camera: min x, max x, min z, max z.
+function M.bounds()
+ local x0,x1,z0,z1=math.huge,-math.huge,math.huge,-math.huge
+ for i=0,N-1 do
+  x0,x1,z0,z1=math.min(x0,px[i]),math.max(x1,px[i]),math.min(z0,pz[i]),math.max(z1,pz[i])
+ end
+ local e=M.half+1.1
+ return x0-e,x1+e,z0-e,z1+e
+end
+
+-- A car's heading on screen: it points where it is actually going (so it angles a
+-- little into a lane change) and swings round smoothly instead of snapping.
+-- previous: last heading (or nil), (x0,z0)->(x1,z1): how it moved since, road: the
+-- road's heading there.
+function M.steer(previous,x0,z0,x1,z1,road)
+ local function wrap(d) return (d+pi)%(2*pi)-pi end
+ local want=road
+ local dx,dz=x0 and x1-x0 or 0,z0 and z1-z0 or 0
+ if dx*dx+dz*dz>.0025 then
+  local moved=atan2(-dz,dx)
+  -- Only trust the motion when it roughly agrees with the road (not a reset or a
+  -- jump between races); never more than 30 degrees off the road.
+  local off=wrap(moved-road)
+  if math.abs(off)<pi/2 then want=road+math.max(-pi/6,math.min(pi/6,off)) end
+ end
+ if not previous then return want end
+ local d=wrap(want-previous)
+ if math.abs(d)>pi/2 then return want end
+ return previous+d*.6
 end
 
 -- The palette: deep sky blue to pale horizon, two greens, asphalt, concrete, and a
@@ -4745,7 +4793,7 @@ for k=0,13 do M.posts[#M.posts+1]={(k+.5)/14,k%2==0 and 10 or -9,k%2==0 and 6.5 
 
 -- The world, in layers that render.lua draws in order, each over the last:
 --  sky    the horizon ring and distant hills (follows the camera)
---  ground grass and the banks under the hill
+--  ground grass
 --  road   the road, kerbs and start line (flat, so it never hides anything upright)
 --  solid  walls, signs, stands, trees, the gantry: everything that stands up
 -- Pine3D sorts by whole triangles, so drawing flat layers first keeps the road from
@@ -4785,8 +4833,8 @@ function M.world()
   mesh.quad(m,{160,-.05,-200},{F,-.05,-200},{F,-.05,160},{160,-.05,160},colors.green,{0,1,0})
   W.far=m
  end
- -- Road, kerbs on the bends, and banks where the road climbs.
- local steps=144
+ -- Road, kerbs on the bends, and a low wall on the outside.
+ local steps=216
  local kerb=.7
  local function edge(u,off,h)
   local x,z,a,y=M.pose(u,1.5)
@@ -4794,7 +4842,7 @@ function M.world()
   -- off > 0 is outside (left of travel).
   return {x-tz*off,y+(h or 0),z+tx*off}
  end
- local roadChunk,bankChunk,solidChunk={}, {}, {}
+ local roadChunk,solidChunk={},{}
  local per=12
  for n=0,steps-1 do
   local a,b=n/steps,(n+1)/steps
@@ -4808,18 +4856,9 @@ function M.world()
   -- A low concrete wall on the outside, both faces drawn.
   local wo=half+kerb+.4
   mesh.quad(solidChunk,edge(a,wo),edge(b,wo),edge(b,wo,1),edge(a,wo,1),n%8<4 and colors.lightGray or colors.white)
-  -- Banks down to the grass where the road is up on the hill.
-  local _,_,_,ya=M.pose(a,1.5); local _,_,_,yb=M.pose(b,1.5)
-  if ya>.05 or yb>.05 then
-   local function foot(u,off,y) local p=edge(u,off); local s=off>0 and 1 or -1; local q=edge(u,off+s*y*1.6); q[2]=0; return p,q end
-   local p1,q1=foot(a,half+kerb,ya); local p2,q2=foot(b,half+kerb,yb)
-   mesh.quad(bankChunk,p1,p2,q2,q1,colors.brown)
-   p1,q1=foot(a,-half-kerb,ya); p2,q2=foot(b,-half-kerb,yb)
-   mesh.quad(bankChunk,p1,p2,q2,q1,colors.brown)
-  end
-  if (n+1)%per==0 then add(W.road,roadChunk); add(W.ground,bankChunk); add(W.solid,solidChunk); roadChunk,bankChunk,solidChunk={},{},{} end
+  if (n+1)%per==0 then add(W.road,roadChunk); add(W.solid,solidChunk); roadChunk,solidChunk={},{} end
  end
- add(W.road,roadChunk); add(W.ground,bankChunk); add(W.solid,solidChunk)
+ add(W.road,roadChunk); add(W.solid,solidChunk)
  -- Start/finish: a chequered stripe across the road and a gantry over it.
  do
   local m={}
@@ -4876,17 +4915,17 @@ function M.world()
   letters(g,text,-textWidth(text,cell)/2,3.75,cell,ink,function(uu,vv) return at(-uu,vv,.05) end,{nx,0,nz})
   add(W.solid,g)
  end
- -- Trees: chunky four-sided cones, kept clear of the road.
+ -- Trees: chunky four-sided cones, kept clear of the road and the TV camera posts.
  do
   local seed=7
   local function rnd() seed=(seed*1103515245+12345)%2147483648; return seed/2147483648 end
   local groups={{},{},{},{}}
   local placed=0
   while placed<44 do
-   local x,z=-120+rnd()*200,-110+rnd()*125
+   local x,z=-110+rnd()*220,-110+rnd()*125
    local near=math.huge
    for i=0,N-1,4 do local d=(px[i]-x)^2+(pz[i]-z)^2; if d<near then near=d end end
-   if near>14*14 and not (z>4 and z<26 and x>-40 and x<30) then
+   if near>20*20 and not (z>4 and z<26 and x>-40 and x<30) then
     local g=groups[(x<-20 and 1 or 2)+(z<-40 and 2 or 0)]
     local h,r=4+rnd()*3,1.4+rnd()*.8
     local top={x,h,z}
@@ -10701,6 +10740,9 @@ writeFile('pinearcade/exit.lua', [=[
 --    changes the palette, so it stays the lightest box with the darkest X.
 --  * A tap or click on the X, or Ctrl+T, asks the game to stop: its next event wait raises
 --    an error, so its own cleanup runs. A game that still keeps going is dropped.
+--    Only the game's own coroutines see that error. Everything else on the computer that
+--    waits for events (rednet.run beside the shell, multishell) shares os.pullEventRaw, and
+--    an error there shuts the whole computer down.
 --  * Afterwards the screen, palettes, monitor text scales and speakers are put back.
 -- The game never receives the tap, click or terminate that asked it to leave.
 local M={}
@@ -10827,12 +10869,14 @@ function M.run(start,opts)
  local terminal=watch(home)
  local pull,wrap,find=os.pullEventRaw,peripheral.wrap,peripheral.find
  local leaving=false
+ -- True only while the game (or a coroutine it started) is running.
+ local inGame=false
  local function restore()
   os.pullEventRaw,peripheral.wrap,peripheral.find=pull,wrap,find
  end
  os.pullEventRaw=function(filter)
   local ev=table.pack(coroutine.yield(filter))
-  if leaving then error(M.EXIT,0) end
+  if leaving and inGame then error(M.EXIT,0) end
   return table.unpack(ev,1,ev.n)
  end
  peripheral.wrap=function(name)
@@ -10864,7 +10908,9 @@ function M.run(start,opts)
  local co=coroutine.create(start)
  local filter,result
  local function resume(...)
+  inGame=true
   local r=table.pack(coroutine.resume(co,...))
+  inGame=false
   if coroutine.status(co)=='dead' then result=r else filter=r[2] end
  end
  term.redirect(terminal.proxy)
