@@ -187,6 +187,8 @@ On every start the turtle also lists what it sees, one side per line ("Top: RS I
 - With an Interface or RS Bridge feeding the turtle, **Auto** picks that chest by itself and says "Results go to the chest on the left" (or whichever side).
 - To pick the side yourself, set **Output chest side** to Below, Front, Right, Back or Left (standalone: `compressor out=left`). That chest is then never an input.
 
+**Keep singles in storage** (default 64). With an RS Bridge, the turtle always leaves 64 of each plain block (cobblestone, darkstone, flint...) in your network and only compresses what's above that. When you use some and it drops below 64, the turtle uncrafts compressed blocks to fill it back to 64: a 1x first, or a 2x into 1x if there's no 1x, and so on. It uncrafts only what it needs, so nothing gets pressed straight back. Set it to 0 to turn it off. Standalone: `keep=64`. Without an RS Bridge it does nothing, because the turtle can't see how much the network holds.
+
 **Compress up to.** Pick 1x up to 9x (default 4x). The turtle keeps pressing each tier into the next until it reaches that one, and always works on the highest tier first, so 1x blocks don't pile up while cobblestone keeps coming. Only the top tier goes out as a result. Blocks of a lower tier that don't make a full 9 yet are kept as inputs: in the network (with an RS Bridge), in the spare chest, or in an input chest. Standalone: add `1x` to `9x`.
 
 **Why an RS Bridge and not an Interface.** An Interface can't show the turtle what's in your network: Refined Storage 2 only lets a turtle see the 9 slots its filter fills. The RS Bridge finds and moves any item by name.

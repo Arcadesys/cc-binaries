@@ -295,8 +295,28 @@ local function drop(side, n)
     s.count = s.count - moved; if s.count == 0 then tslots[sel] = nil end
     return moved > 0
 end
+-- All The Compressed's shapeless uncraft: 1 block -> 9 of the tier below.
+local UNCRAFT = {}
+for input, g in pairs(GAME) do
+    if g[2]:find("allthecompressed:", 1, true) then UNCRAFT[g[2]] = input end
+end
 local function craft(limit)
     tick()
+    local only, filled = nil, 0
+    for i = 1, 16 do
+        if tslots[i] then filled = filled + 1; only = i end
+    end
+    if filled == 1 and UNCRAFT[tslots[only].name] then
+        local r, c = (only - 1) // 4, (only - 1) % 4
+        if r > 2 or c > 2 then return false end
+        local s = tslots[only]
+        local n = math.min(limit or 64, s.count)
+        s.count = s.count - n
+        if s.count == 0 then tslots[only] = nil end
+        floor = floor + addTo(tslots, 16, UNCRAFT[s.name], 9 * n, sel)
+        uncrafts = (uncrafts or 0) + n
+        return true
+    end
     local minR, maxR, minC, maxC, name = 9, 0, 9, 0, nil
     for i = 1, 16 do
         local s = tslots[i]
@@ -430,7 +450,7 @@ local function run(label, sides, setup, opts, waits)
         wait = function() waited = waited + 1; if waited >= (waits or 1) then stop = true end end,
     }
     -- Older runs check single compression; tier runs pass upTo.
-    local o = { recipe = "Every recipe", wait = 5, upTo = "1x" }
+    local o = { recipe = "Every recipe", wait = 5, upTo = "1x", keep = 0 }
     for k, v in pairs(opts or {}) do o[k] = v end
     print("== " .. label)
     local ok, res = pcall(job.run, o, ctx)
@@ -920,6 +940,51 @@ expect("error: says why", text19:find(" says: Something broke", 1, true) ~= nil)
 local long = false
 for _, l in ipairs(logs19d) do if l:sub(1, 1) == " " and #l > 39 then long = true end end
 expect("error: lines fit the screen", not long)
+
+-- 19e. Austen (2026-12-01): always keep 64 singles in the network.
+-- Only what's above 64 gets compressed.
+local _, _, logs19e = run("keep 64: compress above it", {}, function()
+    bridgeLayout({ [COBBLE] = 100, [DEEP] = 60 })
+end, { keep = 64 }, 3)
+expect("keep: 64 cobble left", NET[COBBLE] == 64 and NET[C1] == 4)
+expect("keep: deepslate under 64 untouched", NET[DEEP] == 60 and (NET[DEEP1] or 0) == 0)
+expect("keep: turtle empty", next(tslots) == nil)
+local said19e = false
+for _, l in ipairs(logs19e) do if l == "Keeps 64 singles in storage." then said19e = true end end
+expect("keep: says so on start", said19e)
+
+-- Singles run low: uncraft 1x blocks to refill to 64, no more.
+uncrafts = 0
+run("keep 64: refill from 1x", {}, function()
+    bridgeLayout({ [COBBLE] = 10, [C1] = 10 })
+end, { keep = 64 }, 3)
+expect("refill: back to 64 cobble", NET[COBBLE] == 64)
+expect("refill: used 6 of the 1x", NET[C1] == 4 and uncrafts == 6)
+expect("refill: turtle empty", next(tslots) == nil)
+
+-- No 1x left: a 2x becomes 9 1x, then 8 of those become cobble.
+-- What's left (1 1x) is under 9, so nothing gets pressed back.
+uncrafts = 0
+local _, _, logs19f = run("keep 64: refill from 2x", {}, function()
+    bridgeLayout({ [C2] = 1, [DEEP] = 64 })
+end, { keep = 64, upTo = "4x" }, 4)
+expect("refill 2x: 72 cobble", NET[COBBLE] == 72)
+expect("refill 2x: 1 1x left, no 2x", NET[C1] == 1 and (NET[C2] or 0) == 0)
+expect("refill 2x: 9 uncrafts, no loop", uncrafts == 9)
+expect("refill 2x: full deepslate stack untouched", NET[DEEP] == 64)
+local said19f = false
+for _, l in ipairs(logs19f) do if l == "Refilling Cobblestone to 64." then said19f = true end end
+expect("refill 2x: says so", said19f)
+
+-- Nothing compressed to refill from: just waits, moves nothing.
+run("keep 64: nothing to refill from", {}, function()
+    bridgeLayout({ [COBBLE] = 20, [STICK] = 5 })
+end, { keep = 64 }, 2)
+expect("no refill: cobble untouched", NET[COBBLE] == 20 and NET[STICK] == 5)
+
+-- keep=0 turns it off.
+run("keep 0", {}, function() bridgeLayout({ [COBBLE] = 100 }) end, { keep = 0 })
+expect("keep 0: all compressed", NET[C1] == 11 and NET[COBBLE] == 1)
 
 -- 20. Austen's new layout: Interface above, a chest on the left that an
 -- RS Importer drains, nothing below. The old saved choice ("interface",

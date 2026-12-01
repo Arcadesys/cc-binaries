@@ -290,7 +290,7 @@ for _, b in ipairs(ATC_BLOCKS) do
     local base, group = ATC .. b[1], pretty(b[1])
     local first = b[2]
     if b.makes then
-        RECIPES[#RECIPES + 1] = { name = group, group = group, input = b[2], output = base, tier = 0 }
+        RECIPES[#RECIPES + 1] = { name = group, group = group, input = b[2], output = base, tier = 0, uncraft = true }
         first = base
     end
     for n = 1, ATC_TOP do
@@ -300,6 +300,7 @@ for _, b in ipairs(ATC_BLOCKS) do
             input = n == 1 and first or (base .. "_" .. (n - 1) .. "x"),
             output = base .. "_" .. n .. "x",
             tier = n,
+            uncraft = true, -- All The Compressed: 1 block -> 9 of the tier below
         }
     end
 end
@@ -451,11 +452,41 @@ end
 
 -- The compressing part. `sides` is the list of input sides to use.
 -- `io` has log(text), wait(seconds, label), stopping().
-local function newCompressor(active, sides, io, resultsTo, outputSide, setup)
+local function newCompressor(active, sides, io, resultsTo, outputSide, setup, keep)
     local inputs, results = {}, {}
     for _, r in ipairs(active) do
         inputs[r.input] = true
         if r.output then results[r.output] = true end
+    end
+
+    -- "Keep singles": the first input of each chain (plain cobblestone,
+    -- darkstone, flint...) keeps `keep` in the network. Only what's above
+    -- that gets compressed. When it drops below, a compressed block is
+    -- uncrafted to refill it (All The Compressed has a 1 -> 9 recipe for
+    -- every block). chains[base] = { 1x, 2x, ... } from the built-in data.
+    keep = math.max(0, math.floor(tonumber(keep) or 0))
+    local made, nextOf = {}, {}
+    for _, r in ipairs(RECIPES) do
+        if r.output then made[r.output] = true end
+        if r.uncraft then nextOf[r.input] = r.output end
+    end
+    for _, r in ipairs(active) do
+        if r.output then made[r.output] = true end
+    end
+    local chains, chainItem = {}, {}
+    if keep > 0 then
+        for _, r in ipairs(active) do
+            if not made[r.input] and not chains[r.input] then
+                local chain, x = {}, nextOf[r.input]
+                while x and #chain < 12 do
+                    chain[#chain + 1] = x
+                    chainItem[x] = true
+                    x = nextOf[x]
+                end
+                chains[r.input] = chain
+                chainItem[r.input] = true
+            end
+        end
     end
 
     -- Facing, counted in right turns from where the job started. Saved
@@ -933,7 +964,8 @@ local function newCompressor(active, sides, io, resultsTo, outputSide, setup)
     -- Only a known input may go back into storage (an Interface, or the
     -- chest below). Returns false if there's nowhere.
     local function stash(slot)
-        if bridge and not bridgeBroken and inputs[nameIn(slot) or ""] and toNetwork(slot) then return true end
+        local n = nameIn(slot) or ""
+        if bridge and not bridgeBroken and (inputs[n] or chainItem[n]) and toNetwork(slot) then return true end
         turtle.select(slot)
         if hasSpare and turtle.dropUp() and turtle.getItemCount(slot) == 0 then return true end
         for _, side in ipairs(chests) do
@@ -1000,7 +1032,7 @@ local function newCompressor(active, sides, io, resultsTo, outputSide, setup)
         local t = {}
         for slot = 1, 16 do
             local name = nameIn(slot)
-            if name and inputs[name] then t[name] = (t[name] or 0) + turtle.getItemCount(slot) end
+            if name and (inputs[name] or chainItem[name]) then t[name] = (t[name] or 0) + turtle.getItemCount(slot) end
         end
         for _, side in ipairs(sources) do
             local c = peripheral.wrap(side)
@@ -1016,7 +1048,7 @@ local function newCompressor(active, sides, io, resultsTo, outputSide, setup)
             local ok, items = bcall("getItems")
             if ok and type(items) == "table" then
                 for _, item in pairs(items) do
-                    if type(item) == "table" and inputs[item.name] and tonumber(item.count) then
+                    if type(item) == "table" and (inputs[item.name] or chainItem[item.name]) and tonumber(item.count) then
                         t[item.name] = (t[item.name] or 0) + tonumber(item.count)
                     end
                 end
@@ -1201,16 +1233,96 @@ local function newCompressor(active, sides, io, resultsTo, outputSide, setup)
 
     local broken = {}
 
+    -- The reserve only works with an RS Bridge: only then does the turtle
+    -- see how much the network holds.
+    local function reserving()
+        return keep > 0 and bridge and not bridgeBroken and bridgeDir
+    end
+
+    -- Empty the turtle: inputs and chain items back to the network,
+    -- results out, anything else to a chest.
+    local function emptyTurtle()
+        for slot = 1, 16 do
+            local n = nameIn(slot)
+            if n then putAway(slot, n) end
+        end
+        for slot = 1, 16 do
+            if turtle.getItemCount(slot) > 0 then return false end
+        end
+        return true
+    end
+
+    -- Uncraft up to `count` of `name` (1 block -> 9 of the tier below).
+    -- Returns how many it uncrafted.
+    local noUncraft = {}
+    local function uncraft(name, count)
+        if noUncraft[name] or not emptyTurtle() then return 0 end
+        fromNetwork(name, math.min(64, count))
+        for slot = 2, 16 do
+            if nameIn(slot) == name then
+                turtle.select(slot)
+                turtle.transferTo(1)
+            end
+        end
+        local k = nameIn(1) == name and turtle.getItemCount(1) or 0
+        if k == 0 then return 0 end
+        turtle.select(CRAFT_SLOT)
+        local ok = turtle.craft(k)
+        turtle.select(1)
+        if not ok then
+            io.log("Couldn't uncraft " .. name .. ".")
+            noUncraft[name] = true
+            return 0
+        end
+        return k
+    end
+
+    -- Refill the singles of one chain to `keep`, from the lowest tier the
+    -- network has. Uncrafts only what's needed, so fewer than 9 of each
+    -- tier are left over and nothing gets pressed straight back.
+    local function refill(base, chain, have)
+        local short = keep - (have[base] or 0)
+        if short <= 0 then return false end
+        local need, needs, top = short, {}, nil
+        for i, x in ipairs(chain) do
+            need = math.ceil(need / 9)
+            needs[i] = need
+            if (have[x] or 0) > 0 then
+                top = i
+                break
+            end
+        end
+        if not top then return false end
+        io.log("Refilling " .. pretty(base:match(":(.+)$") or base) .. " to " .. keep .. ".")
+        local avail = have[chain[top]]
+        for i = top, 1, -1 do
+            local k = uncraft(chain[i], math.min(needs[i], avail))
+            if k == 0 then break end
+            avail = k * 9
+        end
+        emptyTurtle()
+        return true
+    end
+
     -- One pass. Returns the recipe and the number of crafts, or nil.
     local function step()
         home()
         sortInventory()
         gatherInterfaces()
         local have = totals()
+        if reserving() then
+            local did = false
+            for base, chain in pairs(chains) do
+                if refill(base, chain, have) then did = true end
+            end
+            if did then have = totals() end
+        end
         for _, r in ipairs(active) do
             local cells = GRIDS[r.size or 3]
-            if not broken[r.name] and (have[r.input] or 0) >= #cells then
-                local want = #cells * 64
+            local avail = have[r.input] or 0
+            if chains[r.input] and reserving() then avail = avail - keep end
+            if not broken[r.name] and avail >= #cells then
+                local want = math.min(#cells * 64, avail - avail % #cells)
                 if bridge and not bridgeBroken then fromNetwork(r.input, want) end
                 for _, side in ipairs(sources) do
                     if turtleCount(r.input) >= want then break end
@@ -1326,6 +1438,7 @@ local function newCompressor(active, sides, io, resultsTo, outputSide, setup)
         interfaceAbove = interfaces[#interfaces] == SPARE,
         hasSpare = hasSpare,
         hasBridge = bridge ~= nil,
+        keeping = (keep > 0 and bridge and not bridgeBroken) and keep or nil,
     }
 end
 
@@ -1385,6 +1498,7 @@ local job = {
         { key = "resultsTo", label = "Results go to", type = "choice", default = "Auto", choices = { "Auto", "RS Bridge", "Interface", "Chest below", "Chest beside" } },
         { key = "outputSide", label = "Output chest side", type = "choice", default = "Auto", choices = { "Auto", "Below", "Front", "Right", "Back", "Left" } },
         { key = "upTo", label = "Compress up to", type = "choice", default = "4x", choices = TIERS },
+        { key = "keep", label = "Keep singles in storage", type = "number", default = 64, min = 0, max = 4096, step = 64 },
         { key = "obsidianBlocks", label = "Refined obsidian blocks", type = "bool", default = false },
         { key = "wait", label = "Seconds between checks", type = "number", default = 5, min = 1, max = 300, step = 1 },
     },
@@ -1431,9 +1545,10 @@ local job = {
             log = ctx.log,
             wait = ctx.wait,
             stopping = ctx.stopping,
-        }, resultsTo, opts.outputSide, setup)
+        }, resultsTo, opts.outputSide, setup, opts.keep or 64)
         ctx.log("Results go to " .. c.output.where)
         if setup then ctx.log("Using your saved setup.") end
+        if c.keeping then ctx.log("Keeps " .. c.keeping .. " singles in storage.") end
         -- What the turtle sees, one side per line.
         for _, s in ipairs(ALL_SIDES) do ctx.log(cap(s) .. ": " .. describe(s)) end
         if #c.chests == 0 and #c.interfaces == 0 and not c.hasBridge then
@@ -1614,7 +1729,7 @@ elseif args[1] == "auto" then
     return
 end
 
-local opts = { recipe = ALL, wait = 5, obsidianBlocks = false, resultsTo = "Auto", upTo = "4x" }
+local opts = { recipe = ALL, wait = 5, obsidianBlocks = false, resultsTo = "Auto", upTo = "4x", keep = 64 }
 if #args > 0 then
     for _, s in ipairs(SIDES) do opts[s] = false end
     for _, a in ipairs(args) do
@@ -1631,12 +1746,14 @@ if #args > 0 then
         elseif a:match("^out=") then
             local side = a:sub(5)
             opts.outputSide = side:sub(1, 1):upper() .. side:sub(2):lower()
+        elseif a:match("^keep=%d+$") then
+            opts.keep = tonumber(a:sub(6))
         elseif a:match("^[1-9]x$") then
             opts.upTo = a
         elseif a == "front" or a == "left" or a == "right" or a == "back" then
             opts[a] = true
         else
-            error("Usage: compressor [front] [left] [right] [back] [blocks] [1x..4x] [bridge|interface|below|beside] [out=left|right|front|back|below]", 0)
+            error("Usage: compressor [front] [left] [right] [back] [blocks] [1x..9x] [keep=64] [bridge|interface|below|beside] [out=left|right|front|back|below]", 0)
         end
     end
     if not (opts.front or opts.left or opts.right or opts.back) then
