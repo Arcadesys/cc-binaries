@@ -106,7 +106,7 @@ Pick a role, then a job. Each job has a **How to set up** page, options you can 
 | --- | --- |
 | Builder › Arcade console | Builds a 5x4 advanced monitor screen with the computer in the floor under it, three button pedestals 3 blocks in front, and redstone in floor grooves from each button to its own side of the computer |
 | Crafter › Autocrafter | A Crafting Turtle that crafts from a chest whenever it holds enough for a recipe. Comes with Mystical Agriculture essence tier-ups (Inferium to Supremium) and obsidian; add your own grid recipes in `/recipes.lua` |
-| Crafter › Compressor | A Crafting Turtle that gathers cobblestone, cobbled deepslate and Refined Obsidian from the chests around it and crafts every 9 into the compressed form. Built for Refined Storage (an Importer takes the results); only moves items it knows; add more inputs in `/compress_recipes.lua` |
+| Crafter › Compressor | A Crafting Turtle that compresses every block All The Compressed knows (cobblestone, darkstone, dirt, ores and nearly 200 more), 1x up to 9x, plus Mekanism Refined Obsidian. Easiest with one RS Bridge touching it; chests and Interfaces work too. Built for Refined Storage (an Importer takes the results); only moves items it knows; add more inputs in `/compress_recipes.lua` |
 | Crafter › Essence crafter | A Crafting Turtle between a big chest of Mystical Agriculture essence and a tube into storage. Sends Fertilized Essence into the tube, makes Supremium from every 256 Inferium, and crafts resource essence into items (9 diamond essence into a diamond) |
 | Farmer › Crop farm | Harvests ripe wheat, carrots, potatoes and beetroot, replants, and fills empty farmland |
 | Farmer › Sugar cane farm | Cuts cane (or cactus) down to the bottom block so it regrows |
@@ -150,18 +150,52 @@ A key is an item ID, a tag starting with `#`, or a list of either. Add `keep = "
 
 ### Compressor setup
 
-Turns 9 cobblestone or cobbled deepslate into 1 compressed block, and Mekanism Refined Obsidian nuggets into ingots, using crafting table recipes. Check in JEI first that 9 cobblestone in a crafting table makes a compressed block in your pack. The Refined Obsidian recipes come from Mekanism's own recipe files.
+Compresses every block All The Compressed has: 199 blocks, including cobblestone, cobbled deepslate, darkstone, dirt, sand, logs, ores and storage blocks, each from 1x up to 9x. It also turns Mekanism Refined Obsidian nuggets into ingots. Each tier is 9 of the tier below, so one 4x block is 6,561 cobblestone. The recipe list is built from All The Compressed's own 1.21.1 recipe files (and Mekanism's). Blocks from mods you don't have just never show up.
+
+**The simplest setup: two blocks.**
+
+- A Crafting Turtle.
+- An **RS Bridge** (Advanced Peripherals) **touching it**, cabled to your Refined Storage network. Below is best; beside works too.
+
+That's all: no chests, Interface, Importer or Exporter. Run `compressor setup` and answer `y`. The bridge puts inputs straight into the turtle and takes finished blocks and leftovers straight back into the network. A bridge **below or above** the turtle just works. A bridge **beside** it needs one test: the bridge reads "left" as its own left, so the turtle can't name its side. Instead, the first time it runs, the turtle has the bridge send 1 input north, east, south and west, and sees which one lands in the turtle. If the item lands in some other inventory, the turtle takes it straight back. It prints "RS Bridge reaches the turtle (west)" and saves that in `/.compress_bridge_dir`. If no way works, it says "RS Bridge can't reach the turtle".
+
+It works with Advanced Peripherals 0.8 (ATM10) and 0.7. If the bridge reports an error, the turtle shows it on short lines: "RS Bridge error", then the call, the way, the item, the count, the slot and what the bridge said.
+
+**Be careful with "everything".** With an RS Bridge, the turtle compresses every compressible block in your whole network, including iron, gold and diamond blocks. Run `compressor choose` to pick only some, for example `cobble darkstone`. Type `all` to go back to everything.
+
+The rest of this section is for setups without an RS Bridge.
 
 1. **Make a Crafting Turtle**: craft a turtle together with a crafting table. It needs no fuel. It turns in place but never moves.
 2. **Inputs.** Put chests on any of the turtle's four sides: front, left, right or behind. Each side can be switched off in the options. **Leave a few empty slots in each chest**: to take one kind of item, the turtle moves that stack into the chest's first slot and then takes it. A chest with stack upgrades can hold hundreds in one slot but only moves 64 at a time, so clearing slot 1 can take several empty slots. If there aren't enough, the turtle says "Empty a few slots" and takes nothing from that chest. You can also point a Refined Storage **Exporter** at the turtle, filtered to the inputs.
-3. **Somewhere for results.** The turtle finds it by itself (**Results go to: Auto**), in this order: an RS **Interface** beside or above it, a **chest below** it (put an RS Importer on it), or a **chest beside** it. It says where on start ("Results go to the Interface above") and remembers that choice. A chest beside that takes results is not used as an input. If there's nowhere, it says so and moves nothing. To choose yourself, set **Results go to** to Interface, Chest below or Chest beside (standalone: `compressor interface`, `compressor below` or `compressor beside`).
+3. **Somewhere for results.** The turtle finds it by itself (**Results go to: Auto**), in this order: when inputs come from the network (an Interface or RS Bridge), a **chest beside** it that an RS Importer drains (see below); an **RS Bridge**; an RS **Interface** beside or above it, a **chest below** it (put an RS Importer on it), or a **chest beside** it. It says where on start ("Results go to the Interface above") and remembers that choice. A chest beside that takes results is not used as an input. If there's nowhere, it says so and moves nothing. To choose yourself, set **Results go to** to RS Bridge, Interface, Chest below or Chest beside (standalone: `compressor bridge`, `compressor interface`, `compressor below` or `compressor beside`).
 4. **Empty chest on top**, connected to nothing. Leftover inputs, and anything the turtle doesn't recognise, go there. Without it, they go back into an input chest.
 5. In TurtleOS, pick **Crafter › Compressor** and turn on **Start on boot**.
+
+**Tell it your sides: `compressor setup`.** The easiest way. It lists what the turtle sees on each side, then asks two questions:
+
+1. **INPUT side?** For example `top` for an RS Interface on top. Several are fine: `top left`.
+2. **RESULTS side?** For example `left` for the chest with the RS Importer on it.
+
+It saves your answers and uses them every time, in TurtleOS too. Run `compressor setup` again to change them, or `compressor auto` to go back to guessing.
+
+On every start the turtle also lists what it sees, one side per line ("Top: RS Interface", "Left: chest"). If it can't tell what a chest is for, or something is missing, it stops and says what to place and where, for example "ONLY ONE CHEST: in front. Is that chest input or results? Run: compressor setup".
+
+**Results into a chest with an RS Importer.** Put a plain chest beside the turtle and an RS **Importer on that chest** (not on the turtle: an Importer on the turtle would pull out its inputs too). The turtle puts only finished blocks in that chest, never inputs or unknown items, and the Importer takes them into the network.
+
+- With an Interface or RS Bridge feeding the turtle, **Auto** picks that chest by itself and says "Results go to the chest on the left" (or whichever side).
+- To pick the side yourself, set **Output chest side** to Below, Front, Right, Back or Left (standalone: `compressor out=left`). That chest is then never an input.
+
+**Keep singles in storage** (default 64). With an RS Bridge, the turtle always leaves 64 of each plain block (cobblestone, darkstone, flint...) in your network and only compresses what's above that. When you use some and it drops below 64, the turtle uncrafts compressed blocks to fill it back to 64: a 1x first, or a 2x into 1x if there's no 1x, and so on. It uncrafts only what it needs, so nothing gets pressed straight back. Set it to 0 to turn it off. Standalone: `keep=64`. Without an RS Bridge it does nothing, because the turtle can't see how much the network holds.
+
+**Compress up to.** Pick 1x up to 9x (default 4x). The turtle keeps pressing each tier into the next until it reaches that one, and always works on the highest tier first, so 1x blocks don't pile up while cobblestone keeps coming. Only the top tier goes out as a result. Blocks of a lower tier that don't make a full 9 yet are kept as inputs: in the network (with an RS Bridge), in the spare chest, or in an input chest. Standalone: add `1x` to `9x`.
+
+**Why an RS Bridge and not an Interface.** An Interface can't show the turtle what's in your network: Refined Storage 2 only lets a turtle see the 9 slots its filter fills. The RS Bridge finds and moves any item by name.
 
 **Using a Refined Storage Interface.** An Interface can sit on any of the four sides instead of a chest, or **on top, with the turtle right under it** (then there's no spare chest, and leftover inputs go back into the Interface). It works differently from a chest, so set it up like this:
 
 - **Set the Interface's filter to only the inputs**, such as cobblestone and cobbled deepslate. The turtle can't choose which slot to take from an Interface: it always gets the first filled slot. If that holds anything else, the turtle takes nothing and says "Set its filter to only the inputs".
 - It compresses whatever the first filter slot holds until the network runs out of it, then moves on to the next one.
+- To compress past 1x without an RS Bridge, add the 1x, 2x and 3x blocks to the filter too. Lower tiers go back into the network between crafts, and the turtle needs the filter to get them out again.
 - With an Interface, **Results go to: Auto** sends the compressed blocks back **into the Interface**. An Interface sends anything put into a free slot on to the network, so **leave at least one of its slots without a filter**. If it has no room, the turtle waits and says "Interface full".
 - Anything the turtle doesn't recognise is never put into the Interface. With nowhere else to put it, the turtle stops and tells you to take it out.
 - This comes from Refined Storage 2's source code: an Interface's slots are filled only by its filter, and anything else in them goes back to the network.
@@ -177,18 +211,19 @@ wget https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/cc-turtleos/tu
 compressor
 ```
 
-`compressor` uses chests on every side. `compressor front left` uses only those sides. Add `blocks` to also turn Refined Obsidian ingots into blocks. Hold Ctrl+T to stop; it puts its items back first.
+`compressor setup` picks the sides. `compressor choose` picks the blocks. `compressor` uses chests on every side; `compressor front left` uses only those sides. Add `2x` to stop at 2x compressed (default 4x). Add `blocks` to also turn Refined Obsidian ingots into blocks. Hold Ctrl+T to stop; it puts its items back first.
 
 **Adding inputs.** Run `edit /compress_recipes.lua`. Each recipe names its input. `output` is optional, because the turtle learns what the craft made. `size = 2` means 4 in a 2x2 instead of 9 in a 3x3:
 
 ```lua
 return {
-    { name = "Cobble 2x", input = "allthecompressed:cobblestone_1x" }, -- check the ID in JEI
+    { name = "Cobblestone 5x", input = "allthecompressed:cobblestone_4x",
+      output = "allthecompressed:cobblestone_5x", tier = 5 },
     { name = "Quartz block", input = "minecraft:quartz", size = 2 },
 }
 ```
 
-If one recipe's result is another's input, like compressed cobble into double compressed, the turtle keeps it and crafts again. A recipe that doesn't craft is logged as "didn't craft" and skipped until the job restarts.
+If one recipe's result is another's input, like compressed cobble into double compressed, the turtle keeps it and crafts again. `tier` is optional: a recipe with a tier above **Compress up to** is skipped. A recipe that doesn't craft is logged as "didn't craft" and skipped until the job restarts.
 
 ### Essence crafter setup
 
