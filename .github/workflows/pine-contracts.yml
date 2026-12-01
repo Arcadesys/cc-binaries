@@ -58,6 +58,13 @@ jobs:
         run: |
           mkdir -p /tmp/attract
           lua${{ matrix.lua }} tools/screens/attract.lua /tmp/attract 51 19
+      - name: Test the Pine Arcade menu grid (silent until touched, tiles open attract mode)
+        working-directory: cc-arcade
+        run: |
+          mkdir -p /tmp/arcade
+          lua${{ matrix.lua }} tools/screens/arcade.lua /tmp/arcade 51 19
+          lua${{ matrix.lua }} tools/screens/arcade.lua /tmp/arcade 82 40
+          lua${{ matrix.lua }} tools/screens/arcade.lua /tmp/arcade 39 13
       - name: Test four-car race
         run: python3 cc-arcade/tools/test_contracts.py --lua lua${{ matrix.lua }} --suite tests/four_car_race.lua
       - name: Test casino host voice

@@ -36,7 +36,8 @@ check(shell.run(dir..'/get.lua','boot','pinelanes','--dir',dir),'get boot pinela
 check(read('/startup.lua'):find('pine-lanes/bowl.lua',1,true),'Boots into Pine Lanes')
 check(not shell.run(dir..'/get.lua','boot','nosuchgame','--dir',dir),'Unknown programs are refused')
 check(shell.run(dir..'/get.lua','boot','pinearcade','--dir',dir),'Back to the menu')
--- The menu, through its event loop with a fake clock.
+-- The carousel (behind the menu's STARTUP tile), through its event loop with a fake clock.
+-- tools/screens/arcade.lua tests the grid the menu opens on.
 local app=require('pinearcade.app')
 local t=window.create(term.current(),1,1,51,19,false)
 local now=0; local launched={}; local paused=0
@@ -51,7 +52,7 @@ local opts={dir=dir,target=t,clock=function() return now end,sound=sound,
   return item.name~='pineface'
  end,
  pause=function() paused=paused+1 end}
-local co=coroutine.create(function() app.run(opts) end)
+local co=coroutine.create(function() app.carousel(opts) end)
 local oldPull,oldTimer=os.pullEventRaw,os.startTimer
 os.pullEventRaw=function() return coroutine.yield() end; os.startTimer=function() return 1 end
 local function send(...) local ok,err=coroutine.resume(co,...); assert(ok,err) end
@@ -60,7 +61,6 @@ local function key(k) send('key',k); run(.6) end
 local function text(y) return (t.getLine(y)) end
 local function state_() return textutils.unserializeJSON(read(dir..'/.get.json')) end
 send(); run(1)
-check(sounded('harp:12') and sounded('harp:24'),'Menu greets with a jingle')
 check(text(19):find('PLAY PINE SLOTS',1,true) and text(19):find('STARTUP',1,true),'Browse bar: PLAY and STARTUP'); check(text(15):find('PINE SLOTS',1,true),'First game shown')
 check(text(17):find('STARTS AT BOOT: THIS MENU',1,true),'Boot status')
 dump(t,'arcade-51-browse')
@@ -104,7 +104,7 @@ check(os.pullEventRaw~=nil and peripheral.wrap~=nil,'Guard put the APIs back')
 local mb=exit.box(51,19)
 check(text(1):sub(mb.x1,mb.x2):find('X',1,true),'The menu has the same X')
 dump(t,'arcade-51-left')
-send('mouse_click',1,51,1); check(coroutine.status(co)=='dead','The menu X leaves Pine Arcade')
+send('mouse_click',1,51,1); check(coroutine.status(co)=='dead','The carousel X leaves it')
 os.pullEventRaw,os.startTimer=oldPull,oldTimer
 -- Screens at a monitor size, mid-turn and with a card open.
 local render=require('pinearcade.render')

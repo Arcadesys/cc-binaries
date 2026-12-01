@@ -102,9 +102,69 @@
    },
    {
     "dest": "/arcade/attract/app.lua",
-    "size": 7241,
+    "size": 5708,
     "src": "cc-arcade/attract/app.lua",
-    "sum": 3642535883
+    "sum": 1877652635
+   },
+   {
+    "dest": "/arcade/attract/clips/pineball.txt",
+    "size": 2316,
+    "src": "cc-arcade/attract/clips/pineball.txt",
+    "sum": 4257380070
+   },
+   {
+    "dest": "/arcade/attract/clips/pinebox.txt",
+    "size": 3161,
+    "src": "cc-arcade/attract/clips/pinebox.txt",
+    "sum": 766410492
+   },
+   {
+    "dest": "/arcade/attract/clips/pinedungeon.txt",
+    "size": 1562,
+    "src": "cc-arcade/attract/clips/pinedungeon.txt",
+    "sum": 1427665551
+   },
+   {
+    "dest": "/arcade/attract/clips/pineface.txt",
+    "size": 2085,
+    "src": "cc-arcade/attract/clips/pineface.txt",
+    "sum": 1343945543
+   },
+   {
+    "dest": "/arcade/attract/clips/pinejack.txt",
+    "size": 1266,
+    "src": "cc-arcade/attract/clips/pinejack.txt",
+    "sum": 4063367503
+   },
+   {
+    "dest": "/arcade/attract/clips/pinelanes.txt",
+    "size": 2017,
+    "src": "cc-arcade/attract/clips/pinelanes.txt",
+    "sum": 3909892197
+   },
+   {
+    "dest": "/arcade/attract/clips/pinelinks.txt",
+    "size": 1848,
+    "src": "cc-arcade/attract/clips/pinelinks.txt",
+    "sum": 644468423
+   },
+   {
+    "dest": "/arcade/attract/clips/pineslots.txt",
+    "size": 3513,
+    "src": "cc-arcade/attract/clips/pineslots.txt",
+    "sum": 2794769740
+   },
+   {
+    "dest": "/arcade/attract/clips/race.txt",
+    "size": 4567,
+    "src": "cc-arcade/attract/clips/race.txt",
+    "sum": 3582203988
+   },
+   {
+    "dest": "/arcade/attract/clips/wordle.txt",
+    "size": 1200,
+    "src": "cc-arcade/attract/clips/wordle.txt",
+    "sum": 1705111055
    },
    {
     "dest": "/arcade/attract/demos/pineball.lua",
@@ -177,6 +237,12 @@
     "size": 2325,
     "src": "cc-arcade/attract/pine.lua",
     "sum": 2057509038
+   },
+   {
+    "dest": "/arcade/attract/reel.lua",
+    "size": 3930,
+    "src": "cc-arcade/attract/reel.lua",
+    "sum": 2216835287
    },
    {
     "dest": "/arcade/attract/title.lua",
@@ -529,6 +595,12 @@
     "sum": 3028368295
    },
    {
+    "dest": "/arcade/casino/bigtext.lua",
+    "size": 3280,
+    "src": "cc-arcade/casino/bigtext.lua",
+    "sum": 1506755766
+   },
+   {
     "dest": "/arcade/casino/font.lua",
     "size": 1708,
     "src": "cc-arcade/casino/font.lua",
@@ -662,9 +734,15 @@
    },
    {
     "dest": "/arcade/pinearcade/app.lua",
-    "size": 10156,
+    "size": 15922,
     "src": "cc-arcade/pinearcade/app.lua",
-    "sum": 1648437632
+    "sum": 574268619
+   },
+   {
+    "dest": "/arcade/pinearcade/clips.lua",
+    "size": 3731,
+    "src": "cc-arcade/pinearcade/clips.lua",
+    "sum": 4235055516
    },
    {
     "dest": "/arcade/pinearcade/emblems.lua",
@@ -677,6 +755,12 @@
     "size": 9938,
     "src": "cc-arcade/pinearcade/exit.lua",
     "sum": 3893626196
+   },
+   {
+    "dest": "/arcade/pinearcade/grid.lua",
+    "size": 6637,
+    "src": "cc-arcade/pinearcade/grid.lua",
+    "sum": 2738255368
    },
    {
     "dest": "/arcade/pinearcade/render.lua",
@@ -2452,9 +2536,9 @@
    },
    {
     "dest": "/arcade/wordle/guesses.lua",
-    "size": 63147,
+    "size": 37545,
     "src": "cc-arcade/wordle/guesses.lua",
-    "sum": 938047171
+    "sum": 4005256275
    },
    {
     "dest": "/arcade/wordle/render.lua",
@@ -3147,5 +3231,5 @@
    "title": "ONE WALLPAPER"
   }
  },
- "version": "3bc5d13e1178"
+ "version": "adc331c86ecd"
 }
