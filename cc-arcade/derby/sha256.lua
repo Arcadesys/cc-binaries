@@ -32,6 +32,16 @@ local function band(a,b) return nibbles(AND,a,b) end
 local function bnot(a) return MOD-1-a end
 local function rrot(x,n) local lo=x%P[n]; return (x-lo)/P[n]+lo*P[32-n] end
 local function shr(x,n) return (x-x%P[n])/P[n] end
+-- CC:Tweaked has bit32, which is many times faster. Signed house messages hash on
+-- every bet, so use it when it is there. Stock Lua 5.3/5.4 tests use the plain path.
+if type(bit32)=='table' and bit32.bxor and bit32.rrotate then
+ local b=bit32
+ bxor=function(x,y) return b.bxor(x,y) end
+ band=function(x,y) return b.band(x,y) end
+ bnot=function(x) return b.bnot(x) end
+ rrot=function(x,n) return b.rrotate(x,n) end
+ shr=function(x,n) return b.rshift(x,n) end
+end
 local K={
  0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
  0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
