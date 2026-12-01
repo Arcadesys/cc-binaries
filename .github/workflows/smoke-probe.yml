@@ -4,37 +4,38 @@ on:
     branches: [smoke-tests]
 jobs:
   probe:
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-24.04, ubuntu-22.04]
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - name: Install CraftOS-PC from the PPA
         run: |
           sudo add-apt-repository -y ppa:jackmacwindows/ppa
-          sudo apt-get update
-          apt-cache policy craftos-pc || true
-          apt-cache search craftos || true
-          sudo apt-get install -y craftos-pc
-          which craftos; craftos --version || true; craftos --help || true
-          dpkg -L craftos-pc | head -50
-      - name: Headless run
+          sudo apt-get install -y craftos-pc xvfb
+          craftos --help 2>&1 | head -80 || true
+      - name: Probe
         run: |
-          mkdir -p /tmp/out /tmp/data
-          timeout 60 craftos --headless --directory /tmp/data --mount-rw /out=/tmp/out --exec '
-            print("hello from craftos", _HOST)
-            local ok, e = pcall(periphemu.create, "right", "monitor")
-            print("monitor", ok, e, peripheral.getType("right"))
-            pcall(periphemu.create, "left", "modem")
-            print("modem", peripheral.getType("left"))
-            pcall(periphemu.create, "top", "speaker")
-            print("speaker", peripheral.getType("top"))
-            local m = peripheral.wrap("right"); if m then m.setTextScale(0.5); print("mon size", m.getSize()) end
-            print("http", http ~= nil, http and http.checkURL and http.checkURL("https://raw.githubusercontent.com/"))
-            local r = http.get("https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/install/version.txt")
-            print("get", r and r.readAll())
-            local f = fs.open("/out/ok.txt","w"); f.write("ok"); f.close()
-            os.shutdown()' ; echo "exit $?"
-          cat /tmp/out/ok.txt
+          mkdir -p /tmp/out /tmp/data/config /tmp/www && echo hi > /tmp/www/x.txt
+          (cd /tmp/www && python3 -m http.server 8765 >/dev/null 2>&1 &)
+          sleep 1
+          echo '{"http_blacklist":[]}' > /tmp/data/config/global.json
+          cat > /tmp/out/p.lua <<'LUA'
+          local out = {}
+          local function log(...) local t={...} for i=1,#t do t[i]=tostring(t[i]) end out[#out+1]=table.concat(t," ") end
+          log("host", _HOST)
+          log("monitor", pcall(periphemu.create, "right", "monitor"))
+          log("modem", pcall(periphemu.create, "back", "modem"), peripheral.call("back","isWireless"))
+          log("computer", pcall(periphemu.create, 5, "computer"))
+          log("names", table.concat(peripheral.getNames(), ","))
+          local r, e = http.get("http://127.0.0.1:8765/x.txt"); log("local", r and r.readAll(), e)
+          log("startup exists", fs.exists("/startup.lua"))
+          log("getLine native", term.native().getLine ~= nil)
+          log("settings", textutils.serialize(settings.getNames()))
+          local f = fs.open("/out/log.txt","a"); f.write(table.concat(out, "\n").."\n"); f.close()
+          if not fs.exists("/rebooted") then local g=fs.open("/rebooted","w") g.close() os.reboot() end
+          os.shutdown()
+          LUA
+          sed -i 's/^          //' /tmp/out/p.lua
+          echo "--- headless"; timeout 60 craftos --headless --directory /tmp/data --mount-rw /out=/tmp/out --script /tmp/out/p.lua >/dev/null; echo "exit $?"; cat /tmp/out/log.txt
+          rm -f /tmp/out/log.txt /tmp/data/computer/0/rebooted
+          echo "--- xvfb"; timeout 60 xvfb-run -a craftos --directory /tmp/data --mount-rw /out=/tmp/out --script /tmp/out/p.lua; echo "exit $?"; cat /tmp/out/log.txt
+          ls -R /tmp/data | head -30
