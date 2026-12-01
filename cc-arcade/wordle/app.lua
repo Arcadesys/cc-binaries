@@ -1,7 +1,8 @@
 -- Daily Wordle: guess the day's five-letter Minecraft word in six tries. Every computer
 -- on the server gets the same word on the same (UTC) day.
--- Type on the keyboard, touch the on-screen keys, or use the cabinet buttons: LEFT and
--- RIGHT move along the on-screen keys and CENTER presses the one lit up.
+-- Touch the on-screen keys (and the big DELETE / ENTER buttons under them), type on the
+-- keyboard, or use the cabinet buttons: LEFT and RIGHT move along the on-screen keys and
+-- CENTER presses the one lit up.
 local rules=require('wordle.rules')
 local render=require('wordle.render')
 local M={}
@@ -70,12 +71,18 @@ local function centre(t,y,text,fg,bg)
  t.setBackgroundColor(bg or C.bg); t.setCursorPos(1,y); t.clearLine()
  t.setTextColor(fg or C.text); t.setCursorPos(math.max(1,math.floor((w-#text)/2)+1),y); t.write(text)
 end
--- The bottom row: three button slots, as wide as the cabinet buttons are apart.
+-- The bottom row: two big touch buttons, DELETE and ENTER while guessing, QUIT and NEXT
+-- PLAYER when the game is over. (The cabinet's three buttons still walk the keyboard.)
 local function slots(w)
- local a=math.floor(w/3)
- return {{x1=1,x2=a},{x1=a+1,x2=w-a},{x1=w-a+1,x2=w}}
+ local a=math.floor(w/2)
+ return {{x1=1,x2=a},{x1=a+2,x2=w}}
 end
 M.slots=slots
+local function bar(done)
+ if done then return {{label='QUIT',value='LEFT',fg=colors.white,bg=colors.red},{label='NEXT PLAYER',value='CENTER',fg=colors.black,bg=colors.lime}} end
+ return {{label='DELETE',value='DEL',fg=colors.black,bg=colors.white},{label='ENTER',value='ENTER',fg=colors.black,bg=colors.lime}}
+end
+M.bar=bar
 -- opts: target, args, clock() (seconds, for animation), now() (UTC milliseconds, for the
 -- day's word), button(event,p1), sound (casino.sound's play(at,instrument,volume,pitch) and
 -- tick(now)), random(a,b) for the confetti
@@ -87,6 +94,7 @@ function M.run(opts)
  local button=opts.button or require('input').getButton
  local sound=opts.sound or require('casino.sound')()
  local random=opts.random or math.random
+ local host=opts.voice or require('casino.voice').host()
  local monitorName
  for i,a in ipairs(args) do if a=='--monitor' then monitorName=args[i+1] end end
  if not monitorName and peripheral.getName then local ok,name=pcall(peripheral.getName,t); if ok then monitorName=name end end
@@ -96,11 +104,15 @@ function M.run(opts)
   for _,n in ipairs(CUES[name]) do sound:play(at+n[1],n[2],n[3],n[4]) end
   sound:tick(at)
  end
+ -- walked: the cabinet buttons have been used, so the lit key is shown; touch players
+ -- never see a key lit that they didn't press.
+ local walked=false
  local puzzle,rows,typed,cursor,done,flash,flashUntil,shakeUntil,reveal,popAt,wonAt,confetti
  local function newGame()
   puzzle=rules.daily(now())
   rows={}; typed=''; done=nil; flash=nil; shakeUntil=0; reveal=nil; popAt=-1; wonAt=nil; confetti={}
   cursor=cursor or 1
+  host:say('wordle/start')
  end
  newGame()
  local function say(text,secs) flash=text; flashUntil=clock()+(secs or 2) end
@@ -143,7 +155,7 @@ function M.run(opts)
   local seen=rules.keyboard(reveal and {table.unpack(rows,1,#rows-1)} or rows)
   local keys={}
   for n,k in ipairs(L.keys) do
-   keys[n]={x=k.x,y=k.y,w=k.w,value=k.value,mark=seen[k.value],cursor=n==cursor and not done}
+   keys[n]={x=k.x,y=k.y,w=k.w,value=k.value,mark=seen[k.value],cursor=n==cursor and walked and not done}
   end
   local shake=0
   if at<shakeUntil then shake=math.floor(2*math.sin((shakeUntil-at)*50)+.5) end
@@ -151,18 +163,19 @@ function M.run(opts)
    keys=keys,flip=flip,bounce=bounce,shake=shake,pop=at<popAt+POP and #typed or nil,confetti=confetti})
   local text,fg=message(w)
   centre(t,h-1,text,fg)
-  local bar=done and {'QUIT','NEXT PLAYER','QUIT'} or {'< KEY','PRESS '..KEYS[cursor].value,'KEY >'}
+  local items=bar(done)
+  t.setBackgroundColor(C.bg); t.setCursorPos(1,h); t.clearLine()
   for i,s in ipairs(slots(w)) do
    local wd=s.x2-s.x1+1
-   t.setBackgroundColor(i==2 and C.miss or C.stone); t.setTextColor(C.text)
+   t.setBackgroundColor(items[i].bg); t.setTextColor(items[i].fg)
    t.setCursorPos(s.x1,h); t.write((' '):rep(wd))
-   t.setCursorPos(s.x1+math.floor((wd-#bar[i])/2),h); t.write(bar[i])
+   t.setCursorPos(s.x1+math.floor((wd-#items[i].label)/2),h); t.write(items[i].label)
   end
  end
  local function hitWhat(x,y)
   if not L then return end
   local w,h=t.getSize()
-  if y==h then for i,s in ipairs(slots(w)) do if x>=s.x1 and x<=s.x2 then return ({'LEFT','CENTER','RIGHT'})[i] end end end
+  if y==h then for i,s in ipairs(slots(w)) do if x>=s.x1-1 and x<=s.x2 then return bar(done)[i].value end end end
   for _,k in ipairs(L.keys) do if x>=k.x and x<k.x+k.w and y>=k.y and y<k.y+L.kh then return k.value end end
  end
  local function refuse(text) say(text); shakeUntil=clock()+SHAKE; cue('bad') end
@@ -177,6 +190,7 @@ function M.run(opts)
   local last=rows[#rows]
   if last.word==puzzle.word then
    done='win'; wonAt=clock(); cue('win')
+   host:say(#rows==1 and 'wordle/first' or #rows>=rules.TRIES and 'wordle/close' or 'wordle/win',{now=true})
    -- Iron prize for guesses to spare (opts.prize from wordle.lua).
    if opts.prize then local ok,_,why=pcall(opts.prize,rules.TRIES-#rows); if ok and why then say(why,8) end end
    local w,h=t.getSize()
@@ -184,7 +198,7 @@ function M.run(opts)
    for _=1,math.floor(w*1.2) do
     confetti[#confetti+1]={x=random(1,w*2),y=-random(0,h*2),vx=(random()-.5)*12,vy=random()*20,c=shades[random(1,#shades)]}
    end
-  elseif #rows>=rules.TRIES then done='lose'; cue('lose') end
+  elseif #rows>=rules.TRIES then done='lose'; cue('lose'); host:say('wordle/lose',{now=true}) end
  end
  -- One action: a letter, ENTER, DEL, or a cabinet button. Returns true to quit.
  local function act(v)
@@ -198,8 +212,9 @@ function M.run(opts)
    elseif v=='LEFT' or v=='RIGHT' then return true end
    return
   end
-  if v=='LEFT' then cursor=(cursor-2)%#KEYS+1; cue('move'); return end
-  if v=='RIGHT' then cursor=cursor%#KEYS+1; cue('move'); return end
+  if v=='LEFT' then walked=true; cursor=(cursor-2)%#KEYS+1; cue('move'); return end
+  if v=='RIGHT' then walked=true; cursor=cursor%#KEYS+1; cue('move'); return end
+  if v=='CENTER' then walked=true end
   if v=='CENTER' then v=KEYS[cursor].value end
   if v=='ENTER' then submit()
   elseif v=='DEL' then if #typed>0 then typed=typed:sub(1,-2); cue('erase') end
@@ -212,6 +227,7 @@ function M.run(opts)
  while true do
   local e,p1,p2,p3=os.pullEventRaw()
   if e=='terminate' then return end
+  host:event(e,p1,p2,p3)
   local v
   if e=='timer' and p1==timer then
    local at=clock()
@@ -232,7 +248,7 @@ function M.run(opts)
      if p.y>h*3 then table.remove(confetti,n) end
     end
    end
-   sound:tick(at)
+   sound:tick(at); host:tick()
    -- Redraw while something moves, and once a second for the countdown and messages.
    local second=math.floor(at)
    if changed or animating() or second~=lastSecond then draw(); lastSecond=second end

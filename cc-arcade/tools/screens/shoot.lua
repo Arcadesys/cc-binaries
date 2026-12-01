@@ -27,9 +27,10 @@ local function computer(monitor)
  env.term={current=function() return current end,redirect=function(t) local old=current; current=t; return old end,
   getSize=function() return current.getSize() end}
  env.window={create=function(parent,x,y,w,h) return screen.window(parent,x,y,w,h) end}
- env.os={pullEvent=function() return coroutine.yield() end,startTimer=function() return 1 end,epoch=function() return 0 end,time=function() return 0 end,clock=os.clock}
+ env.os={pullEvent=function() return coroutine.yield() end,startTimer=function() return 1 end,epoch=function() return 0 end,time=function() return 0 end,clock=os.clock,date=os.date}
  env.os.pullEventRaw=env.os.pullEvent
  env.settings={load=noop,get=function(_,d) return d end,set=noop,save=noop}
+ env.peripheral={getName=function() return 'top' end,find=function() end,wrap=function() end}
  env.fs={exists=function() return false end}
  local loaded,stubs={},{['casino.sound']=function() return {play=noop,tick=noop} end}
  function env.require(name)
@@ -72,6 +73,7 @@ local function shoot(game,module,options,shots,w,h)
   for _,step in ipairs(shot.steps or {}) do
    if type(step)=='number' then tick(step)
    elseif type(step)=='table' then send('monitor_touch','top',step[1],step[2]); tick(.1)
+   elseif #step==1 then send('char',step); tick(.1)
    else send('key',env.keys[step]); tick(.1) end
   end
   tick(.1)
@@ -119,6 +121,13 @@ if want('pinebox') then
   {name='2-players',steps={'two',.5}},
   {name='3-roll',steps={'left',.3,'two',.5,'two',1}},
   {name='4-take',steps={'two',6}},
+  {name='5-tap-tile',steps={{19,14}}},
+ })
+end
+if want('wordle') then
+ -- Day one's word is STONE: one guess in, one being typed.
+ shoot('wordle','wordle.app',{now=function() return 1791504000000 end,args={'--monitor','top'}},{
+  {name='1-guessing',steps={'c','r','a','n','e','enter',3,'s','t'}},
  })
 end
 if want('race') then

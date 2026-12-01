@@ -112,14 +112,18 @@ return {
         { "char", "q" },
     } },
 
-    { "install arcade: free-play games, startup checks for updates", function(T)
+    { "install arcade: every game, free play, startup checks for updates", function(T)
         computer()
         T.ok(shell.run(ROOT, "arcade", "--no-run"), "installer ran")
         T.ok(fs.exists("/arcade/pinearcade.lua"), "Pine Arcade menu")
         for _, f in ipairs({ "pine-ball/ball.lua", "pine-links/golf.lua", "pine-face/face.lua", "wordle.lua", "house.lua", "get.lua" }) do
             T.ok(fs.exists("/arcade/" .. f), "installed " .. f)
         end
-        T.ok(not fs.exists("/arcade/pineslots.lua"), "no gambling games on an arcade computer")
+        -- Every game, including Slots, Jack, Box and the race, in free play (no house set up).
+        for _, f in ipairs({ "pineslots.lua", "pinejack.lua", "pinebox.lua", "race.lua", "casino/voice.lua" }) do
+            T.ok(fs.exists("/arcade/" .. f), "installed " .. f)
+        end
+        T.ok(not fs.exists("/house-config.json"), "not joined to the house: free play")
         T.ok(read("/startup.lua"):find(STARTUP, 1, true), read("/startup.lua"))
         T.ok(fs.exists(HOME), "installer kept for updates")
         local state = readJSON("/.install.json")

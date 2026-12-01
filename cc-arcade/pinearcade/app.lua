@@ -1,6 +1,7 @@
--- Pine Arcade: a Pine3D menu of the games get.lua installed beside it. LEFT and RIGHT
--- turn the carousel, CENTER picks a game; a picked game can be played or made what this
--- computer boots into. The last tile, STARTUP, boots into this menu or into nothing.
+-- Pine Arcade: a Pine3D menu of the games get.lua installed beside it. Touch first: tap the
+-- < and > tabs (or either side of the carousel) to turn it, PLAY to play the game in front,
+-- or the game itself (or STARTUP) for its card, where it can be made what this computer
+-- boots into. Cabinet buttons and keys still work: LEFT and RIGHT turn, CENTER picks. The last tile, STARTUP, boots into this menu or into nothing.
 -- Boot changes go through `get boot`, so the installer's saved state stays the truth.
 local render=require('pinearcade.render')
 local exit=require('pinearcade.exit')
@@ -101,9 +102,12 @@ function M.run(opts)
  local function say(text) flash=text; flashUntil=clock()+3 end
  local function options()
   local it=item()
-  if mode=='browse' then return {{label='< PREV'},{label=it.name=='boot' and 'STARTUP' or 'CHOOSE'},{label='NEXT >'}} end
-  if it.name=='boot' then return {{label='BACK'},{label='MENU AT BOOT'},{label='NOTHING AT BOOT'}} end
-  return {{label='BACK'},{label='PLAY'},{label=state.boot==it.name and 'MENU AT BOOT' or 'START AT BOOT'}}
+  if mode=='browse' then
+   if it.name=='boot' then return {{label='CHOOSE WHAT STARTS AT BOOT',press='CENTER',tone='boot'}} end
+   return {{label='PLAY '..it.title:upper(),press='PLAY',tone='go',weight=3},{label='STARTUP',press='CENTER',tone='plain'}}
+  end
+  if it.name=='boot' then return {{label='BACK',press='LEFT'},{label='MENU AT BOOT',press='CENTER',tone='boot',weight=2},{label='NOTHING',press='RIGHT',tone='off'}} end
+  return {{label='BACK',press='LEFT'},{label='PLAY',press='CENTER',tone='go',weight=2},{label=state.boot==it.name and 'MENU AT BOOT' or 'START AT BOOT',press='RIGHT',tone='boot'}}
  end
  local function status()
   if flash and clock()<flashUntil then return flash,true end
@@ -114,7 +118,8 @@ function M.run(opts)
   local it=item()
   local text,hi=status()
   view:draw({angle=pos*2*math.pi/n,selected=selected(),spin=spin,zoom=zoom,bob=mode=='card' and math.sin(clock()*3)*.08 or 0,
-   boot=state.boot,title=it.title:upper(),subtitle=it.description,status=text,highlight=hi,options=options(),counter=selected()..'/'..n})
+   boot=state.boot,title=it.title:upper(),subtitle=it.description,status=text,highlight=hi,options=options(),counter=selected()..'/'..n,
+   tabs=mode=='browse'})
  end
  local function changeBoot(name)
   if setBoot(name) then
@@ -154,7 +159,8 @@ function M.run(opts)
   if mode=='browse' then
    if b=='LEFT' then index=index-1; spin=0; cue('left')
    elseif b=='RIGHT' then index=index+1; spin=0; cue('right')
-   elseif b=='CENTER' then mode='card'; cue('choose') end
+   elseif b=='CENTER' then mode='card'; cue('choose')
+   elseif b=='PLAY' then if it.name=='boot' then mode='card'; cue('choose') else play(it) end end
   elseif b=='LEFT' then mode='browse'; cue('back')
   elseif it.name=='boot' then
    changeBoot(b=='CENTER' and launcher() or 'off')
@@ -164,19 +170,25 @@ function M.run(opts)
  local function pointer(x,y)
   local w,h=t.getSize()
   if exit.hit(w,h,x,y) then return 'EXIT' end
-  if y==h then
-   for i,s in ipairs(render.slots(w)) do if x>=s.x1 and x<=s.x2 then return ({'LEFT','CENTER','RIGHT'})[i] end end
-  elseif mode=='browse' and y>1 and y<h-3 then
+  if y>h-render.barRows(h) then
+   for _,r in ipairs(render.buttons(w,h,options())) do if x>=r.x1-1 and x<=r.x2+1 then return r.option.press end end
+  elseif mode=='browse' and y>1 and y<=1+render.sceneRows(h) then
    return x<=w/3 and 'LEFT' or x>w*2/3 and 'RIGHT' or 'CENTER'
   end
  end
  local last=clock()
  local timer=os.startTimer(.05)
  cue('welcome')
+ -- The casino host greets the player once, when the menu opens (if the arcade has a speaker).
+ local found,voice=pcall(require,'casino.voice')
+ local host=found and type(voice)=='table' and voice.host and select(2,pcall(voice.host)) or nil
+ if type(host)~='table' then host=nil end
+ if host then pcall(host.say,host,'arcade/welcome') end
  local ok,err=pcall(function()
   while true do
    local e,p1,p2,p3=os.pullEventRaw()
    if e=='terminate' then return end
+   if host then pcall(host.event,host,e,p1,p2,p3) end
    local b
    if e=='timer' and p1==timer then
     local now=clock(); local dt=math.min(.2,now-last); last=now
@@ -184,7 +196,7 @@ function M.run(opts)
     if math.abs(index-1-pos)<.002 then pos=index-1 end
     zoom=zoom+((mode=='card' and 1 or 0)-zoom)*math.min(1,dt*8)
     spin=spin+dt*(mode=='card' and 2 or .8)
-    sound:tick(now)
+    sound:tick(now); if host then pcall(host.tick,host) end
     draw()
     timer=os.startTimer(.05)
    elseif e=='key' and KEYS_BACK[p1] and mode=='card' then b='LEFT'

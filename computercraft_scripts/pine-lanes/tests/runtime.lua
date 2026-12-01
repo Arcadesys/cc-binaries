@@ -19,8 +19,10 @@ function M.run(mode,playerCount,shots)
    if name then
      local w,h=target.getSize()
      for _,b in ipairs(ui.layout(w,h,app.phase,app.camera)) do
-       if b.id==action then event={'monitor_touch',name,b.x+math.floor(b.w/2),b.y+math.floor(b.h/2)};break end
+       if b.id==action and not b.zone then event={'monitor_touch',name,b.x+math.floor(b.w/2),b.y+math.floor(b.h/2)};break end
      end
+     -- Fine steps are keyboard-only now; touch sets values with the slider.
+     if not event and (action=='fine' or action=='adjust_up' or action=='adjust_down') then event={'key',assert(keys[keyNames[action]],action),false} end
      assert(event,'No tap target '..action..' in '..app.phase)
    else event={'key',assert(keys[keyNames[action]],action),false} end
    if action=='roll' or action=='start' or action=='continue' then
@@ -37,7 +39,7 @@ function M.run(mode,playerCount,shots)
    elseif kind=='frame' then
      frames[#frames+1]=data.renderMs;assert(#frames<6000,'frame budget')
      if app.phase=='SETUP' then
-       if app.playerCount<playerCount then queue('players_up',app) else queue('start',app) end;return
+       if app.playerCount<playerCount then queue(name and 'players_'..playerCount or 'players_up',app) else queue('start',app) end;return
      end
      -- Inspect help and all camera modes once before bowling.
      local actions={'help','start','view','view','view','pause','start'}

@@ -47,5 +47,11 @@ local ob=App.new(); ob:action('start'); ob.aim=-60; ob.power=100; ob:updateForec
 assert(ob.forecast.penalty,'forecast should warn of out of bounds')
 ob:action('swing'); finished(ob,0.1,true)
 assert(ob:state().strokes==2 and ob:state().penalties==1 and ob:state().ball.z==0)
+-- Touch: the power slider sets power directly; a course tap turns the aim toward it.
+local t=App.new({seed=3}); t:action('start')
+if t.phase=='AIM' then
+  t:action('power@0.400'); assert(t.power==40,'slider sets power')
+  local before=t.aim; t:action('aim@1.000'); assert(math.abs(((t.aim-before+540)%360-180)-20)<1e-6,'right edge turns 20 degrees right')
+end
 a:action('quit'); assert(not a.running)
 return true

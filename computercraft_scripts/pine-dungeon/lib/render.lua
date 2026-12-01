@@ -138,7 +138,7 @@ function render.new(target)
   if t.setPaletteColor then for c,rgb in pairs(palette) do
     pcall(t.setPaletteColor,c,rgb[1],rgb[2],rgb[3])
   end end
-  local w,h=t.getSize();local sceneH=math.max(1,h-3-6)
+  local w,h=t.getSize();local sceneH=math.max(1,h-3-(ui.layout(w,h,"play").block or 3))
   local sceneW=math.max(1,w-14)
   local frame=pine.newFrame(1,4,sceneW,sceneH)
   frame:setBackgroundColor(colors.black);frame:setFoV(64)
@@ -154,7 +154,7 @@ function render.new(target)
     local buttons=ui.layout(tw,th,view.overlay or view.state.phase)
     self.buttons=buttons
     local desiredW=math.max(1,tw-14)
-    local desiredH=math.max(1,th-3-(buttons.rowH or 2)*3)
+    local desiredH=math.max(1,th-3-(buttons.block or 3))
     if desiredW~=sceneW or desiredH~=sceneH then
       sceneW,sceneH=desiredW,desiredH;frame:setSize(1,4,sceneW,sceneH)
     end

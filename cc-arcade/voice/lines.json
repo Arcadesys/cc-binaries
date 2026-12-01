@@ -47,5 +47,14 @@
     "genie/wish": "[excited] Your wish is my command! What'll it be?",
     "genie/granted": "[shouting] WISH GRANTED! Check the chest, champ!",
     "genie/none": "[laughs] Ooh, no can do! The vault is fresh out of that one!"
-  }
+  },
+  "arcade/welcome": "[shouting] Welcome to the PINE ARCADE! Pick a game, ANY game!",
+  "slots/start": "[excited] Step right up! Pull that lever, champ!",
+  "jack/start": "[excited] The table is OPEN! Cards are hot! Let's deal!",
+  "ball/playball": "[shouting] Batter up! PLAY BALL!",
+  "wordle/start": "[excited] Five letters, six guesses! Let's get WORDY!",
+  "wordle/win": "[shouting] You GOT it! Word WIZARD!",
+  "wordle/first": "[shouting] FIRST TRY?! Are you KIDDING me?!",
+  "wordle/close": "[excited] Whew! Last guess, and you NAILED it!",
+  "wordle/lose": "[laughs] Ooh, stumped! New word tomorrow, champ!"
 }

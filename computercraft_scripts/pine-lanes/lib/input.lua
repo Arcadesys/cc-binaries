@@ -17,7 +17,11 @@ end
 local function hit(buttons,x,y)
   for i=1,#(buttons or {}) do
     local b=buttons[i]
-    if x>=b.x and y>=b.y and x<b.x+b.w and y<b.y+b.h then return b.id end
+    if x>=b.x and y>=b.y and x<b.x+b.w and y<b.y+b.h then
+      -- The slider reports how far along it the tap landed (0..1).
+      if b.slider then return ("set@%.3f"):format((x-b.x+.5)/b.w) end
+      return b.id
+    end
   end
 end
 local function clock()

@@ -1,6 +1,6 @@
 -- Big touch buttons along the bottom of a casino game, like a video poker or video
 -- blackjack machine. Each button is a solid block of colour with an icon, a word and
--- its number key, so it reads from across the room and never relies on colour alone.
+-- the word on its own (number keys still pick them), so it reads from across the room and never relies on colour alone.
 -- Buttons that can't be used right now are left out, not greyed out. The top-right
 -- corner stays free for the arcade's X exit button.
 --
@@ -65,7 +65,6 @@ end
 function M.draw(t,options,pressed)
  local w,h=t.getSize()
  local rows=M.rows(h)
- local single=#visible(options)==1
  t.setBackgroundColor(colors.black)
  for y=h-rows+1,h do t.setCursorPos(1,y); t.clearLine() end
  for _,r in ipairs(M.layout(w,h,options)) do
@@ -74,8 +73,9 @@ function M.draw(t,options,pressed)
   local fg,bg=tone[1],tone[2]
   if pressed and pressed[o.name] then fg,bg=bg,colors.gray end
   local icon=o.icon or kind[1] or ''
-  -- The number key is shown when there's a choice; a lone button takes Space too.
-  local hint=single and '' or '['..r.index..']'
+  -- Number keys still work, but the buttons no longer print them: these are touch
+  -- screens first, and the hint was clutter beside the word.
+  local hint=''
   local width=r.x2-r.x1+1
   local big=rows>=5 and bigtext.width(o.label)
   if big and big<=width-2 then

@@ -52,6 +52,7 @@ function M.run(opts)
  local button=opts.button or function(e,p) if e=='redstone' then return require('input').getButton(e,p) end end
  local sound=opts.sound or sounds()
  local host=opts.voice or require('casino.voice').host()
+ host:say('jack/start')
  local view=renderer.new(t)
  local act=actors(clock)
  local betIndex=1

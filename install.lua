@@ -791,7 +791,7 @@ if command == "help" or command == "list" or command == "--help" then
     say("  install            admin menu (or pick what to install)")
     say("  install factory    factory dashboard and storage genie")
     say("  install turtle     TurtleOS jobs (on a turtle)")
-    say("  install arcade     Pine games, free play")
+    say("  install arcade     Every game, free play")
     say("  install casino     games that cost credits and pay iron")
     say("  install disco      3D wallpapers on every monitor")
     say("  install update     update now")

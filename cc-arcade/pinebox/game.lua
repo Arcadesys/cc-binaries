@@ -43,7 +43,9 @@ function M.run(opts)
  local function balance() local s=wallet:session(); return s and s.balance end
  local function avatarName(i) local a=avatars.get(i); return a and a.name or 'MASCOT' end
  local function wait(s) coroutine.yield({wait=clock()+s}) end
- local function ask(options,card) return coroutine.yield({ask=options,card=card}) end
+ -- touch: {tiles=true} lets a tap on the tile strip answer 'tileN'; {scene='roll'} lets a
+ -- tap on the 3D table answer 'roll'.
+ local function ask(options,card,touch) return coroutine.yield({ask=options,card=card,touch=touch}) end
  local function boardText()
   local out={}; for n=1,9 do out[n]=rules.has(board,n) and tostring(n) or '.' end
   return table.concat(out,' ')
@@ -94,7 +96,7 @@ function M.run(opts)
    -- The score tags fill the info row in a match; the chips already show the board.
    info=solo and ('BOARD %s   CHANCE TO CLEAR %.1f%%'):format(boardText(),rules.chance(board)*100) or ('POT %d   CLEAR %.1f%%'):format(players.pot,rules.chance(board)*100)
    say(tag..'ROLL THE DICE',not solo)
-   ask({{name='',label=''},{name='roll',label='ROLL'},{name='',label=''}})
+   ask({{name='',label=''},{name='roll',label='ROLL'},{name='',label=''}},nil,{scene='roll'})
    local values=roll()
    local total=values[1]+values[2]
    local moves=rules.moves(board,total)
@@ -113,9 +115,23 @@ function M.run(opts)
    while true do
     selection=moves[pick]
     local names={}; for _,n in ipairs(rules.tiles(selection)) do names[#names+1]=tostring(n) end
-    say(('TAKE %s?%s'):format(table.concat(names,' + '),selection==best and ' (BEST)' or ''),selection==best)
+    say(('TAKE %s?%s  TAP A TILE TO CHANGE'):format(table.concat(names,' + '),selection==best and ' (BEST)' or ''),selection==best)
     local many=#moves>1
-    local a=ask({many and {name='prev',label='< OTHER'} or {name='',label=''},{name='take',label='TAKE'},many and {name='next',label='OTHER >'} or {name='',label=''}})
+    local a=ask({many and {name='prev',label='< OTHER'} or {name='',label=''},{name='take',label='TAKE'},many and {name='next',label='OTHER >'} or {name='',label=''}},nil,{tiles=true})
+    -- A tapped tile: one already lit takes the play; another picks the best play using it.
+    local tapped=type(a)=='string' and tonumber(a:match('^tile(%d)$'))
+    if tapped then
+     local bitN=bit32.lshift(1,tapped-1)
+     if bit32.band(selection,bitN)~=0 then a='take'
+     else
+      local found
+      if bit32.band(best,bitN)~=0 then found=best end
+      for i,m in ipairs(moves) do if not found and bit32.band(m,bitN)~=0 then found=m end end
+      for i,m in ipairs(moves) do if m==found then pick=i end end
+      if found then sound:play(clock(),'hat',.5,17) else sound:play(clock(),'bass',.6,4) end
+      a=nil
+     end
+    end
     if a=='prev' then pick=(pick-2)%#moves+1; sound:play(clock(),'hat',.5,16)
     elseif a=='next' then pick=pick%#moves+1; sound:play(clock(),'hat',.5,18)
     elseif a=='take' then break end
@@ -349,7 +365,17 @@ function M.run(opts)
   elseif e=='monitor_touch' or e=='mouse_click' then
    local w,h=t.getSize()
    local i=request and request.ask and buttons.hit(w,h,request.ask,b,c)
-   if i then choose(i) end
+   if i then choose(i)
+   elseif request and request.ask and request.touch then
+    -- Tap the game itself: a tile on the strip, or the table to roll.
+    local touch=request.touch
+    local n=touch.tiles and renderer.chipAt(w,h,b,c)
+    if n then resume('tile'..n)
+    elseif touch.scene then
+     local _,y1,_,vh=renderer.view(w,h)
+     if c>=y1 and c<y1+vh then choose(nil,touch.scene) end
+    end
+   end
   elseif e=='disk' or e=='disk_eject' then nextCard=0
   elseif e=='term_resize' or e=='monitor_resize' then draw(clock())
   else

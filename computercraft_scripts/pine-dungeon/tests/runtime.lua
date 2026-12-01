@@ -31,7 +31,7 @@ function runtime.run(mode)
   if name then assert(periphemu.create(name,"monitor")) end
   local original=term.current();local target=name and peripheral.wrap(name) or original
   local palette={};for i=0,15 do palette[2^i]={original.getPaletteColor(2^i)} end
-  local warm=1;local warmActions={"map","map","help","resume","menu","resume"}
+  local warm=1;local warmActions={"map","map","menu","help","resume","menu","resume"}
   local done=false;local final;local actions=0;local frames={};local stage=0;local resized=false;local detached=false
   local frameW,frameH
   local function queue(action,app)

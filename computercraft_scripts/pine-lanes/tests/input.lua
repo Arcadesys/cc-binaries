@@ -20,4 +20,17 @@ end
 local ok,err=pcall(tests)
 keys=oldKeys
 if not ok then error(err,0) end
+-- Touch: the slider reports where it was tapped, and that sets the chosen value.
+local ui=require("lib.ui")
+local slider
+for _,b in ipairs(ui.layout(51,19,"AIM","lane")) do if b.slider then slider=b end end
+assert(slider and slider.w==51 and slider.h>=2,"the slider spans the screen")
+local set=input.action({"monitor_touch","m",slider.x+slider.w-1,slider.y},{slider},"m")
+assert(set:match("^set@") and tonumber(set:sub(5))>.95,"right end of the slider")
+local App=require("lib.app")
+local a=App.new({seed=1}); a.phase="AIM"; a.selected="power"
+a:action("set@1.000"); assert(a:currentSettings().power==100,"tap the right end: full power")
+a:action("set@0.500"); assert(a:currentSettings().power==50,"middle: half power")
+a.selected="aim"; a:action("set@0.000"); assert(a:currentSettings().aim==-100,"left end: aim left")
+local b=App.new({seed=1}); b:action("players_3"); assert(b.playerCount==3,"a player tile sets the count")
 return true

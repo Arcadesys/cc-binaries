@@ -16,7 +16,7 @@ for _,size in ipairs({{39,19},{51,19},{81,31},{120,40},{24,12},{2,2}}) do
     if w>=39 and h>=19 then check(bs.rowH==2 or bs.rowH==3,"two/three row target sizing") end
   end
 end
-for _,id in ipairs({"select_position","select_aim","select_power","select_hook","adjust_down","adjust_up","fine","view","roll","help","pause","start","continue","restart","quit"}) do
+for _,id in ipairs({"select_position","select_aim","select_power","select_hook","set","players_1","players_4","view","roll","help","pause","start","continue","skip","restart","quit"}) do
   check(ids[id],"layout exposes "..id)
 end
 for _,phase in ipairs({"HELP","PAUSED"}) do
@@ -42,11 +42,11 @@ local ui=require("lib.ui")
 local term39,rows39=mockTerm(39,19)
 local buttons=ui.layout(39,19,"HELP")
 ui.draw(term39,{phase="HELP",playerCount=1,currentPlayer=1,frame=1,ballNumber=1,settings={},lastInput="help"},buttons)
-check(rows39[5]:find("1%-4: setting")~=nil,"help instructions fit on minimum display")
+check(rows39[5]:find("tap the slider",1,true)~=nil,"help instructions fit on minimum display")
 check(rows39[8]:find("BACKSPACE: quit from menus")~=nil,"complete quit help is visible")
 local scoreHelp,scoreHelpRows=mockTerm(39,19)
 ui.draw(scoreHelp,{phase="HELP",camera="score",settings={}},ui.layout(39,19,"HELP","score"))
-check(scoreHelpRows[5]:find("ARROWS: select or adjust")~=nil,"help remains readable from score view")
+check(scoreHelpRows[5]:find("tap the slider",1,true)~=nil,"help remains readable from score view")
 local mini,miniRows=mockTerm(24,12)
 ui.draw(mini,{phase="AIM",settings={}},ui.layout(24,12,"AIM"))
 check(miniRows[1]:find("PINE LANES")~=nil and miniRows[2]:find("39x19")~=nil,"24x12 gets resize prompt and quit")
@@ -61,7 +61,7 @@ ui.draw(term51,{phase="AIM",camera="score",playerCount=1,currentPlayer=1,scorePl
   settings={position=-32,aim=10,power=100,hook=0},scorecards={{frames=frames,total=300,resolvedSubtotal=300}},rankings={}},ui.layout(51,19,"AIM","score"))
 check(rows51[10]:find("X X X")~=nil,"tenth-frame bonus marks remain visible")
 check(rows51[2]:find("P%-32 A%+10 W100 H%+0")~=nil,"furball control units read as plain signed integers")
-check(rows51[16]:find("FINE ON")~=nil,"fine-mode state is visible on the target")
+check(rows51[2]:find("FINE",1,true)~=nil,"fine-mode state is visible")
 frames[9].marks={"X"}
 local pendingTerm,pendingRows=mockTerm(51,19)
 ui.draw(pendingTerm,{phase="AIM",camera="score",playerCount=1,currentPlayer=1,scorePlayer=1,frame=9,ballNumber=1,
