@@ -171,7 +171,9 @@ local clock, nextTimer, timers, queue = 0, 1, {}, {}
 __answers = {}
 os.version = function() return "CraftOS 1.9 (ccsim)" end
 os.getComputerID = function() return 1 end
-os.getComputerLabel = function() return nil end
+local label
+os.getComputerLabel = function() return label end
+os.setComputerLabel = function(l) label = l end
 os.clock = function() return clock end
 os.time = function() return 12.0 end
 os.day = function() return 1 end
@@ -286,6 +288,16 @@ function http.get(url, headers, binary)
         close = function() end,
         getResponseCode = function() return 200 end,
     }
+end
+
+-- http.request answers with an event, like CC: it goes through http.get, so a
+-- test that replaces http.get changes both.
+function http.request(url, body, headers, binary)
+    if type(url) == "table" then url, headers, binary = url.url, url.headers, url.binary end
+    local h, err = http.get(url, headers, binary)
+    if h then os.queueEvent("http_success", url, h)
+    else os.queueEvent("http_failure", url, err or "Not Found") end
+    return true
 end
 
 ------------------------------------------------------------------ peripheral

@@ -1,0 +1,7 @@
+{
+  "more": true,
+  "title": "SCREENSAVER",
+  "line": "Idle screens (no auto update)",
+  "external": { "run": "cc-screensaver/install.lua", "base": "/cc-screensaver" },
+  "done": "Screensaver installed."
+}

@@ -1,0 +1,7 @@
+{
+  "more": true,
+  "title": "CC-FACTORY",
+  "line": "Turtle automation in /cc-factory (no auto update)",
+  "external": { "run": "cc-factory/dist/factory.lua", "dir": "/cc-factory" },
+  "done": "Run: cd /cc-factory then turtle_os"
+}

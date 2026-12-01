@@ -1,0 +1,10 @@
+{
+  "more": true,
+  "title": "ONE WALLPAPER",
+  "line": "One monitor, one scene at a time",
+  "needs": "computer",
+  "packages": ["wallpapers"],
+  "aliases": { "wallpaper": "/wallpapers/wallpaper.lua" },
+  "start": { "run": "/wallpapers/wallpaper.lua" },
+  "done": "Tap the monitor for the next scene. Type: wallpaper list"
+}

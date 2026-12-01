@@ -133,6 +133,7 @@ def new_computer(disk=None, http_files=None, color=True, size=(51, 19)):
 
     def http_read(url):
         url = url.decode() if isinstance(url, bytes) else url
+        url = url.split("?", 1)[0]
         for prefix, folder in (http_files or {}).items():
             if url.startswith(prefix):
                 p = os.path.join(folder, url[len(prefix):].lstrip("/"))
