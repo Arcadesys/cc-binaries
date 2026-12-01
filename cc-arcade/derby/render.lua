@@ -173,7 +173,10 @@ function M.new(t)
   local status=v.paused and 'PAUSED' or v.phase=='OPEN' and 'BETTING OPEN' or v.phase=='LOCKED' and 'BETS CLOSED' or v.phase=='RUNNING' and 'RACING'
    or v.phase=='RESULT' and 'RESULT' or v.phase=='CANCELLED' and 'CANCELLED: BETS REFUNDED' or (v.phase or 'CONNECTING')
   line(t,1,' PINE GRAND PRIX'..(exhibition and ' (PRACTICE)' or (v.id and ' | '..tostring(v.id):upper() or ''))..' | '..status,colors.yellow,colors.blue)
-  if (v.seconds or 0)>0 then local s=v.seconds..'s '; put(t,w-#s-5,1,s,colors.white,colors.blue) end
+  if (v.seconds or 0)>0 then
+   local n=v.seconds; local s=(n<60 and n..'s' or ('%d:%02d'):format(math.floor(n/60),n%60))..' '
+   put(t,w-#s-5,1,s,colors.white,colors.blue)
+  end
   -- Shot name in the corner of the picture, like a TV caption.
   M.caption(t,L,w,shot,onCars)
   -- Winner banner.

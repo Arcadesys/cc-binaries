@@ -11,7 +11,18 @@
 --    swings, can spin out or find a surge).
 -- s.events keeps the last moves (pass, draft, block, spin, surge, finish) for the
 -- camera director.
-local M = { version = 2, dt = .1, distance = 450, laps = 2.5, lanes = 4 }
+local M = { version = 3, dt = .1, distance = 450, laps = 2.5, lanes = 4 }
+-- Version 3 keeps the race close and the lead changing hands:
+--  * Rubber band: a car behind the leader gets a boost that grows with the gap, so
+--    nobody runs away and nobody is left behind.
+--  * Each car's pace swings up and down in long waves, so cars take turns being the
+--    quick one and the order shuffles.
+M.rubber = .01     -- boost per unit of road behind the leader
+M.rubberMax = .15  -- the most the rubber band can add
+M.wave = .4        -- size of each car's pace wave (whole swing)
+M.wavePeriod = 40  -- ticks between new pace waves
+M.frontStart,M.frontFade,M.closerKick = 1.06,.08,.06 -- car styles (see pace)
+M.spread = .04     -- each car's built-in speed is this much either side of even
 M.cars = {
  {name="RED BLAZE", style="FRONT-RUNNER", color='red'},
  {name="BLUE COMET", style="CLOSER", color='blue'},
@@ -29,7 +40,7 @@ function M.new(seed)
  for _=1,8 do random(s) end
  for i=1,M.count do
   -- Grid: staggered so nobody starts level, each in its own lane.
-  s.cars[i]={distance=-(i-1)*.6, lane=i-1, target=i-1, speed=0, ability=.9+random(s)*.2, surge=0, push=1, spun=0}
+  s.cars[i]={distance=-(i-1)*.6, lane=i-1, target=i-1, speed=0, ability=1-M.spread+random(s)*2*M.spread, surge=0, push=1, spun=0}
  end
  s.horses=s.cars
  return s
@@ -63,8 +74,8 @@ end
 local function pace(s,i,c,p)
  local r=random(s)
  local v
- if i==1 then v=1.06-.16*p+(r-.5)*.12 -- front-runner fades
- elseif i==2 then v=.93+(p>.6 and .1 or 0)*c.push+(r-.5)*.12 -- closer kicks on the last lap
+ if i==1 then v=M.frontStart-M.frontFade*p+(r-.5)*.12 -- front-runner fades
+ elseif i==2 then v=.93+(p>.6 and M.closerKick or 0)*c.push+(r-.5)*.12 -- closer kicks on the last lap
  elseif i==3 then v=.96+(r-.5)*.12 -- drafter: plain in clean air
  else
   v=1.0+(r-.5)*.5 -- wildcard
@@ -76,13 +87,17 @@ end
 function M.step(s)
  if #s.order == M.count then return s end
  s.tick=s.tick+1
- if s.tick%30==1 then for _,c in ipairs(s.cars) do c.wind=(random(s)-.5)*.1 end end
+ if s.tick%M.wavePeriod==1 then for _,c in ipairs(s.cars) do c.wind=(random(s)-.5)*M.wave end end
+ -- The leader on the road (still racing), for the rubber band.
+ local leader
+ for i,c in ipairs(s.cars) do if not c.finish and (not leader or c.distance>s.cars[leader].distance) then leader=i end end
  local crossing={}
  for i,c in ipairs(s.cars) do
   if not c.finish then
    local p=math.max(0,c.distance/M.distance)
    local v=pace(s,i,c,p)+(c.wind or 0)+c.surge
    c.surge=c.surge*.9
+   v=v+math.min(M.rubberMax,(s.cars[leader].distance-c.distance)*M.rubber)
    -- Slipstream from the car just ahead in this lane.
    local j,gap=ahead(s,i,c.lane)
    if j and gap<6 and gap>.8 then

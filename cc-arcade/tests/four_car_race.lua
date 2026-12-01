@@ -69,7 +69,8 @@ eq(house.bet(s,{id='1:c',account='house-2',race='race-1',horse=0,stake=5}).error
 local snap=house.snapshot(s); eq(#snap.positions,4,'Four positions'); eq(#snap.lanes,4,'Four lanes'); eq(#snap.payouts,4,'Four payouts')
 for i=1,4 do eq(snap.lanes[i],i-1,'Grid lanes') end
 -- A full race settles once all four have finished.
-for _=1,700 do house.tick(s,1) end
+eq(house.betting,2400,'Four minutes of betting between races')
+for _=1,house.betting+100 do house.tick(s,1) end
 eq(s.race.phase,'RUNNING','Race starts after betting and the countdown')
 local guard=0; while s.race.phase=='RUNNING' and guard<2000 do house.tick(s,1); guard=guard+1 end
 eq(s.race.phase,'RESULT','Race settles'); eq(#s.race.sim.order,4,'All four placed')

@@ -108,7 +108,7 @@ local function snapshot(r)
  if not isString(r.id) then return fail('snapshot id must be a string') end
  local phases={OPEN=true,LOCKED=true,RUNNING=true,RESULT=true,CANCELLED=true}
  if not phases[r.phase] then return fail('invalid race phase') end
- if not whole(r.seconds) or r.seconds>60 then return fail('invalid countdown seconds') end
+ if not whole(r.seconds) or r.seconds>240 then return fail('invalid countdown seconds') end
  if not whole(r.tick) then return fail('invalid simulation tick') end
  if not isString(r.oddsVersion) then return fail('oddsVersion must be a string') end
  if not denseArray(r.positions,4,4,function(v) return type(v)=='number' and v==v and v>=0 and v<=1 end) then
@@ -213,10 +213,10 @@ function M.validateResponseEnvelope(e,q,expectedToken,originalRequest)
  return M.validateResponse(q,e.result,originalRequest)
 end
 
-local payouts={{['5']=16,['10']=33,['20']=67},{['5']=15,['10']=30,['20']=60},{['5']=21,['10']=42,['20']=84},{['5']=20,['10']=40,['20']=81}}
-local oddsVersion='sim-2-calibration-100000-v1'
+local payouts={{['5']=15,['10']=31,['20']=62},{['5']=22,['10']=44,['20']=88},{['5']=14,['10']=29,['20']=58},{['5']=22,['10']=44,['20']=89}}
+local oddsVersion='sim-3-calibration-100000-v1'
 local function raceSnapshot()
- return {ok=true,id='race-1',phase='OPEN',paused=false,seconds=60,payouts=M.copy(payouts),positions={0,0,0,0},lanes={0,1,2,3},tick=0,order={},oddsVersion=oddsVersion}
+ return {ok=true,id='race-1',phase='OPEN',paused=false,seconds=240,payouts=M.copy(payouts),positions={0,0,0,0},lanes={0,1,2,3},tick=0,order={},oddsVersion=oddsVersion}
 end
 function M.fixtureState(context)
  context=context or 'funded'
@@ -251,7 +251,7 @@ local function valid(name,q,expected,context,role,owner)
  M.validRequests[#M.validRequests+1]={name=name,request=q,expected=expected,context=context or 'funded',role=role or 'station',owner=owner or 42}
 end
 valid('snapshot before first race',{op='snapshot'},{ok=true,paused=false})
-valid('snapshot active race',{op='snapshot'},{ok=true,id='race-1',phase='OPEN',paused=false,seconds=60,payouts=M.copy(payouts),positions={0,0,0,0},lanes={0,1,2,3},tick=0,order={},oddsVersion=oddsVersion},'race','display')
+valid('snapshot active race',{op='snapshot'},{ok=true,id='race-1',phase='OPEN',paused=false,seconds=240,payouts=M.copy(payouts),positions={0,0,0,0},lanes={0,1,2,3},tick=0,order={},oddsVersion=oddsVersion},'race','display')
 valid('snapshot unknown account remains public',{op='snapshot',account='house-missing'},raceSnapshot(),'race')
 valid('lookup account',{op='lookup',account='house-1'},{ok=true,account='house-1',name='ALPHA',balance=100,secured=false})
 valid('lookup accumulated balance above request cap',{op='lookup',account='house-1'},{ok=true,account='house-1',name='ALPHA',balance=1000000001,secured=false},'largeBalance')
@@ -267,7 +267,7 @@ valid('create default guest',{op='create',id='7:guest'},{ok=true,account='house-
 valid('create coerces numeric name',{op='create',id='7:number',name=123},{ok=true,account='house-3',balance=0},nil,'cashier',7)
 valid('create false name selects Guest',{op='create',id='7:false',name=false},{ok=true,account='house-3',balance=0},nil,'cashier',7)
 valid('create long name is truncated',{op='create',id='7:long',name='ABCDEFGHIJKLMNOPQRSTUVWXYZ'},{ok=true,account='house-3',balance=0},nil,'cashier',7)
-valid('bet creates backed derby ticket',{op='bet',id='42:bet',account='house-1',race='race-1',horse=1,stake=5},{ok=true,ticket={horse=1,stake=5,returns=16,round='race-1:house-1',transaction='42:bet'},balance=95},'race')
+valid('bet creates backed derby ticket',{op='bet',id='42:bet',account='house-1',race='race-1',horse=1,stake=5},{ok=true,ticket={horse=1,stake=5,returns=15,round='race-1:house-1',transaction='42:bet'},balance=95},'race')
 valid('reserve 160-byte transaction ID',{op='reserve',id='42:'..string.rep('x',157),account='house-1',round='boundary',game='test',stake=0,maximum=0},{ok=true,round='boundary',balance=100})
 valid('reserve regular round',{op='reserve',id='42:reserve',account='house-1',round='arcade:42:2',game='pineslots',stake=10,maximum=50},{ok=true,round='arcade:42:2',balance=90})
 valid('reserve zero-cost future reward',{op='reserve',id='42:reward',account='house-1',round='reward',game='rps_rogue',stake=0,maximum=5},{ok=true,round='reward',balance=100})
@@ -379,7 +379,7 @@ for _,phase in ipairs({'LOCKED','RUNNING','RESULT','CANCELLED'}) do
  elseif phase=='RESULT' then r.tick=470; r.positions={1,1,1,1}; r.order={3,1,4,2} end
  response('snapshot '..phase,{op='snapshot'},r)
 end
-local ticketExample={horse=1,stake=5,returns=16,round='race-1:house-1',transaction='42:bet'}
+local ticketExample={horse=1,stake=5,returns=15,round='race-1:house-1',transaction='42:bet'}
 local r=raceSnapshot(); r.ticket=M.copy(ticketExample)
 response('snapshot account ticket',{op='snapshot',account='house-1'},r)
 response('bet original receipt',{op='bet',id='42:bet',account='house-1',race='race-1',horse=1,stake=5},{ok=true,ticket=M.copy(ticketExample),balance=95})
