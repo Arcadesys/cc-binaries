@@ -44,6 +44,8 @@ jobs:
         run: python3 cc-arcade/tools/test_contracts.py --lua lua${{ matrix.lua }} --suite tests/touch_buttons.lua
       - name: Test four-car race
         run: python3 cc-arcade/tools/test_contracts.py --lua lua${{ matrix.lua }} --suite tests/four_car_race.lua
+      - name: Test casino host voice
+        run: python3 cc-arcade/tools/test_contracts.py --lua lua${{ matrix.lua }} --suite tests/casino_voice.lua
       - name: Test Storage Vault
         working-directory: storage-vault
         run: lua${{ matrix.lua }} tests/run.lua
