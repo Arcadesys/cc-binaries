@@ -49,6 +49,9 @@ local function ours()
  return old:sub(1,#MARKER)==MARKER
 end
 local function writeStartup(state)
+ -- On a computer set up by the root installer, its startup.lua checks for updates and
+ -- then starts what .get.json names, so the choice is saved there and startup.lua stays.
+ if fs.exists('/cc/install.lua') then return end
  local p=state.boot and state.catalog and state.catalog[state.boot]
  if not p then
   if ours() then fs.delete('/startup.lua') end
