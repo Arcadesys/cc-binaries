@@ -41,6 +41,8 @@ jobs:
         run: python3 cc-arcade/tools/test_contracts.py --lua lua${{ matrix.lua }} --suite tests/card_security.lua
       - name: Test signed house messages (pairing, replays, card proof)
         run: python3 cc-arcade/tools/test_contracts.py --lua lua${{ matrix.lua }} --suite tests/signed_house.lua
+      - name: Test player records (totals, history, stuck-round refunds)
+        run: python3 cc-arcade/tools/test_contracts.py --lua lua${{ matrix.lua }} --suite tests/ledger_records.lua
       - name: Test iron cashier and pay to play
         run: |
           python3 cc-arcade/tools/test_contracts.py --lua lua${{ matrix.lua }} --suite tests/casino_iron.lua

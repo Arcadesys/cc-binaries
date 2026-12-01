@@ -139,6 +139,28 @@ cable at that moment could try all million codes, so pair when nobody else is
 around. Anyone who can open a computer's terminal can read its key: claim the
 casino chunks so others can't break or open the computers.
 
+## Player records
+
+The house bank keeps each player's record, so the card never has to:
+
+- **Lifetime totals** (games, bet, won, net, best win) and the **last 10 games**
+  live in the saved balances file. They are kept forever. At the cashier, press
+  **H** (or tap the top of the screen) to see them for the card in the drive.
+- **Daily record files** in `/house-bank/records/YYYY-MM-DD.log`: one JSON line per
+  finished game, prize, refund, deposit or cash-out. Only added to. Days older
+  than 30 are deleted, and the oldest days go first if the files pass 300 KB, so
+  the bank's disk never fills. A busy casino may keep fewer than 30 days.
+- A game may send `detail` (up to 48 characters, such as `21 vs 19`) with
+  `settle`; it shows in the history.
+- **Stuck rounds:** an arcade round nobody finishes for 10 minutes (no settle,
+  refund or raise) gets its stake back automatically, recorded as
+  `auto: no reply for 10 min`. A late settle for it is refused. Race bets are
+  left to the race.
+- Closed rounds and receipts older than 7 days are forgotten, so every save stays
+  small. Totals and the last 10 games stay.
+- A bank from before records works out totals from the rounds it still has, the
+  first time it runs.
+
 ## Iron and pay to play
 
 `house setup host` now writes an iron currency policy: iron ingots in and out
