@@ -1,18 +1,18 @@
 {
   "order": 6,
   "title": "THEATER",
-  "line": "YouTube videos as a 3D cinema (needs the converter)",
+  "line": "YouTube videos as a 3D cinema",
   "color": "red",
   "needs": "computer",
   "packages": ["pinetube"],
   "aliases": { "tube": "/pinetube/tube.lua" },
   "ask": [
     { "setting": "pinetube.server", "title": "CONVERTER ADDRESS",
-      "question": "CONVERTER ADDRESS?",
-      "hint": "The Pine Tube converter prints it when it starts.",
+      "question": "LIVE CONVERTER ADDRESS? (most people: Enter)",
+      "hint": "Only if you run the Pine Tube converter. Without one, videos come as .tube files.",
       "example": "http://192.168.1.20:8460",
       "check": "/health", "expect": "pinetube" }
   ],
   "start": { "run": "/pinetube/tube.lua", "args": ["theater"] },
-  "done": "It asks what to watch and plays it on the monitor."
+  "done": "It lists its videos. Drag .tube files onto the computer to add some."
 }
