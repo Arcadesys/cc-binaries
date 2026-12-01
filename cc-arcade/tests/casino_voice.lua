@@ -111,6 +111,14 @@ end
 -- Every line the announcer uses is in the script.
 local script=io.open('voice/lines.json'):read('a')
 for _,n in ipairs(announcer.LINES) do check(script:find('"'..n..'"',1,true),'Scripted: '..n) end
+-- Every scripted line has its clip, and every clip a game asks for is scripted.
+for n in script:gmatch('"(%a+/%w+)":') do local f=io.open('voice/host/'..n..'.dfpwm','rb'); check(f,'Clip for '..n); if f then check(#f:read('a')>1000,'Clip has audio: '..n); f:close() end end
+for _,game in ipairs({'pineslots/machine.lua','pinejack/game.lua','pinebox/game.lua'}) do
+ local src=io.open(game):read('a'); local n=0
+ for line in src:gmatch("host:say%(%s*'([^']+)'") do n=n+1; check(script:find('"'..line..'"',1,true),game..' line is scripted: '..line) end
+ for a,b in src:gmatch("'(%a+/%a+)' or '(%a+/%a+)'") do check(script:find('"'..a..'"',1,true) and script:find('"'..b..'"',1,true),game..' lines are scripted') ; n=n+1 end
+ check(n>0,game..' uses the host')
+end
 
 -- Joining mid-race is quiet until something new happens.
 local said={}
