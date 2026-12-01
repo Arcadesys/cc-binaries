@@ -1,8 +1,8 @@
 local ledger=require('derby.ledger')
 local sim=require('derby.sim')
 local M={}
--- Betting stays open this long between races (tenths of a second): four minutes, so
--- players can walk to a kiosk and bet on the next race.
+-- Betting between races: the house waits for the first bet, then gives everyone this
+-- long (tenths of a second, four minutes) to place theirs before the race starts.
 M.betting=2400
 function M.new(odds)
  local s=ledger.new(); s.raceNumber=0; s.paused=false; s.odds=odds
@@ -59,6 +59,9 @@ function M.tick(s,seed)
  if s.paused or next(s.pending) then return end
  if not s.race then M.nextRace(s,seed); return end
  local r=s.race
+ -- No clock while betting is open and nobody has bet yet: the countdown starts with
+ -- the first ticket.
+ if r.phase=='OPEN' and not next(r.tickets) then r.elapsed=0; return end
  r.elapsed=r.elapsed+1 -- tenths, advanced by the host only
  if r.phase=='OPEN' and r.elapsed>=M.betting then r.phase='LOCKED'; r.elapsed=0; r.sim=sim.new(r.seed)
  elseif r.phase=='LOCKED' and r.elapsed>=50 then r.phase='RUNNING'; r.elapsed=0
@@ -91,7 +94,8 @@ function M.snapshot(s,account)
  local r=s.race
  if not r then return {ok=true,paused=s.paused} end
  local seconds=r.phase=='OPEN' and math.ceil((M.betting-r.elapsed)/10) or r.phase=='LOCKED' and math.ceil((50-r.elapsed)/10) or 0
- return {ok=true,id=r.id,phase=r.phase,paused=s.paused or next(s.pending)~=nil,seconds=seconds,payouts=r.payouts,
+ local waiting=(r.phase=='OPEN' and not next(r.tickets)) or nil
+ return {ok=true,id=r.id,phase=r.phase,waiting=waiting,paused=s.paused or next(s.pending)~=nil,seconds=seconds,payouts=r.payouts,
   positions=r.sim and sim.positions(r.sim) or M.zeros(),lanes=r.sim and sim.lanesOf(r.sim) or M.grid(),tick=r.sim and r.sim.tick or 0,
   order=r.sim and r.sim.order or {},ticket=account and r.tickets[account] or nil,oddsVersion=r.oddsVersion}
 end

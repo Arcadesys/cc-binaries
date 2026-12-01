@@ -109,6 +109,8 @@ local function snapshot(r)
  local phases={OPEN=true,LOCKED=true,RUNNING=true,RESULT=true,CANCELLED=true}
  if not phases[r.phase] then return fail('invalid race phase') end
  if not whole(r.seconds) or r.seconds>240 then return fail('invalid countdown seconds') end
+ -- waiting: betting is open but nobody has bet yet, so the countdown hasn't started.
+ if r.waiting~=nil and (r.waiting~=true or r.phase~='OPEN') then return fail('waiting is only true, and only while betting is open') end
  if not whole(r.tick) then return fail('invalid simulation tick') end
  if not isString(r.oddsVersion) then return fail('oddsVersion must be a string') end
  if not denseArray(r.positions,4,4,function(v) return type(v)=='number' and v==v and v>=0 and v<=1 end) then
@@ -216,7 +218,7 @@ end
 local payouts={{['5']=15,['10']=31,['20']=62},{['5']=22,['10']=44,['20']=88},{['5']=14,['10']=29,['20']=58},{['5']=22,['10']=44,['20']=89}}
 local oddsVersion='sim-3-calibration-100000-v1'
 local function raceSnapshot()
- return {ok=true,id='race-1',phase='OPEN',paused=false,seconds=240,payouts=M.copy(payouts),positions={0,0,0,0},lanes={0,1,2,3},tick=0,order={},oddsVersion=oddsVersion}
+ return {ok=true,id='race-1',phase='OPEN',waiting=true,paused=false,seconds=240,payouts=M.copy(payouts),positions={0,0,0,0},lanes={0,1,2,3},tick=0,order={},oddsVersion=oddsVersion}
 end
 function M.fixtureState(context)
  context=context or 'funded'
@@ -251,7 +253,7 @@ local function valid(name,q,expected,context,role,owner)
  M.validRequests[#M.validRequests+1]={name=name,request=q,expected=expected,context=context or 'funded',role=role or 'station',owner=owner or 42}
 end
 valid('snapshot before first race',{op='snapshot'},{ok=true,paused=false})
-valid('snapshot active race',{op='snapshot'},{ok=true,id='race-1',phase='OPEN',paused=false,seconds=240,payouts=M.copy(payouts),positions={0,0,0,0},lanes={0,1,2,3},tick=0,order={},oddsVersion=oddsVersion},'race','display')
+valid('snapshot active race',{op='snapshot'},{ok=true,id='race-1',phase='OPEN',waiting=true,paused=false,seconds=240,payouts=M.copy(payouts),positions={0,0,0,0},lanes={0,1,2,3},tick=0,order={},oddsVersion=oddsVersion},'race','display')
 valid('snapshot unknown account remains public',{op='snapshot',account='house-missing'},raceSnapshot(),'race')
 valid('lookup account',{op='lookup',account='house-1'},{ok=true,account='house-1',name='ALPHA',balance=100,secured=false})
 valid('lookup accumulated balance above request cap',{op='lookup',account='house-1'},{ok=true,account='house-1',name='ALPHA',balance=1000000001,secured=false},'largeBalance')
@@ -374,13 +376,13 @@ response('status increase receipt',{op='status',id='42:increase'},{ok=true,balan
 response('status create receipt',{op='status',id='7:create'},{ok=true,account='house-3',balance=0})
 response('status completed transfer',{op='status',id='7:1'},{ok=true,moved=5,balance=105,id='7:1'})
 for _,phase in ipairs({'LOCKED','RUNNING','RESULT','CANCELLED'}) do
- local r=raceSnapshot(); r.phase=phase; r.seconds=phase=='LOCKED' and 5 or 0
+ local r=raceSnapshot(); r.phase=phase; r.waiting=nil; r.seconds=phase=='LOCKED' and 5 or 0
  if phase=='RUNNING' then r.tick=300; r.positions={.65,.56,.71,.6}; r.lanes={0,1.4,0,2}
  elseif phase=='RESULT' then r.tick=470; r.positions={1,1,1,1}; r.order={3,1,4,2} end
  response('snapshot '..phase,{op='snapshot'},r)
 end
 local ticketExample={horse=1,stake=5,returns=15,round='race-1:house-1',transaction='42:bet'}
-local r=raceSnapshot(); r.ticket=M.copy(ticketExample)
+local r=raceSnapshot(); r.waiting=nil; r.ticket=M.copy(ticketExample)
 response('snapshot account ticket',{op='snapshot',account='house-1'},r)
 response('bet original receipt',{op='bet',id='42:bet',account='house-1',race='race-1',horse=1,stake=5},{ok=true,ticket=M.copy(ticketExample),balance=95})
 response('bet retry omits balance',{op='bet',id='42:bet',account='house-1',race='race-1',horse=1,stake=5},{ok=true,ticket=M.copy(ticketExample)})

@@ -4002,8 +4002,8 @@ writeFile('derby/house.lua', [[
 local ledger=require('derby.ledger')
 local sim=require('derby.sim')
 local M={}
--- Betting stays open this long between races (tenths of a second): four minutes, so
--- players can walk to a kiosk and bet on the next race.
+-- Betting between races: the house waits for the first bet, then gives everyone this
+-- long (tenths of a second, four minutes) to place theirs before the race starts.
 M.betting=2400
 function M.new(odds)
  local s=ledger.new(); s.raceNumber=0; s.paused=false; s.odds=odds
@@ -4060,6 +4060,9 @@ function M.tick(s,seed)
  if s.paused or next(s.pending) then return end
  if not s.race then M.nextRace(s,seed); return end
  local r=s.race
+ -- No clock while betting is open and nobody has bet yet: the countdown starts with
+ -- the first ticket.
+ if r.phase=='OPEN' and not next(r.tickets) then r.elapsed=0; return end
  r.elapsed=r.elapsed+1 -- tenths, advanced by the host only
  if r.phase=='OPEN' and r.elapsed>=M.betting then r.phase='LOCKED'; r.elapsed=0; r.sim=sim.new(r.seed)
  elseif r.phase=='LOCKED' and r.elapsed>=50 then r.phase='RUNNING'; r.elapsed=0
@@ -4092,7 +4095,8 @@ function M.snapshot(s,account)
  local r=s.race
  if not r then return {ok=true,paused=s.paused} end
  local seconds=r.phase=='OPEN' and math.ceil((M.betting-r.elapsed)/10) or r.phase=='LOCKED' and math.ceil((50-r.elapsed)/10) or 0
- return {ok=true,id=r.id,phase=r.phase,paused=s.paused or next(s.pending)~=nil,seconds=seconds,payouts=r.payouts,
+ local waiting=(r.phase=='OPEN' and not next(r.tickets)) or nil
+ return {ok=true,id=r.id,phase=r.phase,waiting=waiting,paused=s.paused or next(s.pending)~=nil,seconds=seconds,payouts=r.payouts,
   positions=r.sim and sim.positions(r.sim) or M.zeros(),lanes=r.sim and sim.lanesOf(r.sim) or M.grid(),tick=r.sim and r.sim.tick or 0,
   order=r.sim and r.sim.order or {},ticket=account and r.tickets[account] or nil,oddsVersion=r.oddsVersion}
 end
@@ -4419,6 +4423,25 @@ local function say(t,x,y,text,fg,bg,width,big)
  if bw and bw<=width then bigtext.draw(t,x,y,text,fg,bg); return 2 end
  put(t,x,y,text:sub(1,width),fg,bg); return 1
 end
+-- Giant letters for the betting countdown on a big wall: each pixel of the big-screen
+-- font is a block of 2 x 2 character cells, so a letter is 6 wide and 10 tall.
+function M.giantWidth(text)
+ for ch in text:gmatch('.') do if not bigtext.glyphs[ch] then return nil end end
+ return #text*8-2
+end
+function M.giant(t,x,y,text,fg)
+ local px=x
+ for ch in text:gmatch('.') do
+  for row,bits in ipairs(bigtext.glyphs[ch]) do
+   for col=1,#bits do
+    if bits:sub(col,col)=='#' then
+     for dy=0,1 do t.setCursorPos(px+(col-1)*2,y+(row-1)*2+dy); t.setBackgroundColor(fg); t.write('  ') end
+    end
+   end
+  end
+  px=px+8
+ end
+end
 -- Nose up or down a little on the hill, picked from the road's slope.
 M.pitches={-.07,0,.07}
 local function pitchIndex(slope) return slope>.025 and 3 or slope<-.025 and 1 or 2 end
@@ -4564,13 +4587,44 @@ function M.new(t)
   -- Title bar: race and status on the left, the countdown on the right.
   local status=v.paused and 'PAUSED' or v.phase=='OPEN' and 'BETTING OPEN' or v.phase=='LOCKED' and 'BETS CLOSED' or v.phase=='RUNNING' and 'RACING'
    or v.phase=='RESULT' and 'RESULT' or v.phase=='CANCELLED' and 'CANCELLED: BETS REFUNDED' or (v.phase or 'CONNECTING')
-  line(t,1,' PINE GRAND PRIX'..(exhibition and ' (PRACTICE)' or (v.id and ' | '..tostring(v.id):upper() or ''))..' | '..status,colors.yellow,colors.blue)
-  if (v.seconds or 0)>0 then
-   local n=v.seconds; local s=(n<60 and n..'s' or ('%d:%02d'):format(math.floor(n/60),n%60))..' '
-   put(t,w-#s-5,1,s,colors.white,colors.blue)
+  local title=' PINE GRAND PRIX'..(exhibition and ' (PRACTICE)' or (v.id and ' | '..tostring(v.id):upper() or ''))..' | '..status
+  local clockText=''
+  if (v.seconds or 0)>0 and not v.waiting then
+   local n=v.seconds; clockText=(n<60 and n..'s' or ('%d:%02d'):format(math.floor(n/60),n%60))..' '
   end
+  -- Leave room for the clock (and the exit X in the corner) so they never overlap.
+  line(t,1,title:sub(1,math.max(0,w-#clockText-6)),colors.yellow,colors.blue)
+  if clockText~='' then put(t,w-#clockText-5,1,clockText,colors.white,colors.blue) end
   -- Shot name in the corner of the picture, like a TV caption.
   M.caption(t,L,w,shot,onCars)
+  -- Betting banner: the countdown in big letters so the whole room can see it.
+  if v.phase=='OPEN' or v.phase=='LOCKED' then
+   local n=v.seconds or 0
+   local time=n<60 and (n..'S') or ('%d:%02d'):format(math.floor(n/60),n%60)
+   local text=v.waiting and 'PLACE YOUR BETS' or v.phase=='LOCKED' and ('STARTING IN '..time) or ('BETS CLOSE IN '..time)
+   local note=v.waiting and 'THE CLOCK STARTS WITH THE FIRST BET' or nil
+   local y=L.viewTop+3
+   local gw=M.giantWidth(clean(text))
+   local rows=2
+   if L.big and gw and gw<=w-2 then
+    -- A big wall: letters ten rows tall, readable from across the room.
+    rows=12
+    for dy=0,rows-1 do line(t,y+dy,'',colors.black,colors.yellow) end
+    M.giant(t,math.floor((w-gw)/2)+1,y+1,clean(text),colors.black)
+   else
+    line(t,y,'',colors.black,colors.yellow); line(t,y+1,'',colors.black,colors.yellow)
+    local bw=bigtext.width(clean(text))
+    if bw and bw<=w-2 then bigtext.draw(t,math.floor((w-bw)/2)+1,y,clean(text),colors.black,colors.yellow)
+    else put(t,math.max(1,math.floor((w-#text)/2)+1),y,text,colors.black,colors.yellow) end
+   end
+   if note then
+    local ny=y+rows
+    local bw=L.big and bigtext.width(clean(note))
+    line(t,ny,'',colors.white,colors.black)
+    if bw and bw<=w-2 then line(t,ny+1,'',colors.white,colors.black); bigtext.draw(t,math.floor((w-bw)/2)+1,ny,clean(note),colors.white,colors.black)
+    else put(t,math.max(1,math.floor((w-#note)/2)+1),ny,note:sub(1,w),colors.white,colors.black) end
+   end
+  end
   -- Winner banner.
   if v.phase=='RESULT' and v.order and v.order[1] then
    local win=v.order[1]
@@ -5630,8 +5684,9 @@ local sim=require('derby.sim')
 local buttons=require('casino.buttons')
 local bigtext=require('casino.bigtext')
 local M={}
--- Time left to bet: 45S under a minute, 3:59 above.
-local function timeLeft(n) n=n or 0; if n<60 then return n..'S' end return ('%d:%02d'):format(math.floor(n/60),n%60) end
+-- Time left to bet: 45S under a minute, 3:59 above. Before the first bet there is
+-- no clock yet.
+local function timeLeft(n,waiting) if waiting then return 'NO RUSH' end n=n or 0; if n<60 then return n..'S' end return ('%d:%02d'):format(math.floor(n/60),n%60) end
 M.stakes={5,10,20}
 M.carColors={colors.red,colors.lightBlue,colors.lime,colors.yellow}
 M.carText={colors.white,colors.black,colors.black,colors.black}
@@ -5783,7 +5838,7 @@ function M.new(client,t,options)
   local can=self:canBet()
   if self.status~='' then headline=self.status
   elseif s.ticket and s.phase=='OPEN' then headline='GOOD LUCK! RACE IN '..timeLeft(s.seconds)
-  elseif can==true then headline=(self.step=='pick' and 'PICK A CAR' or self.step=='stake' and 'HOW MUCH?' or 'CHECK YOUR BET')..'  '..timeLeft(s.seconds)
+  elseif can==true then headline=(self.step=='pick' and 'PICK A CAR' or self.step=='stake' and 'HOW MUCH?' or 'CHECK YOUR BET')..'  '..timeLeft(s.seconds,s.waiting)
   elseif can=='BETS CLOSED' then headline=s.phase=='RUNNING' and 'RACING: WATCH THE WALL' or s.phase=='RESULT' and 'RESULT' or 'BETS CLOSED'
   else headline=can end
   fill(t,2,L.top-1,colors.black)

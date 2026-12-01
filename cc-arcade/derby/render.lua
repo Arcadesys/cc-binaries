@@ -27,6 +27,25 @@ local function say(t,x,y,text,fg,bg,width,big)
  if bw and bw<=width then bigtext.draw(t,x,y,text,fg,bg); return 2 end
  put(t,x,y,text:sub(1,width),fg,bg); return 1
 end
+-- Giant letters for the betting countdown on a big wall: each pixel of the big-screen
+-- font is a block of 2 x 2 character cells, so a letter is 6 wide and 10 tall.
+function M.giantWidth(text)
+ for ch in text:gmatch('.') do if not bigtext.glyphs[ch] then return nil end end
+ return #text*8-2
+end
+function M.giant(t,x,y,text,fg)
+ local px=x
+ for ch in text:gmatch('.') do
+  for row,bits in ipairs(bigtext.glyphs[ch]) do
+   for col=1,#bits do
+    if bits:sub(col,col)=='#' then
+     for dy=0,1 do t.setCursorPos(px+(col-1)*2,y+(row-1)*2+dy); t.setBackgroundColor(fg); t.write('  ') end
+    end
+   end
+  end
+  px=px+8
+ end
+end
 -- Nose up or down a little on the hill, picked from the road's slope.
 M.pitches={-.07,0,.07}
 local function pitchIndex(slope) return slope>.025 and 3 or slope<-.025 and 1 or 2 end
@@ -172,13 +191,44 @@ function M.new(t)
   -- Title bar: race and status on the left, the countdown on the right.
   local status=v.paused and 'PAUSED' or v.phase=='OPEN' and 'BETTING OPEN' or v.phase=='LOCKED' and 'BETS CLOSED' or v.phase=='RUNNING' and 'RACING'
    or v.phase=='RESULT' and 'RESULT' or v.phase=='CANCELLED' and 'CANCELLED: BETS REFUNDED' or (v.phase or 'CONNECTING')
-  line(t,1,' PINE GRAND PRIX'..(exhibition and ' (PRACTICE)' or (v.id and ' | '..tostring(v.id):upper() or ''))..' | '..status,colors.yellow,colors.blue)
-  if (v.seconds or 0)>0 then
-   local n=v.seconds; local s=(n<60 and n..'s' or ('%d:%02d'):format(math.floor(n/60),n%60))..' '
-   put(t,w-#s-5,1,s,colors.white,colors.blue)
+  local title=' PINE GRAND PRIX'..(exhibition and ' (PRACTICE)' or (v.id and ' | '..tostring(v.id):upper() or ''))..' | '..status
+  local clockText=''
+  if (v.seconds or 0)>0 and not v.waiting then
+   local n=v.seconds; clockText=(n<60 and n..'s' or ('%d:%02d'):format(math.floor(n/60),n%60))..' '
   end
+  -- Leave room for the clock (and the exit X in the corner) so they never overlap.
+  line(t,1,title:sub(1,math.max(0,w-#clockText-6)),colors.yellow,colors.blue)
+  if clockText~='' then put(t,w-#clockText-5,1,clockText,colors.white,colors.blue) end
   -- Shot name in the corner of the picture, like a TV caption.
   M.caption(t,L,w,shot,onCars)
+  -- Betting banner: the countdown in big letters so the whole room can see it.
+  if v.phase=='OPEN' or v.phase=='LOCKED' then
+   local n=v.seconds or 0
+   local time=n<60 and (n..'S') or ('%d:%02d'):format(math.floor(n/60),n%60)
+   local text=v.waiting and 'PLACE YOUR BETS' or v.phase=='LOCKED' and ('STARTING IN '..time) or ('BETS CLOSE IN '..time)
+   local note=v.waiting and 'THE CLOCK STARTS WITH THE FIRST BET' or nil
+   local y=L.viewTop+3
+   local gw=M.giantWidth(clean(text))
+   local rows=2
+   if L.big and gw and gw<=w-2 then
+    -- A big wall: letters ten rows tall, readable from across the room.
+    rows=12
+    for dy=0,rows-1 do line(t,y+dy,'',colors.black,colors.yellow) end
+    M.giant(t,math.floor((w-gw)/2)+1,y+1,clean(text),colors.black)
+   else
+    line(t,y,'',colors.black,colors.yellow); line(t,y+1,'',colors.black,colors.yellow)
+    local bw=bigtext.width(clean(text))
+    if bw and bw<=w-2 then bigtext.draw(t,math.floor((w-bw)/2)+1,y,clean(text),colors.black,colors.yellow)
+    else put(t,math.max(1,math.floor((w-#text)/2)+1),y,text,colors.black,colors.yellow) end
+   end
+   if note then
+    local ny=y+rows
+    local bw=L.big and bigtext.width(clean(note))
+    line(t,ny,'',colors.white,colors.black)
+    if bw and bw<=w-2 then line(t,ny+1,'',colors.white,colors.black); bigtext.draw(t,math.floor((w-bw)/2)+1,ny,clean(note),colors.white,colors.black)
+    else put(t,math.max(1,math.floor((w-#note)/2)+1),ny,note:sub(1,w),colors.white,colors.black) end
+   end
+  end
   -- Winner banner.
   if v.phase=='RESULT' and v.order and v.order[1] then
    local win=v.order[1]

@@ -62,6 +62,18 @@ local function host()
  house.nextRace(s,743)
  return s
 end
+-- Betting waits for the first ticket: no countdown until someone bets.
+do
+ local w=host()
+ for _=1,house.betting+100 do house.tick(w,1) end
+ eq(w.race.phase,'OPEN','No bets yet: betting stays open')
+ local snap=house.snapshot(w); eq(snap.waiting,true,'Snapshot says it is waiting for the first bet'); eq(snap.seconds,house.betting/10,'Full time on the clock')
+ house.bet(w,{id='w:a',account='house-1',race='race-1',horse=2,stake=5})
+ eq(house.snapshot(w).waiting,nil,'The first bet starts the clock')
+ for _=1,house.betting-1 do house.tick(w,1) end
+ eq(w.race.phase,'OPEN','Four minutes to bet after the first ticket'); eq(house.snapshot(w).seconds,1,'One second left')
+ house.tick(w,1); eq(w.race.phase,'LOCKED','Then bets close')
+end
 local s=host()
 eq(house.bet(s,{id='1:a',account='house-1',race='race-1',horse=4,stake=5}).ok,true,'Car 4 takes bets')
 eq(house.bet(s,{id='1:b',account='house-2',race='race-1',horse=5,stake=5}).error,'Choose a car','No car 5')

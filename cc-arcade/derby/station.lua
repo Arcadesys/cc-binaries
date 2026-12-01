@@ -9,8 +9,9 @@ local sim=require('derby.sim')
 local buttons=require('casino.buttons')
 local bigtext=require('casino.bigtext')
 local M={}
--- Time left to bet: 45S under a minute, 3:59 above.
-local function timeLeft(n) n=n or 0; if n<60 then return n..'S' end return ('%d:%02d'):format(math.floor(n/60),n%60) end
+-- Time left to bet: 45S under a minute, 3:59 above. Before the first bet there is
+-- no clock yet.
+local function timeLeft(n,waiting) if waiting then return 'NO RUSH' end n=n or 0; if n<60 then return n..'S' end return ('%d:%02d'):format(math.floor(n/60),n%60) end
 M.stakes={5,10,20}
 M.carColors={colors.red,colors.lightBlue,colors.lime,colors.yellow}
 M.carText={colors.white,colors.black,colors.black,colors.black}
@@ -162,7 +163,7 @@ function M.new(client,t,options)
   local can=self:canBet()
   if self.status~='' then headline=self.status
   elseif s.ticket and s.phase=='OPEN' then headline='GOOD LUCK! RACE IN '..timeLeft(s.seconds)
-  elseif can==true then headline=(self.step=='pick' and 'PICK A CAR' or self.step=='stake' and 'HOW MUCH?' or 'CHECK YOUR BET')..'  '..timeLeft(s.seconds)
+  elseif can==true then headline=(self.step=='pick' and 'PICK A CAR' or self.step=='stake' and 'HOW MUCH?' or 'CHECK YOUR BET')..'  '..timeLeft(s.seconds,s.waiting)
   elseif can=='BETS CLOSED' then headline=s.phase=='RUNNING' and 'RACING: WATCH THE WALL' or s.phase=='RESULT' and 'RESULT' or 'BETS CLOSED'
   else headline=can end
   fill(t,2,L.top-1,colors.black)
