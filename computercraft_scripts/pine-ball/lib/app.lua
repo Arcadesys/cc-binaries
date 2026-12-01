@@ -38,6 +38,12 @@ function App:payToPlay()
   if message then self.message=message end
   return ok
 end
+-- Iron prize when a game ends (options.prize from the entry script; casino/prizes.lua).
+function App:award(value)
+  if not self.options.prize then return end
+  local ok, iron, message = pcall(self.options.prize, value)
+  if ok and message then return message, iron end
+end
 function App:newGame()
   self.state = bb.createGame({light = roster.light, dark = roster.dark}, self.innings)
   self.next = rng.create(self.seed)
@@ -175,6 +181,8 @@ function App:afterEvent()
     local s = self.state.score
     self.message = (s.light > s.dark and "LIGHT" or "DARK") .. " WINS " .. math.max(s.light, s.dark) .. "-" .. math.min(s.light, s.dark) .. "! SPACE plays again."
     self:cue("final")
+    local won = self:award((s.light + s.dark) / math.max(1, self.state.inning))
+    if won then self.message = won .. " SPACE plays again." end
     self:emit("final", {score = s})
   else self:nextPitch() end
 end

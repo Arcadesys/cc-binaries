@@ -29,6 +29,12 @@ local function snapshot(state)
 end
 -- The world is pure, so sound is read off what a turn changed. The player's own result
 -- sounds at once; the monsters' reply (damage, Warden telegraphs) lands just after.
+-- Iron prize when a game ends (options.prize from the entry script; casino/prizes.lua).
+function App:award(value)
+  if not self.options.prize then return end
+  local ok, iron, message = pcall(self.options.prize, value)
+  if ok and message then return message, iron end
+end
 function App:hear(before,action,consumed)
   local state,sound=self.state,self.sound
   local now=snapshot(state)
@@ -80,8 +86,13 @@ function App:action(action)
   if self.overlay or self.state.phase~="play" then return false end
   if action=="map" then self.map=not self.map;return true end
   local before=snapshot(self.state)
+  local wasPlaying=self.state.phase=="play"
   local consumed=world.act(self.state,action)
   self:hear(before,action,consumed)
+  if wasPlaying and self.state.phase=="won" then
+    local won=self:award(1)
+    if won then self.state.message=won end
+  end
   if consumed then self:emit("turn",{action=action,turn=self.state.turn,
     floor=self.state.floor,hp=self.state.player.hp,phase=self.state.phase}) end
   return consumed or true -- show blocked moves and no-potion feedback

@@ -4,23 +4,59 @@ ComputerCraft programs, consolidated from separate repositories via `git subtree
 
 ## One-command installer
 
-On a CC:Tweaked computer with HTTP enabled, run:
+On a CC:Tweaked computer with HTTP enabled, type:
 
 ```
 wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/install.lua
 ```
 
-Choose Factory Manager, Pine games and arcade, TurtleOS, cc-factory, the screensaver, or Pine Wallpapers by number, or enter `q` to cancel. Each choice runs its existing installer, which controls its own prompts, files, and startup behavior. TurtleOS is intended for turtles and reboots by default. cc-factory installs into `/cc-factory`; after installation, run `cd /cc-factory` and then `turtle_os`. An existing nonempty directory requires confirmation before modules are overwritten. See the [safe mining pilot guide](./cc-factory/SAFE_MINING.md) before mining.
+A big menu asks what the computer is for. Tap a choice or type its number:
 
-You can also select a project directly and pass its installer options, for example:
+| # | Choice | What it installs |
+| --- | --- | --- |
+| 1 | **ARCADE** | Pine Arcade and its games (Ball, Links, Lanes, Dungeon, Face, Wordle). Free to play, no house card. Fits small screens and boots into the game menu. |
+| 2 | **DISCO** | Pine Wallpapers in disco mode: one computer drives every colour monitor attached to it. |
+| 3 | **STORAGE GENIE** | Factory Manager: the *Hackers*-style Refined Storage vault, the FIND search, and the genie, which hands any item out of storage into a chest. |
+| 4 | **CASINO** | Asks which casino computer this is: game cabinet, race wall, betting kiosk, cashier or house bank. Every game costs credits; every game pays out in iron. |
+| 5 | MORE | Single programs: one arcade game, one wallpaper, TurtleOS, cc-factory, the screensaver. |
+
+Or skip the menu with one line per computer:
+
+```
+wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/install.lua arcade
+wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/install.lua disco
+wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/install.lua genie
+wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/install.lua casino
+```
+
+**Updating.** The installer keeps a copy of itself at `/install.lua` and remembers the choice (and the casino role) in `/.install.json`. To bring a computer up to date, type `install update`. A casino computer keeps its `/house-config.json`; nothing is asked again.
+
+**No half-updated files.** GitHub's file cache can lag a minute behind a new version, which used to stop installs with "expected X bytes, got Y". The installer now asks GitHub for the newest commit first and downloads every file from that exact version. The arcade installer also waits and retries before giving up.
+
+**Casino set-up.** A game cabinet, race wall, kiosk or cashier joins the house through its wired modem; the installer finds the modem and asks once for the house bank's computer ID (type `id` on the bank computer to see it). The house bank asks for its chests and the IDs of the other computers. See [the house guide](./cc-arcade/derby/README.md).
+
+**Arcade prizes in the casino.** On a house station each arcade game costs 1 credit, and a good game pays iron back as credits on the card (the cashier turns each credit into an iron ingot):
+
+| Game | Prize |
+| --- | --- |
+| Pine Lanes | best score 120: 1 iron, 160: 2, 200: 4, 250: 8, a perfect 300: 25 |
+| Pine Links | par: 1 iron (your credit back), birdie: 3, hole in one: 10 |
+| Pine Ball | 2 runs an inning: 1 iron, 3: 2, 5: 4 |
+| Pine Dungeon | reach the End Portal: 3 iron |
+| Pine Face | win the match: 2 iron |
+| Daily Wordle | solved with guesses to spare: 1 to 5 iron, once a day per card on each computer |
+
+Change them on a game computer with `/casino-prizes.json`, for example `{"pinelanes": [[150,2],[220,6]]}` (each step is `[score, iron]`; `[]` turns a game's prizes off). The table lives in [`cc-arcade/casino/prizes.lua`](./cc-arcade/casino/prizes.lua).
+
+The older ids still work: `install fm`, `install turtleos`, `install factory`, `install screensaver`, `install wallpapers`, and `install arcade <program> [--startup]` for one cabinet game, for example:
 
 ```
 wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/install.lua arcade pineslots --startup
 ```
 
-To select cc-factory directly, append `factory` to the one-line installer command.
+TurtleOS is intended for turtles and reboots by default. cc-factory installs into `/cc-factory`; after installation, run `cd /cc-factory` and then `turtle_os`. See the [safe mining pilot guide](./cc-factory/SAFE_MINING.md) before mining.
 
-Use `--base https://raw.githubusercontent.com/<owner>/cc-binaries/<branch>` to fetch both the selected installer and its files from a fork or branch. For an unpublished branch, the first URL must also point to that branch. The menu only becomes available at the `main` URL after this file is published there.
+Use `--base https://raw.githubusercontent.com/<owner>/cc-binaries/<branch>` to install from a fork or branch (the first URL must point to that branch too). Updates stay on that branch.
 
 ## Storage Vault
 

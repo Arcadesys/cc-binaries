@@ -17,6 +17,7 @@ local data = load("data")
 local V = load("view")
 local V3 = load("view3d")
 local Search = load("search")
+local Genie = load("genie")
 V.init(data)
 
 local CONFIG = "/.factory-manager"
@@ -162,6 +163,9 @@ local shownSize
 -- True while the page was picked at start, not by a tap or a key.
 local autoPage = false
 local searchOpen, query = false, ""
+-- The genie: "ask" (how many?) or "result" (granted / no can do) over the search.
+local genieOpen, genieItem, genieText, genieOk, genieUntil
+local voice = Genie.voice(dir)
 
 local function applyScale()
     if not mon then return end
@@ -210,6 +214,14 @@ end
 
 local function drawMonitor()
     if not mon then return end
+    if genieOpen then
+        local ok, res
+        if genieOpen == "ask" then ok, res = pcall(Genie.drawAsk, mon, genieItem, V3)
+        else ok, res = pcall(Genie.drawResult, mon, genieOk, genieText, V3) end
+        if ok then layout = res return end
+        message = "Genie error: " .. tostring(res)
+        genieOpen = nil
+    end
     if searchOpen then
         local ok, res = pcall(Search.draw, mon, query, Search.find(state.storage.items, query), V3)
         if ok then layout = res return end
@@ -282,6 +294,7 @@ local function drawPanel()
     line(" D  stop watching items")
     line(" R  refresh now")
     line(" F  do you have...? (search)")
+    line("    GET on the search: the genie hands it out")
     line(" Q  quit")
     if message then line(""); line(message, colors.yellow) end
 end
@@ -345,11 +358,50 @@ local function showFound()
     return true
 end
 
+-- GET: the genie asks how many of the best match, then the RS Bridge hands
+-- them out into the chest (Genie.target).
+local function say(line) if voice then pcall(voice.say, voice, Genie.LINES[line], { now = true }) end end
+local function openGenie()
+    local res = Search.find(state.storage.items, query)
+    if not res.best then
+        genieOpen, genieOk, genieText = "result", false, "Nothing called \"" .. query .. "\" in storage."
+        genieUntil = now() + 8
+        say("none")
+    else
+        genieItem = { name = res.best.name, label = res.best.label, count = res.best.count, countText = Search.commas(res.best.count) }
+        genieOpen = "ask"
+        say("wish")
+    end
+    redraw()
+end
+local function grant(n)
+    local item = genieItem
+    local bridge = state.storage.found and state.storage.name or nil
+    local target = Genie.target(peripheral, bridge, cfg)
+    local moved, why = Genie.give(peripheral, bridge, item.name, math.min(n, item.count or n), target)
+    if moved then
+        genieOk, genieText = true, ("%d %s in the chest."):format(moved, tostring(item.label))
+        message = ("GENIE: gave %d %s (%s)"):format(moved, tostring(item.label), target)
+        say("granted")
+    else
+        genieOk, genieText = false, why
+        message = "GENIE: " .. tostring(why)
+        say("none")
+    end
+    genieOpen, genieUntil = "result", now() + 8
+    redraw()
+end
+local function closeGenie()
+    genieOpen, genieItem = nil, nil
+    redraw()
+end
+
 local function searchKey(value)
     local action
     query, action = Search.press(query, value)
     if action == "close" then closeSearch()
     elseif action == "show" then if not showFound() then redraw() end
+    elseif action == "get" then openGenie()
     else redraw() end
 end
 
@@ -452,9 +504,17 @@ local timer = os.startTimer(REFRESH)
 
 while true do
     local ev, a, b, c = os.pullEvent()
+    if voice then pcall(voice.event, voice, ev, a, b); pcall(voice.tick, voice) end
+    if genieOpen == "result" and genieUntil and now() > genieUntil then closeGenie() end
     if ev == "timer" and a == timer then
         refresh()
         timer = os.startTimer(REFRESH)
+    elseif ev == "monitor_touch" and a == monName and genieOpen == "result" then
+        closeGenie()
+    elseif ev == "monitor_touch" and a == monName and genieOpen == "ask" then
+        local hit = Genie.hit(layout, b, c)
+        if hit == "CLOSE" then closeGenie()
+        elseif hit and genieItem and (genieItem.count or 0) >= 1 then grant(hit) end
     elseif ev == "timer" and a == animTimer then
         animTimer = nil
         if not searchOpen and layout.animate then
@@ -508,6 +568,13 @@ while true do
         refresh()
     elseif ev == "term_resize" then
         drawPanel()
+    elseif (ev == "key" or ev == "char") and genieOpen == "result" then
+        if ev == "key" then closeGenie() end
+    elseif ev == "key" and genieOpen then
+        if a == keys.backspace or a == keys.enter then closeGenie() end
+    elseif ev == "char" and genieOpen == "ask" then
+        local n = ({ ["1"] = 1, ["2"] = 8, ["3"] = 16, ["4"] = 64 })[a]
+        if n then grant(n) end
     elseif ev == "key" and searchOpen then
         if a == keys.backspace then searchKey("DEL")
         elseif a == keys.enter then searchKey("SHOW")
