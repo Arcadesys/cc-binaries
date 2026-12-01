@@ -24,7 +24,11 @@ function M.newKey()
  for i=1,32 do out[i]=string.format('%x',math.random(0,15)) end
  return table.concat(out)
 end
-function M.hash(key) return sha256.hex('pine-house-card:'..key) end
+local hashes={} -- the same card is hashed once per run
+function M.hash(key)
+ if not hashes[key] then hashes[key]=sha256.hex('pine-house-card:'..key) end
+ return hashes[key]
+end
 function M.validHash(h) return type(h)=='string' and #h==64 and h:match('^[0-9a-f]+$')~=nil end
 function M.validDisk(id) return type(id)=='number' and id==id and id>=0 and id%1==0 end
 -- Credentials are kept in this computer's memory only (never written to its disk), so a

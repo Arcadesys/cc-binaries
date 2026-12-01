@@ -8,20 +8,47 @@ function M.new(c)
  local state=db:get(); local api={config=c}
  function api:localState() return store.copy(state) end
  function api:saveLocal(s) db:save(s); state=s end
+ local sign=require('derby.sign')
+ local me=os.getComputerID()
+ local lastSeq=0
+ -- seq is the clock in milliseconds, so it keeps going up after a restart too.
+ local function nextSeq()
+  lastSeq=math.max(os.epoch('utc'),lastSeq+1); return lastSeq
+ end
+ -- A paired computer signs with its station key and proves the card with a value made
+ -- from the card's key. An unpaired one still uses the old protocol, which sends the key.
  local function transport(q)
-  -- Attach the card's key and disk ID on the way out. They are never saved with a
-  -- pending request, so the station's own disk never holds a card secret.
+  local paired=sign.validKey(c.stationKey)
+  local seq=paired and nextSeq() or nil
   if type(q)=='table' and type(q.account)=='string' and q.card==nil then
    local cred=card.credential(q.account)
-   if cred then q=store.copy(q); q.card={key=cred.key,disk=cred.disk} end
+   if cred and paired then
+    q=store.copy(q)
+    q.card={disk=cred.disk,proof=cred.key and sign.cardProof(card.hash(cred.key),me,seq,q.account) or nil}
+   elseif cred then q=store.copy(q); q.card={key=cred.key,disk=cred.disk} end
   end
-  local token=tostring(os.getComputerID())..':'..tostring(os.epoch('utc'))..':'..tostring(math.random(1,999999))
-  rednet.send(c.host,{token=token,request=q},M.protocol)
+  if paired and type(q)=='table' and type(q.cardHash)=='string' then
+   q=store.copy(q); q.cardBox=sign.box(c.stationKey,seq,q.cardHash); q.cardHash=nil
+  end
+  local protocol,token,message=M.protocol
+  if paired then
+   protocol=sign.protocol; message=sign.request(c.stationKey,me,seq,q)
+  else
+   token=tostring(me)..':'..tostring(os.epoch('utc'))..':'..tostring(math.random(1,999999))
+   message={token=token,request=q}
+  end
+  rednet.send(c.host,message,protocol)
   local timer=os.startTimer(2)
   while true do
    local e,a,b,p=os.pullEvent()
    if e=='timer' and a==timer then return {ok=false,error='House offline; request retained for retry',offline=true} end
-   if e=='rednet_message' and a==c.host and p==M.protocol and type(b)=='table' and b.token==token and type(b.result)=='table' then os.cancelTimer(timer); return b.result end
+   if e=='rednet_message' and a==c.host and p==protocol and type(b)=='table' then
+    if paired and b.seq==seq then
+     -- A reply that fails its signature is ignored, as if it never came.
+     local r=sign.openReply(c.stationKey,b,seq,type(q)=='table' and q.op=='snapshot')
+     if r then os.cancelTimer(timer); return r end
+    elseif not paired and b.token==token and type(b.result)=='table' then os.cancelTimer(timer); return b.result end
+   end
   end
  end
  function api:read(q) return transport(q) end
