@@ -47,11 +47,16 @@ eq(odds.simulation,sim.version,'Odds were made for this race version')
 eq(#odds.payouts,4,'Odds for four cars'); eq(#odds.wins,4,'Win counts for four cars')
 local total=0; for i=1,4 do total=total+odds.wins[i] end
 eq(total,odds.samples,'Every sample race has one winner')
+local t2,t3=0,0; for i=1,4 do t2=t2+odds.second[i]; t3=t3+odds.third[i] end
+eq(t2,odds.samples,'Every sample race has a 2nd'); eq(t3,odds.samples,'Every sample race has a 3rd')
 for i=1,4 do
  for _,stake in ipairs({5,10,20}) do
   local pays=odds.payouts[i][tostring(stake)]
+  local back=odds.places[tostring(stake)]
   check(pays>stake,'A winning ticket pays more than its stake')
-  check(pays*odds.wins[i]/odds.samples<=stake,'The house keeps an edge on car '..i..' at '..stake)
+  check(back[1]>0 and back[1]<stake and back[2]>0 and back[2]<back[1],'2nd gets some back, 3rd a bit less, at '..stake)
+  local expected=(pays*odds.wins[i]+back[1]*odds.second[i]+back[2]*odds.third[i])/odds.samples
+  check(expected<=stake*.9 and expected>stake*.8,'Car '..i..' at '..stake..' pays back about 90% ('..expected/stake..')')
  end
 end
 
@@ -73,6 +78,19 @@ do
  for _=1,house.betting-1 do house.tick(w,1) end
  eq(w.race.phase,'OPEN','Four minutes to bet after the first ticket'); eq(house.snapshot(w).seconds,1,'One second left')
  house.tick(w,1); eq(w.race.phase,'LOCKED','Then bets close')
+end
+-- Settling: the winner pays in full, 2nd and 3rd get some back, 4th nothing.
+do
+ local t={horse=3,stake=10,returns=21,second=5,third=2}
+ eq(house.won(t,{3,1,2,4}),21,'1st pays the win'); eq(house.won(t,{1,3,2,4}),5,'2nd gets half back')
+ eq(house.won(t,{1,2,3,4}),2,'3rd gets a quarter back'); eq(house.won(t,{1,2,4,3}),0,'4th gets nothing')
+ local w=host()
+ local b=house.bet(w,{id='p:a',account='house-1',race='race-1',horse=2,stake=20})
+ eq(b.ticket.second,odds.places['20'][1],'The ticket shows what 2nd gets'); eq(b.ticket.third,odds.places['20'][2],'And 3rd')
+ eq(house.snapshot(w).places['10'][1],odds.places['10'][1],'The snapshot shows the place returns')
+ for _=1,house.betting+50+2000 do house.tick(w,1); if w.race.phase=='RESULT' then break end end
+ eq(w.race.phase,'RESULT','The race finishes')
+ eq(w.accounts['house-1'].balance,80+house.won(b.ticket,w.race.sim.order),'Paid by finishing place')
 end
 local s=host()
 eq(house.bet(s,{id='1:a',account='house-1',race='race-1',horse=4,stake=5}).ok,true,'Car 4 takes bets')

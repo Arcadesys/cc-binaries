@@ -206,7 +206,8 @@ function M.new(t)
    local n=v.seconds or 0
    local time=n<60 and (n..'S') or ('%d:%02d'):format(math.floor(n/60),n%60)
    local text=v.waiting and 'PLACE YOUR BETS' or v.phase=='LOCKED' and ('STARTING IN '..time) or ('BETS CLOSE IN '..time)
-   local note=v.waiting and 'THE CLOCK STARTS WITH THE FIRST BET' or nil
+   local note=v.waiting and 'THE CLOCK STARTS WITH THE FIRST BET' or
+    (v.phase=='OPEN' and v.places) and '2ND AND 3RD GET SOME BACK' or nil
    local y=L.viewTop+3
    local gw=M.giantWidth(clean(text))
    local rows=2
