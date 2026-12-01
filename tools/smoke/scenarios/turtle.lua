@@ -6,6 +6,7 @@ local function install(T)
 end
 
 local function menu(T)
+    T.log("files: " .. table.concat(fs.list("/"), " ") .. " | turtleos: " .. table.concat(fs.isDir("/turtleos") and fs.list("/turtleos") or {}, " "))
     T.boot("TURTLE")
     T.wait(4)
     T.alive("TurtleOS")

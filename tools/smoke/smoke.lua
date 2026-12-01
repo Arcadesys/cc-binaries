@@ -236,10 +236,11 @@ function T.wait(seconds)
 end
 
 -- Fail on any Lua error printed since the last check (allow = patterns to ignore).
+-- "Terminated" is what CraftOS prints when Ctrl+T stops a program: not a crash.
 function T.noErrors(allow)
     local bad = {}
     for _, e in ipairs(errors) do
-        local ok = false
+        local ok = e:find("^Terminated") ~= nil
         for _, p in ipairs(allow or {}) do if e:find(p) then ok = true end end
         if not ok then bad[#bad + 1] = e end
     end

@@ -94,9 +94,14 @@ def run_one(exe, name, base, out, timeout):
            "--script", str(HERE / "smoke.lua"), "--args", "%s %s" % (name, base)]
     began = time.time()
     try:
-        proc = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=timeout)
+        env = dict(os.environ)
+        # No sound card on a CI machine: SDL's dummy driver keeps speakers working.
+        env.setdefault("SDL_AUDIODRIVER", "dummy")
+        proc = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=timeout, env=env)
         (results / "screen.txt").write_text(proc.stdout[-200000:])
-        crashed = proc.returncode not in (0, None)
+        (results / "stderr.txt").write_text(proc.stderr[-50000:])
+        crashed = proc.returncode not in (0, None) and "exit code %s: %s" % (
+            proc.returncode, " / ".join(l for l in proc.stderr.splitlines()[-6:] if "ALSA" not in l))
     except subprocess.TimeoutExpired as e:
         (results / "screen.txt").write_text((e.stdout or b"").decode("utf-8", "replace")[-200000:]
                                             if isinstance(e.stdout, bytes) else (e.stdout or "")[-200000:])
