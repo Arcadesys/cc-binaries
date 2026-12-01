@@ -1,0 +1,13 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "rewrites": [
+    { "source": "/health", "destination": "https://PI_TUNNEL/health" },
+    { "source": "/load", "destination": "https://PI_TUNNEL/load" },
+    { "source": "/info", "destination": "https://PI_TUNNEL/info" },
+    { "source": "/frames", "destination": "https://PI_TUNNEL/frames" },
+    { "source": "/audio", "destination": "https://PI_TUNNEL/audio" },
+    { "source": "/request", "destination": "https://PI_TUNNEL/request" },
+    { "source": "/library", "destination": "https://PI_TUNNEL/library" },
+    { "source": "/", "destination": "https://PI_TUNNEL/health" }
+  ]
+}

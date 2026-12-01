@@ -2476,9 +2476,9 @@
    },
    {
     "dest": "/pinetube/tube.lua",
-    "size": 21608,
+    "size": 21640,
     "src": "pinetube/tube.lua",
-    "sum": 2804437111
+    "sum": 3235142932
    },
    {
     "dest": "/pinetube/vendor/LICENSE",
@@ -3054,5 +3054,5 @@
    "title": "ONE WALLPAPER"
   }
  },
- "version": "3aa0f98ac861"
+ "version": "3d9670d6019a"
 }

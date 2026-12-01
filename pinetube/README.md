@@ -32,8 +32,16 @@ A ComputerCraft computer can't decode video, so two parts work together:
 
 ## The converter on the RetroMachine Pi (the default)
 
-Pine Tube uses the converter at **`http://house.local:8460`** unless told otherwise:
-the RetroMachine Pi. To set it up (or update it), run this **on the Pi**:
+Pine Tube uses **`https://pinetube.vercel.app`** unless told otherwise. That is only a
+front door ([vercel/](vercel/README.md), no code, no function time): it passes Pine
+Tube's requests through the Pi's tunnel to the converter on the RetroMachine Pi, which
+does all the work.
+
+```
+ComputerCraft  ->  pinetube.vercel.app  ->  Pi's tunnel (Tailscale Funnel)  ->  converter on the Pi
+```
+
+To set up the Pi (or update it), run this **on the Pi**:
 
 ```
 curl -fsSL https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/pinetube/server/setup-pi.sh | bash
@@ -56,12 +64,13 @@ starts converting it, so it plays at once later. The key is in
 `~/pinetube/cache/admin-key.txt` if you lose the link. The page is on its own port
 (8461), so it only answers on your home network.
 
-**Minecraft reaches the Pi through a tunnel.** Point the tunnel at
-`http://localhost:8460` (port 8460 only, never 8461) and give the computers the
-tunnel's address. Public addresses need no CC:Tweaked config.
+**The tunnel.** If the Pi has Tailscale, the setup opens a Funnel to port 8460 (never
+8461) and prints its public address. Put that address in `vercel/vercel.json`. Any
+other tunnel works too: point it at `http://localhost:8460`.
 
-**If the Minecraft server is on the home network instead:** CC:Tweaked blocks
-home-network addresses by default. Allow the Pi in the world's
+**To skip Vercel with a Minecraft server on the home network:** use
+`tube server http://house.local:8460`. CC:Tweaked blocks home-network addresses by
+default. Allow the Pi in the world's
 `serverconfig/computercraft-server.toml`, above the `$private` deny rule, then restart
 the Minecraft server (the setup prints the Pi's IP for this):
 
@@ -112,7 +121,8 @@ every other role.
 
 **To change the converter address later:** type `install`, then pick
 **SET CONVERTER ADDRESS** in the admin menu (type `default` there to go back to the
-Pi). Or type `tube server http://ADDRESS:8460`, and `tube server default` to go back.
+Vercel front door). Or type `tube server http://ADDRESS:8460`, and
+`tube server default` to go back.
 
 **For a back wall that plays one video forever:** `tube autoplay LINK` (or search
 words) and reboot. Theater mode then loops that video instead of asking.

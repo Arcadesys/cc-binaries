@@ -17,6 +17,7 @@
 #   PINETUBE_PORT=8460          the converter; point a tunnel here
 #   PINETUBE_ADMIN_PORT=8461    the approval page; home network only, never tunnel it
 #   PINETUBE_MEDIA=~/Videos     also play your own video files from this folder
+#   PINETUBE_FUNNEL=0           don't open the Tailscale Funnel tunnel to port 8460
 set -euo pipefail
 
 DIR="$HOME/pinetube"
@@ -96,6 +97,17 @@ if ! curl -fsS "http://127.0.0.1:$PORT/health"; then
   echo "The converter did not answer. See: journalctl -u pinetube -n 50"
   exit 1
 fi
+TUNNEL=""
+if [ "${PINETUBE_FUNNEL:-1}" != 0 ] && command -v tailscale >/dev/null; then
+  say "Tunnel: Tailscale Funnel to port $PORT (the approval page stays private)"
+  if sudo tailscale funnel --bg "$PORT" >/dev/null; then
+    TUNNEL="https://$(tailscale status --json | python3 -c 'import json,sys; print(json.load(sys.stdin)["Self"]["DNSName"].rstrip("."))')"
+    sleep 3
+    curl -fsS "$TUNNEL/health" >/dev/null 2>&1 && echo "Tunnel answers: $TUNNEL" || echo "Tunnel set up; it can take a minute to answer: $TUNNEL"
+  else
+    echo "Funnel didn't start. It may need turning on for your tailnet: https://login.tailscale.com/admin/acls"
+  fi
+fi
 KEY="$(cat "$DIR/cache/admin-key.txt")"
 IP="$(hostname -I 2>/dev/null | awk '{print $1}')"
 cat <<DONE
@@ -110,8 +122,10 @@ cat <<DONE
   Bookmark the approval page. Players ask for videos in Minecraft, and only the
   ones you approve there play. It only answers on your home network.
 
-  Minecraft server elsewhere: point your tunnel at http://localhost:$PORT (port
-  $PORT only, never $ADMIN_PORT) and give the computers the tunnel's address.
+  TUNNEL (public):    ${TUNNEL:-none. Point your tunnel at http://localhost:$PORT, never $ADMIN_PORT}
+
+  The Vercel front door (pinetube/vercel/vercel.json in cc-binaries) forwards to
+  the tunnel address. If it changed, put the new one there.
 
   Minecraft server on this network: allow the Pi in the world's
   serverconfig/computercraft-server.toml, above the \$private deny rule:

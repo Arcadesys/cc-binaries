@@ -3,8 +3,8 @@
 -- 3D set: a cinema, a drive-in, a landscape, a spinning TV.
 --
 -- It needs the Pine Tube converter (server/pinetube_server.py) running on a computer
--- with ffmpeg and yt-dlp, like the house Raspberry Pi (server/setup-pi.sh). It uses
--- the Pi unless told otherwise. See README.md.
+-- with ffmpeg and yt-dlp: the RetroMachine Pi (server/setup-pi.sh), reached through
+-- its Vercel front door (vercel/) unless told otherwise. See README.md.
 --
 --   tube server http://192.168.1.20:8460   use another converter
 --   tube server default                    back to the house Pi
@@ -36,7 +36,7 @@ M.ahead=6          -- seconds of picture to keep fetched ahead
 M.nameTime=3       -- seconds a view's name shows when it changes
 M.titleTime=5      -- seconds the video's title shows at the start
 M.audioChunk=6000  -- DFPWM bytes per request: one second at 48 kHz
-M.DEFAULT='http://house.local:8460'  -- the RetroMachine Pi (server/setup-pi.sh)
+M.DEFAULT='https://pinetube.vercel.app'  -- front door (vercel/) to the RetroMachine Pi
 
 -- The converter to use: the pinetube.server setting, or the house Pi.
 function M.server()
