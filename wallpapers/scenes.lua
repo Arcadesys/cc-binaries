@@ -6,9 +6,11 @@
 -- Each scene is a table:
 --   id, name        short id for the command line, and the title shown on switching
 --   palette         colour name -> 0xRRGGBB, applied to the monitor while it plays
---   build(C)        returns a state whose .objects is a list of
+--   build(C,v)      returns a state whose .objects is a list of
 --                   {model=, x=, y=, z=, rx=, ry=, rz=, hidden=}
---   step(state,t)   moves the objects for time t (seconds) and returns eye, target
+--                   v (optional) is a random variant: v.seed shuffles where things sit
+--   step(state,t,fx) moves the objects for time t (seconds) and returns eye, target.
+--                   fx.beat is the music beat (see disco.lua): pulse, n, phase, big
 --
 -- Everything is big, bold and high contrast: solid shapes with glowing edges on black.
 -- Nothing depends on fine detail. Every scene loops forever without a visible seam.
@@ -61,7 +63,7 @@ local function coin(m,r,thick,n,face,side,stripe,edge)
 end
 M.tri,M.quad,M.line,M.box,M.disc,M.coin=tri,quad,line,box,disc,coin
 
--- A steady pseudo-random sequence, so every build of a scene looks the same.
+-- A steady pseudo-random sequence: the same seed always builds the same scene.
 function M.rng(seed)
  local s=seed
  return function(lo,hi)
@@ -97,7 +99,7 @@ local function add(scene) M.list[#M.list+1]=scene; M[scene.id]=scene end
 -- Synthwave: a striped sunset over neon mountains, and a pink grid road racing at you.
 add{id='sunset',name='SUNSET DRIVE',
  palette={black=0x0D0019,purple=0x3B0A6B,magenta=0xFF2BD6,pink=0xFF5FA2,orange=0xFF8A1E,yellow=0xFFE940,cyan=0x23F2FF,red=0xFF2E4E,white=0xFFFFFF},
- build=function(C)
+ build=function(C,v)
   local s={objects={}}
   s.floor,s.len=gridFloor(s,45,30,3,C.magenta,0)
   -- The road: cyan edges and a dashed yellow middle line, also sliding.
@@ -120,7 +122,7 @@ add{id='sunset',name='SUNSET DRIVE',
   end
   s.sun=obj(s,sun,95,8,0)
   -- Mountains: dark purple peaks traced in pink, with a valley in the middle for the sun.
-  local mt={}; local rand=M.rng(7)
+  local mt={}; local rand=M.rng(v and v.seed or 7)
   local function range(x,z0,z1,lo,hi,fill,edge)
    local z=z0
    while z<z1 do
@@ -155,11 +157,11 @@ add{id='sunset',name='SUNSET DRIVE',
 -- with light trails streaking past.
 add{id='city',name='NEON CITY',
  palette={black=0x000006,blue=0x1D4BFF,cyan=0x00FFFF,magenta=0xFF1FE6,lime=0x5CFF2E,yellow=0xFFEE00,orange=0xFF8A00,red=0xFF2A2A,white=0xFFFFFF,gray=0x14142A},
- build=function(C)
+ build=function(C,v)
   local s={objects={},towers={},trails={}}
   s.floor,s.len=gridFloor(s,64,40,4,C.blue,0)
   local neon={C.cyan,C.magenta,C.lime,C.yellow,C.orange,C.cyan,C.magenta}
-  local rand=M.rng(21)
+  local rand=M.rng(v and v.seed or 21)
   s.L=72
   for side=-1,1,2 do
    for k=0,11 do
@@ -232,7 +234,7 @@ local function card(C,suitColor)
 end
 add{id='dice',name='HIGH ROLLER',
  palette={black=0x020602,green=0x0E7A35,red=0xE3132B,white=0xFFFFFF,yellow=0xFFC51F,blue=0x2457FF,purple=0x9B2CFF,orange=0xFF7A00,gray=0x1C1C1C},
- build=function(C)
+ build=function(C,v)
   local s={objects={},cards={},chips={}}
   -- The felt: a green octagon with a gold rail.
   local felt={}
@@ -283,7 +285,7 @@ local function ring(C,color,r,inner,n)
 end
 add{id='tunnel',name='DATA TUNNEL',
  palette={black=0x000000,cyan=0x00F6FF,magenta=0xFF00D4,lime=0x7CFF00,yellow=0xFFF200,orange=0xFF7B00,white=0xFFFFFF,blue=0x2A3BFF},
- build=function(C)
+ build=function(C,v)
   local s={objects={},rings={},blocks={}}
   local cols={C.cyan,C.magenta,C.lime,C.yellow,C.orange,C.blue}
   s.gap=4; s.count=16; s.L=s.gap*s.count
@@ -291,7 +293,7 @@ add{id='tunnel',name='DATA TUNNEL',
    local n=(i%2==0) and 4 or 8
    s.rings[i]=obj(s,ring(C,cols[(i-1)%#cols+1],4,3.2,n),0,0,0)
   end
-  local rand=M.rng(3)
+  local rand=M.rng(v and v.seed or 3)
   for i=1,8 do
    local m={}; box(m,-.35,-.35,-.35,.7,.7,.7,C.black,C.white,C.black,C.white)
    s.blocks[i]={o=obj(s,m,0,0,0),x0=rand(0,s.L),y=rand(-2,2),z=rand(-2,2)}
@@ -342,7 +344,7 @@ local function seven(C)
 end
 add{id='sevens',name='LUCKY SEVENS',
  palette={black=0x0A0000,red=0xFF1430,orange=0xB8000F,yellow=0xFFD21F,brown=0xFF9A00,white=0xFFFFFF,purple=0x2A0050,magenta=0x6A0095},
- build=function(C)
+ build=function(C,v)
   local s={objects={},sevens={},coins={}}
   local burst={}; local n=16
   for i=0,n-1 do
@@ -351,7 +353,7 @@ add{id='sevens',name='LUCKY SEVENS',
   end
   s.burst=obj(s,burst,18,0,0)
   for i=1,3 do s.sevens[i]=obj(s,seven(C),0,0,(i-2)*4.4) end
-  local rand=M.rng(77)
+  local rand=M.rng(v and v.seed or 77)
   for i=1,10 do
    local m={}; coin(m,.55,.18,8,C.yellow,C.brown,nil)
    s.coins[i]={o=obj(s,m,0,0,0),x=rand(3,10),z=rand(-11,11),y0=rand(0,14),speed=rand(1.2,2.2)}
@@ -379,9 +381,9 @@ add{id='sevens',name='LUCKY SEVENS',
 -- Hyperspace: streaks of starlight rushing past, with big neon hoops flying through.
 add{id='warp',name='WARP SPEED',
  palette={black=0x00000A,white=0xFFFFFF,lightBlue=0x8FD8FF,cyan=0x00E5FF,magenta=0xFF3DF2,blue=0x3050FF,purple=0x7A2CFF},
- build=function(C)
+ build=function(C,v)
   local s={objects={},hoops={}}
-  local m={}; local rand=M.rng(5)
+  local m={}; local rand=M.rng(v and v.seed or 5)
   s.L=80
   local cols={C.white,C.white,C.lightBlue,C.cyan,C.white,C.magenta}
   for i=1,90 do
@@ -406,6 +408,234 @@ add{id='warp',name='WARP SPEED',
   end
   local roll=math.sin(t*.15)*1
   return {0,0,0},{10,math.sin(t*.23)*1.2,roll}
+ end}
+
+---------------------------------------------------------------- 7. disco ball
+-- A giant mirror ball spinning over a lit dance floor, beams of coloured light sweeping
+-- out of it. Beams and floor tiles take turns on the beat.
+local function sphere(r,lat,lon,cols,edge)
+ local m={}
+ local function p(a,b) return {math.cos(a)*math.cos(b)*r,math.sin(a)*r,math.cos(a)*math.sin(b)*r} end
+ for i=0,lat-1 do
+  local a0,a1=math.pi*i/lat-math.pi/2,math.pi*(i+1)/lat-math.pi/2
+  for j=0,lon-1 do
+   local b0,b1=2*math.pi*j/lon,2*math.pi*(j+1)/lon
+   local am,bm=(a0+a1)/2,(b0+b1)/2
+   local n={math.cos(am)*math.cos(bm),math.sin(am),math.cos(am)*math.sin(bm)}
+   local c=cols[(i+j)%#cols+1]
+   if i==0 then tri(m,p(a0,b0),p(a1,b0),p(a1,b1),c,n,edge)
+   elseif i==lat-1 then tri(m,p(a0,b0),p(a1,b0),p(a0,b1),c,n,edge)
+   else quad(m,p(a0,b0),p(a1,b0),p(a1,b1),p(a0,b1),c,n,edge) end
+  end
+ end
+ return m
+end
+add{id='discoball',name='DISCO BALL',
+ palette={black=0x000000,white=0xFFFFFF,lightGray=0xB4C3DC,lightBlue=0x8EE6FF,magenta=0xFF1FD2,cyan=0x00EEFF,yellow=0xFFE81F,lime=0x6BFF1F,purple=0x8A2BFF,gray=0x2A2A40},
+ build=function(C,v)
+  local s={objects={},beams={},tiles={}}
+  local rand=M.rng(v and v.seed or 11)
+  s.ball=obj(s,sphere(3.2,8,14,{C.white,C.lightGray,C.lightBlue},C.gray),0,4,0)
+  local chain={}; line(chain,{0,7.2,0},{0,30,0},C.lightGray); obj(s,chain,0,0,0)
+  -- Three groups of light beams fanning out of the ball, mostly downwards.
+  local bc={C.magenta,C.cyan,C.yellow}
+  for g=1,3 do
+   local m={}
+   for _=1,6 do
+    local a=rand(0,2*math.pi); local el=rand(-1.05,.25)
+    local d={math.cos(el)*math.cos(a),math.sin(el),math.cos(el)*math.sin(a)}
+    local L=28; local w=1.3
+    local sx,sz=-math.sin(a)*w,math.cos(a)*w
+    tri(m,{0,0,0},{d[1]*L+sx,d[2]*L,d[3]*L+sz},{d[1]*L-sx,d[2]*L,d[3]*L-sz},bc[g])
+   end
+   s.beams[g]=obj(s,m,0,4,0)
+  end
+  -- The dance floor: 9 x 9 big tiles in four colours, in diagonal stripes.
+  local tc={C.magenta,C.cyan,C.yellow,C.lime}
+  local groups={{},{},{},{}}
+  for ix=-4,4 do for iz=-4,4 do
+   local g=(ix+iz)%4+1
+   local x,z=ix*3.3,iz*3.3
+   quad(groups[g],{x-1.5,0,z-1.5},{x+1.5,0,z-1.5},{x+1.5,0,z+1.5},{x-1.5,0,z+1.5},tc[g],{0,1,0})
+  end end
+  for g=1,4 do s.tiles[g]=obj(s,groups[g],0,-6,0) end
+  s.spin=(v and rand(.45,.8)) or .6
+  return s
+ end,
+ step=function(s,t,fx)
+  local beat=fx and fx.beat or {n=math.floor(t*2),pulse=0}
+  s.ball.ry=t*s.spin
+  for g,b in ipairs(s.beams) do
+   b.ry=t*s.spin; b.hidden=(beat.n%3==g-1)
+  end
+  -- One stripe of tiles rests on each beat, so the light seems to run across the floor.
+  for g,tl in ipairs(s.tiles) do tl.hidden=(beat.n%4==g-1) end
+  local a=t*.14
+  return {math.cos(a)*17,-1+math.sin(t*.21)*1.2,math.sin(a)*17},{0,2.2,0}
+ end}
+
+---------------------------------------------------------------- 8. bass drop
+-- A giant 3D graphic equaliser: columns of blocks jumping to the beat, bass on the
+-- left, white caps falling back down.
+add{id='eq',name='BASS DROP',
+ palette={black=0x000000,lime=0x39FF3A,yellow=0xFFE61F,red=0xFF1F3A,white=0xFFFFFF,magenta=0xC21FFF,blue=0x1F3BFF,cyan=0x00F0FF},
+ build=function(C,v)
+  local s={objects={},cols={},caps={}}
+  local rand=M.rng(v and v.seed or 9)
+  s.rows=8; s.n=12
+  local models={}
+  local function block(c) local m={}; box(m,-.85,0,-.85,1.7,.78,1.7,c); return m end
+  local lime,yel,red=block(C.lime),block(C.yellow),block(C.red)
+  local cap={}; box(cap,-.85,0,-.85,1.7,.25,1.7,C.white)
+  for i=1,s.n do
+   local z=(i-(s.n+1)/2)*2.1
+   s.cols[i]={}
+   for j=1,s.rows do
+    local m=j<=4 and lime or (j<=6 and yel or red)
+    s.cols[i][j]=obj(s,m,0,(j-1)*.95,z)
+   end
+   s.caps[i]=obj(s,cap,0,0,z)
+   s.cols[i].f=rand(1.2,3.4); s.cols[i].p=rand(0,6.3); s.cols[i].g=rand(.5,1.6)
+  end
+  -- A purple grid floor and a blue back wall of lines.
+  local fl={}
+  for z=-16,16,2 do line(fl,{-12,-.05,z},{12,-.05,z},C.magenta) end
+  for x=-12,12,2 do line(fl,{x,-.05,-16},{x,-.05,16},C.magenta) end
+  obj(s,fl,0,0,0)
+  local wall={}
+  for y=0,14,2 do line(wall,{8,y,-18},{8,y,18},C.blue) end
+  for z=-18,18,3 do line(wall,{8,0,z},{8,14,z},C.blue) end
+  obj(s,wall,0,0,0)
+  return s
+ end,
+ step=function(s,t,fx)
+  local bpm=fx and fx.beat and fx.beat.bpm or 120
+  local function level(i,tt)
+   local c=s.cols[i]
+   local b=tt*bpm/60; local pulse=math.exp(-(b-math.floor(b))*4)
+   local bass=1-(i-1)/(s.n-1)
+   local wave=.5+.5*math.sin(tt*c.f+c.p)*math.sin(tt*c.g+i)
+   return math.max(1,math.min(s.rows,(.2+.45*wave+.55*pulse*(.35+.65*bass))*s.rows))
+  end
+  for i=1,s.n do
+   local lv=level(i,t)
+   for j=1,s.rows do s.cols[i][j].hidden=j>lv+.5 end
+   -- The cap rests on the highest recent level and falls back slowly.
+   local top=lv
+   for k=1,6 do top=math.max(top,level(i,t-k*.12)-k*k*.06) end
+   s.caps[i].y=math.floor(top+.5)*.95+.1
+  end
+  local sway=math.sin(t*.13)*5
+  return {-17,6+math.sin(t*.19)*1.5,sway},{0,3.6,sway*.3}
+ end}
+
+---------------------------------------------------------------- 9. laser show
+-- Fans of laser beams sweeping out over a dancing crowd from a stage of speakers.
+local function fan(color,n,spread,len,w)
+ local m={}
+ for i=0,n-1 do
+  local a=-spread+2*spread*i/(n-1)
+  local d={-math.cos(a),0,math.sin(a)}
+  local sx,sz=math.sin(a)*w,math.cos(a)*w
+  tri(m,{0,0,0},{d[1]*len+sx,0,d[3]*len+sz},{d[1]*len-sx,0,d[3]*len-sz},color)
+  tri(m,{0,0,0},{d[1]*len,w,d[3]*len},{d[1]*len,-w,d[3]*len},color)
+ end
+ return m
+end
+add{id='lasers',name='LASER SHOW',
+ palette={black=0x000000,lime=0x2BFF2B,magenta=0xFF1FE0,cyan=0x00F2FF,purple=0x7A1FFF,blue=0x2244FF,yellow=0xFFEA1F,white=0xFFFFFF,gray=0x3C1C70},
+ build=function(C,v)
+  local s={objects={},crowd={},fans={}}
+  local rand=M.rng(v and v.seed or 13)
+  -- The stage: a long black block traced in cyan, speaker stacks on each side.
+  local st={}; box(st,0,0,-14,4,2.5,28,C.black,C.black,C.black,C.cyan)
+  for _,z in ipairs({-12,-9,9,12}) do box(st,.5,2.5,z-1.2,2.4,5,2.4,C.black,C.black,C.black,C.magenta) end
+  obj(s,st,26,0,0)
+  local fl={}
+  for x=-4,26,3 do line(fl,{x,0,-24},{x,0,24},C.blue) end
+  obj(s,fl,0,0,0)
+  -- Three emitters: green on the left, pink on the right, blue in the middle.
+  local spec={{C.lime,-9,8},{C.magenta,9,8},{C.cyan,0,9.5}}
+  for i,f in ipairs(spec) do
+   s.fans[i]={o=obj(s,fan(f[1],7,.75,46,.45),27,f[3],f[2]),p=rand(0,6.3)}
+  end
+  -- The crowd: a row of heads and shoulders, black against the light, bobbing on the beat.
+  local person={}
+  box(person,-.4,0,-.7,.8,1.2,1.4,C.gray)
+  box(person,-.3,1.25,-.3,.6,.6,.6,C.gray)
+  for i=1,16 do
+   s.crowd[i]={o=obj(s,person,rand(5,9),0,(i-8.5)*2.4+rand(-.4,.4)),k=i%2}
+  end
+  return s
+ end,
+ step=function(s,t,fx)
+  local beat=fx and fx.beat or {n=math.floor(t*2),pulse=0,big=false}
+  for i,f in ipairs(s.fans) do
+   f.o.rz=math.sin(t*.6+f.p)*.35-.12
+   f.o.ry=math.sin(t*.37+f.p*2)*.5
+   -- The middle fan only fires on every other beat, all three on the big bars.
+   f.o.hidden=(i==3 and not beat.big and beat.n%2==1)
+  end
+  for _,c in ipairs(s.crowd) do
+   c.o.y=((beat.n+c.k)%2==0) and beat.pulse*.5 or 0
+  end
+  local sway=math.sin(t*.11)*3
+  return {-3,3.2,sway},{20,5.5,-sway*.4}
+ end}
+
+---------------------------------------------------------------- 10. roulette
+-- A roulette wheel turning under the camera; the ball circles the rim, slows, drops into
+-- a pocket and rides round, then is spun again.
+add{id='roulette',name='ROULETTE',
+ palette={black=0x050505,red=0xE8102A,green=0x0FA347,yellow=0xFFC61F,brown=0x5A2A0A,white=0xFFFFFF,orange=0xFF8A00,gray=0x202020},
+ build=function(C,v)
+  local s={objects={}}
+  local rand=M.rng(v and v.seed or 17)
+  local n=18; s.pockets=n
+  local w={}
+  for i=0,n-1 do
+   local a0,a1=2*math.pi*i/n,2*math.pi*(i+1)/n
+   local c=i==0 and C.green or (i%2==1 and C.red or C.gray)
+   local function p(r,a,y) return {math.cos(a)*r,y or 0,math.sin(a)*r} end
+   quad(w,p(3.4,a0),p(7.6,a0),p(7.6,a1),p(3.4,a1),c,{0,1,0})
+   line(w,p(3.4,a0,.05),p(7.6,a0,.05),C.yellow)
+   -- The sloping wooden bowl around the pockets, with a gold rim.
+   quad(w,p(7.6,a0),p(9.6,a0,1.3),p(9.6,a1,1.3),p(7.6,a1),C.brown,{0,1,0})
+   line(w,p(9.6,a0,1.32),p(9.6,a1,1.32),C.yellow)
+   -- The gold hub.
+   tri(w,{0,.5,0},p(3.4,a0,.1),p(3.4,a1,.1),C.yellow,{0,1,0})
+  end
+  -- The turret: a gold cross on the hub.
+  box(w,-2.4,.4,-.25,4.8,.4,.5,C.yellow,C.yellow,C.orange)
+  box(w,-.25,.4,-2.4,.5,.4,4.8,C.yellow,C.yellow,C.orange)
+  box(w,-.4,.4,-.4,.8,1.6,.8,C.yellow,C.yellow,C.orange)
+  s.wheel=obj(s,w,0,0,0)
+  local b={}; box(b,-.35,-.35,-.35,.7,.7,.7,C.white)
+  s.ball=obj(s,b,0,0,0)
+  s.turn=rand(.35,.6); s.T=14
+  s.seed=v and v.seed or 17
+  return s
+ end,
+ step=function(s,t)
+  local W=t*s.turn
+  s.wheel.ry=W
+  local cycle=math.floor(t/s.T); local u=(t%s.T)/s.T
+  local pocket=math.floor(M.rng(s.seed+cycle*31)()*s.pockets)
+  -- A point at angle phi on the wheel is at world angle phi - W.
+  local land=(pocket+.5)*2*math.pi/s.pockets-W
+  local r,y,ang
+  if u<.6 then
+   local k=u/.6
+   ang=land+26*(1-k)^2
+   r=8.6-math.max(0,k-.75)/.25*3
+   y=1.1-math.max(0,k-.75)/.25*.7+math.abs(math.sin(k*40))*math.max(0,k-.75)*.6
+  else
+   ang=land; r=5.6; y=.4
+  end
+  s.ball.hidden=u<.03
+  s.ball.x,s.ball.y,s.ball.z=math.cos(ang)*r,y,math.sin(ang)*r
+  local a=t*.07
+  return {math.cos(a)*13,11+math.sin(t*.2),math.sin(a)*13},{0,0,0}
  end}
 
 function M.find(id)
