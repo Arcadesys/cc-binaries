@@ -25,6 +25,13 @@ function M.chips(w)
  local out={}; for n=1,9 do out[n]={x1=left+(n-1)*(cw+1),x2=left+(n-1)*(cw+1)+cw-1} end
  return out
 end
+-- The tile under a touch on the strip (a gap counts for the tile to its right), or nil.
+function M.chipAt(w,h,x,y)
+ local rows=M.strip(h); local info=h-M.below(h)+1
+ if y<info-rows or y>info-1 then return end
+ for n,c in ipairs(M.chips(w)) do if x<=c.x2 then return n end end
+ return 9
+end
 local font=require('casino.font')
 local hex='0123456789abcdef'
 local function code(c) local i=math.floor(math.log(c,2)+.5)+1; return hex:sub(i,i) end

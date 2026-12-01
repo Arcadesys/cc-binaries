@@ -18,7 +18,7 @@ function App.new(options)
   options = options or {}
   local self = setmetatable({options = options, running = true, mode = options.mode or "cpu",
     innings = options.innings or bb.DEFAULT_INNINGS, phase = "SETUP", clock = 0, held = {},
-    message = "Choose CPU or 2-player duel, then START.", lastInput = "Ready"}, App)
+    message = "Tap VS CPU or 2 PLAYERS, the innings, then PLAY BALL.", lastInput = "Ready"}, App)
   self.sound = options.sound or require("lib.sound").new()
   self.seed = math.floor(tonumber(options.seed) or ((os.epoch and os.epoch("utc") or os.time()) % 1000000))
   self:newGame()
@@ -86,7 +86,7 @@ function App:nextPitch()
   self.board = nil
   if self.mode == "duel" then
     self.phase = "PITCH_SELECT"
-    self.message = self:roles().pitcher .. " pitches: 1-4 type, WASD spot, E throw"
+    self.message = self:roles().pitcher .. " pitches: pick a pitch, tap the field, THROW"
   else
     self:beginWindup(bb.cpuPitch(self.next))
   end
@@ -254,6 +254,8 @@ function App:action(action)
     if action == "mode" or action == "hold_up" or action == "hold_down" then self.mode = self.mode == "cpu" and "duel" or "cpu"
     elseif action == "innings_up" or action == "hold_right" then self.innings = math.min(9, self.innings + 1)
     elseif action == "innings_down" or action == "hold_left" then self.innings = math.max(1, self.innings - 1)
+    elseif action == "mode_cpu" or action == "mode_duel" then self.mode = action == "mode_cpu" and "cpu" or "duel"
+    elseif action:match("^innings_%d$") then self.innings = math.max(1, math.min(9, tonumber(action:sub(9))))
     elseif action == "swing" or action == "start" then self:start() end
     return
   end
@@ -266,6 +268,18 @@ function App:action(action)
     local x = self:aim().x; self.held.left, self.held.right = x == 0 and true or nil, x == -1 and true or nil; return
   elseif action == "aim_y" then
     local y = self:aim().y; self.held.down, self.held.up = y == 0 and true or nil, y == -1 and true or nil; return
+  end
+  -- A tap on the field: "tapswing@fx,fy" swings aimed by where it landed (ui.tapAim);
+  -- "spot@fx,fy" places a duel pitch (ui.tapSpot).
+  local zone, fx, fy = action:match("^(%a+)@([%d%.]+),([%d%.]+)$")
+  if zone == "tapswing" then
+    if (self.phase == "WINDUP" or self.phase == "PITCH") and not self.swing then
+      self:captureSwing(self.clock, require("lib.ui").tapAim(tonumber(fx), tonumber(fy)))
+    elseif self.phase == "INTRO" or self.phase == "FINAL" then self:swingPressed() end
+    return
+  elseif zone == "spot" then
+    if self.phase == "PITCH_SELECT" then self.draft.x, self.draft.y = require("lib.ui").tapSpot(tonumber(fx), tonumber(fy)) end
+    return
   end
   if action == "swing" or (action == "start" and self.phase == "FINAL") then self:swingPressed(); return end
   if action == "restart" and self.phase == "FINAL" then self.phase = "SETUP"; self:newGame(); return end

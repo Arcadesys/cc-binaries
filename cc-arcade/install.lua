@@ -1749,7 +1749,7 @@ return M
 writeFile('casino/buttons.lua', [[
 -- Big touch buttons along the bottom of a casino game, like a video poker or video
 -- blackjack machine. Each button is a solid block of colour with an icon, a word and
--- its number key, so it reads from across the room and never relies on colour alone.
+-- the word on its own (number keys still pick them), so it reads from across the room and never relies on colour alone.
 -- Buttons that can't be used right now are left out, not greyed out. The top-right
 -- corner stays free for the arcade's X exit button.
 --
@@ -1814,7 +1814,6 @@ end
 function M.draw(t,options,pressed)
  local w,h=t.getSize()
  local rows=M.rows(h)
- local single=#visible(options)==1
  t.setBackgroundColor(colors.black)
  for y=h-rows+1,h do t.setCursorPos(1,y); t.clearLine() end
  for _,r in ipairs(M.layout(w,h,options)) do
@@ -1823,8 +1822,9 @@ function M.draw(t,options,pressed)
   local fg,bg=tone[1],tone[2]
   if pressed and pressed[o.name] then fg,bg=bg,colors.gray end
   local icon=o.icon or kind[1] or ''
-  -- The number key is shown when there's a choice; a lone button takes Space too.
-  local hint=single and '' or '['..r.index..']'
+  -- Number keys still work, but the buttons no longer print them: these are touch
+  -- screens first, and the hint was clutter beside the word.
+  local hint=''
   local width=r.x2-r.x1+1
   local big=rows>=5 and bigtext.width(o.label)
   if big and big<=width-2 then
@@ -10265,9 +10265,10 @@ main()
 ]])
 
 writeFile('pinearcade/app.lua', [[
--- Pine Arcade: a Pine3D menu of the games get.lua installed beside it. LEFT and RIGHT
--- turn the carousel, CENTER picks a game; a picked game can be played or made what this
--- computer boots into. The last tile, STARTUP, boots into this menu or into nothing.
+-- Pine Arcade: a Pine3D menu of the games get.lua installed beside it. Touch first: tap the
+-- < and > tabs (or either side of the carousel) to turn it, PLAY to play the game in front,
+-- or the game itself (or STARTUP) for its card, where it can be made what this computer
+-- boots into. Cabinet buttons and keys still work: LEFT and RIGHT turn, CENTER picks. The last tile, STARTUP, boots into this menu or into nothing.
 -- Boot changes go through `get boot`, so the installer's saved state stays the truth.
 local render=require('pinearcade.render')
 local exit=require('pinearcade.exit')
@@ -10368,9 +10369,12 @@ function M.run(opts)
  local function say(text) flash=text; flashUntil=clock()+3 end
  local function options()
   local it=item()
-  if mode=='browse' then return {{label='< PREV'},{label=it.name=='boot' and 'STARTUP' or 'CHOOSE'},{label='NEXT >'}} end
-  if it.name=='boot' then return {{label='BACK'},{label='MENU AT BOOT'},{label='NOTHING AT BOOT'}} end
-  return {{label='BACK'},{label='PLAY'},{label=state.boot==it.name and 'MENU AT BOOT' or 'START AT BOOT'}}
+  if mode=='browse' then
+   if it.name=='boot' then return {{label='CHOOSE WHAT STARTS AT BOOT',press='CENTER',tone='boot'}} end
+   return {{label='PLAY '..it.title:upper(),press='PLAY',tone='go',weight=3},{label='STARTUP',press='CENTER',tone='plain'}}
+  end
+  if it.name=='boot' then return {{label='BACK',press='LEFT'},{label='MENU AT BOOT',press='CENTER',tone='boot',weight=2},{label='NOTHING',press='RIGHT',tone='off'}} end
+  return {{label='BACK',press='LEFT'},{label='PLAY',press='CENTER',tone='go',weight=2},{label=state.boot==it.name and 'MENU AT BOOT' or 'START AT BOOT',press='RIGHT',tone='boot'}}
  end
  local function status()
   if flash and clock()<flashUntil then return flash,true end
@@ -10381,7 +10385,8 @@ function M.run(opts)
   local it=item()
   local text,hi=status()
   view:draw({angle=pos*2*math.pi/n,selected=selected(),spin=spin,zoom=zoom,bob=mode=='card' and math.sin(clock()*3)*.08 or 0,
-   boot=state.boot,title=it.title:upper(),subtitle=it.description,status=text,highlight=hi,options=options(),counter=selected()..'/'..n})
+   boot=state.boot,title=it.title:upper(),subtitle=it.description,status=text,highlight=hi,options=options(),counter=selected()..'/'..n,
+   tabs=mode=='browse'})
  end
  local function changeBoot(name)
   if setBoot(name) then
@@ -10421,7 +10426,8 @@ function M.run(opts)
   if mode=='browse' then
    if b=='LEFT' then index=index-1; spin=0; cue('left')
    elseif b=='RIGHT' then index=index+1; spin=0; cue('right')
-   elseif b=='CENTER' then mode='card'; cue('choose') end
+   elseif b=='CENTER' then mode='card'; cue('choose')
+   elseif b=='PLAY' then if it.name=='boot' then mode='card'; cue('choose') else play(it) end end
   elseif b=='LEFT' then mode='browse'; cue('back')
   elseif it.name=='boot' then
    changeBoot(b=='CENTER' and launcher() or 'off')
@@ -10431,9 +10437,9 @@ function M.run(opts)
  local function pointer(x,y)
   local w,h=t.getSize()
   if exit.hit(w,h,x,y) then return 'EXIT' end
-  if y==h then
-   for i,s in ipairs(render.slots(w)) do if x>=s.x1 and x<=s.x2 then return ({'LEFT','CENTER','RIGHT'})[i] end end
-  elseif mode=='browse' and y>1 and y<h-3 then
+  if y>h-render.barRows(h) then
+   for _,r in ipairs(render.buttons(w,h,options())) do if x>=r.x1-1 and x<=r.x2+1 then return r.option.press end end
+  elseif mode=='browse' and y>1 and y<=1+render.sceneRows(h) then
    return x<=w/3 and 'LEFT' or x>w*2/3 and 'RIGHT' or 'CENTER'
   end
  end
@@ -10941,8 +10947,9 @@ return M
 ]=])
 
 writeFile('pinearcade/render.lua', [[
--- Pine Arcade screen: a Pine3D carousel of emblems on pedestals above three text rows and
--- the LEFT / CENTER / RIGHT button bar. Camera on -x looking +x; +z is screen right.
+-- Pine Arcade screen: a Pine3D carousel of emblems on pedestals, big < and > tabs on its
+-- edges, three text rows, then a row of tall touch buttons (PLAY first and widest).
+-- Camera on -x looking +x; +z is screen right.
 local pine=require('derby.vendor.Pine3D')
 local mesh=require('casino.mesh')
 local emblems=require('pinearcade.emblems')
@@ -10956,11 +10963,33 @@ local function line(t,y,text,fg,bg,center)
  t.setCursorPos(1,y); t.setBackgroundColor(bg or colors.black); t.setTextColor(fg or colors.white)
  t.write((text..string.rep(' ',w)):sub(1,w))
 end
-function M.slots(w)
- local third=math.floor(w/3)
- return {{x1=1,x2=third},{x1=third+1,x2=2*third},{x1=2*third+1,x2=w}}
+-- Rows the touch buttons take: 2 on small screens, 3 when there's room.
+function M.barRows(h) if h>=24 then return 3 end return 2 end
+-- Rows the 3D view takes (from row 2).
+function M.sceneRows(h) return math.max(1,h-4-M.barRows(h)) end
+-- Button rectangles: options {{label, press, weight?, tone?}...}, widths by weight, one
+-- blank column between buttons. A button with an empty label is left out.
+function M.buttons(w,h,options)
+ local list,total={},0
+ for _,o in ipairs(options or {}) do if o.label and o.label~='' then list[#list+1]=o; total=total+(o.weight or 1) end end
+ local out={}; if #list==0 then return out end
+ local free=w-(#list-1); local x=1; local used=0
+ for k,o in ipairs(list) do
+  used=used+(o.weight or 1)
+  local x2=k==#list and w or math.floor(free*used/total+.5)+(k-1)
+  out[#out+1]={x1=x,x2=x2,y1=h-M.barRows(h)+1,y2=h,option=o}
+  x=x2+2
+ end
+ return out
 end
-M.barColors={{colors.black,colors.white},{colors.black,colors.yellow},{colors.white,colors.red}}
+-- Light-on-dark or dark-on-light pairs; the words carry the meaning, colour only helps.
+M.tones={go={colors.black,colors.lime},plain={colors.black,colors.white},boot={colors.black,colors.yellow},off={colors.white,colors.red}}
+-- The big < and > tabs on the 3D view's edges (browse only).
+function M.tabs(w,h)
+ local tw=w>=60 and 5 or 3; local th=math.min(M.sceneRows(h),M.sceneRows(h)>=9 and 5 or 3)
+ local y1=2+math.floor((M.sceneRows(h)-th)/2)
+ return {{x1=1,x2=tw,y1=y1,y2=y1+th-1,text='<'},{x1=w-tw+1,x2=w,y1=y1,y2=y1+th-1,text='>'}}
+end
 -- Ring radius that keeps neighbours M.spacing apart.
 function M.radius(n) return n<2 and 0 or M.spacing/(2*math.sin(math.pi/math.max(3,n))) end
 -- items: {name, title, ...}. Models are built once and swapped when the boot choice moves.
@@ -10968,7 +10997,7 @@ function M.new(t,items)
  assert(t.isColor(),'Pine Arcade needs an advanced colour computer or monitor')
  local old=term.redirect(t)
  local w,h=t.getSize()
- local f=pine.newFrame(1,2,w,math.max(1,h-5)); f:setBackgroundColor(colors.black)
+ local f=pine.newFrame(1,2,w,M.sceneRows(h)); f:setBackgroundColor(colors.black)
  local floor={}
  mesh.quad(floor,{-40,-.36,-40},{40,-.36,-40},{40,-.36,40},{-40,-.36,40},colors.black,{0,1,0})
  local floorObj=f:newObject(floor,0,0,0)
@@ -10985,14 +11014,14 @@ function M.new(t,items)
  function api:draw(v)
   local previous=term.redirect(t)
   local ww,hh=t.getSize()
-  if ww~=w or hh~=h then w,h=ww,hh; f:setSize(1,2,w,math.max(1,h-5)) end
+  if ww~=w or hh~=h then w,h=ww,hh; f:setSize(1,2,w,M.sceneRows(h)) end
   if w<M.minW or h<M.minH then
    t.setBackgroundColor(colors.black); t.clear(); line(t,2,' PINE ARCADE needs '..M.minW..' x '..M.minH); line(t,4,' Use a bigger screen.')
    term.redirect(previous); return
   end
   local n=#slots; local R=M.radius(n)
   -- Pull in closer when a game is chosen; wide, short frames get a wider lens.
-  local aspect=w/math.max(1,h-5)
+  local aspect=w/M.sceneRows(h)
   f:setFoV(aspect>3 and 64 or aspect>2 and 56 or 50)
   local zoom=v.zoom or 0
   local d=7.2-zoom*1.5
@@ -11021,16 +11050,30 @@ function M.new(t,items)
   local b=exit.box(w,h)
   if v.counter then local c=v.counter..' '; t.setCursorPos(math.max(1,b.x1-1-#c),1); t.setTextColor(colors.white); t.setBackgroundColor(colors.blue); t.write(c) end
   exit.stamp(t)
-  line(t,h-3,v.title or '',colors.yellow,colors.black,true)
-  line(t,h-2,v.subtitle or '',colors.lightGray,colors.black,true)
-  line(t,h-1,v.status or '',v.highlight and colors.black or colors.lime,v.highlight and colors.yellow or colors.black,true)
-  for i,s in ipairs(M.slots(w)) do
-   local label=v.options and v.options[i] and v.options[i].label or ''
-   local width=s.x2-s.x1+1; local lp=math.max(0,math.floor((width-#label)/2))
-   local fg,bg=M.barColors[i][1],M.barColors[i][2]
-   if label=='' then fg,bg=colors.gray,colors.black end
-   t.setCursorPos(s.x1,h); t.setTextColor(fg); t.setBackgroundColor(bg)
-   t.write((string.rep(' ',lp)..label..string.rep(' ',width)):sub(1,width))
+  if v.tabs and n>1 then
+   for _,tab in ipairs(M.tabs(w,h)) do
+    local mid=math.floor((tab.y1+tab.y2)/2); local tw=tab.x2-tab.x1+1
+    for y=tab.y1,tab.y2 do
+     t.setCursorPos(tab.x1,y); t.setTextColor(colors.black); t.setBackgroundColor(colors.white)
+     t.write(y==mid and ((' '):rep(math.floor(tw/2))..tab.text..(' '):rep(tw-math.floor(tw/2)-1)) or (' '):rep(tw))
+    end
+   end
+  end
+  local bar=M.barRows(h)
+  line(t,h-bar-2,v.title or '',colors.yellow,colors.black,true)
+  line(t,h-bar-1,v.subtitle or '',colors.white,colors.black,true)
+  line(t,h-bar,v.status or '',v.highlight and colors.black or colors.lime,v.highlight and colors.yellow or colors.black,true)
+  for y=h-bar+1,h do line(t,y,'') end
+  for _,b in ipairs(M.buttons(w,h,v.options)) do
+   local tone=M.tones[b.option.tone or 'plain'] or M.tones.plain
+   local width=b.x2-b.x1+1; local label=b.option.label:sub(1,width)
+   local mid=b.y1+math.floor((b.y2-b.y1+1)/2)
+   for y=b.y1,b.y2 do
+    local text=y==mid and label or ''
+    local lp=math.max(0,math.floor((width-#text)/2))
+    t.setCursorPos(b.x1,y); t.setTextColor(tone[1]); t.setBackgroundColor(tone[2])
+    t.write((string.rep(' ',lp)..text..string.rep(' ',width)):sub(1,width))
+   end
   end
   term.redirect(previous)
  end
@@ -11361,7 +11404,9 @@ function M.run(opts)
  local function balance() local s=wallet:session(); return s and s.balance end
  local function avatarName(i) local a=avatars.get(i); return a and a.name or 'MASCOT' end
  local function wait(s) coroutine.yield({wait=clock()+s}) end
- local function ask(options,card) return coroutine.yield({ask=options,card=card}) end
+ -- touch: {tiles=true} lets a tap on the tile strip answer 'tileN'; {scene='roll'} lets a
+ -- tap on the 3D table answer 'roll'.
+ local function ask(options,card,touch) return coroutine.yield({ask=options,card=card,touch=touch}) end
  local function boardText()
   local out={}; for n=1,9 do out[n]=rules.has(board,n) and tostring(n) or '.' end
   return table.concat(out,' ')
@@ -11412,7 +11457,7 @@ function M.run(opts)
    -- The score tags fill the info row in a match; the chips already show the board.
    info=solo and ('BOARD %s   CHANCE TO CLEAR %.1f%%'):format(boardText(),rules.chance(board)*100) or ('POT %d   CLEAR %.1f%%'):format(players.pot,rules.chance(board)*100)
    say(tag..'ROLL THE DICE',not solo)
-   ask({{name='',label=''},{name='roll',label='ROLL'},{name='',label=''}})
+   ask({{name='',label=''},{name='roll',label='ROLL'},{name='',label=''}},nil,{scene='roll'})
    local values=roll()
    local total=values[1]+values[2]
    local moves=rules.moves(board,total)
@@ -11431,9 +11476,23 @@ function M.run(opts)
    while true do
     selection=moves[pick]
     local names={}; for _,n in ipairs(rules.tiles(selection)) do names[#names+1]=tostring(n) end
-    say(('TAKE %s?%s'):format(table.concat(names,' + '),selection==best and ' (BEST)' or ''),selection==best)
+    say(('TAKE %s?%s  TAP A TILE TO CHANGE'):format(table.concat(names,' + '),selection==best and ' (BEST)' or ''),selection==best)
     local many=#moves>1
-    local a=ask({many and {name='prev',label='< OTHER'} or {name='',label=''},{name='take',label='TAKE'},many and {name='next',label='OTHER >'} or {name='',label=''}})
+    local a=ask({many and {name='prev',label='< OTHER'} or {name='',label=''},{name='take',label='TAKE'},many and {name='next',label='OTHER >'} or {name='',label=''}},nil,{tiles=true})
+    -- A tapped tile: one already lit takes the play; another picks the best play using it.
+    local tapped=type(a)=='string' and tonumber(a:match('^tile(%d)$'))
+    if tapped then
+     local bitN=bit32.lshift(1,tapped-1)
+     if bit32.band(selection,bitN)~=0 then a='take'
+     else
+      local found
+      if bit32.band(best,bitN)~=0 then found=best end
+      for i,m in ipairs(moves) do if not found and bit32.band(m,bitN)~=0 then found=m end end
+      for i,m in ipairs(moves) do if m==found then pick=i end end
+      if found then sound:play(clock(),'hat',.5,17) else sound:play(clock(),'bass',.6,4) end
+      a=nil
+     end
+    end
     if a=='prev' then pick=(pick-2)%#moves+1; sound:play(clock(),'hat',.5,16)
     elseif a=='next' then pick=pick%#moves+1; sound:play(clock(),'hat',.5,18)
     elseif a=='take' then break end
@@ -11667,7 +11726,17 @@ function M.run(opts)
   elseif e=='monitor_touch' or e=='mouse_click' then
    local w,h=t.getSize()
    local i=request and request.ask and buttons.hit(w,h,request.ask,b,c)
-   if i then choose(i) end
+   if i then choose(i)
+   elseif request and request.ask and request.touch then
+    -- Tap the game itself: a tile on the strip, or the table to roll.
+    local touch=request.touch
+    local n=touch.tiles and renderer.chipAt(w,h,b,c)
+    if n then resume('tile'..n)
+    elseif touch.scene then
+     local _,y1,_,vh=renderer.view(w,h)
+     if c>=y1 and c<y1+vh then choose(nil,touch.scene) end
+    end
+   end
   elseif e=='disk' or e=='disk_eject' then nextCard=0
   elseif e=='term_resize' or e=='monitor_resize' then draw(clock())
   else
@@ -11706,6 +11775,13 @@ function M.chips(w)
  local cw=math.max(1,math.floor((w+1)/9)-1); local left=math.floor((w-(9*cw+8))/2)+1
  local out={}; for n=1,9 do out[n]={x1=left+(n-1)*(cw+1),x2=left+(n-1)*(cw+1)+cw-1} end
  return out
+end
+-- The tile under a touch on the strip (a gap counts for the tile to its right), or nil.
+function M.chipAt(w,h,x,y)
+ local rows=M.strip(h); local info=h-M.below(h)+1
+ if y<info-rows or y>info-1 then return end
+ for n,c in ipairs(M.chips(w)) do if x<=c.x2 then return n end end
+ return 9
 end
 local font=require('casino.font')
 local hex='0123456789abcdef'
@@ -16207,8 +16283,9 @@ showMenu()
 writeFile('wordle/app.lua', [[
 -- Daily Wordle: guess the day's five-letter Minecraft word in six tries. Every computer
 -- on the server gets the same word on the same (UTC) day.
--- Type on the keyboard, touch the on-screen keys, or use the cabinet buttons: LEFT and
--- RIGHT move along the on-screen keys and CENTER presses the one lit up.
+-- Touch the on-screen keys (and the big DELETE / ENTER buttons under them), type on the
+-- keyboard, or use the cabinet buttons: LEFT and RIGHT move along the on-screen keys and
+-- CENTER presses the one lit up.
 local rules=require('wordle.rules')
 local render=require('wordle.render')
 local M={}
@@ -16277,12 +16354,18 @@ local function centre(t,y,text,fg,bg)
  t.setBackgroundColor(bg or C.bg); t.setCursorPos(1,y); t.clearLine()
  t.setTextColor(fg or C.text); t.setCursorPos(math.max(1,math.floor((w-#text)/2)+1),y); t.write(text)
 end
--- The bottom row: three button slots, as wide as the cabinet buttons are apart.
+-- The bottom row: two big touch buttons, DELETE and ENTER while guessing, QUIT and NEXT
+-- PLAYER when the game is over. (The cabinet's three buttons still walk the keyboard.)
 local function slots(w)
- local a=math.floor(w/3)
- return {{x1=1,x2=a},{x1=a+1,x2=w-a},{x1=w-a+1,x2=w}}
+ local a=math.floor(w/2)
+ return {{x1=1,x2=a},{x1=a+2,x2=w}}
 end
 M.slots=slots
+local function bar(done)
+ if done then return {{label='QUIT',value='LEFT',fg=colors.white,bg=colors.red},{label='NEXT PLAYER',value='CENTER',fg=colors.black,bg=colors.lime}} end
+ return {{label='DELETE',value='DEL',fg=colors.black,bg=colors.white},{label='ENTER',value='ENTER',fg=colors.black,bg=colors.lime}}
+end
+M.bar=bar
 -- opts: target, args, clock() (seconds, for animation), now() (UTC milliseconds, for the
 -- day's word), button(event,p1), sound (casino.sound's play(at,instrument,volume,pitch) and
 -- tick(now)), random(a,b) for the confetti
@@ -16303,6 +16386,9 @@ function M.run(opts)
   for _,n in ipairs(CUES[name]) do sound:play(at+n[1],n[2],n[3],n[4]) end
   sound:tick(at)
  end
+ -- walked: the cabinet buttons have been used, so the lit key is shown; touch players
+ -- never see a key lit that they didn't press.
+ local walked=false
  local puzzle,rows,typed,cursor,done,flash,flashUntil,shakeUntil,reveal,popAt,wonAt,confetti
  local function newGame()
   puzzle=rules.daily(now())
@@ -16350,7 +16436,7 @@ function M.run(opts)
   local seen=rules.keyboard(reveal and {table.unpack(rows,1,#rows-1)} or rows)
   local keys={}
   for n,k in ipairs(L.keys) do
-   keys[n]={x=k.x,y=k.y,w=k.w,value=k.value,mark=seen[k.value],cursor=n==cursor and not done}
+   keys[n]={x=k.x,y=k.y,w=k.w,value=k.value,mark=seen[k.value],cursor=n==cursor and walked and not done}
   end
   local shake=0
   if at<shakeUntil then shake=math.floor(2*math.sin((shakeUntil-at)*50)+.5) end
@@ -16358,18 +16444,19 @@ function M.run(opts)
    keys=keys,flip=flip,bounce=bounce,shake=shake,pop=at<popAt+POP and #typed or nil,confetti=confetti})
   local text,fg=message(w)
   centre(t,h-1,text,fg)
-  local bar=done and {'QUIT','NEXT PLAYER','QUIT'} or {'< KEY','PRESS '..KEYS[cursor].value,'KEY >'}
+  local items=bar(done)
+  t.setBackgroundColor(C.bg); t.setCursorPos(1,h); t.clearLine()
   for i,s in ipairs(slots(w)) do
    local wd=s.x2-s.x1+1
-   t.setBackgroundColor(i==2 and C.miss or C.stone); t.setTextColor(C.text)
+   t.setBackgroundColor(items[i].bg); t.setTextColor(items[i].fg)
    t.setCursorPos(s.x1,h); t.write((' '):rep(wd))
-   t.setCursorPos(s.x1+math.floor((wd-#bar[i])/2),h); t.write(bar[i])
+   t.setCursorPos(s.x1+math.floor((wd-#items[i].label)/2),h); t.write(items[i].label)
   end
  end
  local function hitWhat(x,y)
   if not L then return end
   local w,h=t.getSize()
-  if y==h then for i,s in ipairs(slots(w)) do if x>=s.x1 and x<=s.x2 then return ({'LEFT','CENTER','RIGHT'})[i] end end end
+  if y==h then for i,s in ipairs(slots(w)) do if x>=s.x1-1 and x<=s.x2 then return bar(done)[i].value end end end
   for _,k in ipairs(L.keys) do if x>=k.x and x<k.x+k.w and y>=k.y and y<k.y+L.kh then return k.value end end
  end
  local function refuse(text) say(text); shakeUntil=clock()+SHAKE; cue('bad') end
@@ -16405,8 +16492,9 @@ function M.run(opts)
    elseif v=='LEFT' or v=='RIGHT' then return true end
    return
   end
-  if v=='LEFT' then cursor=(cursor-2)%#KEYS+1; cue('move'); return end
-  if v=='RIGHT' then cursor=cursor%#KEYS+1; cue('move'); return end
+  if v=='LEFT' then walked=true; cursor=(cursor-2)%#KEYS+1; cue('move'); return end
+  if v=='RIGHT' then walked=true; cursor=cursor%#KEYS+1; cue('move'); return end
+  if v=='CENTER' then walked=true end
   if v=='CENTER' then v=KEYS[cursor].value end
   if v=='ENTER' then submit()
   elseif v=='DEL' then if #typed>0 then typed=typed:sub(1,-2); cue('erase') end
@@ -16789,7 +16877,7 @@ local function tile(r) return (line(L.gridY+(r-1)*(L.th+L.rg)):gsub('[^%u]',''))
 local ok,err=pcall(function()
  send(); run(.2)
  check(has(1,'DAILY WORDLE #1'),'Title and number')
- check(has(19,'PRESS Q'),'Bar shows the lit key')
+ check(has(19,'DELETE') and has(19,'ENTER'),'Bar offers big DELETE and ENTER')
  -- Too short, then not a word: refused, the row stays.
  word('sto'); key(keys.enter); run(.1)
  check(has(18,'NOT ENOUGH LETTERS'),'Short guess refused'); check(sounded('bass:6'),'Refusal buzz')
@@ -16809,10 +16897,10 @@ local ok,err=pcall(function()
  eq(bg:sub(L.gridX,L.gridX),colors.toBlit(colors.gray),'C is a miss')
  eq(bg:sub(L.gridX+3*(L.tw+1),L.gridX+3*(L.tw+1)),colors.toBlit(colors.green),'N is a hit')
  -- The cabinet buttons: RIGHT moves along the keys, CENTER presses, then type the rest.
- key(keys.right); check(has(19,'PRESS W'),'RIGHT moves to W')
- key(keys.left); key(keys.left); check(has(19,'PRESS DEL'),'LEFT wraps to DEL')
+ -- (RIGHT, LEFT, LEFT wraps to DEL; 16 more back to S; CENTER types it.)
+ key(keys.right); key(keys.left); key(keys.left)
  for _=1,16 do key(keys.left) end
- check(has(19,'PRESS S'),'Back along the bottom row and up to S'); key(keys.up)
+ key(keys.up)
  word('tone'); key(keys.enter); run(3)
  eq(tile(2),'STONE','Solved on guess two')
  check(has(18,'MAGNIFICENT! SOLVED 2/6'),'Win message'); check(sounded('chime:24'),'Win jingle')

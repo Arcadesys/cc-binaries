@@ -38,7 +38,7 @@ local t=screen.new(51,19)
 buttons.draw(t,four)
 local function row(y) local s=''; for x=1,51 do s=s..t.char(x,y) end return s end
 check(row(18):find('HIT') and row(18):find('STAND') and row(18):find('DOUBLE') and row(18):find('SPLIT'),'Every label is written: '..row(18))
-check(row(19):find('%[4%]'),'Number key hints shown: '..row(19))
+check(not row(19):find('%['),'Touch screens first: no number key hints on the buttons: '..row(19))
 local bg=t.bg(1,17); for y=17,19 do for x=1,buttons.layout(51,19,four)[1].x2 do eq(t.bg(x,y),bg,'HIT is one solid block') end end
 check(t.bg(1,17)~=t.bg(51,17),'Neighbouring kinds of button differ in colour as well as words')
 t=screen.new(51,19); buttons.draw(t,gapped)

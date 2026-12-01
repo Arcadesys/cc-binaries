@@ -239,6 +239,14 @@ for _,size in ipairs({{39,19},{51,19},{82,40}}) do
   check(l.scene.y+l.scene.h-1<l.buttons[1].y,"scene above buttons")
 end
 check(ui.layout(30,12).small,"tiny screen")
+-- In play the 3D view is a move pad: middle goes, sides turn, bottom middle backs up.
+local pad=ui.layout(51,19,{phase="play",role="host",state={}})
+local zones={};for _,b in ipairs(pad.buttons) do if b.zone then zones[b.id]=b end end
+check(zones.fwd and zones.back and zones.left and zones.right,"move-pad zones")
+check(inp:event({"mouse_click",1,zones.fwd.x+1,zones.fwd.y+1},pad.buttons)=="held" and inp:mask()==W.FWD,"tapping the middle goes")
+inp:decay();inp:decay();inp:decay();inp:decay()
+check(inp:event({"mouse_click",1,zones.left.x,zones.left.y+2},pad.buttons)=="held" and inp:mask()==W.LEFT,"tapping the left side turns left")
+inp:decay();inp:decay()
 -- Render every phase into an offscreen window, and dump screens for review.
 local render=require("lib.render")
 local function dump(t,name)

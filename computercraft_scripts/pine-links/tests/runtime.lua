@@ -24,7 +24,7 @@ function M.run(mode,steps)
     if monitorName then
       local w,h=target.getSize()
       for _,b in ipairs(ui.layout(w,h,app.phase)) do
-        if b.id==action then
+        if b.id==action and not b.zone and not b.slider then
           -- Separate deliberate test swings from the input adapter's 300 ms
           -- double-tap guard. Ordinary controls need no artificial delay.
           local event={'monitor_touch',monitorName,b.x+math.floor(b.w/2),b.y+math.floor(b.h/2)}
@@ -32,6 +32,11 @@ function M.run(mode,steps)
           else os.queueEvent(table.unpack(event)) end
           return
         end
+      end
+      -- Step-by-step aim, power and fine are keyboard controls now; touch uses the
+      -- course and the power slider, which the display and input tests cover.
+      if keyNames[action] and (action:match('^aim_') or action:match('^power_') or action=='fine') then
+        os.queueEvent('key',assert(keys[keyNames[action]],action),false); return
       end
       error('No visible monitor control for '..action..' in '..app.phase)
     else
