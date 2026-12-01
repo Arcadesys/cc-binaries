@@ -354,9 +354,9 @@
    },
    {
     "dest": "/arcade/derby/cashier.lua",
-    "size": 7223,
+    "size": 8892,
     "src": "cc-arcade/derby/cashier.lua",
-    "sum": 4284067242
+    "sum": 2526988317
    },
    {
     "dest": "/arcade/derby/client.lua",
@@ -396,9 +396,9 @@
    },
    {
     "dest": "/arcade/derby/ledger.lua",
-    "size": 10134,
+    "size": 11190,
     "src": "cc-arcade/derby/ledger.lua",
-    "sum": 395968321
+    "sum": 3578752303
    },
    {
     "dest": "/arcade/derby/odds.lua",
@@ -417,6 +417,12 @@
     "size": 432,
     "src": "cc-arcade/derby/palette.lua",
     "sum": 783911058
+   },
+   {
+    "dest": "/arcade/derby/records.lua",
+    "size": 5164,
+    "src": "cc-arcade/derby/records.lua",
+    "sum": 3054552107
    },
    {
     "dest": "/arcade/derby/render.lua",
@@ -438,9 +444,9 @@
    },
    {
     "dest": "/arcade/derby/service.lua",
-    "size": 11392,
+    "size": 12662,
     "src": "cc-arcade/derby/service.lua",
-    "sum": 3544028231
+    "sum": 948455643
    },
    {
     "dest": "/arcade/derby/sfx.lua",
@@ -2156,9 +2162,9 @@
    },
    {
     "dest": "/arcade/derby/cashier.lua",
-    "size": 7223,
+    "size": 8892,
     "src": "cc-arcade/derby/cashier.lua",
-    "sum": 4284067242
+    "sum": 2526988317
    },
    {
     "dest": "/arcade/derby/client.lua",
@@ -2198,9 +2204,9 @@
    },
    {
     "dest": "/arcade/derby/ledger.lua",
-    "size": 10134,
+    "size": 11190,
     "src": "cc-arcade/derby/ledger.lua",
-    "sum": 395968321
+    "sum": 3578752303
    },
    {
     "dest": "/arcade/derby/odds.json",
@@ -2227,6 +2233,12 @@
     "sum": 783911058
    },
    {
+    "dest": "/arcade/derby/records.lua",
+    "size": 5164,
+    "src": "cc-arcade/derby/records.lua",
+    "sum": 3054552107
+   },
+   {
     "dest": "/arcade/derby/render.lua",
     "size": 12349,
     "src": "cc-arcade/derby/render.lua",
@@ -2246,9 +2258,9 @@
    },
    {
     "dest": "/arcade/derby/service.lua",
-    "size": 11392,
+    "size": 12662,
     "src": "cc-arcade/derby/service.lua",
-    "sum": 3544028231
+    "sum": 948455643
    },
    {
     "dest": "/arcade/derby/sfx.lua",
@@ -3135,5 +3147,5 @@
    "title": "ONE WALLPAPER"
   }
  },
- "version": "56a1bfaa3403"
+ "version": "4ceb2e911d35"
 }
