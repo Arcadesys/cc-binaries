@@ -17,7 +17,6 @@ jobs:
           mkdir -p /tmp/out /tmp/data/config /tmp/www && echo hi > /tmp/www/x.txt
           (cd /tmp/www && python3 -m http.server 8765 >/dev/null 2>&1 &)
           sleep 1
-          echo '{"http_blacklist":[]}' > /tmp/data/config/global.json
           cat > /tmp/out/p.lua <<'LUA'
           local out = {}
           local function log(...) local t={...} for i=1,#t do t[i]=tostring(t[i]) end out[#out+1]=table.concat(t," ") end
@@ -35,7 +34,8 @@ jobs:
           os.shutdown()
           LUA
           sed -i 's/^          //' /tmp/out/p.lua
-          echo "--- headless"; timeout 60 craftos --headless --directory /tmp/data --mount-rw /out=/tmp/out --script /tmp/out/p.lua >/dev/null; echo "exit $?"; cat /tmp/out/log.txt
-          rm -f /tmp/out/log.txt /tmp/data/computer/0/rebooted
-          echo "--- xvfb"; timeout 60 xvfb-run -a craftos --directory /tmp/data --mount-rw /out=/tmp/out --script /tmp/out/p.lua; echo "exit $?"; cat /tmp/out/log.txt
-          ls -R /tmp/data | head -30
+          run() { rm -rf /tmp/data/computer /tmp/out/log.txt; echo "--- $1"; shift; timeout 60 "$@" >/dev/null 2>/tmp/err.txt; echo "exit $?"; tail -3 /tmp/err.txt; cat /tmp/out/log.txt; ls /tmp/data/config; cat /tmp/data/config/global.json | head -60; }
+          run "headless no config" craftos --headless --directory /tmp/data --mount-rw /out=/tmp/out --script /tmp/out/p.lua
+          run "xvfb gui" xvfb-run -a craftos --directory /tmp/data --mount-rw /out=/tmp/out --script /tmp/out/p.lua
+          run "xvfb gui single" xvfb-run -a craftos --single --directory /tmp/data --mount-rw /out=/tmp/out --script /tmp/out/p.lua
+          run "raw" craftos --raw --directory /tmp/data --mount-rw /out=/tmp/out --script /tmp/out/p.lua
