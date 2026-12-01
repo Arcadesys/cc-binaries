@@ -448,7 +448,7 @@ return {
         local state = readJSON("/.install.json")
         T.eq(state.job, "kiosk", "kiosk now")
         T.ok(fs.exists("/arcade/race.lua"), "race installed")
-        T.ok(screenHas("list computer 1 as a station"), __screen.text())
+        T.ok(screenHas("PAIR WITH HOUSE BANK"), __screen.text())
     end, script = {
         function() assert(screenHas("CHANGE CASINO JOB"), __screen.text()) end,
         { "char", "3" },

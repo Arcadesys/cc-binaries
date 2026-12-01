@@ -61,11 +61,12 @@ local function run(args)
  local c=config.read()
  if not c then print('House is not configured. Free race demo: race'); print('Configure: house setup station <wired-modem> <host-id>'); return end
  if command=='host' then assert(c.role=='host','Configure this computer as the host'); return require('derby.server').run(c) end
+ if command=='pair' then return require('derby.pair').run(c) end
  local client=require('derby.client').new(c)
  if command=='display' then return M.display(client,ui.target(),false)
  elseif command=='cashier' then assert(c.role=='cashier','Configure this computer as cashier'); return require('derby.cashier').run(client,ui.target())
  elseif command=='station' then return require('derby.station').run(client,ui.target()) end
- error('Use: house host|display|station|cashier|setup|test or race --demo',0)
+ error('Use: house host|display|station|cashier|pair|setup|test or race --demo',0)
 end
 function M.run(args)
  local t=require('derby.ui').target()

@@ -605,12 +605,13 @@ local function installRole(index, src, roleKey, jobKey, saved)
             say("This computer was a house " .. tostring(was.role) .. ". Old settings: /house-config.json.old", colors.lightGray)
             saved = saved or {}
             saved.host = saved.host or was.host
-            if holder.house ~= "host" then
-                note = "On the house bank, list computer " .. os.getComputerID() .. " as a " .. holder.house .. "."
-            end
         end
-        local _, host = houseSetup(holder.house, saved)
+        local joined, host = houseSetup(holder.house, saved)
         state.host = host or state.host
+        local hc = readJSON("/house-config.json")
+        if joined and holder.house ~= "host" and not (hc and hc.stationKey) then
+            note = "Next: admin menu, PAIR WITH HOUSE BANK."
+        end
     end
     for _, q in ipairs(role.ask or {}) do askSetting(q) end
     if role.offerPin and not state.pin and not (saved and saved.role_key == roleKey) then
@@ -759,6 +760,12 @@ local function admin(state, fromBoot)
         }
         if state.role_key == "casino" then
             list[#list + 1] = { key = "job", title = "CHANGE CASINO JOB", line = "Cabinet, race wall, kiosk, cashier, bank", color = "lime" }
+            local hc = readJSON("/house-config.json")
+            if hc and hc.role and hc.role ~= "host" then
+                list[#list + 1] = { key = "pair", title = "PAIR WITH HOUSE BANK",
+                    line = hc.stationKey and "Paired. Pair again for a new key" or "Not paired: shows a code to type at the bank",
+                    color = hc.stationKey and "lightGray" or "orange" }
+            end
         end
         for n, q in ipairs(state.ask or {}) do
             local now = settings.get(q.setting)
@@ -793,6 +800,13 @@ local function admin(state, fromBoot)
             local q = state.ask[tonumber(pick:sub(4))]
             title(q.title or q.setting, colors.cyan)
             askSetting(q, true)
+            anyKey()
+        elseif pick == "pair" then
+            clear()
+            local old = shell.dir(); shell.setDir(ARCADE)
+            local ok, err = run("house", "pair")
+            shell.setDir(old)
+            if not ok then say("Pairing stopped: " .. tostring(err), colors.red) end
             anyKey()
         elseif pick == "auto" then
             state.auto = state.auto == false
