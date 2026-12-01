@@ -22,7 +22,7 @@ eq(scene.amount(1250000),'1.2M','Millions are short'); eq(scene.amount(-40),'-40
 eq(scene.pretty({name='minecraft:cobbled_deepslate'}),'COBBLED DEEPSLATE','Name from the item ID')
 eq(scene.pretty({name='x',label='Iron Ingot'}),'IRON INGOT','Display name wins')
 eq(scene.crates(1),1,'1 item is one crate'); eq(scene.crates(10),2,'10 items is two crates'); eq(scene.crates(999999),6,'A million is six crates'); eq(scene.crates(0),0,'None is no crate')
-eq(scene.colorName('minecraft:iron_ingot'),'lightGray','Iron looks like iron'); eq(scene.colorName('minecraft:diamond'),'cyan','Diamonds are cyan'); eq(scene.colorName('minecraft:redstone'),'red','Redstone is red, not stone grey')
+eq(scene.colorName('minecraft:iron_ingot'),'white','Iron glows white'); eq(scene.colorName('minecraft:oak_log'),'orange','Dull colours become neon'); eq(scene.colorName('minecraft:diamond'),'cyan','Diamonds are cyan'); eq(scene.colorName('minecraft:redstone'),'red','Redstone is red, not stone grey')
 eq(scene.colorName('mod:thing'),scene.colorName('mod:thing'),'Unknown items keep one colour')
 
 -- Disks fill in order and say when they're full.
@@ -37,6 +37,7 @@ local fake={isOnline=function() return true end,
 local s=vault.read(fake)
 eq(#s.items,2,'Duplicates merged'); eq(s.items[1].name,'a:y','Biggest first'); eq(s.items[2].count,8,'Duplicate counts added')
 eq(s.total,58,'Total items'); eq(s.fill,.25,'Fill from used and total')
+eq(vault.read({getItems=function() return {} end,getUsedItemStorage=function() return 30 end,getMaxItemStorage=function() return 120 end}).fill,.25,'ATM10 bridge: fill from getMaxItemStorage')
 local before=vault.read(fake); before.items[2].count=2
 vault.compare(s,before)
 eq(s.items[2].change,6,'Change since last reading')

@@ -2,6 +2,10 @@
 
 A 3D show of your Refined Storage network on an Advanced Monitor, drawn with Pine3D.
 
+It looks like the cyberspace city in *Hackers* (1995): a black void, a glowing blue grid
+for a floor, dark towers traced in neon edges, and a disk drive outlined in cyan. Dull
+item colours (grey, brown, dark blue) are swapped for bright ones so every tower glows.
+
 - **The disk drive** stands in the middle. Its 8 disks light up as the network fills:
   green while filling, yellow past three quarters, red when full. The bridge only reports
   the whole network's fill, so the disks show that total, filling in order. They are not
@@ -36,7 +40,8 @@ whenever the computer turns on. Afterwards, type `vault` (or `vault demo`) to st
   An ME Bridge works too.
 
 It reads the bridge every 5 seconds with `getItems` (or `listItems`), `isOnline`,
-`getUsedItemStorage` and `getTotalItemStorage`.
+`getUsedItemStorage` and `getTotalItemStorage` (on Advanced Peripherals 0.8, as in ATM10,
+the total is `getMaxItemStorage`, which it also reads).
 
 ## Tests
 

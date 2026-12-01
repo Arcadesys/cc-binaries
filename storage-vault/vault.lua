@@ -7,7 +7,7 @@
 -- Tap the monitor for the next camera shot. Press Q on the computer to stop.
 -- Needs an Advanced Monitor and Advanced Peripherals' RS Bridge (an ME Bridge works
 -- too). Only documented bridge methods are called: getItems or listItems, isOnline,
--- getUsedItemStorage and getTotalItemStorage.
+-- getUsedItemStorage and getTotalItemStorage (getMaxItemStorage on AP 0.8, as in ATM10).
 local scene=require('scene')
 local bigtext=require('bigtext')
 local M={}
@@ -37,7 +37,9 @@ function M.read(bridge)
   s.total=s.total+count
  end
  table.sort(s.items,function(a,b) if a.count~=b.count then return a.count>b.count end return a.name<b.name end)
- local used,cap=number(call(bridge,'getUsedItemStorage')),number(call(bridge,'getTotalItemStorage'))
+ -- Advanced Peripherals 0.8 (ATM10) calls the total getMaxItemStorage.
+ local used=number(call(bridge,'getUsedItemStorage'))
+ local cap=number(call(bridge,'getTotalItemStorage')) or number(call(bridge,'getMaxItemStorage'))
  if used and cap and cap>0 then s.fill=math.max(0,math.min(1,used/cap)) end
  return s
 end
@@ -142,7 +144,7 @@ function M.new(t,pine)
     if not cubes[n] then cubes[n]=frame:newObject(built.cube,0,0,0) end
     -- One small cube model per colour, made on first use.
     built.cubes=built.cubes or {}
-    if not built.cubes[c] then local m={}; scene.box(m,-.18,-.18,-.18,.36,.36,.36,c,colors.white); built.cubes[c]=m end
+    if not built.cubes[c] then local m={}; scene.box(m,-.18,-.18,-.18,.36,.36,.36,c,colors.white); scene.glow(m,1,colors.white); built.cubes[c]=m end
     cubes[n]:setModel(built.cubes[c]); cubes[n]:setPos(p[1],p[2],p[3])
     list[#list+1]=cubes[n]
    end
@@ -151,8 +153,9 @@ function M.new(t,pine)
   frame:drawObjects(list); frame:drawBuffer()
   term.redirect(previous)
   local right=v.fill and ('%d%% FULL '):format(math.floor(v.fill*100+.5)) or ''
-  bar(t,1,' STORAGE VAULT'..(v.demo and ' (DEMO)' or ''),colors.yellow,colors.blue)
-  t.setCursorPos(math.max(1,w-#right+1),1); t.setTextColor(colors.white); t.write(right)
+  -- Terminal-green title on black, like a 90s hacker's screen.
+  bar(t,1,' > STORAGE VAULT'..(v.demo and ' (DEMO)' or ''),colors.lime,colors.black)
+  t.setCursorPos(math.max(1,w-#right+1),1); t.setTextColor(colors.white); t.setBackgroundColor(colors.black); t.write(right)
   bar(t,L.cap1-1,'',colors.white,colors.black)
   local a,b=scene.caption(v.shot,v.state)
   caption(t,L.cap1,a,colors.white)

@@ -7,6 +7,9 @@
 -- about a million. When an item's count changes, little cubes fly between its tower and
 -- the drive: into the drive when you stored more, out when you took some.
 --
+-- The look is the cyberspace city from Hackers (1995): a black void, a glowing blue
+-- grid for a floor, dark towers traced in neon edges, and a drive that glows cyan.
+--
 -- A director cuts between shots like a sports broadcast: a slow orbit of the whole
 -- vault, a close-up of the drive, then close-ups of the items that changed most.
 local M={}
@@ -30,6 +33,12 @@ local function box(m,x,y,z,sx,sy,sz,c,top,side)
  quad(m,{x,y,z2},{x2,y,z2},{x2,y2,z2},{x,y2,z2},side or c,{0,0,1})
 end
 M.box=box
+-- Give every triangle from index `from` on a glowing edge colour (Pine3D draws a
+-- triangle's outlineColor around it).
+local function glow(m,from,edge)
+ for i=from,#m do m[i].outlineColor=edge end
+end
+M.glow=glow
 
 ---------------------------------------------------------------- items
 -- Colours for common items; anything else gets a steady colour from its name.
@@ -40,15 +49,18 @@ M.itemColors={
  netherrack='red',wool='white',bone='white',string='white',slime='lime',ender='green',
 }
 local SPARE={'orange','magenta','lightBlue','yellow','lime','pink','cyan','purple','red','green'}
+-- Dull colours swapped for bright ones, so every tower glows against the black.
+M.neon={gray='white',lightGray='white',black='white',brown='orange',blue='lightBlue',green='lime'}
+local function bright(name) return M.neon[name] or name end
 function M.colorName(id)
  id=tostring(id or '')
  local short=id:match(':(.+)$') or id
  -- Longest names first, so "redstone" wins over "stone".
  local names={}; for key in pairs(M.itemColors) do names[#names+1]=key end
  table.sort(names,function(a,b) if #a~=#b then return #a>#b end return a<b end)
- for _,key in ipairs(names) do if short:find(key,1,true) then return M.itemColors[key] end end
+ for _,key in ipairs(names) do if short:find(key,1,true) then return bright(M.itemColors[key]) end end
  local h=0; for i=1,#id do h=(h*31+id:byte(i))%997 end
- return SPARE[h%#SPARE+1]
+ return bright(SPARE[h%#SPARE+1])
 end
 -- "minecraft:cobbled_deepslate" -> "COBBLED DEEPSLATE"
 function M.pretty(item)
@@ -108,14 +120,15 @@ M.drive={x=-1,y=0,z=-1.6,sx=2,sy=4,sz=3.2}
 -- fill=0..1 or nil, online=bool}. C is the colours table (colors in CC).
 function M.build(s,C)
  local out={floor={},drive={},towers={},cube={}}
- -- Floor: big checker tiles.
+ -- Floor: a black plane traced with a blue grid that runs off into the dark.
  for i=-5,5 do for j=-5,5 do
-  local c=(i+j)%2==0 and C.gray or C.black
-  quad(out.floor,{i*2,0,j*2},{i*2+2,0,j*2},{i*2+2,0,j*2+2},{i*2,0,j*2+2},c,{0,1,0})
+  quad(out.floor,{i*2,0,j*2},{i*2+2,0,j*2},{i*2+2,0,j*2+2},{i*2,0,j*2+2},C.black,{0,1,0})
  end end
- -- The drive: a dark cabinet with a blue top and 8 disks on its front.
+ glow(out.floor,1,C.blue)
+ -- The drive: a black cabinet traced in cyan, with a glowing top and 8 disks on its front.
  local d=M.drive
- box(out.drive,d.x,d.y,d.z,d.sx,d.sy,d.sz,C.gray,C.blue,C.black)
+ box(out.drive,d.x,d.y,d.z,d.sx,d.sy,d.sz,C.black,C.cyan,C.black)
+ glow(out.drive,1,C.cyan)
  quad(out.drive,{d.x,d.sy+.01,d.z+.3},{d.x+d.sx,d.sy+.01,d.z+.3},{d.x+d.sx,d.sy+.01,d.z+d.sz-.3},{d.x,d.sy+.01,d.z+d.sz-.3},C.lightBlue,{0,1,0})
  for k=1,8 do
   local col=(k-1)%2; local row=math.floor((k-1)/2)
@@ -135,9 +148,11 @@ function M.build(s,C)
   local c=C[M.colorName(it.name)] or C.white
   local crates=M.crates(it.count)
   for i=1,crates do
-   -- Alternate a light lid on every crate so the count of crates reads.
-   box(m,-.45,(i-1)*M.crate,-.45,.9,M.crate-.08,.9,c,C.white,c)
+   -- Dark crates traced in the item's neon colour, each with a glowing lid, so the
+   -- count of crates still reads.
+   box(m,-.45,(i-1)*M.crate,-.45,.9,M.crate-.08,.9,C.gray,c,C.gray)
   end
+  glow(m,1,c)
   local x,z=M.towerSpot(k,n)
   out.towers[k]={model=m,x=x,z=z,height=crates*M.crate,item=it}
   out.spots[k]={x=x,z=z,height=crates*M.crate,name=it.name}
