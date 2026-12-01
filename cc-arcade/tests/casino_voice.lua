@@ -149,6 +149,15 @@ for _,game in ipairs({'pineslots/machine.lua','pinejack/game.lua','pinebox/game.
  for a,b in src:gmatch("'(%a+/%a+)' or '(%a+/%a+)'") do check(script:find('"'..a..'"',1,true) and script:find('"'..b..'"',1,true),game..' lines are scripted') ; n=n+1 end
  check(n>0,game..' uses the host')
 end
+-- Every host line a Pine prototype asks for is scripted.
+for _,game in ipairs({'ball','links','lanes','dungeon','face'}) do
+ local f=io.open('../computercraft_scripts/pine-'..game..'/lib/sound.lua')
+ if f then
+  local src=f:read('a'); f:close()
+  local block=src:match('local VOICE = (%b{})'); check(block,'pine-'..game..' has host lines')
+  for line in (block or ''):gmatch('"(%a+/%a+)"') do check(script:find('"'..line..'"',1,true),'pine-'..game..' line is scripted: '..line) end
+ end
+end
 
 -- Joining mid-race is quiet until something new happens.
 local said={}

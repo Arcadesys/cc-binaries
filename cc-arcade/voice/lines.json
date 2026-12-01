@@ -1,5 +1,5 @@
 {
-  "about": "The casino host's lines. Each line has five takes, voice/host/<name>.dfpwm and <name>-2 to <name>-5.dfpwm, made with tools/voice/crunch.py from an ElevenLabs take. Text in [brackets] is delivery direction for the voice model.",
+  "about": "The casino host's lines. Most lines have several takes (the casino lines five, the prototype lines up to four): voice/host/<name>.dfpwm, then <name>-2.dfpwm and up, made with tools/voice/crunch.py from an ElevenLabs take; casino/voicetakes.lua lists the count. Text in [brackets] is delivery direction for the voice model.",
   "voice": "Alex - Lively & Announcing voice (ElevenLabs voice_id dEc1rkm0ul0kDedEuETS), picked by Austen 2026-12-01",
   "model": "eleven_v4",
   "lines": {
@@ -22,6 +22,27 @@
     "jack/blackjack": "[shouting] BLACKJACK! Twenty-one, baby!",
     "jack/bust": "[laughs] Busted! Ouch! The house says thank you!",
     "box/shut": "[shouting] You SHUT THE BOX! Un-be-lievable!",
-    "host/welcome": "[shouting] Welcome to the PINE CASINO, high rollers! Hot cards! Fast cars! Ridiculous prizes! [laughs] Let's GO!"
+    "host/welcome": "[shouting] Welcome to the PINE CASINO, high rollers! Hot cards! Fast cars! Ridiculous prizes! [laughs] Let's GO!",
+    "ball/homerun": "[shouting] That ball is OUTTA HERE! Home run!",
+    "ball/strikeout": "[excited] Strike three! Grab some bench, slugger!",
+    "ball/final": "[shouting] That's the ballgame! What a finish!",
+    "links/start": "[excited] Welcome to Pine Links! Grab your putter, ace!",
+    "links/cheer": "[shouting] Sunk it! Now THAT'S how you golf!",
+    "links/finish": "[laughs] It's in! ...Eventually!",
+    "links/ob": "[laughs] Whoa! Out of bounds! Take a drop!",
+    "lanes/start": "[excited] Lace up those shoes! It's bowling time!",
+    "lanes/strike": "[shouting] STRIKE! Pins EVERYWHERE!",
+    "lanes/spare": "[excited] Picked up the spare! Clean!",
+    "lanes/gutter": "[laughs] Gutter ball! Ooh, that's gotta hurt!",
+    "lanes/final": "[shouting] Game over! What a night at the lanes!",
+    "dungeon/start": "[excited] Into the dungeon, hero! Watch your back!",
+    "dungeon/descend": "[excited] Deeper and DARKER! Keep moving!",
+    "dungeon/champion": "[shouting] The Warden FALLS! You're a LEGEND!",
+    "dungeon/win": "[shouting] You made it out alive! Treasure for everybody!",
+    "dungeon/lose": "[laughs] Ooh, you've been slain! Go again, hero!",
+    "face/start": "[shouting] Smileys, get ready! FIGHT!",
+    "face/tag": "[excited] TAGGED! Nice shot!",
+    "face/tagged": "[laughs] Ooh, you got tagged!",
+    "face/win": "[shouting] Ten tags! You WIN!"
   }
 }

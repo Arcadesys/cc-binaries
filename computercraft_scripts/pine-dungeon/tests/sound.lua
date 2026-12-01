@@ -71,4 +71,37 @@ loot:action("forward"); assert(heardCue(loot, "coin"), "no coin sound")
 local dead = scene(2, 2, "north", {zombie(3, 2)})
 dead.state.player.hp = 1
 dead:action("wait"); assert(dead.state.phase == "lost" and heardCue(dead, "lose"), "no defeat sound")
+
+-- Minecraft's own sounds and the casino host ride along with the notes.
+for name, list in pairs(Sound.samples) do
+  assert(Sound.cues[name], "sample for unknown cue " .. name)
+  for _, s in ipairs(list) do
+    assert(s[1] >= 0 and s[2]:match("^[a-z_]+%.[a-z_%.]+$") and s[3] > 0 and s[4] >= 0.5 and s[4] <= 2, "bad sample in " .. name)
+  end
+end
+do
+  local said, sounds, ticks, events = {}, {}, 0, 0
+  local host = {preload = function() end, say = function(_, line) said[#said + 1] = line end,
+    tick = function() ticks = ticks + 1 end, event = function() events = events + 1 end}
+  local speaker = {playNote = function() return true end, playSound = function(id) sounds[#sounds + 1] = id; return true end}
+  local s = Sound.new({speaker = speaker, host = host})
+  for cue, line in pairs(Sound.voice) do
+    assert(Sound.cues[cue], "voice for unknown cue " .. cue)
+    s:play(cue); assert(said[#said] == line, "host should say " .. line)
+  end
+  for cue in pairs(Sound.samples) do s:play(cue) end
+  s:tick(math.huge)
+  assert(ticks > 0 and #s.samples == 0 and #sounds > 0, "samples and host ticked")
+  s:event("speaker_audio_empty"); assert(events == 1, "events reach the host")
+  -- An older speaker with no playSound still plays the notes.
+  local old = Sound.new({speaker = {playNote = function() return true end}, host = host})
+  for cue in pairs(Sound.samples) do old:play(cue) end
+  old:tick(math.huge); assert(#old.samples == 0)
+  -- A host that throws never reaches the game.
+  local bad = function() error("host broke") end
+  local rough = Sound.new({speaker = speaker, host = {say = bad, tick = bad, event = bad, preload = bad}})
+  for cue in pairs(Sound.voice) do rough:play(cue) end
+  rough:tick(math.huge); rough:event("x")
+end
+
 return true
