@@ -1,6 +1,8 @@
 local M={}
 -- The race wall. With demo, it runs practice races on its own (no host, no money).
 function M.display(client,t,demo,verify)
+ -- The race wall uses the finest text scale: an 8 x 6 wall is then 164 x 81.
+ if t.setTextScale then t.setTextScale(.5) end
  local sim=require('derby.sim'); local render=require('derby.render').new(t)
  local house=require('derby.house')
  local snapshot={phase='CONNECTING',positions=house.zeros(),lanes=house.grid(),order={}}
@@ -39,7 +41,7 @@ local function run(args)
  local config=require('derby.config'); local ui=require('derby.ui')
  settings.load('/derby-settings')
  local command=args[1] or 'station'
- if command=='--demo' or command=='demo' or (command=='station' and not config.read() and arcadeos and arcadeos.freeplay()) then return M.display(nil,ui.target(),true,args[2]=='--verify') end
+ if command=='--demo' or command=='demo' or (command=='station' and not config.read()) then return M.display(nil,ui.target(),true,args[2]=='--verify') end
  if command=='setup' then return config.setup(args[2],args[3],args[4]) end
  if command=='test' then
   -- Test mode: every game uses a pretend house card. house test on [credits] | off
@@ -53,7 +55,7 @@ local function run(args)
   error('Use: house test on [credits] | house test off',0)
  end
  local c=config.read()
- if not c then print('House is not configured. Exhibition: race --demo'); print('Configure: house setup station <wired-modem> <host-id>'); return end
+ if not c then print('House is not configured. Free race demo: race'); print('Configure: house setup station <wired-modem> <host-id>'); return end
  if command=='host' then assert(c.role=='host','Configure this computer as the host'); return require('derby.server').run(c) end
  local client=require('derby.client').new(c)
  if command=='display' then return M.display(client,ui.target(),false)
