@@ -1,4 +1,4 @@
--- Race-day sound: countdown, start, hoofbeats, finishers, result and betting feedback.
+-- Race-day sound: countdown, start, engines, finishers, result and betting feedback.
 local sfx=require('derby.sfx')
 local passed=0
 local function check(v,msg) assert(v,msg); passed=passed+1 end
@@ -15,9 +15,9 @@ local INSTRUMENTS={harp=1,basedrum=1,snare=1,hat=1,bass=1,flute=1,bell=1,guitar=
 local r=recorder(); local s=sfx.new(r)
 s:hear({phase='RUNNING',order={},positions={0,0,0}},0)
 check(r:count('bell')==0 and r:count('snare')==0,'Mid-race join is quiet')
-check(r:count('basedrum')==1,'A race already underway still gallops')
+check(r:count('didgeridoo')==1,'A race already underway still has engines')
 
--- A full race: countdown ticks, the gun, hoofbeats, three finishers, the fanfare.
+-- A full race: countdown ticks, the gun, engines, three finishers, the fanfare.
 r=recorder(); s=sfx.new(r)
 local t=0
 for seconds=5,1,-1 do
@@ -27,9 +27,21 @@ check(r:count('hat')==2 and r:count('pling')==3,'One tick per second, rising for
 local before=#r.notes
 s:hear({phase='RUNNING',order={}},t)
 check(r:count('snare')==1 and r:count('bell')==4,'Start gun')
+local revs=r:count('didgeridoo')
+check(revs>=6,'Engines rev off the line')
+-- Engines drone through the race, higher when the field is going faster.
+local function drone(rate)
+ local q=recorder(); local e=sfx.new(q); local at,pos=0,0
+ e:hear({phase='RUNNING',order={},positions={0,0,0,0}},at)
+ for _=1,40 do at=at+100; pos=pos+rate/440; e:hear({phase='RUNNING',order={},positions={pos,pos,pos,pos}},at) end
+ local n,sum=0,0
+ for _,x in ipairs(q.notes) do if x.i=='didgeridoo' and x.at>800 then n=n+1; sum=sum+x.p end end
+ return n,sum/math.max(1,n)
+end
+local slowN,slowP=drone(.6); local fastN,fastP=drone(1.3)
+check(slowN>=20 and slowN<=30,'An engine note about every 140 ms, got '..slowN)
+check(fastP>slowP+3,'Engines sound higher when the cars go faster ('..slowP..' vs '..fastP..')')
 for k=1,10 do t=t+100; s:hear({phase='RUNNING',order={}},t) end
-local beats=r:count('basedrum')-1
-check(beats>=2 and beats<=3,'Hoofbeats gallop about every 450 ms, got '..beats)
 t=t+100; s:hear({phase='RUNNING',order={2}},t); s:hear({phase='RUNNING',order={2}},t+10)
 check(r:count('bell',24)==2,'First finisher rings once (plus the gun) ')
 t=t+100; s:hear({phase='RUNNING',order={2,1}},t); s:hear({phase='RUNNING',order={2,1,3}},t+10)
