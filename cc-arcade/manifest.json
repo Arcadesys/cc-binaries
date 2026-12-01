@@ -43,11 +43,11 @@
     },
     {
      "path": "derby/config.lua",
-     "size": 1869
+     "size": 1866
     },
     {
      "path": "derby/currency.lua",
-     "size": 8924
+     "size": 9615
     },
     {
      "path": "derby/palette.lua",
@@ -146,11 +146,11 @@
     },
     {
      "path": "derby/config.lua",
-     "size": 1869
+     "size": 1866
     },
     {
      "path": "derby/currency.lua",
-     "size": 8924
+     "size": 9615
     },
     {
      "path": "derby/palette.lua",
@@ -228,6 +228,10 @@
      "size": 1708
     },
     {
+     "path": "casino/limits.lua",
+     "size": 1546
+    },
+    {
      "path": "casino/mesh.lua",
      "size": 1551
     },
@@ -257,11 +261,11 @@
     },
     {
      "path": "derby/config.lua",
-     "size": 1869
+     "size": 1866
     },
     {
      "path": "derby/currency.lua",
-     "size": 8924
+     "size": 9615
     },
     {
      "path": "derby/palette.lua",
@@ -309,7 +313,7 @@
     },
     {
      "path": "pinejack/game.lua",
-     "size": 14575
+     "size": 14681
     },
     {
      "path": "pinejack/render.lua",
@@ -337,6 +341,10 @@
     {
      "path": "casino/font.lua",
      "size": 1708
+    },
+    {
+     "path": "casino/limits.lua",
+     "size": 1546
     },
     {
      "path": "casino/mesh.lua",
@@ -368,11 +376,11 @@
     },
     {
      "path": "derby/config.lua",
-     "size": 1869
+     "size": 1866
     },
     {
      "path": "derby/currency.lua",
-     "size": 8924
+     "size": 9615
     },
     {
      "path": "derby/palette.lua",
@@ -428,7 +436,7 @@
     },
     {
      "path": "pinebox/game.lua",
-     "size": 16984
+     "size": 17090
     },
     {
      "path": "pinebox/render.lua",
@@ -467,7 +475,7 @@
     },
     {
      "path": "derby/cage.lua",
-     "size": 8163
+     "size": 8177
     },
     {
      "path": "derby/card.lua",
@@ -475,7 +483,7 @@
     },
     {
      "path": "derby/cashier.lua",
-     "size": 7077
+     "size": 7223
     },
     {
      "path": "derby/client.lua",
@@ -483,11 +491,11 @@
     },
     {
      "path": "derby/config.lua",
-     "size": 1869
+     "size": 1866
     },
     {
      "path": "derby/currency.lua",
-     "size": 8924
+     "size": 9615
     },
     {
      "path": "derby/house.lua",
@@ -523,7 +531,7 @@
     },
     {
      "path": "derby/server.lua",
-     "size": 2680
+     "size": 3217
     },
     {
      "path": "derby/service.lua",
@@ -543,7 +551,7 @@
     },
     {
      "path": "derby/station.lua",
-     "size": 4131
+     "size": 4108
     },
     {
      "path": "derby/store.lua",
@@ -582,12 +590,32 @@
    "description": "The server's Minecraft word of the day in six guesses",
    "files": [
     {
+     "path": "casino/coin.lua",
+     "size": 3682
+    },
+    {
      "path": "casino/sound.lua",
      "size": 564
     },
     {
+     "path": "credits.lua",
+     "size": 8592
+    },
+    {
      "path": "derby/card.lua",
      "size": 2380
+    },
+    {
+     "path": "derby/client.lua",
+     "size": 2240
+    },
+    {
+     "path": "derby/config.lua",
+     "size": 1866
+    },
+    {
+     "path": "derby/currency.lua",
+     "size": 9615
     },
     {
      "path": "derby/palette.lua",
@@ -596,6 +624,10 @@
     {
      "path": "derby/sha256.lua",
      "size": 3243
+    },
+    {
+     "path": "derby/store.lua",
+     "size": 4531
     },
     {
      "path": "derby/ui.lua",
@@ -611,11 +643,11 @@
     },
     {
      "path": "wordle.lua",
-     "size": 643
+     "size": 851
     },
     {
      "path": "wordle/app.lua",
-     "size": 10639
+     "size": 10822
     },
     {
      "path": "wordle/guesses.lua",
@@ -677,7 +709,7 @@
     },
     {
      "path": "derby/cage.lua",
-     "size": 8163
+     "size": 8177
     },
     {
      "path": "derby/card.lua",
@@ -685,7 +717,7 @@
     },
     {
      "path": "derby/cashier.lua",
-     "size": 7077
+     "size": 7223
     },
     {
      "path": "derby/client.lua",
@@ -693,11 +725,11 @@
     },
     {
      "path": "derby/config.lua",
-     "size": 1869
+     "size": 1866
     },
     {
      "path": "derby/currency.lua",
-     "size": 8924
+     "size": 9615
     },
     {
      "path": "derby/house.lua",
@@ -729,7 +761,7 @@
     },
     {
      "path": "derby/server.lua",
-     "size": 2680
+     "size": 3217
     },
     {
      "path": "derby/service.lua",
@@ -749,7 +781,7 @@
     },
     {
      "path": "derby/station.lua",
-     "size": 4131
+     "size": 4108
     },
     {
      "path": "derby/store.lua",
@@ -798,6 +830,46 @@
    "description": "Baseball against the CPU or a two-player duel",
    "files": [
     {
+     "path": "casino/coin.lua",
+     "size": 3682
+    },
+    {
+     "path": "credits.lua",
+     "size": 8592
+    },
+    {
+     "path": "derby/card.lua",
+     "size": 2380
+    },
+    {
+     "path": "derby/client.lua",
+     "size": 2240
+    },
+    {
+     "path": "derby/config.lua",
+     "size": 1866
+    },
+    {
+     "path": "derby/currency.lua",
+     "size": 9615
+    },
+    {
+     "path": "derby/palette.lua",
+     "size": 432
+    },
+    {
+     "path": "derby/sha256.lua",
+     "size": 3243
+    },
+    {
+     "path": "derby/store.lua",
+     "size": 4531
+    },
+    {
+     "path": "derby/ui.lua",
+     "size": 1686
+    },
+    {
      "path": "derby/vendor/LICENSE",
      "size": 1062
     },
@@ -815,12 +887,12 @@
     },
     {
      "path": "pine-ball/ball.lua",
-     "size": 1446,
+     "size": 1865,
      "src": "computercraft_scripts/pine-ball/ball.lua"
     },
     {
      "path": "pine-ball/lib/app.lua",
-     "size": 20952,
+     "size": 21382,
      "src": "computercraft_scripts/pine-ball/lib/app.lua"
     },
     {
@@ -876,6 +948,46 @@
    "description": "Mini golf: a par 3 with a swing meter",
    "files": [
     {
+     "path": "casino/coin.lua",
+     "size": 3682
+    },
+    {
+     "path": "credits.lua",
+     "size": 8592
+    },
+    {
+     "path": "derby/card.lua",
+     "size": 2380
+    },
+    {
+     "path": "derby/client.lua",
+     "size": 2240
+    },
+    {
+     "path": "derby/config.lua",
+     "size": 1866
+    },
+    {
+     "path": "derby/currency.lua",
+     "size": 9615
+    },
+    {
+     "path": "derby/palette.lua",
+     "size": 432
+    },
+    {
+     "path": "derby/sha256.lua",
+     "size": 3243
+    },
+    {
+     "path": "derby/store.lua",
+     "size": 4531
+    },
+    {
+     "path": "derby/ui.lua",
+     "size": 1686
+    },
+    {
      "path": "derby/vendor/LICENSE",
      "size": 1062
     },
@@ -893,12 +1005,12 @@
     },
     {
      "path": "pine-links/golf.lua",
-     "size": 1209,
+     "size": 1629,
      "src": "computercraft_scripts/pine-links/golf.lua"
     },
     {
      "path": "pine-links/lib/app.lua",
-     "size": 12245,
+     "size": 12675,
      "src": "computercraft_scripts/pine-links/lib/app.lua"
     },
     {
@@ -954,6 +1066,46 @@
    "description": "Ten-frame bowling for one to four players",
    "files": [
     {
+     "path": "casino/coin.lua",
+     "size": 3682
+    },
+    {
+     "path": "credits.lua",
+     "size": 8592
+    },
+    {
+     "path": "derby/card.lua",
+     "size": 2380
+    },
+    {
+     "path": "derby/client.lua",
+     "size": 2240
+    },
+    {
+     "path": "derby/config.lua",
+     "size": 1866
+    },
+    {
+     "path": "derby/currency.lua",
+     "size": 9615
+    },
+    {
+     "path": "derby/palette.lua",
+     "size": 432
+    },
+    {
+     "path": "derby/sha256.lua",
+     "size": 3243
+    },
+    {
+     "path": "derby/store.lua",
+     "size": 4531
+    },
+    {
+     "path": "derby/ui.lua",
+     "size": 1686
+    },
+    {
      "path": "derby/vendor/LICENSE",
      "size": 1062
     },
@@ -971,7 +1123,7 @@
     },
     {
      "path": "pine-lanes/bowl.lua",
-     "size": 1556,
+     "size": 1976,
      "src": "computercraft_scripts/pine-lanes/bowl.lua"
     },
     {
@@ -981,7 +1133,7 @@
     },
     {
      "path": "pine-lanes/lib/app.lua",
-     "size": 13581,
+     "size": 14054,
      "src": "computercraft_scripts/pine-lanes/lib/app.lua"
     },
     {
@@ -1042,6 +1194,46 @@
    "description": "First-person dungeon crawler with a map",
    "files": [
     {
+     "path": "casino/coin.lua",
+     "size": 3682
+    },
+    {
+     "path": "credits.lua",
+     "size": 8592
+    },
+    {
+     "path": "derby/card.lua",
+     "size": 2380
+    },
+    {
+     "path": "derby/client.lua",
+     "size": 2240
+    },
+    {
+     "path": "derby/config.lua",
+     "size": 1866
+    },
+    {
+     "path": "derby/currency.lua",
+     "size": 9615
+    },
+    {
+     "path": "derby/palette.lua",
+     "size": 432
+    },
+    {
+     "path": "derby/sha256.lua",
+     "size": 3243
+    },
+    {
+     "path": "derby/store.lua",
+     "size": 4531
+    },
+    {
+     "path": "derby/ui.lua",
+     "size": 1686
+    },
+    {
      "path": "derby/vendor/LICENSE",
      "size": 1062
     },
@@ -1059,12 +1251,12 @@
     },
     {
      "path": "pine-dungeon/dungeon.lua",
-     "size": 1206,
+     "size": 1811,
      "src": "computercraft_scripts/pine-dungeon/dungeon.lua"
     },
     {
      "path": "pine-dungeon/lib/app.lua",
-     "size": 6090,
+     "size": 6559,
      "src": "computercraft_scripts/pine-dungeon/lib/app.lua"
     },
     {
@@ -1100,6 +1292,46 @@
    "description": "Faceball-style Smiley tag for four players over rednet",
    "files": [
     {
+     "path": "casino/coin.lua",
+     "size": 3682
+    },
+    {
+     "path": "credits.lua",
+     "size": 8592
+    },
+    {
+     "path": "derby/card.lua",
+     "size": 2380
+    },
+    {
+     "path": "derby/client.lua",
+     "size": 2240
+    },
+    {
+     "path": "derby/config.lua",
+     "size": 1866
+    },
+    {
+     "path": "derby/currency.lua",
+     "size": 9615
+    },
+    {
+     "path": "derby/palette.lua",
+     "size": 432
+    },
+    {
+     "path": "derby/sha256.lua",
+     "size": 3243
+    },
+    {
+     "path": "derby/store.lua",
+     "size": 4531
+    },
+    {
+     "path": "derby/ui.lua",
+     "size": 1686
+    },
+    {
      "path": "derby/vendor/LICENSE",
      "size": 1062
     },
@@ -1117,12 +1349,12 @@
     },
     {
      "path": "pine-face/face.lua",
-     "size": 1551,
+     "size": 2232,
      "src": "computercraft_scripts/pine-face/face.lua"
     },
     {
      "path": "pine-face/lib/app.lua",
-     "size": 7217,
+     "size": 7818,
      "src": "computercraft_scripts/pine-face/lib/app.lua"
     },
     {

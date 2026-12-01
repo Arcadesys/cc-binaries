@@ -152,8 +152,8 @@ function M.new(t)
    objects[#objects+1]=pileObj
   end
   f:drawObjects(objects); f:drawBuffer()
-  line(t,1,' '..(v.title or 'DIAMOND CASHIER'),colors.white,colors.blue)
-  local right='1 DIAMOND = 1 CREDIT '
+  line(t,1,' '..(v.title or 'HOUSE CASHIER'),colors.white,colors.blue)
+  local right=(v.rate or '1 DIAMOND = 1 CREDIT')..' '
   t.setCursorPos(math.max(1,w-#right+1),1); t.setTextColor(colors.yellow); t.setBackgroundColor(colors.blue); t.write(right)
   line(t,h-5,' '..(v.info or ''),colors.white,colors.gray)
   line(t,h-4,' '..(v.prompt or ''),colors.yellow,colors.black)

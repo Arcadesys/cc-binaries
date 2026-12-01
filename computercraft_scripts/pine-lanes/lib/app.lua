@@ -25,6 +25,15 @@ function App:cue(name,offsetMs) self.sound:play(name,offsetMs) end
 function App:emit(kind,data)
   if self.options.record then self.options.record(kind,data,self) end
 end
+-- One credit per new game on a house station (options.coin, set by the entry script).
+-- A game paid for at launch (options.prepaid) skips its first charge.
+function App:payToPlay()
+  if self.prepaid then self.prepaid=false; return true end
+  if not self.options.coin then return true end
+  local ok,message=self.options.coin()
+  if message then self.message=message end
+  return ok
+end
 function App:resetMatch(count)
   self.playerCount=count; self.match=assert(rules.new(count))
   self.playerSettings={}; self.playerMascots={}; for i=1,count do self.playerSettings[i]=settings(); self.playerMascots[i]=(i-1)%#mascots.list+1 end
@@ -110,6 +119,7 @@ function App:action(action)
   end
   if action=='start' and (self.phase=='HELP' or self.phase=='PAUSED') then self:resume(); return end
   if action=='restart' and (self.phase=='PAUSED' or self.phase=='HELP' or self.phase=='FINAL') then
+    if not self:payToPlay() then return end
     self:resetMatch(self.playerCount); self.phase='AIM'; self.message='New match. Player 1 bowls.'; self:cue('start'); self:emit('restart'); return
   end
   if self.phase=='HELP' or self.phase=='PAUSED' then return end
@@ -121,7 +131,7 @@ function App:action(action)
   if self.phase=='SETUP' then
     if action=='players_up' or action=='adjust_up' then self:resetMatch(math.min(4,self.playerCount+1)); self:cue('tick')
     elseif action=='players_down' or action=='adjust_down' then self:resetMatch(math.max(1,self.playerCount-1)); self:cue('tick')
-    elseif action=='start' then self.phase='MASCOTS'; self.mascotPlayer=1; self.message='Player 1: choose a mascot.' end
+    elseif action=='start' then if not self:payToPlay() then return end; self.phase='MASCOTS'; self.mascotPlayer=1; self.message='Player 1: choose a mascot.' end
     return
   end
   if self.phase=='MASCOTS' then

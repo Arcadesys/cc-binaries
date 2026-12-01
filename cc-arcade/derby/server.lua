@@ -8,7 +8,15 @@ local M={}
 function M.run(c)
  config.network(c)
  local initial=house.new(require('derby.odds')); initial.paused=true
+ local fresh=not fs.exists('/house-bank/state.0') and not fs.exists('/house-bank/state.1')
  local db=store.open('/house-bank/state',initial)
+ -- A brand-new bank starts on the configured currency (iron for the casino). An
+ -- existing bank keeps its saved state; apply a new policy to it with M.
+ if fresh and c.currency then
+  local bank=c.bank and peripheral.wrap(c.bank)
+  local ok,stock=pcall(function() return require('derby.inventory').stock(assert(bank,'Bank unavailable'),c.currency) end)
+  if ok then db:changeCurrency(ledger.changeCurrency(db:get(),c.currency,stock)) end
+ end
  local host=service.new(db,c,peripheral.wrap)
  local t=term.current(); local message='P: start after live acceptance. F: recognise funded bank.'
  local function draw()

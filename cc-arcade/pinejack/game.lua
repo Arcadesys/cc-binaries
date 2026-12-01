@@ -53,6 +53,8 @@ function M.run(opts)
  local view=renderer.new(t)
  local act=actors(clock)
  local betIndex=1
+ -- Bet steps inside the casino's limits (casino/limits.lua).
+ local bets=require('casino.limits').filter(rules.bets)
  local newShoe=opts.newShoe or function() return rules.newShoe(random) end
  local shoe=newShoe()
  local hands,dealer,active={},{},0
@@ -60,7 +62,7 @@ function M.run(opts)
  local request -- what the script is waiting for: {wait=time} or {ask=options}
  local results -- per-hand outcome labels after settlement
  local function say(text,hi) message=text; highlight=hi or false end
- local function bet() return rules.bets[betIndex] end
+ local function bet() return bets[betIndex] end
  local function balance() local s=wallet:session(); return s and s.balance end
  local function wait(s) coroutine.yield({wait=clock()+s}) end
  local function ask(options,card) return coroutine.yield({ask=options,card=card}) end
@@ -232,7 +234,7 @@ function M.run(opts)
    else options={}; if #hands==0 then say(wallet.problem and wallet.problem:upper() or 'INSERT YOUR HOUSE CARD TO PLAY') end end
    if s and #hands==0 then say(('%s: CHOOSE A BET, THEN DEAL'):format(s.name:upper())) end
    local a=ask(options,true)
-   if a=='bet' then betIndex=betIndex%#rules.bets+1; say(('BET %d'):format(bet())); sound:play(clock(),'pling',.6,6+betIndex*3)
+   if a=='bet' then betIndex=betIndex%#bets+1; say(('BET %d'):format(bet())); sound:play(clock(),'pling',.6,6+betIndex*3)
    elseif a=='cash' then
     if #hands>0 then sweep() end
     if wallet.mode=='live' then
