@@ -51,6 +51,7 @@ function M.run(opts)
  local random=opts.random or math.random
  local button=opts.button or function(e,p) if e=='redstone' then return require('input').getButton(e,p) end end
  local sound=opts.sound or sounds()
+ local host=opts.voice or require('casino.voice').host()
  local view=renderer.new(t)
  local act=actors(clock)
  local betIndex=1
@@ -220,6 +221,10 @@ function M.run(opts)
   say(table.concat(summary,' / ')..(net>0 and ('  +'..net) or net<0 and ('  '..net) or '  EVEN'),net>0)
   if net>0 then for n,p in ipairs({12,16,19,24}) do sound:play(clock()+.4+n*.1,'bell',1,p) end
   elseif net<0 then sound:play(clock()+.3,'bass',1,6) end
+  local blackjack,busts=false,0
+  for h,label in ipairs(results) do if label=='BLACKJACK' then blackjack=true end; if label=='BUST' then busts=busts+1 end end
+  if net>0 then host:say(blackjack and 'jack/blackjack' or 'host/win',{now=true})
+  elseif net<0 then host:say(busts==#hands and 'jack/bust' or 'host/lose',{now=true}) end
   wait(.6)
  end
  local function script()
@@ -267,7 +272,7 @@ function M.run(opts)
    nextCard=now+1
    if wallet:refresh() and request and request.card then resume('card') end
   end
-  sound:tick(now)
+  sound:tick(now); host:tick()
  end
  local function draw(now)
   local hide=dealer.hidden
@@ -287,6 +292,7 @@ function M.run(opts)
  local timer=os.startTimer(0)
  while true do
   local e,a,b,c=os.pullEvent()
+  host:event(e,a,b)
   local forwarding=request and request.event
   if forwarding and (not request.filter or request.filter==e) then resume(e,a,b,c) end
   if e=='timer' and a==timer then

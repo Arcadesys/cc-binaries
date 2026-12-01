@@ -157,7 +157,7 @@ function App.run(options)
     local dirty=false
     local timer=os.startTimer(.05)
     while app.running do
-      local event={os.pullEventRaw()}
+      local event={os.pullEventRaw()}; if app.sound.event then app.sound:event(table.unpack(event)) end
       if event[1]=="terminate" then app.running=false
       elseif event[1]=="peripheral_detach" and event[2]==monitorName then
         target=original;monitorName=nil;app.monitorName=nil;rebuild();dirty=true

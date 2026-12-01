@@ -2164,6 +2164,243 @@ end
 return M
 ]])
 
+writeFile('casino/voice.lua', [=[
+-- The casino host: one voice for every program. Clips are short, crunchy DFPWM files
+-- (6,000 bytes a second). They are not in the installer: each computer fetches a clip
+-- over HTTP the first time it needs it and keeps it on disk if there is room.
+--
+--   local host=require('casino.voice').new()
+--   host:preload({'race/go','race/final'})   -- optional: fetch early
+--   host:say('race/go')                       -- queue a line (never sleeps)
+--   host:event(os.pullEvent())                -- pass every event through
+--   host:tick()                               -- call once per frame
+--
+-- Most lines have several takes (race/go.dfpwm, race/go-2.dfpwm, ...); casino/voicetakes.lua
+-- says how many. Each time a line is said the host picks a take at random, never the same
+-- one twice in a row, and fetches the next pick early so it is ready.
+--
+-- Turn the host off on one computer: set casino.voice false (settings.set + save).
+-- Serve clips from somewhere else: set casino.voice_url to a folder URL ending in /.
+local M={}
+M.base='https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/cc-arcade/voice/host/'
+M.dir='/.voice'
+M.CHUNK=6000      -- bytes decoded per speaker buffer: one second of audio
+M.WAIT=4000       -- ms a line may wait for its download before it is dropped
+M.QUEUE=2         -- lines waiting behind the one playing; older chatter is dropped
+M.KEEP=96*1024    -- leave this much disk free when caching clips
+
+local function clock() return os.epoch('utc') end
+local okTakes,TAKES=pcall(require,'casino.voicetakes')
+if not okTakes or type(TAKES)~='table' then TAKES={} end
+local function setting(name,default)
+ if settings and settings.get then local v=settings.get(name); if v~=nil then return v end end
+ return default
+end
+
+function M.new(opts)
+ opts=opts or {}
+ local self={
+  base=opts.base or setting('casino.voice_url',M.base), dir=opts.dir or M.dir,
+  volume=opts.volume or 1, clock=opts.clock or clock,
+  clips={}, pending={}, queue={}, current=nil, said={},
+  takes=opts.takes or TAKES, random=opts.random or math.random, last={}, nexts={},
+ }
+ self.speakers=opts.speakers or (peripheral and peripheral.find and {peripheral.find('speaker')}) or {}
+ self.http=opts.http or http
+ local ok,dfpwm=pcall(require,'cc.audio.dfpwm')
+ self.dfpwm=opts.dfpwm or (ok and dfpwm or nil)
+ self.on=opts.on
+ if self.on==nil then self.on=setting('casino.voice',true)~=false end
+ if #self.speakers==0 or not self.dfpwm then self.on=false end
+
+ local function path(name) return fs.combine(self.dir,name..'.dfpwm') end
+
+ -- Start fetching a clip unless it is already here, on disk, or on its way.
+ function self:load(name)
+  if not self.on or self.clips[name]~=nil then return end
+  local p=path(name)
+  if fs.exists(p) then
+   local f=fs.open(p,'rb'); if f then self.clips[name]=f.readAll(); f.close(); return end
+  end
+  local url=self.base..name..'.dfpwm'
+  for _,n in pairs(self.pending) do if n==name then return end end
+  if not self.http then self.clips[name]=false; return end
+  self.pending[url]=name
+  local ok=pcall(self.http.request,{url=url,binary=true})
+  if not ok then self.pending[url]=nil; self.clips[name]=false end
+ end
+ -- Pick a take of a line: its file name, e.g. 'race/go' or 'race/go-3'.
+ local function pick(name)
+  local n=tonumber(self.takes[name]) or 1
+  if n<=1 then return name end
+  local k=self.random(n)
+  if k==self.last[name] then k=k%n+1 end
+  self.last[name]=k
+  return k==1 and name or name..'-'..k
+ end
+ -- Have the next take of a line on its way before anyone asks for it.
+ local function ready(name)
+  if not self.nexts[name] then self.nexts[name]=pick(name) end
+  self:load(self.nexts[name])
+ end
+ function self:preload(names) if not self.on then return end; for _,n in ipairs(names) do ready(n) end end
+
+ local function keep(name,data)
+  self.clips[name]=data
+  local p=path(name)
+  local ok,free=pcall(fs.getFreeSpace,'/')
+  if ok and free and free>#data+M.KEEP then
+   pcall(fs.makeDir,fs.getDir(p))
+   local f=fs.open(p,'wb'); if f then f.write(data); f.close() end
+  end
+ end
+
+ local function stop()
+  for _,s in ipairs(self.speakers) do pcall(s.stop) end
+  self.current=nil
+ end
+
+ -- Queue a line. opts.now: cut off whatever is playing (a winner beats a lead change).
+ -- opts.once: say it only once per program run.
+ function self:say(name,o)
+  o=o or {}
+  if not self.on then return false end
+  if o.once then if self.said[name] then return false end; self.said[name]=true end
+  for _,q in ipairs(self.queue) do if q.name==name and not o.now then return true end end
+  local file=self.nexts[name] or pick(name); self.nexts[name]=nil
+  self:load(file)
+  -- A take that won't download falls back to the first take.
+  if self.clips[file]==false and file~=name then file=name; self:load(file) end
+  if self.clips[file]==false then return false end
+  if o.now then stop(); self.queue={} end
+  self.queue[#self.queue+1]={name=name,file=file,at=self.clock()}
+  while #self.queue>M.QUEUE+(self.current and 0 or 1) do table.remove(self.queue,1) end
+  self:tick()
+  return true
+ end
+ function self:busy() return self.current~=nil or #self.queue>0 end
+ function self:quiet() stop(); self.queue={} end
+
+ -- Feed the speakers. Never blocks: when a speaker's buffer is full we return and
+ -- carry on at its speaker_audio_empty event or the next frame.
+ function self:tick()
+  if not self.on then return end
+  while true do
+   if not self.current then
+    local item=self.queue[1]
+    if not item then return end
+    local file=item.file or item.name
+    local data=self.clips[file]
+    if data==false and file~=item.name then
+     -- That take won't download: fall back to the first take.
+     item.file=item.name; file=item.name; self:load(file); data=self.clips[file]
+    end
+    if data==false or (data==nil and self.clock()-item.at>M.WAIT) then table.remove(self.queue,1)
+    elseif data==nil then self:load(file); return
+    else
+     table.remove(self.queue,1)
+     self.current={data=data,pos=1,decoder=self.dfpwm.make_decoder(),file=file,name=item.name}
+    end
+   else
+    local c=self.current
+    if not c.buffer then
+     if c.pos>#c.data then
+      self.current=nil
+      -- Finished: free the memory (the disk copy stays) and line up the next take.
+      if (tonumber(self.takes[c.name]) or 1)>1 then
+       local queued=false
+       for _,q in ipairs(self.queue) do if q.file==c.file then queued=true end end
+       if self.nexts[c.name]~=c.file and not queued then self.clips[c.file]=nil end
+       ready(c.name)
+      end
+     else
+      c.buffer=c.decoder(c.data:sub(c.pos,c.pos+M.CHUNK-1)); c.pos=c.pos+M.CHUNK; c.done={}
+     end
+    end
+    if self.current and c.buffer then
+     local all=true
+     for i,s in ipairs(self.speakers) do
+      if not c.done[i] then
+       local ok,accepted=pcall(s.playAudio,c.buffer,self.volume)
+       if not ok or accepted then c.done[i]=true else all=false end
+      end
+     end
+     if not all then return end
+     c.buffer=nil
+    end
+   end
+  end
+ end
+
+ -- Pass every event here; it ignores the ones that aren't its own.
+ function self:event(e,a,b)
+  if e=='http_success' and self.pending[a] then
+   local name=self.pending[a]; self.pending[a]=nil
+   local data=b.readAll(); b.close()
+   keep(name,data or ''); self:tick(); return true
+  elseif e=='http_failure' and self.pending[a] then
+   self.clips[self.pending[a]]=false; self.pending[a]=nil; self:tick(); return true
+  elseif e=='speaker_audio_empty' then self:tick()
+  end
+  return false
+ end
+ return self
+end
+
+-- One host per computer, shared by every program that runs on it.
+local shared
+function M.host() shared=shared or M.new(); return shared end
+return M
+]=])
+
+writeFile('casino/voicetakes.lua', [[
+-- Generated by tools/voice/takes.py from voice/host/. Do not edit by hand.
+-- How many takes each casino host line has (name.dfpwm, name-2.dfpwm, ...).
+return {
+ ['ball/final']=4,
+ ['ball/homerun']=4,
+ ['ball/strikeout']=4,
+ ['box/shut']=5,
+ ['dungeon/champion']=4,
+ ['dungeon/descend']=4,
+ ['dungeon/lose']=4,
+ ['dungeon/start']=4,
+ ['dungeon/win']=4,
+ ['face/start']=4,
+ ['face/tag']=1,
+ ['face/tagged']=1,
+ ['face/win']=3,
+ ['host/bigwin']=5,
+ ['host/lose']=5,
+ ['host/welcome']=5,
+ ['host/win']=5,
+ ['jack/blackjack']=5,
+ ['jack/bust']=5,
+ ['lanes/final']=4,
+ ['lanes/gutter']=4,
+ ['lanes/spare']=4,
+ ['lanes/start']=4,
+ ['lanes/strike']=4,
+ ['links/cheer']=4,
+ ['links/finish']=4,
+ ['links/ob']=4,
+ ['links/start']=4,
+ ['race/closed']=5,
+ ['race/final']=5,
+ ['race/go']=5,
+ ['race/lead1']=5,
+ ['race/lead2']=5,
+ ['race/lead3']=5,
+ ['race/lead4']=5,
+ ['race/open']=5,
+ ['race/photo']=5,
+ ['race/win1']=5,
+ ['race/win2']=5,
+ ['race/win3']=5,
+ ['race/win4']=5,
+}
+]])
+
 writeFile('casino/wallet.lua', [[
 -- Where credits come from, shared by the Pine3D casino games. Live play uses the house:
 -- the card in the drive names an account, each round reserves its stake and largest
@@ -2628,6 +2865,76 @@ while true do
 end
 ]])
 
+writeFile('derby/announcer.lua', [[
+-- The casino host calls the Pine Grand Prix. It reads the same snapshots the race wall
+-- draws (phase, positions, order), so it works for the house race and the free demo.
+-- Lines live in voice/host/race/. Calls are spaced out so the host never talks over
+-- himself, and the big moments (start, final lap, winner) cut in front of chatter.
+local M={}
+M.LAPS=3          -- matches derby.scene.laps
+M.LEAD_GAP=4500   -- ms between lead-change calls
+M.SETTLE=3000     -- ms after the start before lead changes count
+M.LINES={'race/open','race/closed','race/go','race/final','race/photo',
+ 'race/lead1','race/lead2','race/lead3','race/lead4','race/win1','race/win2','race/win3','race/win4'}
+
+local function leader(v)
+ local best,bestPos
+ for i,p in ipairs(v.positions or {}) do if not bestPos or p>bestPos then best,bestPos=i,p end end
+ return best,bestPos or 0
+end
+local function second(v,first)
+ local best
+ for i,p in ipairs(v.positions or {}) do if i~=first and (not best or p>best) then best=p end end
+ return best or 0
+end
+
+function M.new(host)
+ local self={host=host or require('casino.voice').host(),phase=nil,lead=nil,leadAt=0,startAt=0,final=false,winner=nil}
+ self.host:preload(M.LINES)
+ -- v: snapshot. now: ms on os.epoch('utc').
+ function self:hear(v,now)
+  local h=self.host
+  local phase=v.phase
+  if phase~=self.phase then
+   local was=self.phase
+   self.phase=phase
+   if phase=='OPEN' then h:say('race/open')
+   elseif phase=='LOCKED' and was then h:say('race/closed')
+   elseif phase=='RUNNING' and was=='LOCKED' then
+    h:say('race/go',{now=true}); self.startAt=now; self.final=false; self.winner=nil; self.photo=false
+    self.lead=leader(v); self.leadAt=now
+   elseif phase=='RUNNING' then
+    -- Joined mid-race: stay quiet about what already happened.
+    self.startAt=now-M.SETTLE; self.lead=leader(v); self.leadAt=now; self.final=true
+   end
+  end
+  if phase=='RUNNING' or phase=='RESULT' then
+   local order=v.order or {}
+   if order[1] and not self.winner then
+    self.winner=order[1]
+    if self.startAt>0 then h:say('race/win'..order[1],{now=true}) end
+    return
+   end
+   if phase~='RUNNING' or self.winner then return end
+   local first,pos=leader(v)
+   if not self.final and pos*M.LAPS>=M.LAPS-1 then
+    self.final=true
+    h:say('race/final',{now=true}); self.leadAt=now; self.lead=first
+    return
+   end
+   if self.final and not self.photo and pos>.97 and pos-second(v,first)<.004 then self.photo=true; h:say('race/photo',{now=true}) end
+   if first~=self.lead and now-self.startAt>=M.SETTLE and now-self.leadAt>=M.LEAD_GAP and not h:busy() then
+    h:say('race/lead'..first); self.leadAt=now
+   end
+   if first~=self.lead and (now-self.startAt<M.SETTLE or now-self.leadAt<M.LEAD_GAP) then return end
+   self.lead=first
+  end
+ end
+ return self
+end
+return M
+]])
+
 writeFile('derby/app.lua', [[
 local M={}
 -- The race wall. With demo, it runs practice races on its own (no host, no money).
@@ -2640,9 +2947,11 @@ function M.display(client,t,demo,verify)
  local race=demo and sim.new(1977); local tick=0
  local nextStep=os.epoch('utc'); local started=nextStep; local frames=0
  local sfx=require('derby.sfx').new()
+ local host=require('casino.voice').host(); local announcer=require('derby.announcer').new(host)
  local timer=os.startTimer(.05)
  while true do
-  local e,a=os.pullEvent()
+  local e,a,b=os.pullEvent()
+  host:event(e,a,b)
   if e=='timer' and a==timer then
    local now=os.epoch('utc')
    if demo then
@@ -2662,7 +2971,7 @@ function M.display(client,t,demo,verify)
     local r=client:read({op='snapshot'})
     snapshot=r.ok and r or {phase='HOUSE OFFLINE',positions=snapshot.positions,lanes=snapshot.lanes,order={},paused=true}
    end
-   sfx:hear(snapshot,now)
+   sfx:hear(snapshot,now); announcer:hear(snapshot,now); host:tick()
    render:draw(snapshot,now/1000,demo); frames=frames+1; timer=os.startTimer(.05)
   elseif e=='key' and (a==keys.q or a==keys.backspace) then return
   elseif e=='term_resize' or e=='monitor_resize' then render:draw(snapshot,os.epoch('utc')/1000,demo) end
@@ -10472,6 +10781,7 @@ function M.run(opts)
  local random=opts.random or math.random
  local button=opts.button or function(e,p) if e=='redstone' then return require('input').getButton(e,p) end end
  local sound=opts.sound or sounds()
+ local host=opts.voice or require('casino.voice').host()
  local view=renderer.new(t)
  local betIndex=1
  -- Bet steps inside the casino's limits (casino/limits.lua).
@@ -10553,6 +10863,7 @@ function M.run(opts)
     local left=rules.sum(board)
     say(solo and ('NO WAY TO MAKE %d. ROUND OVER'):format(total) or ('NO %d. %s SCORES %d'):format(total,who(p),left))
     sound:play(clock(),'didgeridoo',1,4); sound:play(clock()+.35,'didgeridoo',1,1)
+    if solo then host:say('host/lose',{now=true}) end
     if r then settle(r,0) end
     wait(1.8); return left
    end
@@ -10576,7 +10887,7 @@ function M.run(opts)
    if board==0 then
     info='BOARD CLEARED!'
     say(solo and ('GRAND PRIZE! YOU WIN %d CREDITS'):format(prize) or tag..'SHUT THE BOX!',true)
-    celebrate=clock()+4
+    celebrate=clock()+4; host:say('box/shut',{now=true})
     local tune={12,16,19,24,19,24,28,31,24,28,31,36}
     for i,q in ipairs(tune) do sound:play(clock()+i*.12,'bell',1,math.min(24,q)) ; sound:play(clock()+i*.12,'pling',.6,math.min(24,q-12)) end
     if r then settle(r,prize) end
@@ -10654,7 +10965,7 @@ function M.run(opts)
    say(('TIE AT %d: %s SPLIT %d'):format(low,table.concat(names,' & '),pot),true)
   else say(('%s WINS WITH %d: +%d CREDITS'):format(who(won[1]),low,pot),true) end
   for key,r in pairs(players.rounds) do settle(r,paid[key] or 0) end
-  celebrate=clock()+3
+  celebrate=clock()+3; host:say('host/win',{now=true})
   for i,q in ipairs({12,16,19,24}) do sound:play(clock()+i*.12,'bell',1,q) end
   wait(4)
   players=nil
@@ -10747,7 +11058,7 @@ function M.run(opts)
     if b>0 then sound:play(now,b>12 and 'snare' or 'hat',math.min(1,.3+b/20),10+random(0,8)) end
    end
   end
-  sound:tick(now)
+  sound:tick(now); host:tick()
  end
  local function draw(now)
   local view_tiles={}
@@ -10780,6 +11091,7 @@ function M.run(opts)
  local timer=os.startTimer(0)
  while true do
   local e,a,b,c=os.pullEvent()
+  host:event(e,a,b)
   local forwarding=request and request.event
   if forwarding and (not request.filter or request.filter==e) then resume(e,a,b,c) end
   if e=='timer' and a==timer then
@@ -11193,6 +11505,7 @@ function M.run(opts)
  local random=opts.random or math.random
  local button=opts.button or function(e,p) if e=='redstone' then return require('input').getButton(e,p) end end
  local sound=opts.sound or sounds()
+ local host=opts.voice or require('casino.voice').host()
  local view=renderer.new(t)
  local act=actors(clock)
  local betIndex=1
@@ -11362,6 +11675,10 @@ function M.run(opts)
   say(table.concat(summary,' / ')..(net>0 and ('  +'..net) or net<0 and ('  '..net) or '  EVEN'),net>0)
   if net>0 then for n,p in ipairs({12,16,19,24}) do sound:play(clock()+.4+n*.1,'bell',1,p) end
   elseif net<0 then sound:play(clock()+.3,'bass',1,6) end
+  local blackjack,busts=false,0
+  for h,label in ipairs(results) do if label=='BLACKJACK' then blackjack=true end; if label=='BUST' then busts=busts+1 end end
+  if net>0 then host:say(blackjack and 'jack/blackjack' or 'host/win',{now=true})
+  elseif net<0 then host:say(busts==#hands and 'jack/bust' or 'host/lose',{now=true}) end
   wait(.6)
  end
  local function script()
@@ -11409,7 +11726,7 @@ function M.run(opts)
    nextCard=now+1
    if wallet:refresh() and request and request.card then resume('card') end
   end
-  sound:tick(now)
+  sound:tick(now); host:tick()
  end
  local function draw(now)
   local hide=dealer.hidden
@@ -11429,6 +11746,7 @@ function M.run(opts)
  local timer=os.startTimer(0)
  while true do
   local e,a,b,c=os.pullEvent()
+  host:event(e,a,b)
   local forwarding=request and request.event
   if forwarding and (not request.filter or request.filter==e) then resume(e,a,b,c) end
   if e=='timer' and a==timer then
@@ -11849,6 +12167,7 @@ function M.run(opts)
  local random=opts.random or math.random
  local view=renderer.new(t)
  local sound=opts.sound or sounds()
+ local host=opts.voice or require('casino.voice').host()
  local bet,positions=1,{0,0,0}
  local spin,result,hold
  local message,highlight='',false
@@ -11919,6 +12238,7 @@ function M.run(opts)
    say(('WINNER! %d CREDITS'):format(s.total),true)
    local notes=s.total>=80 and {12,16,19,24,19,24,28,31} or s.total>=15 and {12,16,19,24} or {14,18}
    for n,p in ipairs(notes) do sound:play(now+n*.11,'bell',1,p) end
+   host:say(s.total>=80 and 'host/bigwin' or 'host/win',{now=true})
   else shown=nil; say('NO WIN. PULL AGAIN!') end
  end
  local function update(now)
@@ -11950,7 +12270,7 @@ function M.run(opts)
   if wallet.mode=='live' and not wallet:session() and not spin and now-idleSince>6 then
    idleSince=now; start(reels.spin(random),nil,true)
   end
-  sound:tick(now)
+  sound:tick(now); host:tick()
  end
  local function lamps(now)
   if result and result.total>0 and not spin and now-result.at<4 then
@@ -11978,6 +12298,7 @@ function M.run(opts)
  local timer=os.startTimer(0)
  while true do
   local e,a,b,c=os.pullEvent()
+  host:event(e,a,b)
   if e=='timer' and a==timer then
    local now=clock(); update(now); draw(now); timer=os.startTimer(.05)
   elseif e=='redstone' then for _,n in ipairs(input:poll()) do act(n) end

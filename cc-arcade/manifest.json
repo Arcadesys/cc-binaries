@@ -145,6 +145,10 @@
      "size": 2593
     },
     {
+     "path": "casino/voice.lua",
+     "size": 7643
+    },
+    {
      "path": "casino/wallet.lua",
      "size": 5310
     },
@@ -214,7 +218,7 @@
     },
     {
      "path": "pineslots/machine.lua",
-     "size": 8073
+     "size": 8231
     },
     {
      "path": "pineslots/reels.lua",
@@ -270,6 +274,10 @@
     {
      "path": "casino/testmode.lua",
      "size": 2593
+    },
+    {
+     "path": "casino/voice.lua",
+     "size": 7643
     },
     {
      "path": "casino/wallet.lua",
@@ -341,7 +349,7 @@
     },
     {
      "path": "pinejack/game.lua",
-     "size": 14510
+     "size": 14931
     },
     {
      "path": "pinejack/render.lua",
@@ -397,6 +405,10 @@
     {
      "path": "casino/testmode.lua",
      "size": 2593
+    },
+    {
+     "path": "casino/voice.lua",
+     "size": 7643
     },
     {
      "path": "casino/wallet.lua",
@@ -476,7 +488,7 @@
     },
     {
      "path": "pinebox/game.lua",
-     "size": 17021
+     "size": 17231
     },
     {
      "path": "pinebox/render.lua",
@@ -522,8 +534,16 @@
      "size": 2593
     },
     {
+     "path": "casino/voice.lua",
+     "size": 7643
+    },
+    {
+     "path": "derby/announcer.lua",
+     "size": 2797
+    },
+    {
      "path": "derby/app.lua",
-     "size": 4129
+     "size": 4291
     },
     {
      "path": "derby/cage.lua",
@@ -776,8 +796,16 @@
      "size": 2593
     },
     {
+     "path": "casino/voice.lua",
+     "size": 7643
+    },
+    {
+     "path": "derby/announcer.lua",
+     "size": 2797
+    },
+    {
      "path": "derby/app.lua",
-     "size": 4129
+     "size": 4291
     },
     {
      "path": "derby/cage.lua",
@@ -972,7 +1000,7 @@
     },
     {
      "path": "pine-ball/lib/app.lua",
-     "size": 21382,
+     "size": 21448,
      "src": "computercraft_scripts/pine-ball/lib/app.lua"
     },
     {
@@ -1007,7 +1035,7 @@
     },
     {
      "path": "pine-ball/lib/sound.lua",
-     "size": 2779,
+     "size": 5452,
      "src": "computercraft_scripts/pine-ball/lib/sound.lua"
     },
     {
@@ -1094,7 +1122,7 @@
     },
     {
      "path": "pine-links/lib/app.lua",
-     "size": 12675,
+     "size": 12741,
      "src": "computercraft_scripts/pine-links/lib/app.lua"
     },
     {
@@ -1134,7 +1162,7 @@
     },
     {
      "path": "pine-links/lib/sound.lua",
-     "size": 2026,
+     "size": 4479,
      "src": "computercraft_scripts/pine-links/lib/sound.lua"
     },
     {
@@ -1221,7 +1249,7 @@
     },
     {
      "path": "pine-lanes/lib/app.lua",
-     "size": 14054,
+     "size": 14120,
      "src": "computercraft_scripts/pine-lanes/lib/app.lua"
     },
     {
@@ -1266,7 +1294,7 @@
     },
     {
      "path": "pine-lanes/lib/sound.lua",
-     "size": 2216,
+     "size": 4624,
      "src": "computercraft_scripts/pine-lanes/lib/sound.lua"
     },
     {
@@ -1348,7 +1376,7 @@
     },
     {
      "path": "pine-dungeon/lib/app.lua",
-     "size": 6559,
+     "size": 6625,
      "src": "computercraft_scripts/pine-dungeon/lib/app.lua"
     },
     {
@@ -1363,7 +1391,7 @@
     },
     {
      "path": "pine-dungeon/lib/sound.lua",
-     "size": 2604,
+     "size": 5506,
      "src": "computercraft_scripts/pine-dungeon/lib/sound.lua"
     },
     {
@@ -1450,7 +1478,7 @@
     },
     {
      "path": "pine-face/lib/app.lua",
-     "size": 7818,
+     "size": 7884,
      "src": "computercraft_scripts/pine-face/lib/app.lua"
     },
     {
@@ -1475,7 +1503,7 @@
     },
     {
      "path": "pine-face/lib/sound.lua",
-     "size": 2098,
+     "size": 4540,
      "src": "computercraft_scripts/pine-face/lib/sound.lua"
     },
     {

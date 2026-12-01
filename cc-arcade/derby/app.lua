@@ -9,9 +9,11 @@ function M.display(client,t,demo,verify)
  local race=demo and sim.new(1977); local tick=0
  local nextStep=os.epoch('utc'); local started=nextStep; local frames=0
  local sfx=require('derby.sfx').new()
+ local host=require('casino.voice').host(); local announcer=require('derby.announcer').new(host)
  local timer=os.startTimer(.05)
  while true do
-  local e,a=os.pullEvent()
+  local e,a,b=os.pullEvent()
+  host:event(e,a,b)
   if e=='timer' and a==timer then
    local now=os.epoch('utc')
    if demo then
@@ -31,7 +33,7 @@ function M.display(client,t,demo,verify)
     local r=client:read({op='snapshot'})
     snapshot=r.ok and r or {phase='HOUSE OFFLINE',positions=snapshot.positions,lanes=snapshot.lanes,order={},paused=true}
    end
-   sfx:hear(snapshot,now)
+   sfx:hear(snapshot,now); announcer:hear(snapshot,now); host:tick()
    render:draw(snapshot,now/1000,demo); frames=frames+1; timer=os.startTimer(.05)
   elseif e=='key' and (a==keys.q or a==keys.backspace) then return
   elseif e=='term_resize' or e=='monitor_resize' then render:draw(snapshot,os.epoch('utc')/1000,demo) end

@@ -33,6 +33,7 @@ function M.run(opts)
  local random=opts.random or math.random
  local view=renderer.new(t)
  local sound=opts.sound or sounds()
+ local host=opts.voice or require('casino.voice').host()
  local bet,positions=1,{0,0,0}
  local spin,result,hold
  local message,highlight='',false
@@ -103,6 +104,7 @@ function M.run(opts)
    say(('WINNER! %d CREDITS'):format(s.total),true)
    local notes=s.total>=80 and {12,16,19,24,19,24,28,31} or s.total>=15 and {12,16,19,24} or {14,18}
    for n,p in ipairs(notes) do sound:play(now+n*.11,'bell',1,p) end
+   host:say(s.total>=80 and 'host/bigwin' or 'host/win',{now=true})
   else shown=nil; say('NO WIN. PULL AGAIN!') end
  end
  local function update(now)
@@ -134,7 +136,7 @@ function M.run(opts)
   if wallet.mode=='live' and not wallet:session() and not spin and now-idleSince>6 then
    idleSince=now; start(reels.spin(random),nil,true)
   end
-  sound:tick(now)
+  sound:tick(now); host:tick()
  end
  local function lamps(now)
   if result and result.total>0 and not spin and now-result.at<4 then
@@ -162,6 +164,7 @@ function M.run(opts)
  local timer=os.startTimer(0)
  while true do
   local e,a,b,c=os.pullEvent()
+  host:event(e,a,b)
   if e=='timer' and a==timer then
    local now=clock(); update(now); draw(now); timer=os.startTimer(.05)
   elseif e=='redstone' then for _,n in ipairs(input:poll()) do act(n) end
