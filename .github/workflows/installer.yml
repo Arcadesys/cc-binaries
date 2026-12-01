@@ -1,0 +1,25 @@
+name: installer
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  index-and-sim:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: install/index.json matches the files
+        run: python3 install/build.py --check
+      - name: CC:Tweaked ROM for the simulator
+        run: |
+          git clone --depth 1 --filter=blob:none --sparse https://github.com/cc-tweaked/CC-Tweaked /tmp/cct
+          git -C /tmp/cct sparse-checkout set projects/core/src/main/resources/data/computercraft/lua
+      - name: Simulator tests
+        run: |
+          pip install lupa
+          python3 factory-manager/tests/ccsim.py

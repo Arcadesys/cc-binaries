@@ -171,7 +171,9 @@ local clock, nextTimer, timers, queue = 0, 1, {}, {}
 __answers = {}
 os.version = function() return "CraftOS 1.9 (ccsim)" end
 os.getComputerID = function() return 1 end
-os.getComputerLabel = function() return nil end
+local label
+os.getComputerLabel = function() return label end
+os.setComputerLabel = function(l) label = l end
 os.clock = function() return clock end
 os.time = function() return 12.0 end
 os.day = function() return 1 end
@@ -215,17 +217,35 @@ function __run(fn, script)
     local co = coroutine.create(fn)
     local filter
     local ev = table.pack()
-    local steps = 0
+    local steps, hold = 0, nil
     while true do
         local ok, res = coroutine.resume(co, table.unpack(ev, 1, ev.n))
         if not ok then return false, res end
-        if coroutine.status(co) == "dead" then return true end
+        if coroutine.status(co) == "dead" then
+            -- checks left in the script still run; events nobody read are a failure
+            for _, item in ipairs(script) do
+                if type(item) == "function" then
+                    local okc, errc = pcall(item)
+                    if not okc then return false, errc end
+                elseif type(item) == "table" then
+                    return false, "the program ended before scripted event " .. tostring(item[1]) .. " " .. tostring(item[2])
+                end
+            end
+            return true
+        end
         filter = res
         steps = steps + 1
         if steps > 100000 then return false, "too many steps" end
         while true do
+            -- a number: let timers run that many seconds before the next item
+            if type(script[1]) == "number" then hold = clock + table.remove(script, 1) end
             local nextItem = script[1]
             local fits = nextItem ~= nil and (filter == nil or (type(nextItem) == "table" and nextItem[1] == filter))
+            if hold then
+                local soonest
+                for _, at in pairs(timers) do if not soonest or at < soonest then soonest = at end end
+                if #queue == 0 and (not soonest or soonest > hold) then hold = nil else fits = false end
+            end
             if #queue == 0 and fits then
                 local item = table.remove(script, 1)
                 if type(item) == "function" then
@@ -288,6 +308,16 @@ function http.get(url, headers, binary)
     }
 end
 
+-- http.request answers with an event, like CC: it goes through http.get, so a
+-- test that replaces http.get changes both.
+function http.request(url, body, headers, binary)
+    if type(url) == "table" then url, headers, binary = url.url, url.headers, url.binary end
+    local h, err = http.get(url, headers, binary)
+    if h then os.queueEvent("http_success", url, h)
+    else os.queueEvent("http_failure", url, err or "Not Found") end
+    return true
+end
+
 ------------------------------------------------------------------ peripheral
 __devices = {}
 peripheral = {}
@@ -335,9 +365,16 @@ local function loadAPI(name)
 end
 _HOST = "ComputerCraft 1.113.0 (ccsim)"
 _CC_DEFAULT_SETTINGS = ""
-for _, name in ipairs({ "colors", "colours", "keys", "textutils", "window" }) do loadAPI(name) end
+for _, name in ipairs({ "colors", "colours", "keys", "textutils", "window", "settings" }) do loadAPI(name) end
 turtle = nil
 pocket = nil
+-- Enough rednet for programs that open a modem; nothing is ever received.
+rednet = {
+    open = function() end, close = function() end, isOpen = function() return true end,
+    send = function() return true end, broadcast = function() end,
+    receive = function(_, t) if t then sleep(t) end return nil end,
+    host = function() end, unhost = function() end, lookup = function() return nil end,
+}
 
 ------------------------------------------------------------------ shell
 local aliases, running = {}, {}

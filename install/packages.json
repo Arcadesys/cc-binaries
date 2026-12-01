@@ -1,0 +1,47 @@
+{
+  "_about": "Packages: folders of the repository the installer copies onto a computer. Each maps an install path to a repository path. build.py turns these, the roles and cc-arcade/manifest.json into index.json. Arcade programs become the packages arcade/<program> automatically.",
+  "core": {
+    "files": { "/cc/install.lua": "install.lua" }
+  },
+  "factory": {
+    "files": {
+      "/factory-manager/fm.lua": "factory-manager/fm.lua",
+      "/factory-manager/data.lua": "factory-manager/data.lua",
+      "/factory-manager/view.lua": "factory-manager/view.lua",
+      "/factory-manager/view3d.lua": "factory-manager/view3d.lua",
+      "/factory-manager/search.lua": "factory-manager/search.lua",
+      "/factory-manager/genie.lua": "factory-manager/genie.lua",
+      "/factory-manager/vendor/Pine3D.lua": "factory-manager/vendor/Pine3D.lua",
+      "/factory-manager/vendor/betterblittle.lua": "factory-manager/vendor/betterblittle.lua",
+      "/factory-manager/vendor/LICENSE": "factory-manager/vendor/LICENSE",
+      "/factory-manager/vendor/voice.lua": "cc-arcade/casino/voice.lua",
+      "/factory-manager/vault/vault.lua": "storage-vault/vault.lua",
+      "/factory-manager/vault/scene.lua": "storage-vault/scene.lua",
+      "/factory-manager/vault/bigtext.lua": "storage-vault/bigtext.lua"
+    }
+  },
+  "vault": {
+    "files": {
+      "/storage-vault/vault.lua": "storage-vault/vault.lua",
+      "/storage-vault/scene.lua": "storage-vault/scene.lua",
+      "/storage-vault/bigtext.lua": "storage-vault/bigtext.lua",
+      "/storage-vault/vendor/Pine3D.lua": "storage-vault/vendor/Pine3D.lua",
+      "/storage-vault/vendor/betterblittle.lua": "storage-vault/vendor/betterblittle.lua",
+      "/storage-vault/vendor/LICENSE": "storage-vault/vendor/LICENSE"
+    }
+  },
+  "wallpapers": {
+    "files": {
+      "/wallpapers/wallpaper.lua": "wallpapers/wallpaper.lua",
+      "/wallpapers/scenes.lua": "wallpapers/scenes.lua",
+      "/wallpapers/disco.lua": "wallpapers/disco.lua",
+      "/wallpapers/bigtext.lua": "storage-vault/bigtext.lua",
+      "/wallpapers/vendor/Pine3D.lua": "storage-vault/vendor/Pine3D.lua",
+      "/wallpapers/vendor/betterblittle.lua": "storage-vault/vendor/betterblittle.lua",
+      "/wallpapers/vendor/LICENSE": "storage-vault/vendor/LICENSE"
+    }
+  },
+  "turtleos": {
+    "folder": { "from": "cc-turtleos", "to": "/", "include": ["boot.lua", "turtleos/**/*.lua"] }
+  }
+}
