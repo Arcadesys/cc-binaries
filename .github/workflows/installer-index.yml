@@ -1,0 +1,27 @@
+name: installer index
+
+# Any change to an installed file changes its checksum in install/index.json.
+# If a merge to main leaves the index stale, installs would refuse the new
+# files ("Nothing was changed"), so rebuild and commit it here.
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  rebuild:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rebuild install/index.json
+        run: python3 install/build.py
+      - name: Commit if it changed
+        run: |
+          if git diff --quiet -- install/; then echo "index up to date"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898333+github-actions[bot]@users.noreply.github.com"
+          git add install/index.json install/version.txt
+          git commit -m "Rebuild install/index.json"
+          git push
