@@ -227,7 +227,9 @@ function M.camera(shot,t,spots)
  elseif shot.kind=='drive' then
   local d=M.drive
   target={d.x,d.sy*.55,d.z+d.sz/2}
-  eye={d.x-6.5+t*.15,d.sy*.75,target[3]+math.sin(t*.4)*2.2}
+  -- A slow swing around the front of the drive.
+  local a=math.rad(180+math.sin(t*.45)*35)
+  eye={d.x+math.cos(a)*6.5,d.sy*.75,target[3]+math.sin(a)*6.5}
  else
   -- From outside the ring, looking past the tower at the drive behind it.
   local s=M.find(spots,shot.name) or {x=0,z=0,height=1}
@@ -235,7 +237,7 @@ function M.camera(shot,t,spots)
   local dx,dz=s.x-1.2,s.z
   local len=math.sqrt(dx*dx+dz*dz); if len<.1 then dx,dz,len=1,0,1 end
   dx,dz=dx/len,dz/len
-  local a=math.sin(t*.35)*.35
+  local a=math.sin(t*.4)*.6
   local ox,oz=dx*math.cos(a)-dz*math.sin(a),dx*math.sin(a)+dz*math.cos(a)
   local back=4.2+s.height*.6
   eye={s.x+ox*back,s.height*.8+1.4,s.z+oz*back}

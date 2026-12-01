@@ -159,6 +159,8 @@ end
 -- must not start another round of picking, or the monitor is resized and
 -- redrawn every tick and the picture stutters.
 local shownSize
+-- True while the page was picked at start, not by a tap or a key.
+local autoPage = false
 local searchOpen, query = false, ""
 
 local function applyScale()
@@ -194,6 +196,7 @@ local function findMonitor()
         -- Open on the Storage Vault when there is storage to show, else the
         -- factory view. `start = "3d"` or `start = "text"` in the settings
         -- picks one.
+        autoPage = true
         if not has3D() or cfg.start == "text" then page = "STATUS"
         elseif cfg.start ~= "3d" and state.storage.found and loadVault() then page = "VAULT"
         else page = "3D" end
@@ -294,6 +297,12 @@ end
 
 local function refresh()
     state = data.collect(peripheral, cfg)
+    -- The RS Bridge can show up after the computer starts (chunks still
+    -- loading). Move to the vault then, unless someone picked a page.
+    if autoPage and page == "3D" and cfg.start ~= "3d" and state.storage.found and has3D() and not searchOpen and loadVault() then
+        page = "VAULT"
+        applyScale()
+    end
     vaultLoad()
     redraw()
 end
@@ -356,6 +365,7 @@ local function askSearch()
 end
 
 function setPage(p)
+    autoPage = false
     if PINE_PAGES[p] and not has3D() then
         message = mon and pineWhy or "No monitor attached."
         if mon and not mon.isColor() then message = "3D needs an Advanced Monitor." end
