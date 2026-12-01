@@ -153,9 +153,19 @@ local function drawVault()
     return { vault = true, animate = true, find = find, menuRow = h }
 end
 
+-- The monitor size we last set. CC:Tweaked queues a monitor_resize event
+-- after every setTextScale that changes the size, including the tries that
+-- autoScale and the search screen make while picking a size. Those events
+-- must not start another round of picking, or the monitor is resized and
+-- redrawn every tick and the picture stutters.
+local shownSize
+local searchOpen, query = false, ""
+
 local function applyScale()
     if not mon then return end
-    if PINE_PAGES[page] then
+    if searchOpen then
+        Search.pickScale(mon)
+    elseif PINE_PAGES[page] then
         mon.setTextScale(cfg.scale3d or 0.5)
     elseif cfg.scale then
         mon.setTextScale(cfg.scale)
@@ -163,6 +173,7 @@ local function applyScale()
     else
         scale = V.autoScale(mon)
     end
+    shownSize = { mon.getSize() }
 end
 
 local function findMonitor()
@@ -193,8 +204,6 @@ end
 local function clock()
     return textutils.formatTime(os.time(), cfg.clock24 or false)
 end
-
-local searchOpen, query = false, ""
 
 local function drawMonitor()
     if not mon then return end
@@ -293,7 +302,7 @@ end
 local function openSearch()
     if not mon then return false end
     searchOpen, query = true, ""
-    Search.pickScale(mon)
+    applyScale()
     redraw()
     return true
 end
@@ -477,8 +486,13 @@ while true do
             end
         end
     elseif ev == "monitor_resize" and a == monName then
-        applyScale()
-        redraw()
+        -- Only a real change (blocks added or removed) needs a new text size;
+        -- the events from our own setTextScale calls are ignored.
+        local w, h = mon.getSize()
+        if not (shownSize and shownSize[1] == w and shownSize[2] == h) then
+            applyScale()
+            redraw()
+        end
     elseif ev == "peripheral" or ev == "peripheral_detach" then
         findMonitor()
         refresh()

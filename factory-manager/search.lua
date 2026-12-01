@@ -12,8 +12,17 @@
 local S = {}
 
 ---------------------------------------------------------------- matching
+-- Names are cleaned once and remembered, so typing stays quick on a network
+-- with thousands of item types.
+local cache, cached = {}, 0
 local function norm(s)
-    return (tostring(s or ""):lower():gsub("^[%w_]+:", ""):gsub("[^%w]+", " "):gsub("^ +", ""):gsub(" +$", ""))
+    s = tostring(s or "")
+    local v = cache[s]
+    if v then return v end
+    v = s:lower():gsub("^[%w_]+:", ""):gsub("[^%w]+", " "):gsub("^ +", ""):gsub(" +$", "")
+    if cached > 20000 then cache, cached = {}, 0 end
+    cache[s], cached = v, cached + 1
+    return v
 end
 S.norm = norm
 
