@@ -23,7 +23,7 @@ function M.run(client,t)
    ui.line(t,6,' '..review.horse..' '..sim.horses[review.horse].name)
    ui.line(t,8,' Stake: '..review.stake..' credits')
    ui.line(t,10,' Total return if winner: '..review.returns)
-   ui.line(t,11,' Includes your stake | 1 credit = 1 diamond')
+   ui.line(t,11,' Includes your stake')
    ui.button(t,13,'ENTER: PLACE BET',true,false)
    ui.line(t,17,' Backspace: back | Q: exit')
   else

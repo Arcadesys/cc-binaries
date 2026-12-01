@@ -3,6 +3,7 @@
 -- computer boots into. The last tile, STARTUP, boots into this menu or into nothing.
 -- Boot changes go through `get boot`, so the installer's saved state stays the truth.
 local render=require('pinearcade.render')
+local exit=require('pinearcade.exit')
 local M={}
 local STATE='.get.json'
 local function readJSON(path)
@@ -56,10 +57,11 @@ function M.run(opts)
   return shell.run(path,table.unpack(gameArgs))
  end
  local pause=opts.pause or function()
-  -- Whatever the game printed is still on screen; hold it until a key is pressed.
+  -- Whatever the game printed is still on screen; hold it until a key, click or touch.
   local w,h=term.getSize()
-  term.setCursorPos(1,h); term.setTextColor(colors.yellow); term.write('Press any key to return to the menu')
-  os.pullEventRaw('key')
+  term.setCursorPos(1,h); term.setBackgroundColor(colors.yellow); term.setTextColor(colors.black)
+  term.write(('PRESS A KEY OR TAP TO GO BACK'..(' '):rep(w)):sub(1,w))
+  repeat local e=os.pullEventRaw() until e=='key' or e=='mouse_click' or e=='monitor_touch' or e=='terminate'
  end
  local setBoot=opts.setBoot or function(name)
   -- get.lua prints as it works; keep that off the menu.
@@ -134,12 +136,17 @@ function M.run(opts)
    end
   end
   cue('launch')
-  local ok,problem=launch(it,gameArgs)
-  -- A failed run (a crash, or Ctrl+T) keeps its output up until a key is pressed.
+  -- The game runs under the exit guard: an X in its top-right corner (and Ctrl+T) always
+  -- brings the player back here, whatever the game does with its input.
+  local ok,problem=exit.run(function() return launch(it,gameArgs) end,
+   {title=it.title,monitor=monitorName~=nil and it.monitor~=false})
+  local left=ok=='left'
+  -- A crash keeps its output up until a key or touch, so it can be read.
   if not ok and not problem then pause(it) end
   palette.apply(t); t.setBackgroundColor(colors.black); t.clear()
   mode='browse'
-  if problem then say(it.title:upper()..' '..problem)
+  if left then say('LEFT '..it.title:upper())
+  elseif problem then say(it.title:upper()..' '..problem)
   elseif not ok then say(it.title:upper()..' STOPPED') end
  end
  local function press(b)
@@ -156,6 +163,7 @@ function M.run(opts)
  end
  local function pointer(x,y)
   local w,h=t.getSize()
+  if exit.hit(w,h,x,y) then return 'EXIT' end
   if y==h then
    for i,s in ipairs(render.slots(w)) do if x>=s.x1 and x<=s.x2 then return ({'LEFT','CENTER','RIGHT'})[i] end end
   elseif mode=='browse' and y>1 and y<h-3 then
@@ -183,6 +191,7 @@ function M.run(opts)
    elseif e=='mouse_click' and not monitorName then b=pointer(p2,p3)
    elseif e=='monitor_touch' and p1==monitorName then b=pointer(p2,p3)
    elseif e=='key' or e=='char' or e=='redstone' then b=button(e,p1) end
+   if b=='EXIT' then return end
    if b then
     press(b); draw()
     -- A game takes the screen and its own timers; start ours again afterwards.

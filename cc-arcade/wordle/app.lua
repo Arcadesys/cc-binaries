@@ -188,7 +188,11 @@ function M.run(opts)
  local function act(v)
   if reveal then return end
   if done then
-   if v=='CENTER' then newGame()
+   if v=='CENTER' then
+    -- One credit per game on a house station (opts.coin from wordle.lua).
+    local paid,why=true
+    if opts.coin then paid,why=opts.coin() end
+    if paid then newGame() else say(why,4) end
    elseif v=='LEFT' or v=='RIGHT' then return true end
    return
   end

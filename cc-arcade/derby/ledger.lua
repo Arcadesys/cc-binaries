@@ -2,6 +2,7 @@
 local M={}
 local currency=require('derby.currency')
 local copy=require('derby.store').copy
+local card=require('derby.card')
 local function canonical(v)
  if type(v)~='table' then return type(v)..':'..tostring(v) end
  local keys={}; for k in pairs(v) do keys[#keys+1]=k end
@@ -26,7 +27,7 @@ function M.apply(s,q)
  if q.op=='lookup' then
   local a=s.accounts[q.account]
   if not a then return fail('Insert a new house account card') end
-  return {ok=true,balance=a.balance,name=a.name,account=q.account}
+  return {ok=true,balance=a.balance,name=a.name,account=q.account,secured=a.cardHash~=nil}
  elseif q.op=='roundStatus' then
   local r=s.rounds[q.round]; if not r or r.account~=q.account then return fail('Unknown round') end
   -- Additive v1 fields let interrupted clients recover the actual reserved terms.
@@ -47,14 +48,24 @@ function M.apply(s,q)
  local result
  local a=q.account and s.accounts[q.account]
  if q.op=='create' then
+  -- A secured card arrives with the hash of its key and its disk ID.
+  if q.cardHash~=nil or q.diskID~=nil then
+   if not card.validHash(q.cardHash) or not card.validDisk(q.diskID) then return fail('Invalid card key or disk ID') end
+  end
   s.nextAccount=s.nextAccount+1
   local id='house-'..s.nextAccount
-  s.accounts[id]={name=tostring(q.name or 'Guest'):sub(1,24),balance=0}
+  s.accounts[id]={name=tostring(q.name or 'Guest'):sub(1,24),balance=0,cardHash=q.cardHash,diskID=q.diskID}
   result={ok=true,account=id,balance=0}
  elseif q.op=='fund' then
   if not integer(q.amount) or q.amount<M.liability(s) then return fail('Bank cannot cover outstanding balances and reservations') end
   s.bank=q.amount; result={ok=true,bank=s.bank}
  elseif not a then return fail('Unknown account')
+ elseif q.op=='bindCard' then
+  -- One-time upgrade of a card issued before keys existed.
+  if a.cardHash then return fail('Card is already secured') end
+  if not card.validHash(q.cardHash) or not card.validDisk(q.diskID) then return fail('Invalid card key or disk ID') end
+  a.cardHash=q.cardHash; a.diskID=q.diskID
+  result={ok=true,account=q.account,secured=true,balance=a.balance}
  elseif next(s.pending) then return fail('Cashier transfer requires reconciliation')
  elseif q.op=='reserve' then
   if not integer(q.stake) or not integer(q.maximum) or q.maximum<q.stake then return fail('Invalid stake or maximum return') end

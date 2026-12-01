@@ -34,7 +34,8 @@ end
 local bank=inv('bank',{[1]={name='minecraft:diamond',count=100}})
 local intake=inv('intake',{[1]={name='minecraft:diamond',count=50},[2]={name='minecraft:gold_ingot',count=40},[3]={name='minecraft:ender_eye',count=5}})
 local output=inv('output')
-local cfg={bank='bank',intake='intake',payout='output'}
+-- Fixture account house-1 predates card keys (see tests/card_security.lua for keyed cards).
+local cfg={bank='bank',intake='intake',payout='output',legacyCards=true}
 local initial=ledger.new(); initial.paused=true; initial.bank=100
 initial.accounts['house-1']={name='Guest',balance=20}; initial.nextAccount=1
 initial.rounds.old={status='open',account='house-1',stake=5,maximum=15,owner='3',game='slots'}

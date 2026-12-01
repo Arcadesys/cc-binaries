@@ -1,0 +1,133 @@
+-- Phase 2: iron at the cashier, one credit per arcade game, and bet limits.
+-- Execute with: python3 cc-arcade/tools/test_contracts.py --suite tests/casino_iron.lua
+-- Fake inventories, drives and Rednet only; real chests and disks still need a check in game.
+local Hub=require('tests.support.hub')
+local count=0
+local function check(v,msg) count=count+1; assert(v,msg) end
+local function eq(a,b,msg) check(a==b,(msg or '')..': expected '..tostring(b)..', got '..tostring(a)) end
+
+-- 1. A fresh bank on the iron policy takes iron and pays it back, 1 ingot = 1 credit.
+do
+ local platform=require('tests.support.platform').new()
+ local saved={fs=fs,textutils=textutils,epoch=os.epoch}
+ fs=platform.fs; textutils=platform.textutils; os.epoch=function() return 1 end
+ local store=require('derby.store'); local ledger=require('derby.ledger')
+ local service=require('derby.service'); local currency=require('derby.currency')
+ local house=require('derby.house')
+ local policy=currency.iron(); currency.validate(policy)
+ check(policy.entries.iron.depositEnabled and policy.entries.iron.redeemEnabled and policy.entries.iron.unitsPerItem==1,'Iron in and out at 1 credit')
+ check(not policy.entries.diamond.depositEnabled and not policy.entries.diamond.redeemEnabled,'Diamonds switched off')
+ eq(currency.label('minecraft:iron_ingot'),'IRON INGOT','Screen label for iron')
+ local inventories={}
+ local function inv(name,items)
+  local a={items=items or {}}; inventories[name]=a
+  function a.list() return store.copy(a.items) end
+  function a.getItemDetail(slot) return store.copy(a.items[slot]) end
+  function a.pushItems(dest,slot,limit)
+   local target=inventories[dest]; local item=a.items[slot]; local n=math.min(limit,item.count)
+   local key=1; while target.items[key] do key=key+1 end
+   target.items[key]=store.copy(item); target.items[key].count=n
+   item.count=item.count-n; if item.count==0 then a.items[slot]=nil end
+   return n
+  end
+ end
+ inv('bank'); inv('intake',{[1]={name='minecraft:iron_ingot',count=40},[2]={name='minecraft:diamond',count=3}}); inv('output')
+-- What server.run does for a brand-new bank with a configured currency.
+ local fresh=house.new(require('derby.odds')); fresh.paused=true
+ local db=store.open('/bank',fresh)
+ db:changeCurrency(ledger.changeCurrency(db:get(),policy,require('derby.inventory').stock(inventories.bank,policy)))
+ local initial=db:get()
+ eq(initial.version,2,'Fresh bank starts on currency version 2'); eq(initial.bank,0,'Fresh bank is empty')
+ initial.paused=false
+ initial.accounts['house-1']={name='Iron Guest',balance=0}; initial.nextAccount=1
+ db:save(initial)
+ local host=service.new(db,{bank='bank',intake='intake',payout='output',legacyCards=true},function(n) return inventories[n] end)
+ local function exchange(direction,entry,items,id)
+  return host:request({op='exchange',apiVersion=2,id='2:'..id,account='house-1',direction=direction,entryId=entry,
+   requestedItems=items,policyId=policy.policyId,policyRevision=policy.revision},'cashier',2)
+ end
+ local r=exchange('deposit','iron',32,1)
+ check(r.ok,"Iron deposit accepted: "..tostring(r.error)); eq(r.balance,32,'32 iron = 32 credits')
+ eq(host:state().stock.iron,32,'Iron sits in the bank')
+ r=exchange('deposit','diamond',1,2); check(not r.ok,'Diamond deposit refused')
+ r=exchange('redeem','iron',10,3)
+ check(r.ok,'Credits turn back into iron'); eq(r.balance,22,'Balance after cashing out 10')
+ eq(host:state().stock.iron,22,'Bank keeps the iron backing the credits')
+ local paid=0; for _,item in pairs(inventories.output.items) do if item.name=='minecraft:iron_ingot' then paid=paid+item.count end end
+ eq(paid,10,'10 iron in the output chest')
+ fs,textutils,os.epoch=saved.fs,saved.textutils,saved.epoch
+end
+
+-- 2. Pay to play: one credit per game, kept by the house.
+local h=Hub.new()
+local node=h:computer(3)
+node.require('derby.config').write({role='station',modem='wired',host=1})
+local function card(account,balance)
+ node.env.fs.makeDir('/disk')
+ local f=assert(node.env.fs.open('/disk/house-card.json','w'))
+ f.write(node.env.textutils.serializeJSON({account=account})); f.close()
+ if balance then
+  local s=h:state(); s.accounts[account]=s.accounts[account] or {name='Fixture',balance=0}; s.accounts[account].balance=balance
+  h.host.require('derby.store').open('/house-bank/state',{}):save(s); h:restartHost()
+ end
+end
+local queued={}
+node.env.os.queueEvent=function(...) queued[#queued+1]=table.pack(...) end
+local coin=node.require('casino.coin')
+local pay=coin.new('pineball',{path='/disk'})
+local function call(fn)
+ h:task(node,fn); h:pump()
+ if not node.finished then h:timeout(node); h:pump() end
+ assert(node.finished,'Payment did not finish'); return node.result
+end
+card('house-1')
+local before=h:state(); local bankBefore=before.bank
+local ok,message
+call(function() ok,message=pay() end)
+check(ok,'House card pays for a game'); check(message:find('BALANCE 99'),'Player sees the new balance: '..tostring(message))
+local after=h:state()
+eq(after.accounts['house-1'].balance,99,'One credit taken')
+eq(after.bank,bankBefore,'Bank holds the same iron; the credit now belongs to the house')
+local settled=0; for _,round in pairs(after.rounds) do if round.game=='pineball' and round.status=='settled' and round.paid==0 then settled=settled+1 end end
+eq(settled,1,'Payment is a settled round that paid nothing back')
+call(function() ok,message=pay() end)
+check(ok,'A second game can be paid for'); eq(h:state().accounts['house-1'].balance,98,'Second credit taken')
+card('house-2',0)
+call(function() ok,message=pay() end)
+check(not ok and message:find('NOT ENOUGH'),'Empty card is refused: '..tostring(message))
+node.env.fs.delete('/disk/house-card.json')
+call(function() ok,message=pay() end)
+check(not ok and message:find('INSERT HOUSE CARD'),'No card is refused: '..tostring(message))
+-- No house configuration: free play.
+local free=h:computer(6)
+local freePay=free.require('casino.coin').new('pinelanes')
+local okFree,why=freePay()
+check(okFree and why=='FREE PLAY','A computer that is not a house station plays free')
+
+-- 3. Waiting on the house must not eat the game's own timers and messages.
+do
+ local events={{'timer',41},{'key',28},{'rednet_message',9,{},'pine-derby-house-v1'},{'rednet_message',4,{},'pine-face'},{'monitor_touch','top',3,4}}
+ local env=node.env.os -- the coin module runs on the virtual computer
+ local rawPull,rawQueue=env.pullEvent,env.queueEvent
+ local put={}
+ env.pullEvent=function() return table.unpack(table.remove(events,1)) end
+ env.queueEvent=function(...) put[#put+1]={...} end
+ local result=coin.keepEvents(function() for _=1,5 do env.pullEvent() end return 'done' end)
+ env.pullEvent,env.queueEvent=rawPull,rawQueue
+ eq(result,'done','keepEvents returns the payment result')
+ eq(#put,2,'Two events put back')
+ check(put[1][1]=='timer' and put[1][2]==41,'Game timer put back')
+ check(put[2][1]=='rednet_message' and put[2][4]=='pine-face','Game network message put back')
+end
+
+-- 4. Bet limits trim each gambling game's steps.
+do
+ local limits=require('casino.limits')
+ local jack={2,4,10,20,50}
+ local function same(a,b) if #a~=#b then return false end for i=1,#a do if a[i]~=b[i] then return false end end return true end
+ check(same(limits.filter(jack,{minBet=1,maxBet=64}),jack),'Default limits keep every step')
+ check(same(limits.filter(jack,{minBet=4,maxBet=20}),{4,10,20}),'Limits trim both ends')
+ check(same(limits.filter(jack,{minBet=60,maxBet=64}),{50}),'Nothing inside the limits: closest step')
+ local d=limits.read(); eq(d.minBet,1,'Default minimum'); eq(d.maxBet,64,'Default maximum')
+end
+print('PASS casino iron and pay to play ('..count..' checks; fake chests and drives, not real Minecraft)')

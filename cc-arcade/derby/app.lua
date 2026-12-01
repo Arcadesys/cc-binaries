@@ -43,6 +43,17 @@ local function run(args)
  local command=args[1] or 'station'
  if command=='--demo' or command=='demo' or (command=='station' and not config.read() and arcadeos and arcadeos.freeplay()) then return M.display(nil,ui.target(),true,args[2]=='--verify') end
  if command=='setup' then return config.setup(args[2],args[3],args[4]) end
+ if command=='test' then
+  -- Test mode: every game uses a pretend house card. house test on [credits] | off
+  local test=require('casino.testmode')
+  if args[2]=='off' then test.off(); print('Test mode off. Games use real house cards again.'); return end
+  if args[2]=='on' or args[2]==nil then
+   test.on(args[3]); print('Test mode on: a pretend card with '..test.read().balance..' credits.')
+   print('Every game on this computer uses it. No host, cashier or floppy needed.')
+   print('Top up: house test on 500    Turn off: house test off'); return
+  end
+  error('Use: house test on [credits] | house test off',0)
+ end
  local c=config.read()
  if not c then print('House is not configured. Exhibition: race --demo'); print('Configure: house setup station <wired-modem> <host-id>'); return end
  if command=='host' then assert(c.role=='host','Configure this computer as the host'); return require('derby.server').run(c) end
@@ -50,7 +61,7 @@ local function run(args)
  if command=='display' then return M.display(client,ui.target(),false)
  elseif command=='cashier' then assert(c.role=='cashier','Configure this computer as cashier'); return require('derby.cashier').run(client,ui.target())
  elseif command=='station' then return require('derby.station').run(client,ui.target()) end
- error('Use: house host|display|station|cashier|setup or race --demo',0)
+ error('Use: house host|display|station|cashier|setup|test or race --demo',0)
 end
 function M.run(args)
  local t=require('derby.ui').target()

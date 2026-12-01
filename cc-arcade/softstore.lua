@@ -87,8 +87,6 @@ local function shelf()
  end
  list[#list+1]={id='all',title='Pine Arcade Complete',kind='arcade',programs={'all'},
   description='Every Pine game, with the Pine Arcade menu to choose between them.'}
- list[#list+1]={id='arcadeos',title='ArcadeOS',kind='arcadeos',
-  description='A Windows 1.0-style desktop: Paint, Notepad, Reversi, Solitaire, Minesweeper, the Jukebox and the arcade games. Choose packages as it installs.'}
  list[#list+1]={id='turtleos',title='TurtleOS',kind='turtleos',
   description='Farming, tree and mining jobs for a turtle. Put the disk in a drive next to the turtle.'}
  return list

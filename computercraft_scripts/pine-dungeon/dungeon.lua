@@ -24,6 +24,21 @@ if options.log then
     log.flush()
   end
 end
+-- On a house station each new game costs one credit from the house card
+-- (cc-arcade/casino/coin.lua). Elsewhere, or without the arcade installed, it is free.
+env.package.path=env.package.path..';/'..fs.combine(base,'..')..'/?.lua'
+do
+  local found,coin=pcall(require,'casino.coin')
+  if found and type(coin)=='table' then
+    local made,pay=pcall(coin.new,'pinedungeon')
+    if made then
+      options.coin=pay
+      -- This game starts playing as soon as it opens, so the first game is paid here.
+      local paid,message=pay()
+      if not paid then coin.notice(message) return end
+    end
+  end
+end
 local ok,err=pcall(function() require("lib.app").run(options) end)
 if log then log.close() end
 if not ok then printError(err) else print("Pine Dungeon closed.") end

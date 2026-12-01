@@ -1,5 +1,6 @@
 local ui=require('derby.ui')
 local currency=require('derby.currency')
+local cards=require('derby.card')
 local M={}
 local slots=require('derby.cage').slots
 function M.run(client,t)
@@ -9,6 +10,7 @@ function M.run(client,t)
  local policy,entries,selected=nil,{},1
  local apiVersion
  local reviewItem,reviewUnits,reviewBalance
+ local secure
  local function refresh()
   local info=client:read({op='currency'})
   apiVersion=info.ok and info.apiVersion or nil
@@ -17,7 +19,10 @@ function M.run(client,t)
   if policy then for id,e in pairs(policy.entries) do if e.depositEnabled or e.redeemEnabled then entries[#entries+1]=id end end; table.sort(entries) end
   if selected>#entries then selected=1 end
   card=ui.card(); balance=nil
-  if card and card.account then local r=client:read({op='lookup',account=card.account}); balance=r.ok and r.balance or nil; if not r.ok then status=r.error end end
+  if card and card.account then
+   local r=client:read({op='lookup',account=card.account}); balance=r.ok and r.balance or nil; if not r.ok then status=r.error end
+   if r.ok and r.secured==false then secure() end
+  end
  end
  local function draw()
   if not ui.usable(t) then return end
@@ -30,32 +35,49 @@ function M.run(client,t)
    else dx=(anim.op=='deposit' and u or 1-u)*7.5; hide=anim.op=='deposit' and u>.85 end
   end
   local entry=policy and policy.entries[entries[selected]]
-  local v={balance=balance,count=review and (review.amount or review.requestedItems) or amounts[index],dx=dx,hidePile=hide,status=status,
+  local rate=entry and (currency.label(entry.itemId)..' = '..entry.unitsPerItem..' CREDIT'..(entry.unitsPerItem==1 and '' or 'S')) or nil
+  local v={rate=rate,balance=balance,count=review and (review.amount or review.requestedItems) or amounts[index],dx=dx,hidePile=hide,status=status,
    info=(card and (card.account or 'New card: issue an account') or 'Insert a floppy disk')..'  |  Balance: '..tostring(balance or 'UNAVAILABLE')}
   if review then
    if review.op=='exchange' then
-    v.prompt=review.direction:upper()..' '..review.requestedItems..' '..reviewItem..'?'
+    v.prompt=review.direction:upper()..' '..review.requestedItems..' '..currency.label(reviewItem)..'?'
     v.hint=reviewUnits..' credits; balance '..reviewBalance..'  Enter: confirm  Backspace: cancel'
    else v.prompt=review.op:upper()..' '..review.amount..' DIAMONDS?'; v.hint='Enter: confirm  Backspace: cancel' end
    v.options={'CONFIRM','','CANCEL'}
   else
-   v.prompt=(entry and (entry.itemId..' = '..entry.unitsPerItem..' credits [Up/Down]  ') or '')..'Amount: '..amounts[index]..'  [Left/Right]'
+   v.prompt=(entry and (currency.label(entry.itemId)..'  [Up/Down]  ') or '')..'Amount: '..amounts[index]..'  [Left/Right]'
    v.hint='[N] New card  [R] Retry  [Q] Exit'
    v.options={'DEPOSIT',tostring(amounts[index]),'WITHDRAW'}
   end
   cage:draw(v)
+ end
+ -- An old card (issued before keys) gets a key the first time it visits. The key is
+ -- written to the disk before the host learns its hash, so a failure part way through
+ -- is finished by the next visit using the same key.
+ function secure()
+  local original=card
+  if not original.key then
+   original.key=cards.newKey()
+   local ok=pcall(cards.write,original.path,{account=original.account,key=original.key})
+   if not ok then status='Could not write to this card. Try another disk.'; return end
+  end
+  local r=client:mutate({op='bindCard',account=original.account,cardHash=cards.hash(original.key),diskID=original.diskID})
+  status=r.ok and 'Card secured. It now only works as this exact disk.' or r.error
  end
  local function create()
   if not ui.usable(t) then return end
   refresh()
   if not card or card.account then status='Insert a disk without a house account'; return end
   local original=card
-  local r=client:mutate({op='create',name='Guest'})
+  local key=cards.newKey()
+  local ok=pcall(cards.write,original.path,{key=key})
+  if not ok then status='Could not write to this card. Try another disk.'; refresh(); return end
+  local r=client:mutate({op='create',name='Guest',cardHash=cards.hash(key),diskID=original.diskID})
   if r.ok then
    local current=ui.card()
-   if current and current.diskID==original.diskID and current.path==original.path then
-    local f=assert(fs.open(current.path..'/house-card.json','w')); f.write(textutils.serializeJSON({account=r.account})); f.close()
-    status='New account issued at zero. Old files preserved.'
+   if current and current.diskID==original.diskID and current.path==original.path and current.key==key then
+    cards.write(current.path,{account=r.account,key=key})
+    status='New card issued at zero. Old files preserved.'
    else status='Card removed. New account is empty; issue again.' end
   else status=r.error end
   refresh()

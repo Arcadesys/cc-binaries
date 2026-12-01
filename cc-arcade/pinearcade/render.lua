@@ -3,6 +3,7 @@
 local pine=require('derby.vendor.Pine3D')
 local mesh=require('casino.mesh')
 local emblems=require('pinearcade.emblems')
+local exit=require('pinearcade.exit')
 local M={}
 M.minW,M.minH=26,16
 M.spacing=3.3
@@ -73,7 +74,10 @@ function M.new(t,items)
   end
   f:drawObjects(objects); f:drawBuffer()
   line(t,1,' PINE ARCADE',colors.yellow,colors.blue)
-  if v.counter then local c=v.counter..' '; t.setCursorPos(math.max(1,w-#c+1),1); t.setTextColor(colors.white); t.setBackgroundColor(colors.blue); t.write(c) end
+  -- The counter sits left of the X that leaves Pine Arcade (the same X every game gets).
+  local b=exit.box(w,h)
+  if v.counter then local c=v.counter..' '; t.setCursorPos(math.max(1,b.x1-1-#c),1); t.setTextColor(colors.white); t.setBackgroundColor(colors.blue); t.write(c) end
+  exit.stamp(t)
   line(t,h-3,v.title or '',colors.yellow,colors.black,true)
   line(t,h-2,v.subtitle or '',colors.lightGray,colors.black,true)
   line(t,h-1,v.status or '',v.highlight and colors.black or colors.lime,v.highlight and colors.yellow or colors.black,true)

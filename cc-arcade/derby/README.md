@@ -72,6 +72,52 @@ actual Minecraft inventory counts. Only then use host **P** to start/resume the
 schedule. To launch after reboot, put `shell.run` for the configured role in the
 computer's startup file, using the installed absolute `house.lua` path.
 
+## Card keys
+
+A house card holds its account name and a random 32-character key. The host
+stores only a SHA-256 hash of the key and the floppy's disk ID, and refuses a
+lookup, bet, wager or cashier exchange unless both match. A hand-written card
+naming another account has no key; an exact copy on another floppy has the
+wrong disk ID. Settle, refund and raise act on a round the station already
+owns, so pulling a card mid-round still pays out. Stations keep keys in memory
+only, never in their saved state.
+
+Cards issued before keys exist are refused at games. Insert one at the cashier
+once and it is secured automatically. Until it is, someone holding a forged
+copy of that old card could secure it first, so secure old cards promptly. An
+operator who must keep old cards playing can set `"legacyCards": true` in
+`/house-config.json`; that turns the protection off for unsecured cards.
+
+Not covered: a lost card cannot be replaced yet, and the wired network must
+stay where players can't reach it.
+
+## Iron and pay to play
+
+`house setup host` now writes an iron currency policy: iron ingots in and out
+at 1 credit each, diamonds and other items switched off. A brand-new bank
+starts on it right away. An existing bank keeps its saved currency until the
+operator applies a new policy with host **M** (see [CURRENCY.md](CURRENCY.md)).
+The iron stays in the bank chest and backs every credit in play.
+
+Arcade games (Pine Ball, Links, Lanes, Dungeon, Face and Wordle) charge 1
+credit from the house card each time a new game starts, through
+`casino/coin.lua`. The house keeps the credit. Set up each arcade computer as a
+house station (`house setup station <wired-modem> <host-id>`) and add its ID to
+the host's station list; a computer that is not a house station plays free.
+
+Gambling games keep their own bet steps. `/casino-limits.json` on a game
+computer, such as `{"minBet": 2, "maxBet": 20}`, trims Pine Jack's and Pine Shut
+the Box's steps to that range. Pine Slots keeps its 1 to 5 line bets.
+
+## Test mode
+
+`house test on` gives this computer a pretend house card with 100 credits
+(`house test on 500` for more). Every casino and arcade game on the computer
+uses it. You don't need a host, cashier or floppy. Credits carry from game to
+game in `/casino-test.json`. They are not real and never reach the house bank.
+`house test off` goes back to real cards. The horse race keeps its own
+`race --demo`.
+
 ## Betting and recovery
 
 The schedule opens betting for 60 seconds, locks for 5 seconds, runs the race,
@@ -116,22 +162,18 @@ executable is `/Applications/CraftOS-PC.app/Contents/MacOS/craftos`.
 python3 cc-arcade/derby/tools/run.py
 python3 cc-arcade/derby/tools/run.py derby.tests.games
 python3 cc-arcade/derby/tools/run.py derby.tests.rendered
-python3 arcadeos/tools/dev.py test apps smoke
-python3 arcadeos/tools/dev.py install-test
 ```
 
-The rendered suite writes terminal dumps suitable for `arcadeos/tools/render.py`.
+The rendered suite writes terminal dumps suitable for `tools/render.py`.
 The game suite exercises actual source paths with input/pacing stubs. Inventory
 acceptance in the core suite uses simulated peripherals, not real Minecraft
 chests. See [verification and remaining gates](docs/verification.md).
 
 ```sh
 python3 cc-arcade/derby/tools/bundle.py
-python3 arcadeos/tools/dev.py files
 ```
 
-Those commands rebuild the standalone `cc-arcade/install.lua` and the ArcadeOS
-manifest. Tests, tools, docs and the concept image are excluded from runtime
+That command rebuilds the standalone `cc-arcade/install.lua`. Tests, tools, docs and the concept image are excluded from runtime
 packages. Pine3D is bundled at the revision in `vendor/REVISION.txt` with its MIT
 license; no runtime library download is required.
 

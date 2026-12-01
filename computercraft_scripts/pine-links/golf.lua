@@ -23,6 +23,16 @@ if options.log then
       strokes=app:state().strokes,time=os.epoch('utc')})); log.flush()
   end
 end
+-- On a house station each new game costs one credit from the house card
+-- (cc-arcade/casino/coin.lua). Elsewhere, or without the arcade installed, it is free.
+env.package.path=env.package.path..';/'..fs.combine(base,'..')..'/?.lua'
+do
+  local found,coin=pcall(require,'casino.coin')
+  if found and type(coin)=='table' then
+    local made,pay=pcall(coin.new,'pinelinks')
+    if made then options.coin=pay end
+  end
+end
 local ok,err=pcall(function() require('lib.app').run(options) end)
 if log then log.close() end
 if not ok then printError(err) else print('Pine Links closed.') end

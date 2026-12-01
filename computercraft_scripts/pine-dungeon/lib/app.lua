@@ -3,7 +3,16 @@ local App={};App.__index=App
 function App.new(options)
   options=options or {}
   return setmetatable({state=world.new(),overlay=nil,map=false,running=true,
-    options=options,small=false,sound=options.sound or require("lib.sound").new()},App)
+    options=options,prepaid=options.prepaid,small=false,sound=options.sound or require("lib.sound").new()},App)
+end
+-- One credit per new game on a house station (options.coin, set by the entry script).
+-- A game paid for at launch (options.prepaid) skips its first charge.
+function App:payToPlay()
+  if self.prepaid then self.prepaid=false; return true end
+  if not self.options.coin then return true end
+  local ok,message=self.options.coin()
+  if message then self.state.message=message end
+  return ok
 end
 function App:view()
   return {state=self.state,overlay=self.overlay,map=self.map}
@@ -49,6 +58,7 @@ function App:action(action)
   if self.small then return false end
   if action=="new" then
     if self.overlay or self.state.phase~="play" then
+      if not self:payToPlay() then return true end
       self.state=world.new();self.overlay=nil;self.map=false;self:emit("new")
       self.sound:play("start")
       return true

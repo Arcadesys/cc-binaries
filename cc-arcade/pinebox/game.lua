@@ -22,6 +22,8 @@ function M.run(opts)
  local sound=opts.sound or sounds()
  local view=renderer.new(t)
  local betIndex=1
+ -- Bet steps inside the casino's limits (casino/limits.lua).
+ local bets=require('casino.limits').filter(rules.bets)
  local seats=2
  local players -- {list=scores, current=i, avatars=mascot indexes} during a match
  local soloAvatar=1
@@ -35,7 +37,7 @@ function M.run(opts)
  local request
  local celebrate=0
  local function say(text,hi) message=text; highlight=hi or false end
- local function bet() return rules.bets[betIndex] end
+ local function bet() return bets[betIndex] end
  local function balance() local s=wallet:session(); return s and s.balance end
  local function avatarName(i) local a=avatars.get(i); return a and a.name or 'MASCOT' end
  local function wait(s) coroutine.yield({wait=clock()+s}) end
@@ -243,7 +245,7 @@ function M.run(opts)
     info=('BOARD %s   BEST-PLAY CHANCE %.1f%%'):format(boardText(),rules.chance(rules.full)*100)
    else say(wallet.problem and wallet.problem:upper() or 'INSERT YOUR HOUSE CARD TO PLAY') end
    local a=ask(options,true)
-   if a=='bet' then betIndex=betIndex%#rules.bets+1; sound:play(clock(),'pling',.6,6+betIndex*3)
+   if a=='bet' then betIndex=betIndex%#bets+1; sound:play(clock(),'pling',.6,6+betIndex*3)
    elseif a=='cash' then
     if wallet.mode=='live' then
      local had=wallet:cashout()
