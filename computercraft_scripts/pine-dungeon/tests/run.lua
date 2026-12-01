@@ -4,7 +4,8 @@ local input=require("lib.input")
 local ui=require("lib.ui")
 local render=require("lib.render")
 local function check(value,message) assert(value,message) end
-local function pathExists(rows)
+local bot=require("tests.bot")
+local function pathExists(rows,throughDoors)
   local start,goal
   for z,row in ipairs(rows) do for x=1,#row do
     local c=row:sub(x,x)
@@ -17,7 +18,8 @@ local function pathExists(rows)
     if here[1]==goal[1] and here[2]==goal[2] then return true end
     for _,d in ipairs({{1,0},{-1,0},{0,1},{0,-1}}) do
       local x,z=here[1]+d[1],here[2]+d[2]
-      if rows[z] and rows[z]:sub(x,x)~="#" and x>=1 and x<=#rows[z] then
+      local c=rows[z] and rows[z]:sub(x,x)
+      if c and c~="" and c~="#" and c~="&" and (throughDoors or c~="+") then
         local k=x..":"..z
         if not seen[k] then seen[k]=true;q[#q+1]={x,z} end
       end
@@ -26,69 +28,25 @@ local function pathExists(rows)
   return false
 end
 for i,rows in ipairs(world.maps) do
-  check(pathExists(rows),"floor "..i.." has a reachable exit")
+  check(pathExists(rows,true),"floor "..i.." has a reachable exit")
+  local doors=table.concat(rows):find("+",1,true)
+  if doors then check(table.concat(rows):find("=",1,true),"floor "..i.." has a key for its door") end
 end
-local function routeToExit(s)
-  local q={{s.player.x,s.player.z,nil}};local seen={[s.player.x..":"..s.player.z]=true};local head=1
-  local dirs={{1,0,"east"},{0,1,"south"},{-1,0,"west"},{0,-1,"north"}}
-  while q[head] do
-    local here=q[head];head=head+1
-    if here[1]==s.exit.x and here[2]==s.exit.z then return here[3] end
-    for _,d in ipairs(dirs) do
-      local x,z=here[1]+d[1],here[2]+d[2]
-      local k=x..":"..z
-      if not seen[k] and world.tile(s,x,z)~="#" then
-        seen[k]=true;q[#q+1]={x,z,here[3] or d[3]}
-      end
-    end
+check(not pathExists(world.maps[2],false),"floor 2's ladder is behind the locked door")
+check(#world.maps==4 and world.totalChests>=2,"four floors with treasure chests")
+local function campaign()
+  local c=world.new()
+  for _=1,800 do
+    if c.phase~="play" then break end
+    local action=bot.choose(c)
+    check(action,"campaign route exists on floor "..c.floor.." at "..c.player.x..","..c.player.z)
+    world.act(c,action)
   end
+  return c
 end
-local facingIndex={north=1,east=2,south=3,west=4}
-local function relativeAction(s,direction)
-  if not direction then return nil end
-  local difference=(facingIndex[direction]-facingIndex[s.player.facing])%4
-  return ({[0]="forward",[1]="turn_right",[2]="backward",[3]="turn_left"})[difference]
-end
-local function bot(s)
-  local p=s.player;local boss=world.boss(s)
-  if p.hp<=5 and p.potions>0 then return "heal" end
-  local target
-  local best=99
-  for _,m in ipairs(s.monsters) do
-    if m.hp>0 then
-      local d=math.abs(m.x-p.x)+math.abs(m.z-p.z)
-      if d<best and (m.kind=="W" or d<=2) then best=d;target=m end
-    end
-  end
-  if boss and boss.charging then
-    -- break line of sight: step to a tile off the boss's row and column
-    local dirs={{1,0,"east"},{0,1,"south"},{-1,0,"west"},{0,-1,"north"}}
-    for _,d in ipairs(dirs) do
-      local x,z=p.x+d[1],p.z+d[2]
-      if world.tile(s,x,z)~="#" and not world.monsterAt(s,x,z) and x~=boss.x and z~=boss.z then
-        return relativeAction(s,d[3])
-      end
-    end
-  end
-  if target then
-    local dx,dz=target.x-p.x,target.z-p.z
-    local dir=math.abs(dx)>=math.abs(dz) and (dx>0 and "east" or "west") or (dz>0 and "south" or "north")
-    if dx==0 and dz==0 then dir=nil end
-    if best==1 and ((p.facing=="east" and dx==1) or (p.facing=="west" and dx==-1)
-      or (p.facing=="south" and dz==1) or (p.facing=="north" and dz==-1)) then return "attack" end
-    if best==1 then return relativeAction(s,dir=="east" and dx==1 and "east" or dir) end
-    return relativeAction(s,dir)
-  end
-  return relativeAction(s,routeToExit(s))
-end
-local campaign=world.new()
-for _=1,600 do
-  if campaign.phase~="play" then break end
-  local action=bot(campaign)
-  check(action,"campaign route exists")
-  world.act(campaign,action)
-end
-check(campaign.phase=="won","full three-floor campaign defeats the Warden: phase="..campaign.phase.." floor="..campaign.floor.." hp="..campaign.player.hp.." turn="..campaign.turn.." at "..campaign.player.x..","..campaign.player.z.." "..campaign.player.facing.." msg="..campaign.message)
+local won=campaign()
+check(won.phase=="won","full campaign defeats the Warden: phase="..won.phase.." floor="..won.floor.." hp="..won.player.hp.." turn="..won.turn.." at "..won.player.x..","..won.player.z.." "..won.player.facing.." msg="..won.message)
+print("campaign: "..won.turn.." turns, hp "..won.player.hp.."/"..won.player.maxHp..", emeralds "..won.player.gold..", chests "..won.chests)
 local s=world.new()
 check(s.floor==1 and s.player.hp==12 and #s.monsters>0,"new adventure")
 s.monsters={}
@@ -127,13 +85,13 @@ check(death.phase=="lost" and death.player.hp==0,"enemy turn can defeat player")
 local stairs=world.new();stairs.monsters={}
 stairs.exit={x=stairs.player.x+1,z=stairs.player.z}
 world.act(stairs,"forward");check(stairs.floor==2 and stairs.player.hp==12,"stairs retain player state")
-stairs.monsters={};stairs.floor=3;stairs.exit={x=stairs.player.x+1,z=stairs.player.z}
+stairs.monsters={};stairs.floor=#world.maps;stairs.exit={x=stairs.player.x+1,z=stairs.player.z}
 world.act(stairs,"forward");check(stairs.phase=="won","last stairs end game")
 check(not world.act(stairs,"backward"),"ended game cannot move")
 -- Warden checks
 local function arena()
   local a=world.new();a.player.hp=12
-  a.floor=3;a.tiles={};a.items={};a.monsters={}
+  a.floor=#world.maps;a.tiles={};a.items={};a.monsters={}
   for z=1,9 do a.tiles[z]={};for x=1,11 do a.tiles[z][x]=(x==1 or x==11 or z==1 or z==9) and "#" or "." end end
   a.width,a.height=11,9;a.exit={x=10,z=5};a.exitGlyph="O"
   a.player.x,a.player.z,a.player.facing=2,5,"east"
@@ -160,6 +118,56 @@ for _,m in ipairs(a.monsters) do if m.kind=="z" then zs=zs+1 end end
 check(zs==2,"summon happens once")
 a=arena();a.monsters[1].hp=2;a.monsters[1].x=3
 check(world.act(a,"attack") and not world.boss(a) and not world.sealed(a),"killing the Warden opens the portal")
+-- New floor features on a bare room: floor 1 with everything cleared out.
+local function room()
+  local r=world.new();r.monsters={};r.items={}
+  for z=2,r.height-1 do for x=2,r.width-1 do r.tiles[z][x]="." end end
+  r.player.x,r.player.z,r.player.facing=2,2,"east"
+  return r
+end
+local function has(st,e) for _,v in ipairs(st.events) do if v==e then return true end end return false end
+local r=room();r.tiles[2][3]="+"
+check(not world.act(r,"forward") and r.turn==0 and has(r,"locked"),"locked door blocks without a key and costs no turn")
+r.items["3:2"]="=";world.act(r,"turn_right");world.act(r,"forward")
+check(r.player.keys==1 and has(r,"key"),"key pickup")
+world.act(r,"backward");world.act(r,"turn_left")
+check(world.act(r,"forward") and r.tiles[2][3]=="." and r.player.keys==0 and r.player.x==2 and has(r,"door"),
+  "a key opens the door in place")
+check(world.act(r,"forward") and r.player.x==3,"walk through the open door")
+r=room();r.items["2:3"]="&"
+check(world.act(r,"forward") and r.player.x==2 and r.player.gold==10 and r.chests==1 and has(r,"chest"),
+  "bumping a chest opens it without moving")
+r=room();r.floor=2;r.items["2:3"]="&";world.loot[2]["2:3"]={gold=20,steak=1,vault=true}
+world.act(r,"attack");world.loot[2]["2:3"]=nil
+check(r.player.gold==20 and r.player.potions==2 and has(r,"vault"),"ATTACK opens a vault chest too")
+r=room();r.items["2:3"]="*";world.act(r,"forward")
+check(r.player.maxHp==14 and r.player.hp==14 and has(r,"apple"),"golden apple raises max hearts")
+-- Spikes: the map shows ^ when ending a move there hurts, _ when it is safe.
+r=room();r.tiles[2][3]="^"
+check(world.spikesUp(r)==(world.symbol(r,3,2)=="^"),"spike glyph shows the coming state")
+if world.spikesUp(r) then world.act(r,"wait") end
+check(world.symbol(r,3,2)=="_","spikes show _ when it is safe to step on")
+local hp=r.player.hp;world.act(r,"forward")
+check(r.player.x==3 and r.player.hp==hp,"stepping on lowered spikes is safe")
+check(world.spikesUp(r),"now they show ^: leave or get hurt")
+world.act(r,"wait");check(r.player.hp==hp-2 and has(r,"spike"),"standing on spikes as they rise hurts")
+-- Creeper: hisses when beside you, explodes next turn unless you strike or step away.
+r=room();r.monsters={{x=4,z=2,kind="c",hp=2,maxHp=2}}
+world.act(r,"wait");check(r.monsters[1].x==3 and not r.monsters[1].fuse,"creeper creeps closer")
+world.act(r,"wait");check(r.monsters[1].fuse and has(r,"hiss"),"creeper hisses beside you")
+world.act(r,"wait");check(r.player.hp==8 and r.monsters[1].hp==0 and has(r,"explode"),"creeper explodes for 4")
+r=room();r.monsters={{x=3,z=2,kind="c",hp=2,maxHp=2,fuse=true}}
+check(world.act(r,"attack") and r.kills==1 and r.player.hp==12,"one hit kills a hissing creeper")
+r=room();r.player.x=3;r.monsters={{x=4,z=2,kind="c",hp=2,maxHp=2,fuse=true}}
+world.act(r,"backward");check(r.player.hp==12 and has(r,"fizzle"),"stepping back makes the creeper fizzle")
+-- Skeleton archer: shoots down an open line, then reloads.
+r=room();r.monsters={{x=5,z=2,kind="k",hp=3,maxHp=3}}
+world.act(r,"wait");check(r.player.hp==11 and has(r,"arrow"),"skeleton shoots an arrow")
+world.act(r,"wait");check(not has(r,"arrow"),"skeleton reloads")
+r=room();r.monsters={{x=5,z=2,kind="k",hp=3,maxHp=3}};r.tiles[2][4]="#"
+world.act(r,"wait");check(r.player.hp==12,"walls stop arrows")
+local floors=world.new();floors.monsters={};floors.exit={x=floors.player.x+1,z=floors.player.z}
+world.act(floors,"forward");check(floors.floor==2 and floors.message==world.themes[2].goal,"each floor names its goal")
 local app=App.new()
 app:action("forward");local x,turn,facing=app.state.player.x,app.state.turn,app.state.player.facing
 app:action("help");app:action("turn_left")
