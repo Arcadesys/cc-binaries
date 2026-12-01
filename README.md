@@ -49,7 +49,7 @@ wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/cc-arcade/
 | `pineslots` | [Pine Slots](./cc-arcade/pineslots/README.md): slot machine with a physical pull arm and three buttons |
 | `pinejack` | [Pine Jack](./cc-arcade/pinejack/README.md): blackjack |
 | `pinebox` | [Pine Shut the Box](./cc-arcade/pinebox/README.md): High Rollers–style grand prize round with thrown dice |
-| `race` | Pine3D Derby: race display, betting station or exhibition |
+| `race` | Pine Grand Prix: four-car race wall, touch betting kiosk or exhibition |
 | `pineball` | [Pine Ball](./computercraft_scripts/pine-ball/README.md): baseball |
 | `pinelinks` | [Pine Links](./computercraft_scripts/pine-links/README.md): mini golf |
 | `pinelanes` | [Pine Lanes](./computercraft_scripts/pine-lanes/README.md): bowling |
@@ -307,9 +307,9 @@ Playing ATM10 from an underground starter base? Follow the [first private mining
 
 The [mining fleet guide](./cc-factory/FLEET_MINING.md) adds automatic assignment of pre-approved jobs, durable area reservations, and shared-world turtle-tester scenarios. A lost turtle's area remains quarantined until manually reconciled.
 
-## Pine3D Derby and diamond house
+## Pine Grand Prix and diamond house
 
-The [derby prototype](./cc-arcade/derby/README.md) adds a shared 3D horse race, separate betting stations, and a central diamond-backed arcade wallet. It includes the [venue concept](./cc-arcade/derby/docs/diamond-house-concept.png); live Minecraft acceptance remains pending.
+The [race prototype](./cc-arcade/derby/README.md) adds a shared 3D four-car race on a fixed monitor wall with broadcast camera angles, a touch betting kiosk, and a central diamond-backed arcade wallet. It includes the [venue concept](./cc-arcade/derby/docs/diamond-house-concept.png); live Minecraft acceptance remains pending.
 
 ## Pine games
 

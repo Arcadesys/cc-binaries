@@ -11,7 +11,7 @@ PROGRAMS = {
     'pineslots': ('Pine Slots', 'pineslots.lua', [], 'Pine3D slot machine for a cabinet with a pull arm and three buttons'),
     'pinejack': ('Pine Jack', 'pinejack.lua', [], 'Pine3D blackjack on the three cabinet buttons'),
     'pinebox': ('Pine Shut the Box', 'pinebox.lua', [], 'Pine3D grand prize round with physically thrown dice'),
-    'race': ('Pine3D Derby', 'race.lua', ['derby/odds.json'], 'House-run 3D horse race: display, betting station or exhibition'),
+    'race': ('Pine Grand Prix', 'race.lua', ['derby/odds.json'], 'House-run 3D four-car race: display, betting station or exhibition'),
     'wordle': ('Daily Wordle', 'wordle.lua', [], "The server's Minecraft word of the day in six guesses"),
     # Kiosks: installed by name only, never by `get all` or shown as games.
     'softstore': ('Pine Software', 'softstore.lua', ['softstore/disk/install.lua', 'softstore/disk/startup.lua'],

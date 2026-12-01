@@ -1,40 +1,38 @@
 local M={}
+-- The race wall. With demo, it runs practice races on its own (no host, no money).
 function M.display(client,t,demo,verify)
  local sim=require('derby.sim'); local render=require('derby.render').new(t)
- local camera=settings.get('derby.camera','follow')
- local snapshot={phase='CONNECTING',positions={0,0,0},order={}}
+ local house=require('derby.house')
+ local snapshot={phase='CONNECTING',positions=house.zeros(),lanes=house.grid(),order={}}
  local race=demo and sim.new(1977); local tick=0
  local nextStep=os.epoch('utc'); local started=nextStep; local frames=0
  local sfx=require('derby.sfx').new()
  local timer=os.startTimer(.05)
  while true do
-  local e,a,b,c=os.pullEvent()
+  local e,a=os.pullEvent()
   if e=='timer' and a==timer then
+   local now=os.epoch('utc')
    if demo then
-    local now=os.epoch('utc')
     while now>=nextStep do
      tick=tick+1; nextStep=nextStep+100
-     if tick>30 and #race.order<3 then sim.step(race) end
+     if tick>80 and #race.order<sim.count then sim.step(race) end
     end
-    snapshot={phase=tick<=30 and 'LOCKED' or (#race.order==3 and 'RESULT' or 'RUNNING'),positions=sim.positions(race),order=race.order,tick=race.tick,seconds=tick<=30 and math.ceil((30-tick)/10) or 0}
-    if verify and #race.order==3 then
+    snapshot={phase=tick<=50 and 'OPEN' or tick<=80 and 'LOCKED' or (#race.order==sim.count and 'RESULT' or 'RUNNING'),
+     positions=sim.positions(race),lanes=sim.lanesOf(race),order=race.order,tick=race.tick,
+     seconds=tick<=50 and math.ceil((50-tick)/10) or tick<=80 and math.ceil((80-tick)/10) or 0,payouts=require('derby.odds').payouts}
+    if verify and #race.order==sim.count then
      local f=assert(fs.open('/derby-exhibition.json','w'))
      f.write(textutils.serializeJSON({seed=race.seed,order=race.order,frames=frames,elapsed=(now-started)/1000,fps=frames/math.max(.001,(now-started)/1000)})); f.close(); verify=false
     end
-    if tick>race.tick+180 then race=sim.new(race.seed+1); tick=0 end
+    if tick>race.tick+80+120 then race=sim.new(race.seed+1); tick=0 end
    else
     local r=client:read({op='snapshot'})
-    snapshot=r.ok and r or {phase='HOUSE OFFLINE',positions=snapshot.positions,order={},paused=true}
+    snapshot=r.ok and r or {phase='HOUSE OFFLINE',positions=snapshot.positions,lanes=snapshot.lanes,order={},paused=true}
    end
-   sfx:hear(snapshot,os.epoch('utc'))
-   render:draw(snapshot,camera,demo); frames=frames+1; timer=os.startTimer(.05)
-  elseif e=='key' then
-   if a==keys.q or a==keys.backspace then return
-   elseif a==keys.c then camera=camera=='follow' and 'overview' or camera=='overview' and 'finish' or 'follow'
-   elseif a==keys.one then camera='follow' elseif a==keys.two then camera='overview' elseif a==keys.three then camera='finish' end
-   settings.set('derby.camera',camera); settings.save('/derby-settings')
-   render:draw(snapshot,camera,demo)
-  elseif e=='term_resize' or e=='monitor_resize' then render:draw(snapshot,camera,demo) end
+   sfx:hear(snapshot,now)
+   render:draw(snapshot,now/1000,demo); frames=frames+1; timer=os.startTimer(.05)
+  elseif e=='key' and (a==keys.q or a==keys.backspace) then return
+  elseif e=='term_resize' or e=='monitor_resize' then render:draw(snapshot,os.epoch('utc')/1000,demo) end
  end
 end
 local function run(args)

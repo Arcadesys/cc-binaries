@@ -121,3 +121,64 @@ if want('pinebox') then
   {name='4-take',steps={'two',6}},
  })
 end
+if want('race') then
+ -- The race wall: a practice race played tick by tick through the real renderer.
+ local monitor=screen.new(W,H)
+ local env=computer(monitor)
+ env.os.epoch=function() return 0 end
+ local sim=env.require('derby.sim'); local odds=env.require('derby.odds')
+ local view=env.require('derby.render').new(monitor)
+ local race=sim.new(tonumber(os.getenv('RACE_SEED') or 31))
+ local now=0
+ local function frame(phase,seconds)
+  view:draw({phase=phase,id='race-12',positions=sim.positions(race),lanes=sim.lanesOf(race),order=race.order,tick=race.tick,seconds=seconds,payouts=odds.payouts},now,false)
+ end
+ local function save(name)
+  local path=('%s/race-%s.json'):format(out,name)
+  local f=assert(io.open(path,'w')); f:write(monitor.dump()); f:close(); print('wrote '..path)
+ end
+ frame('OPEN',42); save('1-betting')
+ local shots={[40]='2-start',[150]='3-racing',[230]='4-racing',[320]='5-racing'}
+ while #race.order<sim.count do
+  sim.step(race); now=now+.1
+  frame('RUNNING',0)
+  if shots[race.tick] then save(shots[race.tick]) end
+ end
+ for _=1,10 do now=now+.1; frame('RESULT',0) end
+ save('6-result')
+end
+if want('kiosk') then
+ -- The touch betting kiosk under the wall, with a pretend house and a 100-credit card.
+ local monitor=screen.new(W,H)
+ local env=computer(monitor)
+ env.os.epoch=function() return 0 end
+ local sim=env.require('derby.sim'); local odds=env.require('derby.odds')
+ local race=sim.new(31)
+ local snap={ok=true,id='race-12',phase='OPEN',paused=false,seconds=42,payouts=odds.payouts,positions={0,0,0,0},lanes={0,1,2,3},order={},tick=0}
+ local balance=100
+ local client={}
+ function client:read(q)
+  if q.op=='lookup' then return {ok=true,account=q.account,name='TEST',balance=balance} end
+  local r={}; for k,v in pairs(snap) do r[k]=v end; return r
+ end
+ function client:mutate(q)
+  local pays=odds.payouts[q.horse][tostring(q.stake)]
+  snap.ticket={horse=q.horse,stake=q.stake,returns=pays,round='race-12:test',transaction='1'}; balance=balance-q.stake
+  return {ok=true,ticket=snap.ticket,balance=balance}
+ end
+ local k=env.require('derby.station').new(client,monitor,{card=function() return {account='test-card'} end})
+ local function save(name)
+  k:draw()
+  local path=('%s/kiosk-%s.json'):format(out,name)
+  local f=assert(io.open(path,'w')); f:write(monitor.dump()); f:close(); print('wrote '..path)
+ end
+ local station=env.require('derby.station')
+ k:refresh(); save('1-pick')
+ local tiles=station.tiles(W,H); k:touch(5,tiles[2].y1+1); save('2-stake')
+ k:key(env.keys.three); save('3-review')
+ k:key(env.keys.two); k.status=''; save('4-ticket')
+ snap.phase='RUNNING'; while race.tick<230 do sim.step(race) end
+ snap.positions=sim.positions(race); snap.seconds=0; k:refresh(); save('5-racing')
+ while #race.order<4 do sim.step(race) end
+ snap.phase='RESULT'; snap.positions=sim.positions(race); snap.order=race.order; k:refresh(); save('6-result')
+end

@@ -3,7 +3,7 @@
 -- Times are milliseconds on os.epoch('utc'); the caller passes `now` and ticks the queue.
 local M={}
 local GALLOP=450
-local PLACES={24,19,14}
+local PLACES={24,19,14,10}
 function M.new(sound)
  local self={sound=sound or require('casino.sound')(),phase=nil,second=nil,placed=0,gallopAt=0}
  local function note(at,instrument,volume,pitch) self.sound:play(at,instrument,volume,pitch) end
