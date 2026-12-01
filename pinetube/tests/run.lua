@@ -167,18 +167,72 @@ play('sunset',W,H,{{at=6.9,name='cube'}},{view=4})
 play('bars',W,H,{{at=11}},{})
 play('bars',57,24,{{at=12,name='small-loop',check=function(m) check(lit(m,57,24)>50,'Still playing after the end with loop') end}},{loop=true,view=5})
 
--- Theater mode (what the installer's THEATER role starts): asks for the converter
--- if it has none, then asks what to watch, plays it, asks again. With autoplay set it
--- loops that one video. A pretend terminal, settings and launch; no monitor attached.
+-- Video files (.tube): made at home by tools/make_tube.py, played with no network.
+local function tubeOf(name,title,withSound)
+ local dir=fixture..'/'..name
+ local video,sound=read(dir..'/video.bin'),read(dir..'/audio.dfpwm')
+ local info=tube.json(read(dir..'/info.json'))
+ if not withSound then sound='' end
+ return ('PINETUBE 1\n%d %d %d %d %d\n%s\n'):format(info.w,info.h,info.fps,info.frames,#sound,title)..video..sound,info
+end
+-- A pretend disk: fs with files in a table.
+local disk={}
+fs={
+ exists=function(p) p=('/'..p):gsub('//+','/'); if disk[p] then return true end for k in pairs(disk) do if k:sub(1,#p+1)==p..'/' then return true end end return p=='/' end,
+ isDir=function(p) p=('/'..p):gsub('//+','/'); if p=='/' then return true end for k in pairs(disk) do if k:sub(1,#p+1)==p..'/' then return true end end return false end,
+ list=function(p) p=('/'..p..'/'):gsub('//+','/'); local seen,out={},{} for k in pairs(disk) do if k:sub(1,#p)==p then local n=k:sub(#p+1):match('^[^/]+') if n and not seen[n] then seen[n]=true out[#out+1]=n end end end table.sort(out) return out end,
+ combine=function(a,b) return (('/'..a..'/'..b):gsub('//+','/')) end,
+ getName=function(p) return p:match('[^/]+$') or '' end,
+ makeDir=function() end,
+ delete=function(p) p=('/'..p):gsub('//+','/'); disk[p]=nil end,
+ move=function(a,b) a=('/'..a):gsub('//+','/'); b=('/'..b):gsub('//+','/'); disk[b]=disk[a]; disk[a]=nil end,
+ open=function(p,mode)
+  p=('/'..p):gsub('//+','/')
+  if mode:sub(1,1)=='r' then
+   local d=disk[p]; if not d then return nil end
+   local pos=1
+   return {readAll=function() return d end,read=function(n) local s=d:sub(pos,pos+n-1); pos=pos+n; return s end,close=function() end}
+  end
+  if mode:sub(1,1)=='w' then disk[p]='' end
+  return {write=function(s) disk[p]=(disk[p] or '')..s end,close=function() end}
+ end,
+}
+
+do
+ local data,info=tubeOf('mandel','Mandel zoom',true)
+ local i,v,snd=tube.parseTube(data)
+ eq(i.title,'Mandel zoom','A .tube file has its title')
+ eq(i.frames,info.frames,'... all its frames'); eq(#v,info.frames*info.frame_bytes,'... the picture bytes')
+ check(#snd>0 and i.audio_bytes==#snd,'... and its sound')
+ check(not tube.parseTube('hello'),'Other files are refused')
+ check(not tube.parseTube(data:sub(1,500)),'A file cut short is refused')
+ disk['/pinetube/videos/mandel.tube']=data
+ local req,played=play('mandel',W,H,{{at=4,name='file',check=function(m) check(lit(m,W,H)>W*H/8,'A video file draws a picture') end}},{file='/pinetube/videos/mandel.tube',info=false})
+ eq(req.frames+req.audio,0,'A video file needs no network')
+ check(played>0,'A video file plays its sound')
+ local quietData=tubeOf('bars','Bars, no sound',false)
+ disk['/pinetube/videos/bars.tube']=quietData
+ local _,played2=play('bars',W,H,{{at=11}},{file='/pinetube/videos/bars.tube',info=false})
+ eq(played2,0,'A video file without sound plays silent')
+ check(tube.findVideo('2')=='/pinetube/videos/mandel.tube','Videos go A to Z: 2 is Mandel zoom')
+ check(tube.findVideo('MANDEL ZOOM')=='/pinetube/videos/mandel.tube','Find a video by title')
+ check(tube.findVideo('bars')=='/pinetube/videos/bars.tube','Find a video by file name')
+end
+
+-- Theater mode (what the installer's THEATER role starts): lists the videos, a number
+-- plays one, anything else is saved as a request. With autoplay set it loops one.
 do
  local store={}
  local saved={settings=_G.settings,term=_G.term,read=_G.read,write=_G.write,print=_G.print,peripheral=_G.peripheral,sleep=_G.sleep}
  settings={get=function(k) return store[k] end,set=function(k,v) store[k]=v end,unset=function(k) store[k]=nil end,save=function() end}
  term={setBackgroundColor=function() end,setTextColor=function() end,clear=function() end,setCursorPos=function() end}
- write=function() end; print=function() end
+ local lines={}
+ write=function() end; print=function(s) lines[#lines+1]=tostring(s) end
  peripheral={getNames=function() return {} end}
  sleep=function() end
- local answers={'','never gonna give you up'}
+ -- A video dropped onto the computer lands in its root folder.
+ disk['/sunset.tube']=tubeOf('sunset','A sunset',false)
+ local answers={'1','https://youtu.be/cat','','https://youtu.be/cat','','3','99',''}
  _G.read=function()
   local a=table.remove(answers,1)
   if a==nil then error('Terminated',0) end
@@ -186,58 +240,30 @@ do
  end
  local launched={}
  local realLaunch=tube.launch
- tube.launch=function(o) launched[#launched+1]=o.query; return true end
+ tube.launch=function(o) launched[#launched+1]=o.file or o.query; return true end
  local ok,err=pcall(tube.theater,{},nil,nil)
  eq(err,'Terminated','Theater mode runs until Ctrl+T')
- eq(store['pinetube.server'],nil,'Theater asks for no converter address')
- eq(tube.server(),tube.DEFAULT,'With no address set, the house Pi is used')
- store['pinetube.server']='http://10.0.0.5:8460'
- eq(tube.server(),'http://10.0.0.5:8460','Your own converter wins when it is set')
- store['pinetube.server']='default'
- eq(tube.server(),tube.DEFAULT,'"default" means the house Pi')
- store['pinetube.server']=nil
- eq(#launched,1,'An empty line plays nothing')
- eq(launched[1],'never gonna give you up','Plays what was typed')
- -- With a converter that keeps an approved list: pick by number, or ask for more.
- local pages={['/library']='https://youtu.be/AAA\tFirst approved\nhttps://youtu.be/BBB\tNewest approved\n'}
- local asked={}
- _G.http={get=function(url)
-  local path=url:gsub('^https?://[^/]+','')
-  if path:find('^/request') then
-   asked[#asked+1]=path
-   if path:find('cat',1,true) then return {readAll=function() return 'requested\tCat plays piano' end,close=function() end} end
-   if path:find('BBB',1,true) then return {readAll=function() return 'approved\tNewest approved' end,close=function() end} end
-   return {readAll=function() return 'error\tcould not find that video' end,close=function() end}
-  end
-  local body=pages[path]
-  if not body then return nil,'Not Found' end
-  return {readAll=function() return body end,close=function() end}
- end}
- local lines={}
- print=function(s) lines[#lines+1]=tostring(s) end
- launched={}
- tube.launch=function(o) launched[#launched+1]=o.query; return true end
- answers={'1','cat video','','https://youtu.be/BBB','dog','',''}
- eq(select(2,pcall(tube.theater,{},nil,nil)),'Terminated','Library theater runs until Ctrl+T')
- eq(launched[1],'https://youtu.be/BBB','1 plays the newest approved video')
- eq(asked[1],'/request?q=cat%20video','Words that are not a number become a request')
+ check(disk['/sunset.tube']==nil and disk['/pinetube/videos/sunset.tube'],'A dropped video moves into the videos folder')
  local said=table.concat(lines,'|')
- check(said:find('Asked for: Cat plays piano',1,true),'Says what it asked for: '..said)
- check(said:find('Newest approved',1,true) and said:find('First approved',1,true),'Lists the approved videos')
- eq(launched[2],'https://youtu.be/BBB','Asking for an approved video plays it')
- check(said:find('could not find that video',1,true),'Says why a request failed')
- eq(#launched,2,'Requests that are not approved do not play')
- pages['/library']=''
- lines={}; answers={''}
+ check(said:find('A sunset',1,true) and said:find('Mandel zoom',1,true),'Lists the videos: '..said)
+ eq(launched[1],'/pinetube/videos/sunset.tube','1 plays the first video (A sunset)')
+ eq(launched[2],'/pinetube/videos/mandel.tube','3 plays the third (Mandel zoom)')
+ eq(#launched,2,'A link or an unknown number plays nothing')
+ eq(disk['/pinetube/requests.txt'],'https://youtu.be/cat\n','A link is saved once as a request')
+ check(said:find('Saved your request',1,true) and said:find('Already asked for',1,true),'Says it saved it, then that it was already asked')
+ eq(#tube.requests(),1,'One request in the list')
+ -- With a live converter set, a link plays straight away.
+ store['pinetube.server']='http://10.0.0.5:8460'
+ launched={}; answers={'https://youtu.be/dog'}
  pcall(tube.theater,{},nil,nil)
- check(table.concat(lines,'|'):find('Nothing approved yet',1,true),'An empty library says so')
- _G.http=nil
- print=function() end
- store['pinetube.autoplay']='lofi beats'
+ eq(launched[1],'https://youtu.be/dog','With a converter, a link plays live')
+ store['pinetube.server']=nil
+ -- Autoplay: a title on this computer loops from the file.
+ store['pinetube.autoplay']='a sunset'
  local loops=0
  tube.launch=function(o)
   loops=loops+1
-  eq(o.query,'lofi beats','Autoplay plays the saved video'); check(o.loop,'Autoplay loops')
+  eq(o.file,'/pinetube/videos/sunset.tube','Autoplay plays the saved video'); check(o.loop,'Autoplay loops')
   if loops==2 then error('Terminated',0) end
   return true
  end

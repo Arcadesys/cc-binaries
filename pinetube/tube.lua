@@ -2,14 +2,17 @@
 -- with the sound on every attached speaker. Like YouCube, but the picture lives in a
 -- 3D set: a cinema, a drive-in, a landscape, a spinning TV.
 --
--- It needs the Pine Tube converter (server/pinetube_server.py) running on a computer
--- with ffmpeg and yt-dlp: the RetroMachine Pi (server/setup-pi.sh), reached through
--- its Vercel front door (vercel/) unless told otherwise. See README.md.
+-- Videos are .tube files made at home from the requests list (tools/make_tube.py) and
+-- dragged onto the computer. Optional: a live converter (server/pinetube_server.py)
+-- plays links straight away. See README.md.
 --
---   tube server http://192.168.1.20:8460   use another converter
---   tube server default                    back to the house Pi
---   tube never gonna give you up           search YouTube and play the first hit
---   tube https://youtu.be/XXXXXXXXXXX      play a link
+--   tube list                              the videos on this computer
+--   tube 3   or   tube Cat plays piano      play one by number or title
+--   tube ask https://youtu.be/XXXXXXXXXXX  save a request for the owner
+--   tube requests  (tube requests clear)   the saved requests
+--   tube add FILE|LINK                     add a .tube file (drag-and-drop works too)
+--   tube remove 3                          delete a video
+--   tube server http://192.168.1.20:8460   use a live converter for links
 --   tube --view landscape LINK             start on one view (theater, drivein,
 --                                          landscape, cube, big; or 1 to 5)
 --   tube --res 48x27 LINK                  more picture squares (slower to draw)
@@ -36,14 +39,6 @@ M.ahead=6          -- seconds of picture to keep fetched ahead
 M.nameTime=3       -- seconds a view's name shows when it changes
 M.titleTime=5      -- seconds the video's title shows at the start
 M.audioChunk=6000  -- DFPWM bytes per request: one second at 48 kHz
-M.DEFAULT='https://pinetube.vercel.app'  -- front door (vercel/) to the RetroMachine Pi
-
--- The converter to use: the pinetube.server setting, or the house Pi.
-function M.server()
- local s=settings.get('pinetube.server')
- if s==nil or s=='' or s=='default' then return M.DEFAULT end
- return s
-end
 
 ---------------------------------------------------------------- text
 local function bigtext() return require('bigtext') end
@@ -190,26 +185,111 @@ local function getText(url)
  return body
 end
 
--- The converter's approved videos: a list of {url=,title=}, newest first. nil if
--- the converter has no library (an older one, or started with --open).
-function M.library(server)
- local ok,body=pcall(getText,server..'/library')
- if not ok or not body then return nil end
+---------------------------------------------------------------- video files
+-- A .tube file, made at home by tools/make_tube.py from the requests list:
+--   PINETUBE 1\n
+--   W H FPS FRAMES AUDIO_BYTES\n
+--   title\n
+--   FRAMES frames back to back (same packing as the converter), then the DFPWM sound
+M.dir='/pinetube/videos'                 -- where videos live
+M.requestsFile='/pinetube/requests.txt'  -- links people asked for, one a line
+
+-- Returns info, video bytes, sound bytes; or nil and why.
+function M.parseTube(data)
+ local tag,head,title,pos=data:match('^(PINETUBE 1)\n([^\n]*)\n([^\n]*)\n()')
+ if not tag then return nil,'not a Pine Tube video' end
+ local w,h,fps,n,ab=head:match('^(%d+) (%d+) (%d+) (%d+) (%d+)$')
+ if not w then return nil,'not a Pine Tube video' end
+ w,h,fps,n,ab=tonumber(w),tonumber(h),tonumber(fps),tonumber(n),tonumber(ab)
+ local fb=views.frameBytes(w,h)
+ local video=data:sub(pos,pos+n*fb-1)
+ if #video<n*fb then return nil,'the video file is cut short' end
+ local sound=data:sub(pos+n*fb,pos+n*fb+ab-1)
+ return {id='file',status='ready',title=title,w=w,h=h,fps=fps,frames=n,frame_bytes=fb,
+  palette=#views.VIDEO,audio_bytes=#sound,done=true},video,sound
+end
+
+function M.readTube(path)
+ local f=fs.open(path,'rb')
+ if not f then error('Cannot open '..path,0) end
+ local data=f.readAll() or ''; f.close()
+ local info,video,sound=M.parseTube(data)
+ if not info then error(path..': '..video,0) end
+ return info,video,sound
+end
+
+-- Just the title, without reading the whole file.
+function M.tubeTitle(path)
+ local f=fs.open(path,'rb')
+ if not f then return nil end
+ local head=f.read(400) or ''; f.close()
+ if type(head)=='number' then return nil end
+ return head:match('^PINETUBE 1\n[^\n]*\n([^\n]*)\n')
+end
+
+-- .tube files dragged onto the computer land in its current folder: move them in.
+function M.collect()
+ local seen={}
+ for _,d in ipairs({'/','/pinetube',shell and shell.dir and ('/'..shell.dir()) or '/'}) do
+  if not seen[d] and fs.isDir(d) then
+   seen[d]=true
+   for _,n in ipairs(fs.list(d)) do
+    local p=fs.combine(d,n)
+    if n:match('%.tube$') and not fs.isDir(p) then
+     fs.makeDir(M.dir)
+     local to=fs.combine(M.dir,n)
+     if fs.exists(to) then fs.delete(to) end
+     fs.move(p,to)
+    end
+   end
+  end
+ end
+end
+
+-- The videos on this computer, A to Z: {path=,title=}.
+function M.videos()
+ M.collect()
  local list={}
- for line in body:gmatch('[^\n]+') do
-  local url,title=line:match('^([^\t]+)\t(.*)$')
-  if url then table.insert(list,1,{url=url,title=title}) end
+ if fs.isDir(M.dir) then
+  for _,n in ipairs(fs.list(M.dir)) do
+   if n:match('%.tube$') then
+    local p=fs.combine(M.dir,n)
+    list[#list+1]={path=p,title=M.tubeTitle(p) or n:gsub('%.tube$','')}
+   end
+  end
+ end
+ table.sort(list,function(a,b) return a.title:lower()<b.title:lower() end)
+ return list
+end
+
+-- A video by number, file name or title (any case). Returns its path or nil.
+function M.findVideo(q)
+ local list=M.videos()
+ q=q:lower()
+ local n=tonumber(q)
+ if n and list[n] then return list[n].path end
+ for _,v in ipairs(list) do
+  if v.title:lower()==q or fs.getName(v.path):lower()==q or fs.getName(v.path):lower()==q..'.tube' then return v.path end
+ end
+end
+
+function M.requests()
+ local list={}
+ local f=fs.exists(M.requestsFile) and fs.open(M.requestsFile,'r')
+ if f then
+  for line in (f.readAll() or ''):gmatch('[^\n]+') do list[#list+1]=line end
+  f.close()
  end
  return list
 end
 
--- Ask the converter's owner for a video. Returns 'approved', 'requested' or 'error',
--- and the title (or why not).
-function M.request(server,q)
- local ok,body=pcall(getText,server..'/request?q='..urlencode(q))
- if not ok or not body then return 'error','Cannot reach the converter at '..server end
- local status,rest=body:match('^(%a+)\t(.*)$')
- return status or 'error',rest or body
+-- Save a request. Returns true, or false if it was already asked for.
+function M.addRequest(q)
+ q=q:gsub('[\r\n]',' ')
+ for _,r in ipairs(M.requests()) do if r==q then return false end end
+ local f=fs.open(M.requestsFile,'a')
+ f.write(q..'\n'); f.close()
+ return true
 end
 
 ---------------------------------------------------------------- player
@@ -235,6 +315,8 @@ function M.play(opts)
  local ok,err=pcall(function()
   -- 1. Ask the converter to start, and wait for a couple of seconds of picture.
   local info=opts.info
+  local video,sound           -- a video file (opts.file): all of it, already here
+  if opts.file then info,video,sound=M.readTube(opts.file) end
   if not info then
    M.message(t,{'PINE TUBE','ASKING THE CONVERTER'},colors.yellow)
    local loadUrl=('%s/load?q=%s&w=%d&h=%d&fps=%d'):format(server,urlencode(opts.query),opts.w or 32,opts.h or 18,opts.fps or 10)
@@ -264,7 +346,19 @@ function M.play(opts)
   local audio,audioPos,audioDone={},0,not info.audio_bytes or info.audio_bytes==0 and done
   local decoder=(#speakers>0) and require('cc.audio.dfpwm').make_decoder() or nil
   local pending={}            -- url -> 'frames' | 'audio' | 'info'
+  local got                   -- handles a body that arrived (set below)
   local function request(kind,url)
+   if video then
+    -- From the file: cut out what was asked for, no network.
+    local from=tonumber(url:match('from=(%d+)')) or 0
+    if kind=='frames' then
+     local n=tonumber(url:match('count=(%d+)')) or 1
+     return got(kind,video:sub(from*fb+1,(from+n)*fb))
+    elseif kind=='audio' then
+     return got(kind,(sound or ''):sub(from+1,from+M.audioChunk*4))
+    end
+    return
+   end
    for _,k in pairs(pending) do if k==kind then return end end
    pending[url]=kind
    http.request({url=url,binary=true})
@@ -288,6 +382,22 @@ function M.play(opts)
     local samples=audio[1]
     for _,s in ipairs(speakers) do if not s.playAudio(samples) then return end end
     table.remove(audio,1)
+   end
+  end
+  got=function(kind,body)
+   if kind=='frames' then
+    local n=math.floor(#body/fb)
+    for i=0,n-1 do frames[nextFrame+i]=body:sub(i*fb+1,(i+1)*fb) end
+    nextFrame=nextFrame+n
+    if nextFrame>known then known=nextFrame end
+   elseif kind=='audio' then
+    if #body>0 then
+     audioPos=audioPos+#body
+     if decoder then audio[#audio+1]=decoder(body); feed() end
+    elseif done then audioDone=true end
+   else
+    local i=decodeJSON(body) or {}
+    known=i.frames or known; done=i.done
    end
   end
   local function fetch(now)
@@ -333,21 +443,7 @@ function M.play(opts)
    elseif e=='http_success' and pending[a] then
     local kind=pending[a]; pending[a]=nil
     local body=b.readAll() or ''; b.close()
-    if kind=='frames' then
-     local got=math.floor(#body/fb)
-     for i=0,got-1 do frames[nextFrame+i]=body:sub(i*fb+1,(i+1)*fb) end
-     nextFrame=nextFrame+got
-     if nextFrame>known then known=nextFrame end
-    elseif kind=='audio' then
-     if #body>0 then
-      audioPos=audioPos+#body
-      audio[#audio+1]=decoder(body)
-      feed()
-     elseif done then audioDone=true end
-    else
-     local i=decodeJSON(body) or {}
-     known=i.frames or known; done=i.done
-    end
+    got(kind,body)
    elseif e=='http_failure' and pending[a] then pending[a]=nil
    elseif e=='speaker_audio_empty' then feed()
    elseif e=='monitor_touch' or e=='mouse_click' then setView(viewIndex+1); lastChange=clock()
@@ -383,7 +479,10 @@ end
 
 -- Play opts.query on the monitor. Returns true if it played, false if not.
 function M.launch(opts,monitorName,scale)
- opts.server=opts.server or M.server()
+ if not opts.file then
+  opts.server=opts.server or settings.get('pinetube.server')
+  if not opts.server then printError('No video called that here, and no converter set.'); print('  tube ask LINK   asks for it'); return false end
+ end
  local mon=M.findMonitor(monitorName,scale or .5)
  if not mon then printError('Pine Tube needs an Advanced Monitor.'); return false end
  opts.target=mon
@@ -399,14 +498,22 @@ function M.launch(opts,monitorName,scale)
  return ok
 end
 
--- Theater mode: a computer that only shows videos. Asks what to watch, plays it,
--- then asks again. Ctrl+T leaves. With pinetube.autoplay set, loops that video.
+-- Theater mode: a computer that only shows videos. Lists the videos on it: a number
+-- plays one. Anything else typed is saved as a request (or, with a converter set,
+-- played live). Ctrl+T leaves. With pinetube.autoplay set, loops that video.
 function M.theater(opts,monitorName,scale)
+ local function play(q,extra)
+  local o={}
+  for k,v in pairs(opts) do o[k]=v end
+  for k,v in pairs(extra or {}) do o[k]=v end
+  local file=not o.query and ((q:match('%.tube$') and fs.exists(q)) and q or M.findVideo(q))
+  if file then o.file=file else o.query=q end
+  return M.launch(o,monitorName,scale)
+ end
  local auto=settings.get('pinetube.autoplay')
  if auto and auto~='' then
-  opts.query=auto; opts.loop=true
   while true do
-   if not M.launch(opts,monitorName,scale) then sleep(10) end
+   if not play(auto,{loop=true}) then sleep(10) end
   end
  end
  while true do
@@ -416,54 +523,39 @@ function M.theater(opts,monitorName,scale)
    mon.setBackgroundColor(colors.black); mon.clear()
    pcall(M.title,mon,'PINE TUBE',colors.lightGray,true)
   end
+  local list=M.videos()
   term.setTextColor(colors.yellow); print('PINE TUBE THEATER'); term.setTextColor(colors.white)
-  print('')
-  local server=opts.server or M.server()
-  local list=M.library(server)
-  local function play(q)
-   local o={}
-   for k,v in pairs(opts) do o[k]=v end
-   o.query=q
-   if not M.launch(o,monitorName,scale) then print('Press Enter to go on.'); read() end
+  print('What should we watch?')
+  local th=19
+  if term.getSize then local _,h=term.getSize(); th=h or th end
+  if #list==0 then term.setTextColor(colors.lightGray); print('No videos yet.') end
+  for i=1,math.min(#list,math.max(1,th-8)) do
+   term.setTextColor(colors.white); write(('%2d '):format(i))
+   term.setTextColor(colors.lightGray); print(list[i].title)
   end
-  if list then
-   -- Approved videos only: pick one by number, or ask the owner for a new one.
-   print('What should we watch?')
-   local th=19
-   if term.getSize then local _,h=term.getSize(); th=h or th end
-   local rows=math.max(1,th-8)
-   if #list==0 then term.setTextColor(colors.lightGray); print('Nothing approved yet.') end
-   for i=1,math.min(#list,rows) do
-    term.setTextColor(colors.white); write(('%2d '):format(i))
-    term.setTextColor(colors.lightGray); print(list[i].title)
+  term.setTextColor(colors.yellow)
+  print('Type a number to watch.')
+  print('Or paste a YouTube link to ask for it.')
+  term.setTextColor(colors.white)
+  write('> ')
+  local q=(read() or ''):gsub('^%s+',''):gsub('%s+$','')
+  local n=tonumber(q)
+  if n and list[n] then
+   if not play(list[n].path) then print('Press Enter to go on.'); read() end
+  elseif n then
+   term.setTextColor(colors.orange); print('No video number '..q..'.'); term.setTextColor(colors.white)
+   print('Press Enter to go on.'); read()
+  elseif q~='' then
+   if settings.get('pinetube.server') then
+    if not play(q,{query=q}) then print('Press Enter to go on.'); read() end
+   else
+    local new=M.addRequest(q)
+    term.setTextColor(colors.lime)
+    print(new and 'Saved your request.' or 'Already asked for.')
+    term.setTextColor(colors.white)
+    print('New videos show up here now and then.')
+    print('Press Enter to go on.'); read()
    end
-   term.setTextColor(colors.yellow)
-   print('Type a number to watch.')
-   print('Or paste a YouTube link to ask for it.')
-   term.setTextColor(colors.white)
-   write('> ')
-   local q=(read() or ''):gsub('^%s+',''):gsub('%s+$','')
-   local n=tonumber(q)
-   if n and list[n] then play(list[n].url)
-   elseif q~='' then
-    local status,title=M.request(server,q)
-    if status=='approved' then play(q)
-    elseif status=='requested' then
-     term.setTextColor(colors.lime); print('Asked for: '..title)
-     term.setTextColor(colors.white); print('It shows up here once it is approved.')
-     print('Press Enter to go on.'); read()
-    else
-     term.setTextColor(colors.orange); print(title)
-     term.setTextColor(colors.white); print('Press Enter to go on.'); read()
-    end
-   end
-  else
-   -- A converter with no approval list plays anything.
-   print('What should we watch?')
-   term.setTextColor(colors.lightGray); print('A YouTube link or search words, then Enter.'); print('Ctrl+T leaves.'); term.setTextColor(colors.white)
-   write('> ')
-   local q=(read() or ''):gsub('^%s+',''):gsub('%s+$','')
-   if q~='' then play(q) end
   end
  end
 end
@@ -488,22 +580,64 @@ local function main(args)
   i=i+1
  end
  if words[1]=='server' then
-  if not words[2] then print('Converter: '..M.server()); return end
-  if words[2]=='default' then
-   settings.unset('pinetube.server'); settings.save()
-   print('Pine Tube will use the house Pi: '..M.DEFAULT); return
-  end
-  local a=words[2]
-  if not a:find('://',1,true) then a='http://'..a end
-  a=a:gsub('/+$','')
-  settings.set('pinetube.server',a); settings.save()
-  print('Pine Tube will use the converter at '..a); return
+  if not words[2] then print('Converter: '..tostring(settings.get('pinetube.server'))); return end
+  settings.set('pinetube.server',words[2]); settings.save()
+  print('Pine Tube will use the converter at '..words[2]); return
  end
- if words[1]=='views' or words[1]=='list' or #words==0 then
+ if words[1]=='views' or #words==0 then
   for n,v in ipairs(views.list) do print(n..'. '..v.id..'  '..v.name) end
-  print('Usage: tube <YouTube link or search words> [--view NAME] [--loop]')
-  print('Converter: '..M.server())
+  print('Usage: tube <number or title> [--view NAME] [--loop]')
+  print('tube list, tube ask LINK, tube requests, tube add FILE')
   return
+ end
+ if words[1]=='list' or words[1]=='videos' then
+  local list=M.videos()
+  if #list==0 then print('No videos yet. Drag a .tube file onto this computer.') end
+  for n,v in ipairs(list) do print(n..'. '..v.title) end
+  return
+ end
+ if words[1]=='ask' then
+  if not words[2] then print('tube ask <YouTube link>'); return end
+  print(M.addRequest(table.concat(words,' ',2)) and 'Saved your request.' or 'Already asked for.')
+  return
+ end
+ if words[1]=='requests' then
+  if words[2]=='clear' then
+   if fs.exists(M.requestsFile) then fs.delete(M.requestsFile) end
+   print('Requests cleared.'); return
+  end
+  local list=M.requests()
+  if #list==0 then print('No requests.') end
+  for _,r in ipairs(list) do print(r) end
+  if #list>0 then print('File: '..M.requestsFile); print('To copy it off: pastebin put '..M.requestsFile) end
+  return
+ end
+ if words[1]=='add' then
+  local src=words[2]
+  if not src then print('tube add <file or link to a .tube file>'); return end
+  local data
+  if src:match('^https?://') then
+   local r,err=http.get(src,nil,true)
+   if not r then printError('Could not download it: '..tostring(err)); return end
+   data=r.readAll(); r.close()
+  else
+   local f=fs.open(shell.resolve(src),'rb')
+   if not f then printError('No file '..src); return end
+   data=f.readAll(); f.close()
+  end
+  local info,why=M.parseTube(data or '')
+  if not info then printError(why); return end
+  local name=(src:match('([^/]+)$') or 'video'):gsub('%?.*$',''):gsub('%.tube$','')..'.tube'
+  fs.makeDir(M.dir)
+  local f=fs.open(fs.combine(M.dir,name),'wb'); f.write(data); f.close()
+  if not src:match('^https?://') and shell.resolve(src)~=fs.combine(M.dir,name) then fs.delete(shell.resolve(src)) end
+  print(('Added: %s (%d seconds)'):format(info.title,math.floor(info.frames/info.fps)))
+  return
+ end
+ if words[1]=='remove' then
+  local path=words[2] and M.findVideo(table.concat(words,' ',2))
+  if not path then print('tube remove <number or title>'); return end
+  fs.delete(path); print('Removed.'); return
  end
  if words[1]=='autoplay' then
   if not words[2] then print('Autoplay: '..tostring(settings.get('pinetube.autoplay') or 'off')); return end
@@ -514,7 +648,9 @@ local function main(args)
   return
  end
  if words[1]=='theater' then return M.theater(opts,monitorName,scale) end
- opts.query=table.concat(words,' ')
+ local q=table.concat(words,' ')
+ opts.file=M.findVideo(q)
+ if not opts.file then opts.query=q end
  M.launch(opts,monitorName,scale)
 end
 

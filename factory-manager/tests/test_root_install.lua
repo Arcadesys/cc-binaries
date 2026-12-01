@@ -563,10 +563,6 @@ return {
         _G.__answers = { "10.0.0.9:8460" }
         T.ok(shell.run(HOME, "--no-run"), "admin ran")
         T.eq(settings.get("pinetube.server"), "http://10.0.0.9:8460", "new address saved")
-        -- "default" goes back to the house Pi (the setting is cleared).
-        _G.__answers = { "default" }
-        T.ok(shell.run(HOME, "--no-run"), "admin ran again")
-        T.eq(settings.get("pinetube.server"), nil, "back to the house Pi")
     end, script = {
         function()
             assert(screenHas("SET CONVERTER ADDRESS") and screenHas("Now: http://10.0.0.5:8460"), __screen.text())
@@ -580,15 +576,6 @@ return {
         { "char", "x" },
         function() assert(screenHas("ADMIN: THEATER"), __screen.text()) end,
         { "char", "q" },
-        function()
-            os.queueEvent("mouse_click", 1, 10, row("SET CONVERTER ADDRESS"))
-        end,
-        function()
-            assert(screenHas("Back to the house Pi"), __screen.text())
-        end,
-        { "char", "x" },
-        function() assert(screenHas("ADMIN: THEATER"), __screen.text()) end,
-        { "char", "q" },
     } },
 
     { "install tube: the old name finds THEATER; Enter skips the address", function(T)
@@ -597,7 +584,7 @@ return {
         _G.__answers = { "" }
         T.ok(shell.run(ROOT, "tube", "--no-run"), "installer ran")
         T.eq(readJSON("/.install.json").role_key, "theater", "same role")
-        T.eq(settings.get("pinetube.server"), nil, "nothing saved: the house Pi")
+        T.eq(settings.get("pinetube.server"), nil, "nothing saved")
     end },
 
     { "help lists the roles", function(T)
