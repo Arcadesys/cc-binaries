@@ -25,9 +25,15 @@ end
 local function factory()
     local mon = __newScreen(82, 40, true)
     local base = { 82, 40 }
+    -- Like CC:Tweaked: a text size that changes the size queues monitor_resize.
+    mon.scaleCalls = 0
     mon.setTextScale = function(s)
+        mon.scaleCalls = mon.scaleCalls + 1
+        local w, h = mon.getSize()
         mon.scale = s
         mon.resize(math.floor(base[1] / s), math.floor(base[2] / s))
+        local nw, nh = mon.getSize()
+        if nw ~= w or nh ~= h then os.queueEvent("monitor_resize", "monitor_0") end
     end
     local scan = 0
     _G.__devices = {
@@ -80,7 +86,42 @@ local function wait(n)
 end
 
 local mon
+local calls
 return {
+    { "the search screen and text pages settle: no resize loop", function(T)
+        mon = factory()
+        T.ok(shell.run(INSTALLER, "--no-run"), "installer ran")
+        T.ok(shell.run("fm"), "fm ran")
+    end, script = {
+        wait(5),
+        function() tap(mon, "FIND") end,
+        wait(10),
+        function()
+            assert(find(mon, "DO YOU HAVE"), mon.text())
+            assert(mon.scale ~= 0.5, "search keeps its own big text size, got " .. tostring(mon.scale))
+            calls = mon.scaleCalls
+        end,
+        wait(20),
+        function()
+            assert(mon.scaleCalls == calls, ("text size set %d more times while idle"):format(mon.scaleCalls - calls))
+            tap(mon, "X CLOSE")
+        end,
+        wait(5),
+        function()
+            local _, h = mon.getSize()
+            os.queueEvent("monitor_touch", "monitor_0", 5, h)
+        end,
+        wait(10),
+        function()
+            assert(__screen.text():find("Page: STATUS", 1, true), __screen.text())
+            calls = mon.scaleCalls
+        end,
+        wait(20),
+        function()
+            assert(mon.scaleCalls == calls, ("text page set the size %d more times while idle"):format(mon.scaleCalls - calls))
+        end,
+        { "char", "q" },
+    } },
     { "search finds the best match", function(T)
         local r = Search.find(items(), "iron")
         T.eq(r.best.name, "minecraft:iron_ingot", "most iron first among names starting IRON")
