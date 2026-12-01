@@ -48,7 +48,8 @@ local inventories={bank=bank,intake=intake,output=output}
 for _,v in pairs(inventories) do v.connect(inventories) end
 local initial=house.new(odds); house.nextRace(initial,743)
 local db=store.open('/results/bank',initial)
-local cfg={bank='bank',intake='intake',payout='output'}
+-- Accounts here are issued without card keys (tests/card_security.lua covers keyed cards).
+local cfg={bank='bank',intake='intake',payout='output',legacyCards=true}
 local function host() return service.new(db,cfg,function(name) return inventories[name] end) end
 local server=host(); check(server:operator('fund').ok,'fund bank')
 local n=0

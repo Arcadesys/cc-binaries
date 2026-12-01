@@ -2514,9 +2514,65 @@ end
 return M
 ]])
 
+writeFile('derby/card.lua', [[
+-- House cards. A card is a floppy disk holding house-card.json: the account name and a
+-- long random secret key. The host keeps only a hash of the key plus the disk's own ID
+-- (the number Minecraft gives the floppy), so a card is accepted only when both match.
+-- A hand-written card naming someone else's account has no key, and copying the file
+-- onto another floppy changes the disk ID.
+local sha256=require('derby.sha256')
+local M={file='house-card.json'}
+local function cardPath(path) return path..'/'..M.file end
+-- Returns {account=, key=} from a mounted disk, or nil.
+function M.read(path)
+ if type(path)~='string' or not fs.exists(cardPath(path)) then return nil end
+ local f=fs.open(cardPath(path),'r'); if not f then return nil end
+ local ok,v=pcall(textutils.unserializeJSON,f.readAll()); f.close()
+ if not ok or type(v)~='table' then return nil end
+ return {account=type(v.account)=='string' and v.account or nil,key=type(v.key)=='string' and v.key or nil}
+end
+function M.write(path,data)
+ local f=assert(fs.open(cardPath(path),'w'))
+ f.write(textutils.serializeJSON({account=data.account,key=data.key})); f.close()
+end
+-- 32 hex characters (128 bits) from the computer's random source.
+function M.newKey()
+ local out={}
+ for i=1,32 do out[i]=string.format('%x',math.random(0,15)) end
+ return table.concat(out)
+end
+function M.hash(key) return sha256.hex('pine-house-card:'..key) end
+function M.validHash(h) return type(h)=='string' and #h==64 and h:match('^[0-9a-f]+$')~=nil end
+function M.validDisk(id) return type(id)=='number' and id==id and id>=0 and id%1==0 end
+-- Credentials are kept in this computer's memory only (never written to its disk), so a
+-- round can still look up a balance after its card is pulled. A card in a drive always
+-- wins over the memory, so a forged card naming a remembered account is still refused.
+local remembered={}
+function M.credential(account)
+ if type(account)~='string' then return nil end
+ local found
+ pcall(function()
+  for _,name in ipairs(peripheral.getNames()) do
+   if peripheral.getType(name)=='drive' then
+    local path=disk.getMountPath(name)
+    local c=path and M.read(path)
+    if c and c.account==account then found={key=c.key,disk=disk.getID(name)}; return end
+   end
+  end
+ end)
+ if found then
+  if found.key then remembered[account]=found end
+  return found
+ end
+ return remembered[account]
+end
+return M
+]])
+
 writeFile('derby/cashier.lua', [=[
 local ui=require('derby.ui')
 local currency=require('derby.currency')
+local cards=require('derby.card')
 local M={}
 local slots=require('derby.cage').slots
 function M.run(client,t)
@@ -2526,6 +2582,7 @@ function M.run(client,t)
  local policy,entries,selected=nil,{},1
  local apiVersion
  local reviewItem,reviewUnits,reviewBalance
+ local secure
  local function refresh()
   local info=client:read({op='currency'})
   apiVersion=info.ok and info.apiVersion or nil
@@ -2534,7 +2591,10 @@ function M.run(client,t)
   if policy then for id,e in pairs(policy.entries) do if e.depositEnabled or e.redeemEnabled then entries[#entries+1]=id end end; table.sort(entries) end
   if selected>#entries then selected=1 end
   card=ui.card(); balance=nil
-  if card and card.account then local r=client:read({op='lookup',account=card.account}); balance=r.ok and r.balance or nil; if not r.ok then status=r.error end end
+  if card and card.account then
+   local r=client:read({op='lookup',account=card.account}); balance=r.ok and r.balance or nil; if not r.ok then status=r.error end
+   if r.ok and r.secured==false then secure() end
+  end
  end
  local function draw()
   if not ui.usable(t) then return end
@@ -2562,17 +2622,33 @@ function M.run(client,t)
   end
   cage:draw(v)
  end
+ -- An old card (issued before keys) gets a key the first time it visits. The key is
+ -- written to the disk before the host learns its hash, so a failure part way through
+ -- is finished by the next visit using the same key.
+ function secure()
+  local original=card
+  if not original.key then
+   original.key=cards.newKey()
+   local ok=pcall(cards.write,original.path,{account=original.account,key=original.key})
+   if not ok then status='Could not write to this card. Try another disk.'; return end
+  end
+  local r=client:mutate({op='bindCard',account=original.account,cardHash=cards.hash(original.key),diskID=original.diskID})
+  status=r.ok and 'Card secured. It now only works as this exact disk.' or r.error
+ end
  local function create()
   if not ui.usable(t) then return end
   refresh()
   if not card or card.account then status='Insert a disk without a house account'; return end
   local original=card
-  local r=client:mutate({op='create',name='Guest'})
+  local key=cards.newKey()
+  local ok=pcall(cards.write,original.path,{key=key})
+  if not ok then status='Could not write to this card. Try another disk.'; refresh(); return end
+  local r=client:mutate({op='create',name='Guest',cardHash=cards.hash(key),diskID=original.diskID})
   if r.ok then
    local current=ui.card()
-   if current and current.diskID==original.diskID and current.path==original.path then
-    local f=assert(fs.open(current.path..'/house-card.json','w')); f.write(textutils.serializeJSON({account=r.account})); f.close()
-    status='New account issued at zero. Old files preserved.'
+   if current and current.diskID==original.diskID and current.path==original.path and current.key==key then
+    cards.write(current.path,{account=r.account,key=key})
+    status='New card issued at zero. Old files preserved.'
    else status='Card removed. New account is empty; issue again.' end
   else status=r.error end
   refresh()
@@ -2632,6 +2708,7 @@ return M
 writeFile('derby/client.lua', [[
 local config=require('derby.config')
 local store=require('derby.store')
+local card=require('derby.card')
 local M={protocol='pine-derby-house-v1'}
 function M.new(c)
  c=c or config.read(); config.network(c); assert(c.host,'Host ID missing')
@@ -2640,6 +2717,12 @@ function M.new(c)
  function api:localState() return store.copy(state) end
  function api:saveLocal(s) db:save(s); state=s end
  local function transport(q)
+  -- Attach the card's key and disk ID on the way out. They are never saved with a
+  -- pending request, so the station's own disk never holds a card secret.
+  if type(q)=='table' and type(q.account)=='string' and q.card==nil then
+   local cred=card.credential(q.account)
+   if cred then q=store.copy(q); q.card={key=cred.key,disk=cred.disk} end
+  end
   local token=tostring(os.getComputerID())..':'..tostring(os.epoch('utc'))..':'..tostring(math.random(1,999999))
   rednet.send(c.host,{token=token,request=q},M.protocol)
   local timer=os.startTimer(2)
@@ -3066,6 +3149,7 @@ writeFile('derby/ledger.lua', [[
 local M={}
 local currency=require('derby.currency')
 local copy=require('derby.store').copy
+local card=require('derby.card')
 local function canonical(v)
  if type(v)~='table' then return type(v)..':'..tostring(v) end
  local keys={}; for k in pairs(v) do keys[#keys+1]=k end
@@ -3090,7 +3174,7 @@ function M.apply(s,q)
  if q.op=='lookup' then
   local a=s.accounts[q.account]
   if not a then return fail('Insert a new house account card') end
-  return {ok=true,balance=a.balance,name=a.name,account=q.account}
+  return {ok=true,balance=a.balance,name=a.name,account=q.account,secured=a.cardHash~=nil}
  elseif q.op=='roundStatus' then
   local r=s.rounds[q.round]; if not r or r.account~=q.account then return fail('Unknown round') end
   -- Additive v1 fields let interrupted clients recover the actual reserved terms.
@@ -3111,14 +3195,24 @@ function M.apply(s,q)
  local result
  local a=q.account and s.accounts[q.account]
  if q.op=='create' then
+  -- A secured card arrives with the hash of its key and its disk ID.
+  if q.cardHash~=nil or q.diskID~=nil then
+   if not card.validHash(q.cardHash) or not card.validDisk(q.diskID) then return fail('Invalid card key or disk ID') end
+  end
   s.nextAccount=s.nextAccount+1
   local id='house-'..s.nextAccount
-  s.accounts[id]={name=tostring(q.name or 'Guest'):sub(1,24),balance=0}
+  s.accounts[id]={name=tostring(q.name or 'Guest'):sub(1,24),balance=0,cardHash=q.cardHash,diskID=q.diskID}
   result={ok=true,account=id,balance=0}
  elseif q.op=='fund' then
   if not integer(q.amount) or q.amount<M.liability(s) then return fail('Bank cannot cover outstanding balances and reservations') end
   s.bank=q.amount; result={ok=true,bank=s.bank}
  elseif not a then return fail('Unknown account')
+ elseif q.op=='bindCard' then
+  -- One-time upgrade of a card issued before keys existed.
+  if a.cardHash then return fail('Card is already secured') end
+  if not card.validHash(q.cardHash) or not card.validDisk(q.diskID) then return fail('Invalid card key or disk ID') end
+  a.cardHash=q.cardHash; a.diskID=q.diskID
+  result={ok=true,account=q.account,secured=true,balance=a.balance}
  elseif next(s.pending) then return fail('Cashier transfer requires reconciliation')
  elseif q.op=='reserve' then
   if not integer(q.stake) or not integer(q.maximum) or q.maximum<q.stake then return fail('Invalid stake or maximum return') end
@@ -3473,7 +3567,12 @@ local ledger=require('derby.ledger')
 local house=require('derby.house')
 local inventory=require('derby.inventory')
 local currency=require('derby.currency')
+local card=require('derby.card')
 local M={}
+-- Requests that spend or reveal an account's credits must carry its card's key and disk ID.
+-- Settle, refund, increase and roundStatus act on a round the requesting computer already
+-- owns, so they keep working after a card is pulled mid-round.
+local CARD_CHECKED={lookup=true,reserve=true,bet=true,exchange=true,deposit=true,withdraw=true,snapshot=true,bindCard=true}
 function M.new(storage,config,wrap)
  local s=storage:get()
  assert(s.version==1 or s.version==2,'Unsupported saved ledger version; restore compatible runtime/state offline')
@@ -3509,15 +3608,43 @@ function M.new(storage,config,wrap)
   storage:save(nextState); s=nextState
  end
  local function denied(message) return {ok=false,error=message} end
+ local hashes={} -- key -> hash, so a busy host hashes each card once per run
+ local function hashOf(key)
+  if not hashes[key] then hashes[key]=card.hash(key) end
+  return hashes[key]
+ end
+ -- Returns nil when the card may act on the account, or the reason it may not.
+ local function cardProblem(q,role)
+  local a=type(q.account)=='string' and s.accounts[q.account]
+  if not a then return nil end -- the ledger reports unknown accounts itself
+  if not a.cardHash then
+   -- The cashier may read an old card and secure it. Everywhere else an old card is
+   -- refused unless the operator has set legacyCards in the host configuration.
+   if role=='cashier' and (q.op=='lookup' or q.op=='bindCard') then return nil end
+   if config.legacyCards==true then return nil end
+   return 'Old card: visit the cashier once to secure it'
+  end
+  local c=q.card
+  if type(c)~='table' or type(c.key)~='string' or #c.key>128 or c.disk~=a.diskID or hashOf(c.key)~=a.cardHash then
+   return 'Card not recognised. Use the card the cashier issued.'
+  end
+ end
  function api:state() return store.copy(s) end
  function api:request(q,role,owner)
   if type(q)~='table' or type(q.op)~='string' then return denied('Invalid request') end
+  if CARD_CHECKED[q.op] then
+   local problem=cardProblem(q,role)
+   if problem and q.op=='snapshot' then q=store.copy(q); q.account=nil
+   elseif problem then return denied(problem) end
+  end
+  -- The key never reaches the ledger, its transaction log or idempotency fingerprints.
+  if q.card~=nil then q=store.copy(q); q.card=nil end
   if q.op=='currency' then return {ok=true,apiVersion=s.version,policy=s.version==2 and store.copy(s.currency) or nil} end
   if q.op=='snapshot' then return house.snapshot(s,q.account) end
   if q.op=='lookup' or q.op=='status' or q.op=='roundStatus' then return ledger.apply(s,q) end
   if role=='display' then return denied('Display is read only') end
   if type(q.id)~='string' or not q.id:match('^'..tostring(owner)..':') then return denied('Wrong transaction owner') end
-  if q.op=='create' or q.op=='deposit' or q.op=='withdraw' or q.op=='exchange' then
+  if q.op=='create' or q.op=='deposit' or q.op=='withdraw' or q.op=='exchange' or q.op=='bindCard' then
    if role~='cashier' then return denied('Cashier operation') end
   elseif q.op~='bet' and q.op~='reserve' and q.op~='increase' and q.op~='settle' and q.op~='refund' then return denied('Operation not available remotely') end
   local nextState=store.copy(s)
@@ -3681,6 +3808,90 @@ function M.new(sound)
  end
  function self:tick(now) self.sound:tick(now) end
  return self
+end
+return M
+]])
+
+writeFile('derby/sha256.lua', [[
+-- SHA-256 with plain arithmetic only, so it gives the same answer in CC:Tweaked and in
+-- stock Lua 5.3/5.4 (no bit32, no bitwise operators). Used to store house card secrets
+-- as hashes. Slow by desktop standards but a card check hashes one short string.
+local M={}
+local MOD=4294967296
+local P={} -- P[n] = 2^n as an exact whole number
+do local p=1; for n=0,56 do P[n]=p; p=p*2 end end
+local XOR,AND={},{}
+for a=0,15 do
+ XOR[a],AND[a]={},{}
+ for b=0,15 do
+  local x,y,bit,rx,ra=a,b,1,0,0
+  for _=1,4 do
+   local i,j=x%2,y%2
+   if i~=j then rx=rx+bit end
+   if i==1 and j==1 then ra=ra+bit end
+   x=(x-i)/2; y=(y-j)/2; bit=bit*2
+  end
+  XOR[a][b],AND[a][b]=rx,ra
+ end
+end
+local function nibbles(t,a,b)
+ local r,m=0,1
+ for _=1,8 do
+  local x,y=a%16,b%16
+  r=r+t[x][y]*m; a=(a-x)/16; b=(b-y)/16; m=m*16
+ end
+ return r
+end
+local function bxor(a,b) return nibbles(XOR,a,b) end
+local function band(a,b) return nibbles(AND,a,b) end
+local function bnot(a) return MOD-1-a end
+local function rrot(x,n) local lo=x%P[n]; return (x-lo)/P[n]+lo*P[32-n] end
+local function shr(x,n) return (x-x%P[n])/P[n] end
+local K={
+ 0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
+ 0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
+ 0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
+ 0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
+ 0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
+ 0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+ 0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
+ 0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2}
+function M.hex(message)
+ assert(type(message)=='string','SHA-256 input must be a string')
+ local bytes={message:byte(1,-1)}
+ local bits=#bytes*8
+ bytes[#bytes+1]=0x80
+ while #bytes%64~=56 do bytes[#bytes+1]=0 end
+ for i=7,0,-1 do bytes[#bytes+1]=math.floor(bits/P[i*8])%256 end
+ local h={0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19}
+ for chunk=1,#bytes,64 do
+  local w={}
+  for i=0,15 do
+   local j=chunk+i*4
+   w[i]=((bytes[j]*256+bytes[j+1])*256+bytes[j+2])*256+bytes[j+3]
+  end
+  for i=16,63 do
+   local a,b=w[i-15],w[i-2]
+   local s0=bxor(bxor(rrot(a,7),rrot(a,18)),shr(a,3))
+   local s1=bxor(bxor(rrot(b,17),rrot(b,19)),shr(b,10))
+   w[i]=(w[i-16]+s0+w[i-7]+s1)%MOD
+  end
+  local a,b,c,d,e,f,g,hh=h[1],h[2],h[3],h[4],h[5],h[6],h[7],h[8]
+  for i=0,63 do
+   local S1=bxor(bxor(rrot(e,6),rrot(e,11)),rrot(e,25))
+   local ch=bxor(band(e,f),band(bnot(e),g))
+   local t1=(hh+S1+ch+K[i+1]+w[i])%MOD
+   local S0=bxor(bxor(rrot(a,2),rrot(a,13)),rrot(a,22))
+   local maj=bxor(bxor(band(a,b),band(a,c)),band(b,c))
+   local t2=(S0+maj)%MOD
+   hh,g,f,e,d,c,b,a=g,f,e,(d+t1)%MOD,c,b,a,(t1+t2)%MOD
+  end
+  h[1]=(h[1]+a)%MOD; h[2]=(h[2]+b)%MOD; h[3]=(h[3]+c)%MOD; h[4]=(h[4]+d)%MOD
+  h[5]=(h[5]+e)%MOD; h[6]=(h[6]+f)%MOD; h[7]=(h[7]+g)%MOD; h[8]=(h[8]+hh)%MOD
+ end
+ local out={}
+ for i=1,8 do out[i]=string.format('%08x',math.floor(h[i])) end
+ return table.concat(out)
 end
 return M
 ]])
@@ -3944,12 +4155,8 @@ function M.card()
   if peripheral.getType(name)=='drive' then
    local path=disk.getMountPath(name)
    if path then
-    local account
-    if fs.exists(path..'/house-card.json') then
-     local f=fs.open(path..'/house-card.json','r'); local ok,v=pcall(textutils.unserializeJSON,f.readAll()); f.close()
-     if ok and type(v)=='table' then account=v.account end
-    end
-    return {path=path,drive=name,diskID=disk.getID(name),account=account}
+    local c=require('derby.card').read(path) or {}
+    return {path=path,drive=name,diskID=disk.getID(name),account=c.account,key=c.key}
    end
   end
  end

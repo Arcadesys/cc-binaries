@@ -20,12 +20,8 @@ function M.card()
   if peripheral.getType(name)=='drive' then
    local path=disk.getMountPath(name)
    if path then
-    local account
-    if fs.exists(path..'/house-card.json') then
-     local f=fs.open(path..'/house-card.json','r'); local ok,v=pcall(textutils.unserializeJSON,f.readAll()); f.close()
-     if ok and type(v)=='table' then account=v.account end
-    end
-    return {path=path,drive=name,diskID=disk.getID(name),account=account}
+    local c=require('derby.card').read(path) or {}
+    return {path=path,drive=name,diskID=disk.getID(name),account=c.account,key=c.key}
    end
   end
  end

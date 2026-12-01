@@ -63,7 +63,7 @@ test('canonical requests execute across actual client and server',function()
    else
     -- NaN/infinity are Lua-level negative cases, not valid JSON wire packets.
     local db=h.host.require('derby.store').open('/house-bank/state',{})
-    local host=h.host.require('derby.service').new(db,{},function() error('No transfer expected') end)
+    local host=h.host.require('derby.service').new(db,{legacyCards=true},function() error('No transfer expected') end)
     result=host:request(case.request,case.role,case.owner); direct=direct+1
    end
    same(result,case.expected,case.name)

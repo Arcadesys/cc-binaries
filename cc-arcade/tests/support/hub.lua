@@ -79,7 +79,9 @@ function M.new()
  function hub:startHost(files)
   local node=self:computer(1,files)
   self.roles=self.roles or {['2']='cashier',['3']='station',['4']='station',['5']='display'}
-  local config={modem='wired',clients=self.roles,bank='bank',intake='intake',payout='output'}
+  -- The v1 suites use fixture cards from before card keys; hub.strictCards turns the
+  -- production default (old cards refused outside the cashier) back on.
+  local config={modem='wired',clients=self.roles,bank='bank',intake='intake',payout='output',legacyCards=not self.strictCards}
   if not files then
    local state=node.require('derby.house').new(node.require('derby.odds'))
    state.bank=1000; state.accounts['house-1']={name='Fixture Guest',balance=100}; state.nextAccount=1

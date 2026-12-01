@@ -1,5 +1,6 @@
 local config=require('derby.config')
 local store=require('derby.store')
+local card=require('derby.card')
 local M={protocol='pine-derby-house-v1'}
 function M.new(c)
  c=c or config.read(); config.network(c); assert(c.host,'Host ID missing')
@@ -8,6 +9,12 @@ function M.new(c)
  function api:localState() return store.copy(state) end
  function api:saveLocal(s) db:save(s); state=s end
  local function transport(q)
+  -- Attach the card's key and disk ID on the way out. They are never saved with a
+  -- pending request, so the station's own disk never holds a card secret.
+  if type(q)=='table' and type(q.account)=='string' and q.card==nil then
+   local cred=card.credential(q.account)
+   if cred then q=store.copy(q); q.card={key=cred.key,disk=cred.disk} end
+  end
   local token=tostring(os.getComputerID())..':'..tostring(os.epoch('utc'))..':'..tostring(math.random(1,999999))
   rednet.send(c.host,{token=token,request=q},M.protocol)
   local timer=os.startTimer(2)

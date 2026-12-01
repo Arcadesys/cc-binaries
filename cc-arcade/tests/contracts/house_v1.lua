@@ -163,6 +163,8 @@ function M.validateResponse(q,r,originalRequest)
  elseif op=='snapshot' then return snapshot(r)
  elseif op=='lookup' then
   if not balance(r) or not isString(r.name) or not isString(r.account) or r.account~=q.account then return fail('invalid lookup response') end
+  -- Additive: false for a card from before card keys, true once the cashier secured it.
+  if r.secured~=nil and type(r.secured)~='boolean' then return fail('lookup secured must be boolean') end
  elseif op=='roundStatus' then
   if not credits(r.stake) or not credits(r.maximum) or r.maximum<r.stake then return fail('round status needs valid authoritative stake and maximum') end
   if r.status=='open' then
@@ -245,9 +247,9 @@ end
 valid('snapshot before first race',{op='snapshot'},{ok=true,paused=false})
 valid('snapshot active race',{op='snapshot'},{ok=true,id='race-1',phase='OPEN',paused=false,seconds=60,payouts=M.copy(payouts),positions={0,0,0},tick=0,order={},oddsVersion=oddsVersion},'race','display')
 valid('snapshot unknown account remains public',{op='snapshot',account='house-missing'},raceSnapshot(),'race')
-valid('lookup account',{op='lookup',account='house-1'},{ok=true,account='house-1',name='ALPHA',balance=100})
-valid('lookup accumulated balance above request cap',{op='lookup',account='house-1'},{ok=true,account='house-1',name='ALPHA',balance=1000000001},'largeBalance')
-valid('lookup from display',{op='lookup',account='house-2'},{ok=true,account='house-2',name='BETA',balance=30},'funded','display')
+valid('lookup account',{op='lookup',account='house-1'},{ok=true,account='house-1',name='ALPHA',balance=100,secured=false})
+valid('lookup accumulated balance above request cap',{op='lookup',account='house-1'},{ok=true,account='house-1',name='ALPHA',balance=1000000001,secured=false},'largeBalance')
+valid('lookup from display',{op='lookup',account='house-2'},{ok=true,account='house-2',name='BETA',balance=30,secured=false},'funded','display')
 valid('status returns original receipt',{op='status',id='42:receipt'},{ok=true,balance=120,paid=30},'receipt','display',9)
 valid('status pending receipt',{op='status',id='7:pending'},{ok=true,pending=true,id='7:pending'},'pending')
 valid('roundStatus open omits paid',{op='roundStatus',account='house-1',round='arcade:42:1'},{ok=true,status='open',stake=10,maximum=40},'open','display')
@@ -382,7 +384,7 @@ local function badResponse(name,q,r) M.malformedResponses[#M.malformedResponses+
 local lookup={op='lookup',account='house-1'}
 badResponse('missing response',lookup,nil)
 badResponse('string response',lookup,'ok')
-badResponse('truthy numeric ok',lookup,{ok=1,account='house-1',name='ALPHA',balance=100})
+badResponse('truthy numeric ok',lookup,{ok=1,account='house-1',name='ALPHA',balance=100,secured=false})
 badResponse('false without error',lookup,{ok=false})
 badResponse('false with numeric error',lookup,{ok=false,error=1})
 badResponse('success flagged offline',lookup,{ok=true,account='house-1',name='ALPHA',balance=100,offline=true})
