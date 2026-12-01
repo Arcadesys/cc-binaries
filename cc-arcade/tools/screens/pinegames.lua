@@ -97,8 +97,23 @@ game('pine-lanes','lanes',{seed=2,sound=silent},function(env,app,r,shot)
  app:action('mascot_confirm'); shot('3-aim')
 end)
 game('pine-dungeon','dungeon',{seed=2,sound=silent},function(env,app,r,shot)
+ local world=env.require('lib.world')
  shot('1-play')
  app:action('menu'); shot('2-menu')
+ app:action('help'); shot('3-help'); app:action('resume')
+ local s=app.state
+ local function warp(floor,x,z,facing)
+  while s.floor<floor do s.exit={x=s.player.x,z=s.player.z}; s.player.x=s.player.x-1; s.player.facing='east'; world.act(s,'forward') end
+  s.player.x,s.player.z,s.player.facing=x,z,facing
+ end
+ warp(2,7,4,'east'); s.message='The ladder is locked. Find the key (=).'; shot('4-door')
+ warp(3,2,2,'east'); s.monsters[1].x=99; shot('5-spikes')
+ s.turn=s.turn+1; shot('6-spikes-safe')
+ s.player.x,s.player.z,s.player.facing=8,7,'north'; s.monsters[1].x,s.monsters[1].z,s.monsters[1].fuse=8,5,true
+ s.message='Creeper HISSES! Hit it or back away!'; shot('7-creeper')
+ app.map=true; shot('8-map'); app.map=false
+ warp(4,4,5,'east'); s.player.hp=3; shot('9-warden')
+ s.phase='won'; s.chests=2; s.player.gold=45; s.kills=9; s.message='Escaped with 45 emeralds!'; shot('10-won')
 end)
 game('pine-face','face',{solo=true,seed=2,sound=silent,now=function() return 0 end},function(env,app,r,shot)
  shot('1-lobby')
