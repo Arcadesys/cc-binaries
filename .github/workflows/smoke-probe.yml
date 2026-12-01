@@ -1,0 +1,36 @@
+name: smoke probe
+on:
+  push:
+    branches: [smoke-tests]
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Install CraftOS-PC from the PPA
+        run: |
+          sudo add-apt-repository -y ppa:jackmacwindows/ppa
+          sudo apt-get update
+          apt-cache policy craftos-pc || true
+          apt-cache search craftos || true
+          sudo apt-get install -y craftos-pc
+          which craftos; craftos --version || true; craftos --help || true
+          dpkg -L craftos-pc | head -50
+      - name: Headless run
+        run: |
+          mkdir -p /tmp/out /tmp/data
+          timeout 60 craftos --headless --directory /tmp/data --mount-rw /out=/tmp/out --exec '
+            print("hello from craftos", _HOST)
+            local ok, e = pcall(periphemu.create, "right", "monitor")
+            print("monitor", ok, e, peripheral.getType("right"))
+            pcall(periphemu.create, "left", "modem")
+            print("modem", peripheral.getType("left"))
+            pcall(periphemu.create, "top", "speaker")
+            print("speaker", peripheral.getType("top"))
+            local m = peripheral.wrap("right"); if m then m.setTextScale(0.5); print("mon size", m.getSize()) end
+            print("http", http ~= nil, http and http.checkURL and http.checkURL("https://raw.githubusercontent.com/"))
+            local r = http.get("https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/install/version.txt")
+            print("get", r and r.readAll())
+            local f = fs.open("/out/ok.txt","w"); f.write("ok"); f.close()
+            os.shutdown()' ; echo "exit $?"
+          cat /tmp/out/ok.txt
