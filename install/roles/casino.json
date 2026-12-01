@@ -9,7 +9,7 @@
   "jobs": [
     { "key": "cabinet", "title": "GAME CABINET", "line": "Slots, Jack, Box, race and arcade games", "color": "yellow",
       "arcade": ["pinearcade", "pineslots", "pinejack", "pinebox", "race", "pineball", "pinelinks", "pinelanes", "pinedungeon", "pineface", "wordle"],
-      "house": "station", "start": { "arcade": "pinearcade" },
+      "house": "station", "start": { "arcade": "pinearcade" }, "pickGame": true,
       "done": "Each game costs credits from the house card. Good games pay iron." },
     { "key": "wall", "title": "RACE WALL", "line": "The big race screen (8 x 6 monitors)", "color": "orange",
       "arcade": ["race"], "house": "display", "start": { "dir": "/arcade", "run": "race", "args": ["display"] },

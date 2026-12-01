@@ -337,6 +337,14 @@ return {
         T.eq(#__asked, 0, "no update while a job is saved")
     end },
 
+    { "install arcade --game: a one-game cabinet boots into attract mode", function(T)
+        computer()
+        T.ok(shell.run(ROOT, "arcade", "--no-run", "--game", "pineball"), "installer ran")
+        T.ok(fs.exists("/arcade/attract.lua") and fs.exists("/arcade/attract/demos/pineball.lua"), "attract mode installed")
+        T.eq(readJSON("/arcade/.get.json").boot, "pineball", "the cabinet plays Pine Ball")
+        T.ok(screenHas("in attract mode"), __screen.text())
+    end },
+
     { "get boot on a managed arcade keeps the update check in startup", function(T)
         computer()
         T.ok(shell.run(ROOT, "arcade", "--no-run"), "installed")

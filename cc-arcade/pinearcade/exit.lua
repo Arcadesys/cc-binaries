@@ -12,7 +12,12 @@
 --    an error there shuts the whole computer down.
 --  * Afterwards the screen, palettes, monitor text scales and speakers are put back.
 -- The game never receives the tap, click or terminate that asked it to leave.
+-- With opts.idle (seconds), a game nobody touches is left too (attract mode uses this):
+-- for the last M.WARN seconds a bar along the bottom counts down, and the tap that keeps
+-- the game going is not passed to it.
 local M={}
+M.WARN=15
+M.INPUT={key=true,char=true,mouse_click=true,mouse_drag=true,mouse_scroll=true,monitor_touch=true,paste=true,redstone=true}
 M.EXIT='Pine Arcade: left the game'
 M.TRIES=10
 local HEX='0123456789abcdef'
@@ -117,9 +122,20 @@ local function guide(t,title)
  line(y+7,'THE X IS IN THE TOP RIGHT CORNER')
  line(y+8,'OR HOLD CTRL+T')
 end
+-- The idle countdown bar on screen t.
+function M.warn(t,seconds)
+ local light,dark=M.contrast(t)
+ local w,h=t.getSize()
+ local text=('STILL PLAYING? TAP THE SCREEN  %d'):format(math.max(0,math.ceil(seconds)))
+ if #text>w then text=('TAP TO KEEP PLAYING %d'):format(math.max(0,math.ceil(seconds))):sub(1,w) end
+ local pad=math.floor((w-#text)/2)
+ t.setCursorPos(1,h); t.setBackgroundColor(light); t.setTextColor(dark)
+ t.write(((' '):rep(pad)..text..(' '):rep(w)):sub(1,w))
+end
 -- opts: title, monitor (true when the game is expected on a monitor: the computer's
--- screen then explains how to leave), clock(). Returns 'left' when the player left,
--- otherwise what start() returned.
+-- screen then explains how to leave), idle (seconds without input before the game is
+-- left), clock() (seconds). Returns 'left' when the player left, 'idle' when nobody played
+-- for opts.idle seconds, otherwise what start() returned.
 function M.run(start,opts)
  opts=opts or {}
  local home=term.current()
@@ -136,6 +152,7 @@ function M.run(start,opts)
  local terminal=watch(home)
  local pull,wrap,find=os.pullEventRaw,peripheral.wrap,peripheral.find
  local leaving=false
+ local idled=false
  -- True only while the game (or a coroutine it started) is running.
  local inGame=false
  local function restore()
@@ -183,10 +200,33 @@ function M.run(start,opts)
  term.redirect(terminal.proxy)
  local ok,err=pcall(function()
   resume()
+  local clock=opts.clock or function() return os.epoch('utc')/1000 end
+  local lastInput=opts.idle and clock()
+  local beat=opts.idle and os.startTimer(1)
+  local warned=false
+  local function warn()
+   if not opts.idle then return end
+   local left=opts.idle-(clock()-lastInput)
+   if left<=M.WARN then
+    warned=true
+    for _,s in ipairs(screens) do if s.name~=nil or not opts.monitor then pcall(M.warn,s.real,left) end end
+   end
+  end
   while coroutine.status(co)~='dead' and not leaving do
    local ev=table.pack(pull())
    if wantsOut(ev) then leaving=true
-   elseif filter==nil or filter==ev[1] then resume(table.unpack(ev,1,ev.n)) end
+   elseif beat and ev[1]=='timer' and ev[2]==beat then
+    if clock()-lastInput>=opts.idle then leaving=true; idled=true
+    else beat=os.startTimer(1); warn() end
+   else
+    local swallow=false
+    if opts.idle and M.INPUT[ev[1]] then
+     -- The tap that answers the countdown only keeps the game going.
+     swallow=warned and ev[1]~='redstone'
+     lastInput=clock(); warned=false
+    end
+    if not swallow and (filter==nil or filter==ev[1]) then resume(table.unpack(ev,1,ev.n)); warn() end
+   end
   end
   -- Each resume raises M.EXIT inside the game; a game that catches it gets a few more
   -- chances to unwind, then is dropped.
@@ -206,6 +246,7 @@ function M.run(start,opts)
  end
  for _,sp in ipairs({find('speaker')}) do if sp.stop then pcall(sp.stop) end end
  if not ok then error(err,0) end
+ if idled then return 'idle' end
  if leaving then return 'left' end
  if result and result[1] then return table.unpack(result,2,result.n) end
  return false

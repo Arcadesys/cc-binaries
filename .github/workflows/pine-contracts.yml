@@ -45,6 +45,11 @@ jobs:
           python3 cc-arcade/tools/test_contracts.py --lua lua${{ matrix.lua }} --suite tests/test_mode.lua
       - name: Test touch buttons and game screens
         run: python3 cc-arcade/tools/test_contracts.py --lua lua${{ matrix.lua }} --suite tests/touch_buttons.lua
+      - name: Test attract mode demos (silent, no writes, TOUCH TO PLAY)
+        working-directory: cc-arcade
+        run: |
+          mkdir -p /tmp/attract
+          lua${{ matrix.lua }} tools/screens/attract.lua /tmp/attract 51 19
       - name: Test four-car race
         run: python3 cc-arcade/tools/test_contracts.py --lua lua${{ matrix.lua }} --suite tests/four_car_race.lua
       - name: Test casino host voice
