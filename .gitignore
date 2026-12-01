@@ -19,3 +19,5 @@ __pycache__/
 # cc-jukebox: source audio and intermediates; ComputerCraft plays the .dfpwm
 cc-jukebox/**/*.mp3
 cc-jukebox/**/*.wav
+
+smoke-results/

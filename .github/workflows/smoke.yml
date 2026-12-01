@@ -1,0 +1,38 @@
+name: smoke
+
+# Installs every role on a blank CraftOS-PC computer from this pull request's own
+# files, boots it, and drives the screens. See tools/smoke/run.py.
+on:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      scenarios:
+        description: "Scenarios to run (blank = all)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  craftos:
+    name: Install and play every role in CraftOS-PC
+    # The CraftOS-PC PPA has no build for newer Ubuntu yet.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install CraftOS-PC
+        run: |
+          sudo add-apt-repository -y ppa:jackmacwindows/ppa
+          sudo apt-get install -y craftos-pc python3-pil fonts-dejavu-core
+          craftos --version || true
+      - name: Smoke tests
+        run: python3 tools/smoke/run.py ${{ github.event.inputs.scenarios }}
+      - name: Keep the screens and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-results
+          path: smoke-results/
+          retention-days: 14
