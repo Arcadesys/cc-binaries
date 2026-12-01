@@ -133,6 +133,14 @@
    "description": "Pine3D slot machine for a cabinet with a pull arm and three buttons",
    "files": [
     {
+     "path": "attract/clips/pineslots.txt",
+     "size": 3513
+    },
+    {
+     "path": "attract/demos/pineslots.lua",
+     "size": 804
+    },
+    {
      "path": "casino/app.lua",
      "size": 1663
     },
@@ -259,6 +267,14 @@
    "entry": "pinejack.lua",
    "description": "Pine3D blackjack on the three cabinet buttons",
    "files": [
+    {
+     "path": "attract/clips/pinejack.txt",
+     "size": 1266
+    },
+    {
+     "path": "attract/demos/pinejack.lua",
+     "size": 668
+    },
     {
      "path": "casino/app.lua",
      "size": 1663
@@ -394,6 +410,14 @@
    "entry": "pinebox.lua",
    "description": "Pine3D grand prize round with physically thrown dice",
    "files": [
+    {
+     "path": "attract/clips/pinebox.txt",
+     "size": 3161
+    },
+    {
+     "path": "attract/demos/pinebox.lua",
+     "size": 684
+    },
     {
      "path": "casino/app.lua",
      "size": 1663
@@ -537,6 +561,14 @@
    "entry": "race.lua",
    "description": "House-run 3D four-car race: display, betting station or exhibition",
    "files": [
+    {
+     "path": "attract/clips/race.txt",
+     "size": 4567
+    },
+    {
+     "path": "attract/demos/race.lua",
+     "size": 253
+    },
     {
      "path": "casino/bigtext.lua",
      "size": 3280
@@ -705,6 +737,14 @@
    "entry": "wordle.lua",
    "description": "The server's Minecraft word of the day in six guesses",
    "files": [
+    {
+     "path": "attract/clips/wordle.txt",
+     "size": 1200
+    },
+    {
+     "path": "attract/demos/wordle.lua",
+     "size": 1918
+    },
     {
      "path": "casino/coin.lua",
      "size": 6218
@@ -1006,86 +1046,6 @@
      "size": 5708
     },
     {
-     "path": "attract/clips/pineball.txt",
-     "size": 2316
-    },
-    {
-     "path": "attract/clips/pinebox.txt",
-     "size": 3161
-    },
-    {
-     "path": "attract/clips/pinedungeon.txt",
-     "size": 1562
-    },
-    {
-     "path": "attract/clips/pineface.txt",
-     "size": 2085
-    },
-    {
-     "path": "attract/clips/pinejack.txt",
-     "size": 1266
-    },
-    {
-     "path": "attract/clips/pinelanes.txt",
-     "size": 2017
-    },
-    {
-     "path": "attract/clips/pinelinks.txt",
-     "size": 1848
-    },
-    {
-     "path": "attract/clips/pineslots.txt",
-     "size": 3513
-    },
-    {
-     "path": "attract/clips/race.txt",
-     "size": 4567
-    },
-    {
-     "path": "attract/clips/wordle.txt",
-     "size": 1200
-    },
-    {
-     "path": "attract/demos/pineball.lua",
-     "size": 1100
-    },
-    {
-     "path": "attract/demos/pinebox.lua",
-     "size": 684
-    },
-    {
-     "path": "attract/demos/pinedungeon.lua",
-     "size": 1227
-    },
-    {
-     "path": "attract/demos/pineface.lua",
-     "size": 1107
-    },
-    {
-     "path": "attract/demos/pinejack.lua",
-     "size": 668
-    },
-    {
-     "path": "attract/demos/pinelanes.lua",
-     "size": 1228
-    },
-    {
-     "path": "attract/demos/pinelinks.lua",
-     "size": 778
-    },
-    {
-     "path": "attract/demos/pineslots.lua",
-     "size": 804
-    },
-    {
-     "path": "attract/demos/race.lua",
-     "size": 253
-    },
-    {
-     "path": "attract/demos/wordle.lua",
-     "size": 1918
-    },
-    {
      "path": "attract/harness.lua",
      "size": 7629
     },
@@ -1164,6 +1124,14 @@
    "entry": "pine-ball/ball.lua",
    "description": "Baseball against the CPU or a two-player duel",
    "files": [
+    {
+     "path": "attract/clips/pineball.txt",
+     "size": 2316
+    },
+    {
+     "path": "attract/demos/pineball.lua",
+     "size": 1100
+    },
     {
      "path": "casino/coin.lua",
      "size": 6218
@@ -1295,6 +1263,14 @@
    "description": "Mini golf: a par 3 with a swing meter",
    "files": [
     {
+     "path": "attract/clips/pinelinks.txt",
+     "size": 1848
+    },
+    {
+     "path": "attract/demos/pinelinks.lua",
+     "size": 778
+    },
+    {
      "path": "casino/coin.lua",
      "size": 6218
     },
@@ -1424,6 +1400,14 @@
    "entry": "pine-lanes/bowl.lua",
    "description": "Ten-frame bowling for one to four players",
    "files": [
+    {
+     "path": "attract/clips/pinelanes.txt",
+     "size": 2017
+    },
+    {
+     "path": "attract/demos/pinelanes.lua",
+     "size": 1228
+    },
     {
      "path": "casino/coin.lua",
      "size": 6218
@@ -1565,6 +1549,14 @@
    "description": "First-person dungeon crawler with a map",
    "files": [
     {
+     "path": "attract/clips/pinedungeon.txt",
+     "size": 1562
+    },
+    {
+     "path": "attract/demos/pinedungeon.lua",
+     "size": 1227
+    },
+    {
      "path": "casino/coin.lua",
      "size": 6218
     },
@@ -1674,6 +1666,14 @@
    "entry": "pine-face/face.lua",
    "description": "Faceball-style Smiley tag for four players over rednet",
    "files": [
+    {
+     "path": "attract/clips/pineface.txt",
+     "size": 2085
+    },
+    {
+     "path": "attract/demos/pineface.lua",
+     "size": 1107
+    },
     {
      "path": "casino/coin.lua",
      "size": 6218

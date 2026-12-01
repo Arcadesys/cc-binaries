@@ -9,6 +9,9 @@ Inputs:
   install/packages.json       folders of the repository and where they go on a computer
   cc-arcade/manifest.json     the arcade programs; each becomes the package arcade/<name>
 
+A role with "arcade" programs also gets the arcade tools (house, config, attract) and
+get.lua, unless it lists its own "tools".
+
 Each file gets its size and Adler-32 checksum, so the installer can tell a stale
 or cut-off download from GitHub and skip files that haven't changed. The version
 is a hash of the whole index: any change to any installed file changes it.
@@ -85,15 +88,16 @@ def build():
         if "monitor" in prog:
             catalog[name]["monitor"] = prog["monitor"]
     packages["arcade/get"] = {ARCADE_DIR + "/get.lua": "cc-arcade/get.lua"}
-    arcade_always = ["arcade/" + t for t in manifest["tools"]] + ["arcade/get"]
-
     def expand(role):
         names = ["core"] + list(role.get("packages", []))
         if "arcade" in role:
-            for p in role["arcade"]:
+            # "tools" picks which arcade tools come along (default: all of them). The
+            # house tool carries the whole race engine, so free-play roles leave it out.
+            tools = role.get("tools", manifest["tools"])
+            for p in list(role["arcade"]) + list(tools):
                 if p not in manifest["programs"]:
                     sys.exit("Unknown arcade program " + p)
-            names += ["arcade/" + p for p in role["arcade"]] + arcade_always
+            names += ["arcade/" + p for p in role["arcade"]] + ["arcade/" + t for t in tools] + ["arcade/get"]
         for n in names:
             if n not in packages:
                 sys.exit("Unknown package " + n)

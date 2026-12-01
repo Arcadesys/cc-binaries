@@ -19,10 +19,10 @@ PROGRAMS = {
     # Tools installed with every program.
     'house': ('House setup', 'house.lua', [], 'House host, station, cashier and display roles (house setup ...)'),
     'config': ('Button setup', 'config.lua', [], 'Teach the LEFT / CENTER / RIGHT cabinet buttons'),
-    # Attract mode: each game's demo is required by name at run time, so list them here,
-    # with the gameplay clips the Pine Arcade menu's tiles loop (tools/screens/clips.lua).
-    'attract': ('Attract mode', 'attract.lua', sorted(f'attract/demos/{p.name}' for p in (root / 'attract' / 'demos').glob('*.lua')) + ['attract/pine.lua']
-        + sorted(f'attract/clips/{p.name}' for p in (root / 'attract' / 'clips').glob('*.txt')),
+    # Attract mode. Each game's demo (required by name at run time) and the gameplay clip
+    # the Pine Arcade menu's tile loops (tools/screens/clips.lua) travel with that game,
+    # below, so a computer only stores them for the games it has (1 MB disks).
+    'attract': ('Attract mode', 'attract.lua', ['attract/pine.lua'],
         'One game on a cabinet: a silent demo with TOUCH TO PLAY until someone taps'),
 }
 # Furball's Pine3D ports live in computercraft_scripts/<folder> and install into a folder
@@ -76,6 +76,12 @@ for name, (title, folder, main, desc) in FURBALL.items():
     files += [entry(f) for f in sorted(deps(root, 'casino/coin.lua'))]
     out['programs'][name] = {'title': title, 'entry': f'{folder}/{main}', 'description': desc,
         'files': sorted(files + [entry(v) for v in PINE], key=lambda f: f['path'])}
+# Each game's attract demo and menu clip, installed with the game.
+for name, prog in out['programs'].items():
+    have = {f['path'] for f in prog['files']}
+    for extra in (f'attract/demos/{name}.lua', f'attract/clips/{name}.txt'):
+        if (root / extra).exists() and extra not in have: prog['files'].append(entry(extra))
+    prog['files'].sort(key=lambda f: f['path'])
 for name in NO_MONITOR: out['programs'][name]['monitor'] = False
 assert sorted(ORDER) == sorted(out['programs'])
 (root / 'manifest.json').write_text(json.dumps(out, indent=1) + '\n')
