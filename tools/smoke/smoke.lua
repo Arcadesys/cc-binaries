@@ -12,6 +12,9 @@
 -- still be running, text that never shows up, or the whole run taking too long.
 -- Results go to /results (mounted from the host): log.txt, result.json, and a JSON
 -- dump of every screen at each T.shot (tools/smoke/png.py turns them into PNGs).
+-- CraftOS-PC runs --script from /rom/startup.lua, which every new shell runs again:
+-- forget it, so the shells this starts don't start the smoke test inside themselves.
+_G._CCPC_STARTUP_SCRIPT = nil
 local args = { ... }
 local SCENARIO, BASE = args[1], args[2]
 local RESULTS = "/results"
