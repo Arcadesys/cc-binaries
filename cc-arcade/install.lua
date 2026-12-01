@@ -2175,6 +2175,10 @@ writeFile('casino/voice.lua', [=[
 --   host:event(os.pullEvent())                -- pass every event through
 --   host:tick()                               -- call once per frame
 --
+-- Most lines have several takes (race/go.dfpwm, race/go-2.dfpwm, ...); casino/voicetakes.lua
+-- says how many. Each time a line is said the host picks a take at random, never the same
+-- one twice in a row, and fetches the next pick early so it is ready.
+--
 -- Turn the host off on one computer: set casino.voice false (settings.set + save).
 -- Serve clips from somewhere else: set casino.voice_url to a folder URL ending in /.
 local M={}
@@ -2186,6 +2190,8 @@ M.QUEUE=2         -- lines waiting behind the one playing; older chatter is drop
 M.KEEP=96*1024    -- leave this much disk free when caching clips
 
 local function clock() return os.epoch('utc') end
+local okTakes,TAKES=pcall(require,'casino.voicetakes')
+if not okTakes or type(TAKES)~='table' then TAKES={} end
 local function setting(name,default)
  if settings and settings.get then local v=settings.get(name); if v~=nil then return v end end
  return default
@@ -2197,6 +2203,7 @@ function M.new(opts)
   base=opts.base or setting('casino.voice_url',M.base), dir=opts.dir or M.dir,
   volume=opts.volume or 1, clock=opts.clock or clock,
   clips={}, pending={}, queue={}, current=nil, said={},
+  takes=opts.takes or TAKES, random=opts.random or math.random, last={}, nexts={},
  }
  self.speakers=opts.speakers or (peripheral and peripheral.find and {peripheral.find('speaker')}) or {}
  self.http=opts.http or http
@@ -2222,7 +2229,21 @@ function M.new(opts)
   local ok=pcall(self.http.request,{url=url,binary=true})
   if not ok then self.pending[url]=nil; self.clips[name]=false end
  end
- function self:preload(names) for _,n in ipairs(names) do self:load(n) end end
+ -- Pick a take of a line: its file name, e.g. 'race/go' or 'race/go-3'.
+ local function pick(name)
+  local n=tonumber(self.takes[name]) or 1
+  if n<=1 then return name end
+  local k=self.random(n)
+  if k==self.last[name] then k=k%n+1 end
+  self.last[name]=k
+  return k==1 and name or name..'-'..k
+ end
+ -- Have the next take of a line on its way before anyone asks for it.
+ local function ready(name)
+  if not self.nexts[name] then self.nexts[name]=pick(name) end
+  self:load(self.nexts[name])
+ end
+ function self:preload(names) if not self.on then return end; for _,n in ipairs(names) do ready(n) end end
 
  local function keep(name,data)
   self.clips[name]=data
@@ -2245,11 +2266,14 @@ function M.new(opts)
   o=o or {}
   if not self.on then return false end
   if o.once then if self.said[name] then return false end; self.said[name]=true end
-  self:load(name)
-  if self.clips[name]==false then return false end
+  for _,q in ipairs(self.queue) do if q.name==name and not o.now then return true end end
+  local file=self.nexts[name] or pick(name); self.nexts[name]=nil
+  self:load(file)
+  -- A take that won't download falls back to the first take.
+  if self.clips[file]==false and file~=name then file=name; self:load(file) end
+  if self.clips[file]==false then return false end
   if o.now then stop(); self.queue={} end
-  for _,q in ipairs(self.queue) do if q.name==name then return true end end
-  self.queue[#self.queue+1]={name=name,at=self.clock()}
+  self.queue[#self.queue+1]={name=name,file=file,at=self.clock()}
   while #self.queue>M.QUEUE+(self.current and 0 or 1) do table.remove(self.queue,1) end
   self:tick()
   return true
@@ -2265,17 +2289,30 @@ function M.new(opts)
    if not self.current then
     local item=self.queue[1]
     if not item then return end
-    local data=self.clips[item.name]
+    local file=item.file or item.name
+    local data=self.clips[file]
+    if data==false and file~=item.name then
+     -- That take won't download: fall back to the first take.
+     item.file=item.name; file=item.name; self:load(file); data=self.clips[file]
+    end
     if data==false or (data==nil and self.clock()-item.at>M.WAIT) then table.remove(self.queue,1)
-    elseif data==nil then self:load(item.name); return
+    elseif data==nil then self:load(file); return
     else
      table.remove(self.queue,1)
-     self.current={data=data,pos=1,decoder=self.dfpwm.make_decoder()}
+     self.current={data=data,pos=1,decoder=self.dfpwm.make_decoder(),file=file,name=item.name}
     end
    else
     local c=self.current
     if not c.buffer then
-     if c.pos>#c.data then self.current=nil
+     if c.pos>#c.data then
+      self.current=nil
+      -- Finished: free the memory (the disk copy stays) and line up the next take.
+      if (tonumber(self.takes[c.name]) or 1)>1 then
+       local queued=false
+       for _,q in ipairs(self.queue) do if q.file==c.file then queued=true end end
+       if self.nexts[c.name]~=c.file and not queued then self.clips[c.file]=nil end
+       ready(c.name)
+      end
      else
       c.buffer=c.decoder(c.data:sub(c.pos,c.pos+M.CHUNK-1)); c.pos=c.pos+M.CHUNK; c.done={}
      end
@@ -2315,6 +2352,33 @@ local shared
 function M.host() shared=shared or M.new(); return shared end
 return M
 ]=])
+
+writeFile('casino/voicetakes.lua', [[
+-- Generated by tools/voice/takes.py from voice/host/. Do not edit by hand.
+-- How many takes each casino host line has (name.dfpwm, name-2.dfpwm, ...).
+return {
+ ['box/shut']=5,
+ ['host/bigwin']=5,
+ ['host/lose']=5,
+ ['host/welcome']=5,
+ ['host/win']=5,
+ ['jack/blackjack']=5,
+ ['jack/bust']=5,
+ ['race/closed']=5,
+ ['race/final']=5,
+ ['race/go']=5,
+ ['race/lead1']=5,
+ ['race/lead2']=5,
+ ['race/lead3']=5,
+ ['race/lead4']=5,
+ ['race/open']=5,
+ ['race/photo']=5,
+ ['race/win1']=5,
+ ['race/win2']=5,
+ ['race/win3']=5,
+ ['race/win4']=5,
+}
+]])
 
 writeFile('casino/wallet.lua', [[
 -- Where credits come from, shared by the Pine3D casino games. Live play uses the house:

@@ -1,5 +1,5 @@
 {
-  "about": "The casino host's lines. Each clip is voice/host/<name>.dfpwm, made with tools/voice/crunch.py from an ElevenLabs take. Text in [brackets] is delivery direction for the voice model.",
+  "about": "The casino host's lines. Each line has five takes, voice/host/<name>.dfpwm and <name>-2 to <name>-5.dfpwm, made with tools/voice/crunch.py from an ElevenLabs take. Text in [brackets] is delivery direction for the voice model.",
   "voice": "Alex - Lively & Announcing voice (ElevenLabs voice_id dEc1rkm0ul0kDedEuETS), picked by Austen 2026-12-01",
   "model": "eleven_v4",
   "lines": {
