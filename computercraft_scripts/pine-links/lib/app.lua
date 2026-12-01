@@ -80,6 +80,12 @@ function App:pause(message)
   self.phase = 'PAUSED'; self.message = message or 'Paused. P or MENU to resume.'
 end
 
+-- Iron prize when a game ends (options.prize from the entry script; casino/prizes.lua).
+function App:award(value)
+  if not self.options.prize then return end
+  local ok, iron, message = pcall(self.options.prize, value)
+  if ok and message then return message, iron end
+end
 function App:resolve()
   local result = self.sim.result
   local ok, err = rules.apply(self.round, self.shotId, result)
@@ -97,6 +103,8 @@ function App:resolve()
   else self:cue('land') end
   if s.phase == 'finished' then
     self.phase = 'SCORECARD'
+    local won = self:award(course.hole.par - s.strokes)
+    if won then self.message = won end
     return
   end
   -- Furball's follow-up: face the cup, putter on the green at distance-scaled power, wedge from sand.

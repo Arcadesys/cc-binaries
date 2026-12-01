@@ -39,6 +39,7 @@ jobs:
         run: |
           python3 cc-arcade/tools/test_contracts.py --lua lua${{ matrix.lua }} --suite tests/casino_iron.lua
           python3 cc-arcade/tools/test_contracts.py --lua lua${{ matrix.lua }} --suite tests/arcade_pay.lua
+          python3 cc-arcade/tools/test_contracts.py --lua lua${{ matrix.lua }} --suite tests/arcade_prizes.lua
           python3 cc-arcade/tools/test_contracts.py --lua lua${{ matrix.lua }} --suite tests/test_mode.lua
       - name: Test touch buttons and game screens
         run: python3 cc-arcade/tools/test_contracts.py --lua lua${{ matrix.lua }} --suite tests/touch_buttons.lua

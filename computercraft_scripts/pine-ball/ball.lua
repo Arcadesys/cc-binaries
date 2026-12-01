@@ -32,6 +32,9 @@ do
   local found,coin=pcall(require,'casino.coin')
   if found and type(coin)=='table' then
     local made,pay=pcall(coin.new,'pineball')
+    -- A good game pays iron back (casino/prizes.lua); free play pays nothing.
+    local hasPrize,prize=pcall(coin.prizer,'pineball')
+    if hasPrize then options.prize=prize end
     if made then options.coin=pay end
   end
 end

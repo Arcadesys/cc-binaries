@@ -667,7 +667,11 @@
    "files": [
     {
      "path": "casino/coin.lua",
-     "size": 3812
+     "size": 6218
+    },
+    {
+     "path": "casino/prizes.lua",
+     "size": 2963
     },
     {
      "path": "casino/sound.lua",
@@ -723,11 +727,11 @@
     },
     {
      "path": "wordle.lua",
-     "size": 851
+     "size": 879
     },
     {
      "path": "wordle/app.lua",
-     "size": 10822
+     "size": 11002
     },
     {
      "path": "wordle/guesses.lua",
@@ -935,7 +939,11 @@
    "files": [
     {
      "path": "casino/coin.lua",
-     "size": 3812
+     "size": 6218
+    },
+    {
+     "path": "casino/prizes.lua",
+     "size": 2963
     },
     {
      "path": "casino/testmode.lua",
@@ -995,12 +1003,12 @@
     },
     {
      "path": "pine-ball/ball.lua",
-     "size": 1865,
+     "size": 2044,
      "src": "computercraft_scripts/pine-ball/ball.lua"
     },
     {
      "path": "pine-ball/lib/app.lua",
-     "size": 21448,
+     "size": 21866,
      "src": "computercraft_scripts/pine-ball/lib/app.lua"
     },
     {
@@ -1057,7 +1065,11 @@
    "files": [
     {
      "path": "casino/coin.lua",
-     "size": 3812
+     "size": 6218
+    },
+    {
+     "path": "casino/prizes.lua",
+     "size": 2963
     },
     {
      "path": "casino/testmode.lua",
@@ -1117,12 +1129,12 @@
     },
     {
      "path": "pine-links/golf.lua",
-     "size": 1629,
+     "size": 1809,
      "src": "computercraft_scripts/pine-links/golf.lua"
     },
     {
      "path": "pine-links/lib/app.lua",
-     "size": 12741,
+     "size": 13110,
      "src": "computercraft_scripts/pine-links/lib/app.lua"
     },
     {
@@ -1179,7 +1191,11 @@
    "files": [
     {
      "path": "casino/coin.lua",
-     "size": 3812
+     "size": 6218
+    },
+    {
+     "path": "casino/prizes.lua",
+     "size": 2963
     },
     {
      "path": "casino/testmode.lua",
@@ -1239,7 +1255,7 @@
     },
     {
      "path": "pine-lanes/bowl.lua",
-     "size": 1976,
+     "size": 2156,
      "src": "computercraft_scripts/pine-lanes/bowl.lua"
     },
     {
@@ -1249,7 +1265,7 @@
     },
     {
      "path": "pine-lanes/lib/app.lua",
-     "size": 14120,
+     "size": 14644,
      "src": "computercraft_scripts/pine-lanes/lib/app.lua"
     },
     {
@@ -1311,7 +1327,11 @@
    "files": [
     {
      "path": "casino/coin.lua",
-     "size": 3812
+     "size": 6218
+    },
+    {
+     "path": "casino/prizes.lua",
+     "size": 2963
     },
     {
      "path": "casino/testmode.lua",
@@ -1371,12 +1391,12 @@
     },
     {
      "path": "pine-dungeon/dungeon.lua",
-     "size": 1811,
+     "size": 1993,
      "src": "computercraft_scripts/pine-dungeon/dungeon.lua"
     },
     {
      "path": "pine-dungeon/lib/app.lua",
-     "size": 6625,
+     "size": 7069,
      "src": "computercraft_scripts/pine-dungeon/lib/app.lua"
     },
     {
@@ -1413,7 +1433,11 @@
    "files": [
     {
      "path": "casino/coin.lua",
-     "size": 3812
+     "size": 6218
+    },
+    {
+     "path": "casino/prizes.lua",
+     "size": 2963
     },
     {
      "path": "casino/testmode.lua",
@@ -1473,12 +1497,12 @@
     },
     {
      "path": "pine-face/face.lua",
-     "size": 2232,
+     "size": 2411,
      "src": "computercraft_scripts/pine-face/face.lua"
     },
     {
      "path": "pine-face/lib/app.lua",
-     "size": 7884,
+     "size": 8256,
      "src": "computercraft_scripts/pine-face/lib/app.lua"
     },
     {

@@ -13,7 +13,7 @@ local pay=coin.new('wordle')
 local paid,why=pay()
 if not paid then coin.notice(why) return end
 local restore=require('derby.palette').save(t)
-local ok,err=pcall(require('wordle.app').run,{target=t,args=args,coin=pay})
+local ok,err=pcall(require('wordle.app').run,{target=t,args=args,coin=pay,prize=coin.prizer('wordle')})
 restore()
 t.setBackgroundColor(colors.black); t.setTextColor(colors.white); t.clear(); t.setCursorPos(1,1)
 if not ok then error(err,0) end

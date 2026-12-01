@@ -41,6 +41,12 @@ function App:resetMatch(count)
   self.sim=nil; self.playback=nil; self.displaySnapshot=nil; self.rollSummary=nil; self.resumePhase=nil
   self.selected='position'; self.fine=false; self.camera='lane'; self.scorePlayer=1
 end
+-- Iron prize when a game ends (options.prize from the entry script; casino/prizes.lua).
+function App:award(value)
+  if not self.options.prize then return end
+  local ok, iron, message = pcall(self.options.prize, value)
+  if ok and message then return message, iron end
+end
 function App:currentSettings() return self.playerSettings[self.match.currentPlayer] end
 function App:view()
   local scores={}; for i,p in ipairs(self.match.players) do scores[i]=rules.score(p) end
@@ -148,6 +154,12 @@ function App:action(action)
     self.phase=self.match.complete and 'FINAL' or 'AIM'
     if self.match.complete then self:cue('final') end
     self.message=self.match.complete and 'Match complete.' or ('Player '..self.match.currentPlayer..' bowls next.')
+    if self.match.complete then
+      local best=0
+      for _,p in ipairs(self.match.players) do local s=rules.score(p); if s and s.total>best then best=s.total end end
+      local won=self:award(best)
+      if won then self.message=won end
+    end
     return
   end
   if self.phase=='SIMULATE' and action=='skip' then self.skipRequested=true;return end
