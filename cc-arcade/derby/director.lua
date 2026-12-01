@@ -3,7 +3,8 @@
 -- anywhere.
 --
 -- Shots:
---  grid       low on the track ahead of the grid, looking back at the cars (betting)
+--  grid       low on the track ahead of the grid, looking back at the cars (betting,
+--             taking turns with the whole-track view)
 --  chase      behind and above one car, swinging round the bends with it
 --  incar      from the driver's seat: the car's own nose and wheels, the road ahead
 --  headon     on the road ahead of a car, looking back as it bears down on the lens
@@ -19,6 +20,7 @@
 local scene=require('derby.scene')
 local M={}
 M.hold=4 -- seconds per shot
+M.betweenRaces=8 -- seconds per shot while betting is open
 M.settle=2 -- a pass can't cut away from a shot younger than this
 M.rest=10 -- seconds between battle cuts for passes
 M.order={'chase','trackside','incar','heli','overhead','trackside','headon','chase','battle'}
@@ -75,7 +77,10 @@ function M.new()
   local ranks=M.ranks(positions)
   local leader=positions[ranks[1]] or 0
   local want
-  if v.phase=='OPEN' or v.phase=='LOCKED' or v.phase==nil then want='grid'
+  if v.phase=='OPEN' then
+   -- Four minutes of betting: swap between the grid and the whole track every 8 s.
+   want=math.floor(now/M.betweenRaces)%2==0 and 'grid' or 'overhead'
+  elseif v.phase=='LOCKED' or v.phase==nil then want='grid'
   elseif v.phase=='RESULT' or v.phase=='CANCELLED' then want='finish'
   elseif leader>.93 then want='finish'
   else
