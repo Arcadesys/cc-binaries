@@ -10,7 +10,8 @@ local avatars=require('pinebox.avatars')
 local sounds=require('casino.sound')
 local M={}
 M.back=1.6 -- seconds the camera holds on the settled dice
-local KEYS={[keys.one]=1,[keys.two]=2,[keys.three]=3,[keys.left]=1,[keys.up]=2,[keys.right]=3,[keys.space]=2,[keys.enter]=2}
+local buttons=require('casino.buttons')
+local ARROWS={[keys.left]=1,[keys.up]=2,[keys.right]=3}
 local HOTKEYS={[keys.r]='roll',[keys.t]='take',[keys.b]='bet',[keys.c]='cash',[keys.s]='start'}
 -- opts: target, wallet, clock(), random(lo,hi), button(event,p1), sound
 function M.run(opts)
@@ -66,7 +67,7 @@ function M.run(opts)
   if op=='refund' then ok=wallet:refund(r) else ok=wallet:settle(r,amount) end
   while not ok do
    say('HOUSE OFFLINE: PAYOUT PENDING')
-   if ask({{name='retry',label='RETRY'},{name='retry',label='RETRY'},{name='retry',label='RETRY'}})=='retry' then ok=wallet:retry() end
+   if ask({{name='retry',label='RETRY'}})=='retry' then ok=wallet:retry() end
   end
  end
  -- A player's card name, or PLAYER n when there is none or two seats share it.
@@ -160,7 +161,7 @@ function M.run(opts)
     -- card or pressing ANTE again must not charge or increment the pot twice.
     while not ok and context and context.pending do
      say('HOUSE OFFLINE: ANTE PENDING')
-     local action=ask({{name='retry',label='RETRY'},{name='retry',label='RETRY'},{name='retry',label='RETRY'}})
+     local action=ask({{name='retry',label='RETRY'}})
      if action=='retry' then
       ok,err,context=wallet:retry()
       if context and context.matches==false then context.pending=true end
@@ -338,10 +339,14 @@ function M.run(opts)
    if a==keys.q or a==keys.backspace then
     if request and request.ask and request.card==true then return end
    elseif HOTKEYS[a] then choose(nil,HOTKEYS[a])
-   elseif KEYS[a] then choose(KEYS[a]) end
+   elseif request and request.ask then
+    local i=buttons.key(a,request.ask) or ARROWS[a]
+    if i then choose(i) end
+   end
   elseif e=='monitor_touch' or e=='mouse_click' then
    local w,h=t.getSize()
-   if c==h then for i,s in ipairs(renderer.slots(w)) do if b>=s.x1 and b<=s.x2 then choose(i) end end end
+   local i=request and request.ask and buttons.hit(w,h,request.ask,b,c)
+   if i then choose(i) end
   elseif e=='disk' or e=='disk_eject' then nextCard=0
   elseif e=='term_resize' or e=='monitor_resize' then draw(clock())
   else

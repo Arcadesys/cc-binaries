@@ -118,6 +118,24 @@ game in `/casino-test.json`. They are not real and never reach the house bank.
 `house test off` goes back to real cards. The horse race keeps its own
 `race --demo`.
 
+## Touch buttons
+
+Pine Jack, Pine Slots and Pine Shut the Box use big touch buttons along the bottom of the
+screen (`casino/buttons.lua`), like a video blackjack machine. Each button is a solid
+block with an icon, a word and its number key. Buttons that can't be used right now are
+left out, so DOUBLE and SPLIT only appear when they're allowed. On monitors 30 rows or
+taller the words are drawn in big letters. The top-right corner stays clear for the
+arcade's X exit button.
+
+- Keys: number keys match the numbers on the buttons. Space or Enter presses a lone
+  button, otherwise the middle one.
+- Pine Slots: 1 BET ONE, 2 MAX BET, 3 SPIN, 4 CASH OUT. The redstone pull arm still
+  spins, and so does a tap on the reels.
+
+Screenshots without Minecraft: from `cc-arcade`, run
+`lua5.4 tools/screens/shoot.lua OUT 51 19` and then `python3 tools/screens/png.py OUT`.
+The letters use a desktop font, so they look a little different from the game's.
+
 ## Betting and recovery
 
 The schedule opens betting for 60 seconds, locks for 5 seconds, runs the race,

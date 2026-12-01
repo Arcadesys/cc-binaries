@@ -1689,6 +1689,183 @@ end
 return M
 ]])
 
+writeFile('casino/bigtext.lua', [[
+-- Big screen text: a 3 x 5 pixel font drawn with teletext block characters, so each
+-- letter is about one and a half times the height of normal text. Two rows tall.
+-- Used for touch button labels on large monitors (casino/buttons.lua).
+local M={}
+M.glyphs={
+ A={'.#.','#.#','###','#.#','#.#'},B={'##.','#.#','##.','#.#','##.'},C={'.##','#..','#..','#..','.##'},
+ D={'##.','#.#','#.#','#.#','##.'},E={'###','#..','##.','#..','###'},F={'###','#..','##.','#..','#..'},
+ G={'.##','#..','#.#','#.#','.##'},H={'#.#','#.#','###','#.#','#.#'},I={'###','.#.','.#.','.#.','###'},
+ J={'..#','..#','..#','#.#','.#.'},K={'#.#','#.#','##.','#.#','#.#'},L={'#..','#..','#..','#..','###'},
+ M={'#.#','###','###','#.#','#.#'},N={'##.','#.#','#.#','#.#','#.#'},O={'.#.','#.#','#.#','#.#','.#.'},
+ P={'##.','#.#','##.','#..','#..'},Q={'.#.','#.#','#.#','#.#','.##'},R={'##.','#.#','##.','#.#','#.#'},
+ S={'.##','#..','.#.','..#','##.'},T={'###','.#.','.#.','.#.','.#.'},U={'#.#','#.#','#.#','#.#','###'},
+ V={'#.#','#.#','#.#','#.#','.#.'},W={'#.#','#.#','###','###','#.#'},X={'#.#','#.#','.#.','#.#','#.#'},
+ Y={'#.#','#.#','.#.','.#.','.#.'},Z={'###','..#','.#.','#..','###'},
+ ['0']={'###','#.#','#.#','#.#','###'},['1']={'.#.','##.','.#.','.#.','###'},['2']={'##.','..#','.#.','#..','###'},
+ ['3']={'##.','..#','.#.','..#','##.'},['4']={'#.#','#.#','###','..#','..#'},['5']={'###','#..','##.','..#','##.'},
+ ['6']={'.##','#..','###','#.#','###'},['7']={'###','..#','.#.','.#.','.#.'},['8']={'###','#.#','###','#.#','###'},
+ ['9']={'###','#.#','###','..#','##.'},[' ']={'...','...','...','...','...'},
+ ['<']={'..#','.#.','#..','.#.','..#'},['>']={'#..','.#.','..#','.#.','#..'},['+']={'...','.#.','###','.#.','...'},
+ ['-']={'...','...','###','...','...'},['.']={'...','...','...','...','.#.'},['?']={'###','..#','.#.','...','.#.'},
+}
+-- Width in screen columns, or nil if a character has no big glyph.
+function M.width(text)
+ for ch in text:gmatch('.') do if not M.glyphs[ch] then return nil end end
+ return math.ceil((#text*4-1)/2)
+end
+local HEX='0123456789abcdef'
+local function code(c) local i=0; while c>1 do c=c/2; i=i+1 end return HEX:sub(i+1,i+1) end
+-- Draw text with its top-left corner at (x, y); takes two rows.
+function M.draw(t,x,y,text,fg,bg)
+ local F,B=code(fg),code(bg)
+ local cols=M.width(text); if not cols then return false end
+ local function on(px,py)
+  local i=math.floor(px/4)+1; local gx=px%4
+  if gx==3 or py>=5 then return false end
+  local g=M.glyphs[text:sub(i,i)]
+  return g~=nil and g[py+1]:sub(gx+1,gx+1)=='#'
+ end
+ for r=0,1 do
+  local chars,fgs,bgs={},{},{}
+  for c=0,cols-1 do
+   local bits=0
+   for k=0,5 do if on(c*2+k%2,r*3+math.floor(k/2)) then bits=bits+2^k end end
+   bits=math.floor(bits)
+   -- Teletext characters can only light five of the six blocks; a full sixth block
+   -- is drawn by swapping the colours and lighting the others.
+   if bits>=32 then chars[#chars+1]=string.char(128+(63-bits)); fgs[#fgs+1]=B; bgs[#bgs+1]=F
+   else chars[#chars+1]=string.char(128+bits); fgs[#fgs+1]=F; bgs[#bgs+1]=B end
+  end
+  t.setCursorPos(x,y+r); t.blit(table.concat(chars),table.concat(fgs),table.concat(bgs))
+ end
+ return true
+end
+return M
+]])
+
+writeFile('casino/buttons.lua', [[
+-- Big touch buttons along the bottom of a casino game, like a video poker or video
+-- blackjack machine. Each button is a solid block of colour with an icon, a word and
+-- its number key, so it reads from across the room and never relies on colour alone.
+-- Buttons that can't be used right now are left out, not greyed out. The top-right
+-- corner stays free for the arcade's X exit button.
+--
+-- options: list of {name=, label=, icon=?, tone=?}. An option with an empty label is a
+-- gap. hit() returns the option's own index, so number keys and touches agree.
+local bigtext=require('casino.bigtext')
+local M={}
+-- Text and background for each tone; every pair is light-on-dark or dark-on-light.
+M.tones={
+ go={colors.black,colors.lime},       -- deal, spin, roll, start
+ money={colors.black,colors.yellow},  -- bets
+ plain={colors.black,colors.white},   -- stand, take, back
+ special={colors.black,colors.lightBlue}, -- double, split
+ stop={colors.white,colors.red},      -- cash out, cancel
+}
+-- Default icon and tone by option name. Icons are plain characters so every
+-- monitor can draw them.
+M.kinds={
+ deal={'>>','go'},spin={'>>','go'},roll={'::','go'},start={'>>','go'},ante={'$','go'},hit={'+','go'},
+ stand={'=','plain'},take={'v','plain'},back={'<','plain'},retry={'@','plain'},mascot={'*','plain'},
+ bet={'$','money'},max={'$$','money'},more={'+','plain'},fewer={'-','plain'},
+ prev={'<','plain'},next={'>','plain'},prevMascot={'<','plain'},nextMascot={'>','plain'},mascotReady={'OK','go'},
+ double={'x2','special'},split={'<>','special'},
+ cash={'^','stop'},cancel={'X','stop'},quit={'X','stop'},
+}
+-- Rows the button panel takes: 3 on small screens, 5 when there's room.
+function M.rows(h) if h>=30 then return 5 end return 3 end
+local function visible(options)
+ local list={}
+ for i,o in ipairs(options or {}) do if o and o.label and o.label~='' then list[#list+1]={index=i,option=o} end end
+ return list
+end
+-- Rectangles for the visible options, evenly across the width with a gap between.
+function M.layout(w,h,options)
+ local list=visible(options); local n=#list
+ local rows=M.rows(h); local out={}
+ if n==0 then return out end
+ local gap=n>1 and 1 or 0
+ local width=math.max(1,math.floor((w-gap*(n-1))/n))
+ local extra=w-(width*n+gap*(n-1))
+ local x=1
+ for k,item in ipairs(list) do
+  local bw=width+(k<=extra and 1 or 0)
+  out[#out+1]={index=item.index,option=item.option,x1=x,x2=x+bw-1,y1=h-rows+1,y2=h}
+  x=x+bw+gap
+ end
+ return out
+end
+-- The option index under a touch or click, or nil.
+function M.hit(w,h,options,x,y)
+ for _,r in ipairs(M.layout(w,h,options)) do
+  if x>=r.x1 and x<=r.x2 and y>=r.y1 and y<=r.y2 then return r.index end
+ end
+end
+local function centre(t,x1,x2,y,text,fg,bg)
+ local width=x2-x1+1; text=text:sub(1,width)
+ local lp=math.floor((width-#text)/2)
+ t.setCursorPos(x1,y); t.setTextColor(fg); t.setBackgroundColor(bg)
+ t.write(string.rep(' ',lp)..text..string.rep(' ',width-lp-#text))
+end
+-- pressed: optional {name=true} to show a button as held down.
+function M.draw(t,options,pressed)
+ local w,h=t.getSize()
+ local rows=M.rows(h)
+ local single=#visible(options)==1
+ t.setBackgroundColor(colors.black)
+ for y=h-rows+1,h do t.setCursorPos(1,y); t.clearLine() end
+ for _,r in ipairs(M.layout(w,h,options)) do
+  local o=r.option; local kind=M.kinds[o.name] or {}
+  local tone=M.tones[o.tone or kind[2] or 'plain'] or M.tones.plain
+  local fg,bg=tone[1],tone[2]
+  if pressed and pressed[o.name] then fg,bg=bg,colors.gray end
+  local icon=o.icon or kind[1] or ''
+  -- The number key is shown when there's a choice; a lone button takes Space too.
+  local hint=single and '' or '['..r.index..']'
+  local width=r.x2-r.x1+1
+  local big=rows>=5 and bigtext.width(o.label)
+  if big and big<=width-2 then
+   -- Large monitor: icon, the label in big letters, then the key hint.
+   local lines={icon,'','',hint,''}
+   for i,text in ipairs(lines) do centre(t,r.x1,r.x2,r.y1+i-1,text,fg,bg) end
+   bigtext.draw(t,r.x1+math.floor((width-big)/2),r.y1+1,o.label,fg,bg)
+  else
+   local lines
+   if rows>=5 then lines={'',icon,o.label,hint,''}
+   else lines={icon,o.label,hint} end
+   for i,text in ipairs(lines) do centre(t,r.x1,r.x2,r.y1+i-1,text,fg,bg) end
+  end
+ end
+end
+-- The option a key picks: number keys pick that button; Space and Enter pick a lone
+-- button, otherwise the middle one (index 2) as the old CENTER button did.
+local NUMBERS={'one','two','three','four','five','six'}
+function M.key(code,options)
+ local list=visible(options)
+ for i,name in ipairs(NUMBERS) do if keys[name]==code then return options and options[i] and options[i].label~='' and i or nil end end
+ if code==keys.space or code==keys.enter then
+  if #list==1 then return list[1].index end
+  return 2
+ end
+end
+-- Columns the arcade's X exit button and its touch margin take in the top-right corner
+-- (see pinearcade/exit.lua), so the title bar keeps its text clear of them.
+function M.exitWidth(w,h) if w>=60 and h>=24 then return 7 end return 5 end
+-- Title bar: the game name on the left, credits and bet on the right, in large-contrast
+-- yellow and white on blue.
+function M.title(t,title,right)
+ local w,h=t.getSize()
+ t.setCursorPos(1,1); t.setBackgroundColor(colors.blue); t.setTextColor(colors.yellow)
+ t.write((' '..title..string.rep(' ',w)):sub(1,w))
+ local x=w-M.exitWidth(w,h)-#right
+ if x>#title+2 then t.setCursorPos(x,1); t.setTextColor(colors.white); t.write(right) end
+end
+return M
+]])
+
 writeFile('casino/coin.lua', [=[
 -- Pay to play for the arcade (non-gambling) games: each new game costs M.price credits
 -- from the house card in the drive. The house keeps the credit. A computer that is not
@@ -9769,7 +9946,8 @@ local avatars=require('pinebox.avatars')
 local sounds=require('casino.sound')
 local M={}
 M.back=1.6 -- seconds the camera holds on the settled dice
-local KEYS={[keys.one]=1,[keys.two]=2,[keys.three]=3,[keys.left]=1,[keys.up]=2,[keys.right]=3,[keys.space]=2,[keys.enter]=2}
+local buttons=require('casino.buttons')
+local ARROWS={[keys.left]=1,[keys.up]=2,[keys.right]=3}
 local HOTKEYS={[keys.r]='roll',[keys.t]='take',[keys.b]='bet',[keys.c]='cash',[keys.s]='start'}
 -- opts: target, wallet, clock(), random(lo,hi), button(event,p1), sound
 function M.run(opts)
@@ -9825,7 +10003,7 @@ function M.run(opts)
   if op=='refund' then ok=wallet:refund(r) else ok=wallet:settle(r,amount) end
   while not ok do
    say('HOUSE OFFLINE: PAYOUT PENDING')
-   if ask({{name='retry',label='RETRY'},{name='retry',label='RETRY'},{name='retry',label='RETRY'}})=='retry' then ok=wallet:retry() end
+   if ask({{name='retry',label='RETRY'}})=='retry' then ok=wallet:retry() end
   end
  end
  -- A player's card name, or PLAYER n when there is none or two seats share it.
@@ -9919,7 +10097,7 @@ function M.run(opts)
     -- card or pressing ANTE again must not charge or increment the pot twice.
     while not ok and context and context.pending do
      say('HOUSE OFFLINE: ANTE PENDING')
-     local action=ask({{name='retry',label='RETRY'},{name='retry',label='RETRY'},{name='retry',label='RETRY'}})
+     local action=ask({{name='retry',label='RETRY'}})
      if action=='retry' then
       ok,err,context=wallet:retry()
       if context and context.matches==false then context.pending=true end
@@ -10097,10 +10275,14 @@ function M.run(opts)
    if a==keys.q or a==keys.backspace then
     if request and request.ask and request.card==true then return end
    elseif HOTKEYS[a] then choose(nil,HOTKEYS[a])
-   elseif KEYS[a] then choose(KEYS[a]) end
+   elseif request and request.ask then
+    local i=buttons.key(a,request.ask) or ARROWS[a]
+    if i then choose(i) end
+   end
   elseif e=='monitor_touch' or e=='mouse_click' then
    local w,h=t.getSize()
-   if c==h then for i,s in ipairs(renderer.slots(w)) do if b>=s.x1 and b<=s.x2 then choose(i) end end end
+   local i=request and request.ask and buttons.hit(w,h,request.ask,b,c)
+   if i then choose(i) end
   elseif e=='disk' or e=='disk_eject' then nextCard=0
   elseif e=='term_resize' or e=='monitor_resize' then draw(clock())
   else
@@ -10126,16 +10308,14 @@ local function line(t,y,text,fg,bg)
  t.setCursorPos(1,y); t.setBackgroundColor(bg or colors.black); t.setTextColor(fg or colors.white)
  t.write((text..string.rep(' ',w)):sub(1,w))
 end
-function M.slots(w)
- local third=math.floor(w/3)
- return {{x1=1,x2=third},{x1=third+1,x2=2*third},{x1=2*third+1,x2=w}}
-end
-M.barColors={{colors.black,colors.white},{colors.black,colors.yellow},{colors.white,colors.red}}
+local buttons=require('casino.buttons')
 M.playerColors={colors.cyan,colors.orange,colors.lime,colors.pink}
 -- Rows under the 3D view for the tile strip: big teletext digits when there is room.
 function M.strip(h) if h>=34 then return 4,2 elseif h>=24 then return 2,1 end return 1,0 end
+-- Rows under the tile strip: the info row, the message row, then the touch buttons.
+function M.below(h) return 2+buttons.rows(h) end
 -- The 3D view sits between the title row and the strip.
-function M.view(w,h) local rows=M.strip(h); return 1,2,w,math.max(1,h-4-rows) end
+function M.view(w,h) local rows=M.strip(h); return 1,2,w,math.max(1,h-1-M.below(h)-rows) end
 -- Nine chips centred across the width, one blank column between them.
 function M.chips(w)
  local cw=math.max(1,math.floor((w+1)/9)-1); local left=math.floor((w-(9*cw+8))/2)+1
@@ -10225,21 +10405,21 @@ function M.new(t)
   end
   f:drawObjects(objects); f:drawBuffer()
   if v.avatar then avatars.draw(t,v.avatar,2,3,v.avatarReady,v.avatarPhase) end
-  local right=('CREDITS %s  BET %d '):format(tostring(v.credits or '--'),v.bet or 0)
-  line(t,1,' '..(v.title or 'PINE SHUT THE BOX'),colors.yellow,colors.blue)
-  t.setCursorPos(math.max(1,w-#right+1),1); t.setTextColor(colors.white); t.setBackgroundColor(colors.blue); t.write(right)
+  buttons.title(t,v.title or 'PINE SHUT THE BOX',('CREDITS %s  BET %d'):format(tostring(v.credits or '--'),v.bet or 0))
+  local below=M.below(h)
+  local info,msgRow=h-below+1,h-below+2
   -- Tile strip: standing tiles white, the chosen tiles gold, shut tiles dark.
   local rows,scale=M.strip(h)
   t.setBackgroundColor(colors.black)
-  for y=h-2-rows,h-3 do t.setCursorPos(1,y); t.clearLine() end
+  for y=info-rows,info-1 do t.setCursorPos(1,y); t.clearLine() end
   for n,c in ipairs(M.chips(w)) do
    local s=v.tiles and v.tiles[n] or {}
    local fg,bg=colors.red,colors.white
    if s.lit then fg,bg=colors.black,colors.yellow elseif (s.down or 0)>.5 then fg,bg=colors.gray,colors.black end
-   chip(t,c.x1,h-2-rows,c.x2-c.x1+1,rows,scale,tostring(n),fg,bg)
+   chip(t,c.x1,info-rows,c.x2-c.x1+1,rows,scale,tostring(n),fg,bg)
   end
   -- Info row: the players' scores, the one to play lit in their colour, then the info.
-  line(t,h-2,'',colors.white,colors.gray); t.setCursorPos(1,h-2)
+  line(t,info,'',colors.white,colors.gray); t.setCursorPos(1,info)
   local players=v.players
   if players and #players.list>1 then
    for i,score in ipairs(players.list) do
@@ -10251,15 +10431,8 @@ function M.new(t)
   end
   t.setTextColor(colors.white); t.setBackgroundColor(colors.gray); t.write(' '..(v.info or ''))
   local msg=v.message or ''; local pad=math.max(0,math.floor((w-#msg)/2))
-  line(t,h-1,string.rep(' ',pad)..msg,v.highlight and colors.black or colors.yellow,v.highlight and colors.yellow or colors.black)
-  for i,s in ipairs(M.slots(w)) do
-   local label=v.options and v.options[i] and v.options[i].label or ''
-   local width=s.x2-s.x1+1; local lp=math.max(0,math.floor((width-#label)/2))
-   local fg,bg=M.barColors[i][1],M.barColors[i][2]
-   if label=='' then fg,bg=colors.gray,colors.black end
-   t.setCursorPos(s.x1,h); t.setTextColor(fg); t.setBackgroundColor(bg)
-   t.write((string.rep(' ',lp)..label..string.rep(' ',width)):sub(1,width))
-  end
+  line(t,msgRow,string.rep(' ',pad)..msg,v.highlight and colors.black or colors.yellow,v.highlight and colors.yellow or colors.black)
+  buttons.draw(t,v.options or {})
   term.redirect(previous)
  end
  return api
@@ -10453,8 +10626,8 @@ return M
 
 writeFile('pinejack/game.lua', [[
 -- Pine Jack: the table loop. The round is a script (a coroutine) that deals, asks for
--- decisions and waits on animations; the event loop animates, reads the three cabinet
--- buttons and resumes the script. The house reserves the stake plus the largest possible
+-- decisions and waits on animations; the event loop animates, reads the touch buttons
+-- (casino/buttons.lua) and resumes the script. The house reserves the stake plus the largest possible
 -- return on DEAL, is raised on double or split, and settles once when the hand ends.
 local rules=require('pinejack.rules')
 local scene=require('pinejack.scene')
@@ -10493,7 +10666,8 @@ local function actors(clock)
  return api
 end
 local sounds=require('casino.sound')
-local KEYS={[keys.one]=1,[keys.two]=2,[keys.three]=3,[keys.left]=1,[keys.up]=2,[keys.right]=3,[keys.space]=2,[keys.enter]=2}
+local buttons=require('casino.buttons')
+local ARROWS={[keys.left]=1,[keys.up]=2,[keys.right]=3}
 local HOTKEYS={[keys.h]='hit',[keys.s]='stand',[keys.d]='double',[keys.p]='split',[keys.b]='bet',[keys.c]='cash'}
 -- opts: target, wallet, clock(), random(lo,hi), button(event,p1)->'LEFT'|'CENTER'|'RIGHT',
 -- sound, newShoe() (tests stack the deck)
@@ -10574,7 +10748,7 @@ function M.run(opts)
   local ok,err=wallet:settle(round,amount)
   while not ok do
    say('HOUSE OFFLINE: PAYOUT PENDING')
-   local a=ask({{name='retry',label='RETRY'},{name='retry',label='RETRY'},{name='retry',label='RETRY'}})
+   local a=ask({{name='retry',label='RETRY'}})
    if a=='retry' then ok,err=wallet:retry() end
   end
  end
@@ -10584,7 +10758,7 @@ function M.run(opts)
   local ok,err,context=wallet:increase(round,stake,maximum)
   while not ok and context and context.pending do
    say('HOUSE OFFLINE: RAISE PENDING')
-   local a=ask({{name='retry',label='RETRY'},{name='retry',label='RETRY'},{name='retry',label='RETRY'}})
+   local a=ask({{name='retry',label='RETRY'}})
    if a=='retry' then
     ok,err,context=wallet:retry()
     if context and context.matches==false then context.pending=true end
@@ -10596,15 +10770,11 @@ function M.run(opts)
   local hand=hands[h]
   while rules.total(hand.cards)<21 and not hand.done do
    local options={{name='hit',label='HIT'},{name='stand',label='STAND'}}
-   local extra={}
-   if rules.canDouble(hand) and (balance() or 0)>=hand.stake then extra[#extra+1]={name='double',label='DOUBLE'} end
-   if rules.canSplit(hands,hand) and (balance() or 0)>=hand.stake then extra[#extra+1]={name='split',label='SPLIT'} end
-   if #extra==1 then options[3]=extra[1] elseif #extra==2 then options[3]={name='more',label='MORE...'} end
+   -- Like a video blackjack machine, DOUBLE and SPLIT appear only when they're allowed.
+   if rules.canDouble(hand) and (balance() or 0)>=hand.stake then options[#options+1]={name='double',label='DOUBLE'} end
+   if rules.canSplit(hands,hand) and (balance() or 0)>=hand.stake then options[#options+1]={name='split',label='SPLIT'} end
    say(#hands>1 and ('HAND %d: %s'):format(h,totalText(hand.cards)) or totalText(hand.cards))
    local a=ask(options)
-   if a=='more' then
-    a=ask({extra[1],extra[2],{name='back',label='BACK'}})
-   end
    if a=='hit' then dealPlayer(h)
    elseif a=='stand' then hand.done=true
    elseif a=='double' and rules.canDouble(hand) then
@@ -10755,10 +10925,14 @@ function M.run(opts)
    if a==keys.q or a==keys.backspace then
     if #hands==0 or (request and request.ask and request.card) then return end
    elseif HOTKEYS[a] then choose(nil,HOTKEYS[a])
-   elseif KEYS[a] then choose(KEYS[a]) end
+   elseif request and request.ask then
+    local i=buttons.key(a,request.ask) or ARROWS[a]
+    if i then choose(i) end
+   end
   elseif e=='monitor_touch' or e=='mouse_click' then
    local w,h=t.getSize()
-   if c==h then for i,s in ipairs(renderer.slots(w)) do if b>=s.x1 and b<=s.x2 then choose(i) end end end
+   local i=request and request.ask and buttons.hit(w,h,request.ask,b,c)
+   if i then choose(i) end
   elseif e=='disk' or e=='disk_eject' then nextCard=0
   elseif e=='term_resize' or e=='monitor_resize' then draw(clock())
   else
@@ -10781,21 +10955,19 @@ local function line(t,y,text,fg,bg)
  t.setCursorPos(1,y); t.setBackgroundColor(bg or colors.black); t.setTextColor(fg or colors.white)
  t.write((text..string.rep(' ',w)):sub(1,w))
 end
--- Three-way button bar on the bottom row: LEFT, CENTER, RIGHT cabinet buttons.
-function M.slots(w)
- local third=math.floor(w/3)
- return {{x1=1,x2=third},{x1=third+1,x2=2*third},{x1=2*third+1,x2=w}}
-end
-M.barColors={{colors.black,colors.white},{colors.black,colors.yellow},{colors.white,colors.red}}
+local buttons=require('casino.buttons')
+-- Rows under the 3D table: dealer, player and message lines, then the touch buttons.
+function M.below(h) return 3+buttons.rows(h) end
+function M.frameHeight(h) return math.max(1,h-1-M.below(h)) end
 function M.new(t)
  assert(t.isColor(),'Pine Jack requires an advanced colour computer or monitor')
  require('casino.palette').apply(t)
  local old=term.redirect(t)
  local w,h=t.getSize()
- local f=pine.newFrame(1,2,w,math.max(1,h-5)); f:setBackgroundColor(colors.black); f:setFoV(58)
+ local f=pine.newFrame(1,2,w,M.frameHeight(h)); f:setBackgroundColor(colors.black); f:setFoV(58)
  local tableObj=f:newObject(scene.table(),0,0,0)
  -- Short, wide displays get a wider lens so the bet circles stay in view.
- local function aim() f:setFoV(w/math.max(1,h-5)>3 and 70 or 58); mesh.look(f,-9.6,7.4,0,.5,0,0) end
+ local function aim() f:setFoV(w/M.frameHeight(h)>3 and 70 or 58); mesh.look(f,-9.6,7.4,0,.5,0,0) end
  aim()
  term.redirect(old)
  local cards,stacks={},{}
@@ -10810,7 +10982,7 @@ function M.new(t)
  function api:draw(v)
   local previous=term.redirect(t)
   local ww,hh=t.getSize()
-  if ww~=w or hh~=h then w,h=ww,hh; f:setSize(1,2,w,math.max(1,h-5)); aim() end
+  if ww~=w or hh~=h then w,h=ww,hh; f:setSize(1,2,w,M.frameHeight(h)); aim() end
   if w<M.minW or h<M.minH then
    t.setBackgroundColor(colors.black); t.clear(); line(t,2,'PINE JACK: display needs 39 x 19'); line(t,4,'Resize or use a larger monitor.')
    term.redirect(previous); return
@@ -10826,21 +10998,13 @@ function M.new(t)
    objects[#objects+1]=o
   end
   f:drawObjects(objects); f:drawBuffer()
-  local right=('CREDITS %s  BET %d '):format(tostring(v.credits or '--'),v.bet or 0)
-  line(t,1,' '..(v.title or 'PINE JACK'),colors.yellow,colors.blue)
-  t.setCursorPos(math.max(1,w-#right+1),1); t.setTextColor(colors.white); t.setBackgroundColor(colors.blue); t.write(right)
-  line(t,h-3,' '..(v.dealer or ''),colors.white,colors.gray)
-  line(t,h-2,' '..(v.player or ''),colors.white,colors.gray)
+  buttons.title(t,v.title or 'PINE JACK',('CREDITS %s  BET %d'):format(tostring(v.credits or '--'),v.bet or 0))
+  local b=M.below(h)
+  line(t,h-b+1,' '..(v.dealer or ''),colors.white,colors.gray)
+  line(t,h-b+2,' '..(v.player or ''),colors.white,colors.gray)
   local msg=v.message or ''; local pad=math.max(0,math.floor((w-#msg)/2))
-  line(t,h-1,string.rep(' ',pad)..msg,v.highlight and colors.black or colors.yellow,v.highlight and colors.yellow or colors.black)
-  for i,s in ipairs(M.slots(w)) do
-   local label=v.options and v.options[i] and v.options[i].label or ''
-   local width=s.x2-s.x1+1; local lp=math.max(0,math.floor((width-#label)/2))
-   local fg,bg=M.barColors[i][1],M.barColors[i][2]
-   if label=='' then fg,bg=colors.gray,colors.black end
-   t.setCursorPos(s.x1,h); t.setTextColor(fg); t.setBackgroundColor(bg)
-   t.write((string.rep(' ',lp)..label..string.rep(' ',width)):sub(1,width))
-  end
+  line(t,h-b+3,string.rep(' ',pad)..msg,v.highlight and colors.black or colors.yellow,v.highlight and colors.yellow or colors.black)
+  buttons.draw(t,v.options or {})
   term.redirect(previous)
  end
  return api
@@ -11069,8 +11233,9 @@ function M.read(spec)
  local ok,on=pcall(redstone.getInput,spec)
  return ok and on==true
 end
--- Keyboard and touch stand in for the cabinet on a desk or a bare monitor.
-local KEYS={[keys.space]='arm',[keys.enter]='arm',[keys.one]='bet',[keys.b]='bet',[keys.two]='max',[keys.m]='max',[keys.three]='cash',[keys.c]='cash'}
+-- Keyboard keys match the numbers on the touch buttons: 1 BET ONE, 2 MAX BET, 3 SPIN,
+-- 4 CASH OUT. Space and Enter spin too.
+local KEYS={[keys.space]='arm',[keys.enter]='arm',[keys.one]='bet',[keys.b]='bet',[keys.two]='max',[keys.m]='max',[keys.three]='arm',[keys.four]='cash',[keys.c]='cash'}
 function M.new(config,read)
  read=read or M.read
  local api={config=config,last={}}
@@ -11179,7 +11344,7 @@ function M.run(opts)
  local function balance() local s=wallet:session(); return s and s.balance end
  local function welcome()
   local s=wallet:session()
-  if s then say(('%s: PULL THE ARM TO SPIN'):format(s.name:upper()))
+  if s then say(('%s: PULL THE ARM OR PRESS SPIN'):format(s.name:upper()))
   elseif wallet.problem then say(wallet.problem:upper())
   else say('INSERT YOUR HOUSE CARD TO PLAY') end
  end
@@ -11306,8 +11471,10 @@ function M.run(opts)
    act(input:key(a))
   elseif e=='monitor_touch' or e=='mouse_click' then
    local w,h=t.getSize()
-   if c==h then for _,btn in ipairs(renderer.buttons(w)) do if b>=btn.x1 and b<=btn.x2 then act(btn.name) end end
-   elseif c>1 and c<h-1 then act('arm') end
+   -- A button does its job; a tap on the reels pulls the arm.
+   local i=require('casino.buttons').hit(w,h,renderer.options,b,c)
+   if i then act(renderer.options[i].name)
+   elseif c>1 and c<h-require('casino.buttons').rows(h) then act('arm') end
   elseif e=='disk' or e=='disk_eject' then nextCard=0
   elseif e=='term_resize' or e=='monitor_resize' then draw(clock()) end
  end
@@ -11388,19 +11555,16 @@ local function line(t,y,text,fg,bg)
  t.write((text..string.rep(' ',w)):sub(1,w))
 end
 M.line=line
--- Bottom-row button bar; returns the x ranges so touches map to the same buttons.
-function M.buttons(w)
- local third=math.floor(w/3)
- return {{x1=1,x2=third,name='bet',label='BET ONE',fg=colors.black,bg=colors.white},
-  {x1=third+1,x2=2*third,name='max',label='MAX BET',fg=colors.black,bg=colors.yellow},
-  {x1=2*third+1,x2=w,name='cash',label='CASH OUT',fg=colors.white,bg=colors.red}}
-end
+local buttons=require('casino.buttons')
+-- Touch buttons under the reels. SPIN does what the pull arm does.
+M.options={{name='bet',label='BET ONE'},{name='max',label='MAX BET'},{name='arm',label='SPIN',icon='>>',tone='go'},{name='cash',label='CASH OUT'}}
+function M.frameHeight(h) return math.max(1,h-2-buttons.rows(h)) end
 function M.new(t)
  assert(t.isColor(),'Pine Slots requires an advanced colour computer or monitor')
  require('casino.palette').apply(t)
  local old=term.redirect(t)
  local w,h=t.getSize()
- local f=pine.newFrame(1,2,w,math.max(1,h-3)); f:setBackgroundColor(colors.black); f:setFoV(52)
+ local f=pine.newFrame(1,2,w,M.frameHeight(h)); f:setBackgroundColor(colors.black); f:setFoV(52)
  local cabinet=f:newObject(scene.cabinet(),0,0,0)
  local reels={}
  for i=1,3 do reels[i]=f:newObject(scene.reel(i),0,0,scene.reelZ[i]*scene.side) end
@@ -11420,7 +11584,7 @@ function M.new(t)
  function api:draw(v)
   local previous=term.redirect(t)
   local ww,hh=t.getSize()
-  if ww~=w or hh~=h then w,h=ww,hh; f:setSize(1,2,w,math.max(1,h-3)) end
+  if ww~=w or hh~=h then w,h=ww,hh; f:setSize(1,2,w,M.frameHeight(h)) end
   if w<M.minW or h<M.minH then
    t.setBackgroundColor(colors.black); t.clear(); line(t,2,'PINE SLOTS: display needs 39 x 19'); line(t,4,'Resize or use a larger monitor.')
    term.redirect(previous); return
@@ -11431,18 +11595,11 @@ function M.new(t)
   for i,pair in ipairs(lineLamps) do for _,l in ipairs(pair) do objects[#objects+1]=(v.lines and v.lines[i]) and l.on or l.off end end
   for i=1,3 do objects[#objects+1]=reels[i] end
   f:drawObjects(objects); f:drawBuffer()
-  local right=('CREDITS %s  BET %d '):format(tostring(v.credits or '--'),v.bet or 1)
-  line(t,1,' '..(v.title or 'PINE SLOTS'),colors.yellow,colors.blue)
-  t.setCursorPos(math.max(1,w-#right+1),1); t.setTextColor(colors.white); t.setBackgroundColor(colors.blue); t.write(right)
+  buttons.title(t,v.title or 'PINE SLOTS',('CREDITS %s  BET %d'):format(tostring(v.credits or '--'),v.bet or 1))
   local msg=v.message or ''
   local pad=math.max(0,math.floor((w-#msg)/2))
-  line(t,h-1,string.rep(' ',pad)..msg,v.highlight and colors.black or colors.yellow,v.highlight and colors.yellow or colors.black)
-  for _,b in ipairs(M.buttons(w)) do
-   local width=b.x2-b.x1+1; local label=b.label; local lp=math.max(0,math.floor((width-#label)/2))
-   local down=v.pressed and v.pressed[b.name]
-   t.setCursorPos(b.x1,h); t.setTextColor(down and b.bg or b.fg); t.setBackgroundColor(down and colors.gray or b.bg)
-   t.write((string.rep(' ',lp)..label..string.rep(' ',width)):sub(1,width))
-  end
+  line(t,h-buttons.rows(h),string.rep(' ',pad)..msg,v.highlight and colors.black or colors.yellow,v.highlight and colors.yellow or colors.black)
+  buttons.draw(t,M.options,v.pressed)
   term.redirect(previous)
  end
  return api
