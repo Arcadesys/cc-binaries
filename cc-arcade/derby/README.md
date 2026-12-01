@@ -37,11 +37,21 @@ Install the ArcadeOS arcade package, or copy the `cc-arcade` runtime folder with
 its complete `derby` subfolder. In ArcadeOS, open a terminal and change to
 `/pkg/arcade`; for a standalone copy, change to its installation directory.
 
+On any computer with no house set up, just run:
+
 ```lua
-race --demo
+race
 ```
 
-Practice races run back to back with no money. **Q** exits. The colour display
+Practice races run back to back with no money, host or cards. **Q** exits.
+To make a computer boot straight into the free demo, install it with
+`--startup`:
+
+```
+wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/install.lua arcade race --startup
+```
+
+`race --demo` still works, and forces the demo even on a house computer. The colour display
 must be at least 39 × 19 characters; the big-letter leaderboard turns on from
 100 × 40.
 
