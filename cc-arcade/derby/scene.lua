@@ -63,7 +63,7 @@ end
 local function centre(s)
  s=s%M.length
  local lo,hi=1,#segs
- while lo<hi do local m=(lo+hi+1)//2; if segs[m].s<=s then lo=m else hi=m-1 end end
+ while lo<hi do local m=floor((lo+hi+1)/2); if segs[m].s<=s then lo=m else hi=m-1 end end
  local g=segs[lo]; local d=s-g.s
  if not g.turn then return g.x+cos(g.a)*d,g.z-sin(g.a)*d,g.a,0 end
  local side=g.turn>0 and 1 or -1

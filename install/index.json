@@ -154,9 +154,9 @@
    },
    {
     "dest": "/arcade/derby/app.lua",
-    "size": 4291,
+    "size": 4491,
     "src": "cc-arcade/derby/app.lua",
-    "sum": 3580211229
+    "sum": 2554590201
    },
    {
     "dest": "/arcade/derby/cage.lua",
@@ -238,9 +238,9 @@
    },
    {
     "dest": "/arcade/derby/scene.lua",
-    "size": 18968,
+    "size": 18974,
     "src": "cc-arcade/derby/scene.lua",
-    "sum": 373393983
+    "sum": 3912993923
    },
    {
     "dest": "/arcade/derby/server.lua",
@@ -1890,9 +1890,9 @@
    },
    {
     "dest": "/arcade/derby/app.lua",
-    "size": 4291,
+    "size": 4491,
     "src": "cc-arcade/derby/app.lua",
-    "sum": 3580211229
+    "sum": 2554590201
    },
    {
     "dest": "/arcade/derby/cage.lua",
@@ -1980,9 +1980,9 @@
    },
    {
     "dest": "/arcade/derby/scene.lua",
-    "size": 18968,
+    "size": 18974,
     "src": "cc-arcade/derby/scene.lua",
-    "sum": 373393983
+    "sum": 3912993923
    },
    {
     "dest": "/arcade/derby/server.lua",
@@ -2791,5 +2791,5 @@
    "title": "ONE WALLPAPER"
   }
  },
- "version": "51845d6bd028"
+ "version": "efb9081c9831"
 }

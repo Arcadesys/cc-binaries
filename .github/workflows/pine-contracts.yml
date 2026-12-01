@@ -4,11 +4,13 @@ on:
   push:
     paths:
       - 'cc-arcade/**'
+      - 'install/**'
       - 'computercraft_scripts/pine-*/**'
       - '.github/workflows/pine-contracts.yml'
   pull_request:
     paths:
       - 'cc-arcade/**'
+      - 'install/**'
       - 'computercraft_scripts/pine-*/**'
       - '.github/workflows/pine-contracts.yml'
   workflow_dispatch:
@@ -61,6 +63,17 @@ jobs:
         run: |
           python3 cc-arcade/derby/tools/bundle.py
           git diff --exit-code -- cc-arcade/install.lua cc-arcade/manifest.json
+
+  computercraft-syntax:
+    name: Shipped files load in ComputerCraft (Lua 5.2 syntax)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Lua 5.2
+        run: sudo apt-get update && sudo apt-get install --yes lua5.2
+      - name: Parse every shipped file as Lua 5.2
+        run: python3 cc-arcade/tools/check_cc_syntax.py
 
   release-recovery-gate:
     name: Release gate - interrupted increase recovery

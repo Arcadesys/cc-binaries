@@ -3124,7 +3124,9 @@ local function run(args)
  local config=require('derby.config'); local ui=require('derby.ui')
  settings.load('/derby-settings')
  local command=args[1] or 'station'
- if command=='--demo' or command=='demo' or (command=='station' and not config.read()) then return M.display(nil,ui.target(),true,args[2]=='--verify') end
+ -- With no house set up (no wired modem yet, or no bank), the race wall and kiosk show
+ -- practice races instead of stopping: the title bar says PRACTICE and no money moves.
+ if command=='--demo' or command=='demo' or ((command=='station' or command=='display') and not config.read()) then return M.display(nil,ui.target(),true,args[2]=='--verify') end
  if command=='setup' then return config.setup(args[2],args[3],args[4]) end
  if command=='test' then
   -- Test mode: every game uses a pretend house card. house test on [credits] | off
@@ -4654,7 +4656,7 @@ end
 local function centre(s)
  s=s%M.length
  local lo,hi=1,#segs
- while lo<hi do local m=(lo+hi+1)//2; if segs[m].s<=s then lo=m else hi=m-1 end end
+ while lo<hi do local m=floor((lo+hi+1)/2); if segs[m].s<=s then lo=m else hi=m-1 end end
  local g=segs[lo]; local d=s-g.s
  if not g.turn then return g.x+cos(g.a)*d,g.z-sin(g.a)*d,g.a,0 end
  local side=g.turn>0 and 1 or -1

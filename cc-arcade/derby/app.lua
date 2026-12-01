@@ -43,7 +43,9 @@ local function run(args)
  local config=require('derby.config'); local ui=require('derby.ui')
  settings.load('/derby-settings')
  local command=args[1] or 'station'
- if command=='--demo' or command=='demo' or (command=='station' and not config.read()) then return M.display(nil,ui.target(),true,args[2]=='--verify') end
+ -- With no house set up (no wired modem yet, or no bank), the race wall and kiosk show
+ -- practice races instead of stopping: the title bar says PRACTICE and no money moves.
+ if command=='--demo' or command=='demo' or ((command=='station' or command=='display') and not config.read()) then return M.display(nil,ui.target(),true,args[2]=='--verify') end
  if command=='setup' then return config.setup(args[2],args[3],args[4]) end
  if command=='test' then
   -- Test mode: every game uses a pretend house card. house test on [credits] | off
