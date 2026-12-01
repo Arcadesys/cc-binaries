@@ -190,4 +190,50 @@ do
  check(b.x2-b.x1==4 and b.y2==3,'Big screens get a 5 x 3 X')
  check(exit.hit(100,40,95,4) and not exit.hit(100,40,94,1),'Touches just around the X count')
 end
+-- 7. Other coroutines on the computer share os.pullEventRaw: rednet.run runs beside the
+-- shell in the BIOS's parallel.waitForAny. Leaving a game must not raise the exit error in
+-- them, or the whole computer shuts down. The game also runs one level down, the way the
+-- shell runs programs inside cc.internal.exception's try loop.
+do
+ local function nested(fn)
+  return function()
+   local inner=coroutine.create(fn)
+   local r=table.pack(coroutine.resume(inner))
+   while coroutine.status(inner)~='dead' do
+    local ev=table.pack(os.pullEventRaw(r[2]))
+    if r[2]==nil or ev[1]==r[2] or ev[1]=='terminate' then r=table.pack(coroutine.resume(inner,table.unpack(ev,1,ev.n))) end
+   end
+   if not r[1] then error(r[2],0) end
+   return table.unpack(r,2,r.n)
+  end
+ end
+ local heard,bgErr=0,nil
+ -- Every coroutine is resumed with every event, like parallel.waitForAny.
+ local function runAll(how)
+  local background=coroutine.create(function() while true do os.pullEventRaw(); heard=heard+1 end end)
+  local out
+  local arcade=coroutine.create(function() out=table.pack(exit.run(nested(function() while true do os.pullEventRaw() end end))) end)
+  local function both(...)
+   for _,c in ipairs({background,arcade}) do
+    if coroutine.status(c)=='suspended' then
+     local ok,err=coroutine.resume(c,...)
+     if not ok then if c==background then bgErr=err else error(err,0) end end
+    end
+   end
+  end
+  both()
+  both('key',30)
+  if how=='x' then both('mouse_click',1,homeS.w,1) else both('terminate') end
+  both('timer',1); both('key',31)
+  return out,background
+ end
+ for _,how in ipairs({'x','terminate'}) do
+  heard,bgErr=0,nil
+  local out,background=runAll(how)
+  check(out and out[1]=='left','Leaving by '..how..' works with a nested game')
+  check(bgErr==nil and coroutine.status(background)=='suspended','Leaving by '..how..' leaves other coroutines (rednet.run) running: '..tostring(bgErr))
+  check(heard>=4,'Other coroutines keep getting events after leaving by '..how)
+  check(restored(),'Patches removed after leaving by '..how)
+ end
+end
 print(('PASS exit guard (%d checks)'):format(checks))

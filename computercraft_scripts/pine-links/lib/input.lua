@@ -29,7 +29,11 @@ local function hit(buttons, x, y)
   if type(buttons) ~= "table" then return nil end
   for i = 1, #buttons do
     local b = buttons[i]
-    if x >= b.x and x < b.x + b.w and y >= b.y and y < b.y + b.h then return b.id end
+    if x >= b.x and x < b.x + b.w and y >= b.y and y < b.y + b.h then
+      -- The power slider and the course report where they were tapped (0..1 across).
+      if b.slider or (b.zone and b.id == "aim") then return ("%s@%.3f"):format(b.id, (x - b.x + .5) / b.w) end
+      return b.id
+    end
   end
 end
 

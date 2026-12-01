@@ -169,19 +169,26 @@ app:action("help");app:action("map");check(app.map,"map toggles")
 app:action("menu");app:action("new")
 check(app.state.turn==0 and not app.overlay and not app.map,"new game resets state and view")
 local buttons=ui.layout(39,19,"play")
-check(buttons[1].id=="forward" and buttons[2].id=="backward"
-  and buttons[3].id=="turn_left" and buttons[3].label2=="LEFT"
-  and buttons[4].id=="turn_right" and buttons[4].label2=="RIGHT",
-  "relative movement is clearly labeled on the minimum-size touch display")
+local byId={};for _,b in ipairs(buttons) do byId[b.id]=b end
+check(byId.forward and byId.backward and byId.turn_left and byId.turn_right and byId.forward.zone,
+  "the 3D view is the move pad: forward, back and both turns are touch zones")
+check(byId.turn_left.x==1 and byId.turn_right.x>byId.forward.x and byId.backward.y>byId.forward.y,
+  "left side turns left, right side turns right, bottom middle steps back")
+for _,id in ipairs({"attack","heal","wait","map","menu"}) do check(byId[id],"button "..id) end
 for _,b in ipairs(buttons) do
-  check(b.h>=2 and b.x>=1 and b.y>=1 and b.x+b.w-1<=39 and b.y+b.h-1<=19,
+  check(b.h>=3 and b.x>=1 and b.y>=1 and b.x+b.w-1<=39 and b.y+b.h-1<=19,
     "39x19 button bounds and tap height")
 end
+local menu=ui.layout(39,19,"menu");local inMenu={}
+for _,b in ipairs(menu) do inMenu[b.id]=true end
+check(inMenu.resume and inMenu.help and inMenu.new and inMenu.quit,"HELP and QUIT live in the menu")
 local tiny=ui.layout(24,12,"play")
 check(tiny.small and tiny[1].id=="quit","small screen has quit")
-check(input.action({"monitor_touch","right",buttons[1].x,buttons[1].y},buttons,"left")==nil,
+check(input.action({"monitor_touch","right",byId.forward.x,byId.forward.y},buttons,"left")==nil,
   "foreign monitor touch rejected")
-check(input.action({"monitor_touch","left",buttons[1].x,buttons[1].y},buttons,"left")=="forward",
+check(input.action({"monitor_touch","left",byId.forward.x,byId.forward.y},buttons,"left")=="forward",
+  "a tap on the middle of the view steps forward")
+check(input.action({"monitor_touch","left",byId.attack.x,byId.attack.y},buttons,"left")=="attack",
   "monitor tap uses visible rectangle")
 check(input.action({"key",keys.right,true},buttons,nil)==nil,"held key ignored")
 check(input.action({"key",keys.right,false},buttons,nil)=="turn_right","keyboard turn")
@@ -193,7 +200,7 @@ for _,size in ipairs({{39,19},{51,19}}) do
   painter:draw(App.new():view())
   local title=t.getLine(1)
   check(title:find("PINE DUNGEON",1,true)~=nil,"rendered title at "..size[1])
-  check(#painter.buttons>=11,"visible actions at "..size[1])
+  check(#painter.buttons>=10,"touch targets at "..size[1])
   painter:close();term.redirect(old)
 end
 check(require("tests.sound")==true,"sound cues")

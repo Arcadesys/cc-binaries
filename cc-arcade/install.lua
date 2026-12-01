@@ -1749,7 +1749,7 @@ return M
 writeFile('casino/buttons.lua', [[
 -- Big touch buttons along the bottom of a casino game, like a video poker or video
 -- blackjack machine. Each button is a solid block of colour with an icon, a word and
--- its number key, so it reads from across the room and never relies on colour alone.
+-- the word on its own (number keys still pick them), so it reads from across the room and never relies on colour alone.
 -- Buttons that can't be used right now are left out, not greyed out. The top-right
 -- corner stays free for the arcade's X exit button.
 --
@@ -1814,7 +1814,6 @@ end
 function M.draw(t,options,pressed)
  local w,h=t.getSize()
  local rows=M.rows(h)
- local single=#visible(options)==1
  t.setBackgroundColor(colors.black)
  for y=h-rows+1,h do t.setCursorPos(1,y); t.clearLine() end
  for _,r in ipairs(M.layout(w,h,options)) do
@@ -1823,8 +1822,9 @@ function M.draw(t,options,pressed)
   local fg,bg=tone[1],tone[2]
   if pressed and pressed[o.name] then fg,bg=bg,colors.gray end
   local icon=o.icon or kind[1] or ''
-  -- The number key is shown when there's a choice; a lone button takes Space too.
-  local hint=single and '' or '['..r.index..']'
+  -- Number keys still work, but the buttons no longer print them: these are touch
+  -- screens first, and the hint was clutter beside the word.
+  local hint=''
   local width=r.x2-r.x1+1
   local big=rows>=5 and bigtext.width(o.label)
   if big and big<=width-2 then
@@ -3818,6 +3818,7 @@ writeFile('derby/director.lua', [=[
 --  headon     on the road ahead of a car, looking back as it bears down on the lens
 --  trackside  a fixed TV camera post beside the track, panning as the car goes by
 --  heli       high above one car, slowly circling
+--  overhead   the whole circuit from high above, like an old top-down arcade racer
 --  battle     side-on, tracking the two cars fighting over a place
 --  finish     low at the finish line for the last stretch and the result
 -- Every few seconds the director cuts to the next camera AND the next car down the
@@ -3829,8 +3830,9 @@ local M={}
 M.hold=4 -- seconds per shot
 M.settle=2 -- a pass can't cut away from a shot younger than this
 M.rest=10 -- seconds between battle cuts for passes
-M.order={'chase','trackside','incar','heli','trackside','headon','chase','battle'}
+M.order={'chase','trackside','incar','heli','overhead','trackside','headon','chase','battle'}
 M.single={chase=true,incar=true,headon=true,trackside=true,heli=true}
+M.overheadHeight,M.overheadBack,M.overheadFov=98,104,62
 
 -- Places, best first, from race progress.
 function M.ranks(positions)
@@ -3859,6 +3861,16 @@ function M.post(p)
  for n,post in ipairs(scene.posts) do
   local d=(post[1]-u-.015)%1
   if not gap or d<gap then best,gap=n,d end
+ end
+ -- Never look back across the start line: the gantry would fill the picture. Use the
+ -- post behind the car instead and watch it drive away.
+ if u+.015+gap>=1 then
+  local back,bgap
+  for n,post in ipairs(scene.posts) do
+   local d=(u-post[1])%1
+   if not bgap or d<bgap then back,bgap=n,d end
+  end
+  return back
  end
  return best
 end
@@ -3954,6 +3966,11 @@ function M.camera(shot,v,ranks,focus,t,post)
   -- Zoom in like a TV camera operator: tighter the further away the car is.
   local dist=math.sqrt((tx-x)^2+(tz-z)^2)
   eye={x,y,z}; target={tx,ty+.5,tz}; fov=math.max(16,math.min(55,700/math.max(dist,1)))
+ elseif shot=='overhead' then
+  -- The whole circuit at once, from high above the near side of the track.
+  local x0,x1,z0,z1=scene.bounds()
+  local cx,cz=(x0+x1)/2,(z0+z1)/2
+  eye={cx,M.overheadHeight,cz+M.overheadBack}; target={cx,0,cz-2}; fov=M.overheadFov
  elseif shot=='heli' then
   local x,z,_,y=world(v,car)
   local a=t*.25
@@ -4373,7 +4390,7 @@ local director=require('derby.director')
 local bigtext=require('casino.bigtext')
 local M={}
 M.minW,M.minH=39,19
-M.shotNames={grid='STARTING GRID',heli='HELICOPTER',chase='CHASE CAM',battle='BATTLE CAM',incar='IN CAR',headon='HEAD ON',trackside='TRACKSIDE',finish='FINISH LINE'}
+M.shotNames={grid='STARTING GRID',heli='HELICOPTER',overhead='WHOLE TRACK',chase='CHASE CAM',battle='BATTLE CAM',incar='IN CAR',headon='HEAD ON',trackside='TRACKSIDE',finish='FINISH LINE'}
 M.ordinal={'1ST','2ND','3RD','4TH'}
 local function line(t,y,text,fg,bg)
  local w,h=t.getSize(); if y>h or y<1 then return end
@@ -4506,7 +4523,7 @@ function M.new(t)
    target.lanes[i]=(v.lanes or {})[i] or i-1
   end
   if not shown or target.positions[1]<shown.positions[1]-.2 then
-   shown={positions={table.unpack(target.positions)},lanes={table.unpack(target.lanes)}}
+   shown={positions={table.unpack(target.positions)},lanes={table.unpack(target.lanes)},at={},yaw={}}
   end
   for i=1,sim.count do
    local ease=placed[i] and .08 or .45
@@ -4522,8 +4539,12 @@ function M.new(t)
   local running=v.phase=='RUNNING'
   for i,o in ipairs(cars) do
    local x,z,a,y,slope=scene.carPose(shown.positions[i],shown.lanes[i])
+   -- Face where the car is really going, turning smoothly (see scene.steer).
+   local last=shown.at[i] or {}
+   shown.yaw[i]=scene.steer(shown.yaw[i],last[1],last[2],x,z,a)
+   shown.at[i]={x,z}
    o:setModel(frames[i][running and math.floor((v.tick or 0)+i)%2+1 or 1][pitchIndex(slope or 0)])
-   o:setPos(x,y or 0,z); o:setRot(0,a,0)
+   o:setPos(x,y or 0,z); o:setRot(0,shown.yaw[i],0)
    objects[#objects+1]=o
   end
   -- Sky, then grass, then road, then everything that stands up: each layer is drawn
@@ -4568,11 +4589,12 @@ return M
 ]=])
 
 writeFile('derby/scene.lua', [=[
--- Pine3D world for the four-car race: a twisty road circuit with a hill, chicanes and a
--- hairpin, drawn in the flat-shaded style of early-90s PC racing games. Every polygon
--- is one solid colour; tops are bright and sides a darker shade of the same colour.
+-- Pine3D world for the four-car race: a flat circuit that fits on one screen, with one
+-- road width and round corners, drawn in the flat-shaded style of early-90s PC racing
+-- games. Every polygon is one solid colour; tops are bright and sides a darker shade of
+-- the same colour.
 --
--- y is up. The circuit is a closed spline. Track position is a fraction of one lap
+-- y is up. The circuit is built from straights and arcs. Track position is a fraction of one lap
 -- (0 = the start/finish line) and a lane (0 = inside line .. 3 = outside, fractions
 -- allowed). The race itself is simulated in derby/sim.lua and knows nothing about the
 -- shape; this file only turns its numbers into places on the map.
@@ -4580,79 +4602,76 @@ local mesh=require('casino.mesh')
 local font=require('casino.font')
 local bigtext=require('casino.bigtext')
 local M={}
-local pi,sin,cos,atan2,sqrt,floor=math.pi,math.sin,math.cos,math.atan,math.sqrt,math.floor
+local pi,sin,cos,sqrt,floor=math.pi,math.sin,math.cos,math.sqrt,math.floor
+-- Two-argument arctangent: math.atan2 where it exists (ComputerCraft, Lua 5.1/5.2),
+-- else math.atan(y, x). A one-argument atan would face cars backwards on half the lap.
+local atan2=math.atan2 or math.atan
 M.laneWidth=1.7
 M.lanes=4
 M.laps=3     -- the race is three laps; it starts and finishes on the front straight
 M.half=M.laneWidth*2 -- half the road width
 
--- The circuit: control points (x, z, height), driven in this order. An original layout:
--- a long front straight, a fast sweeper, a chicane, a climb over the back hill, a
--- hairpin and a twisty run back to the line.
-local S=1.3
-local points={
- {-20,0,0},{20,0,0},{42,0,0},{58,-8,0},{64,-26,0},{54,-42,0},{34,-44,0},{22,-36,.4},
- {10,-46,1},{-4,-38,1.8},{-20,-48,3},{-40,-60,4},{-62,-58,3.4},{-76,-42,2},{-70,-26,.8},
- {-54,-28,.2},{-44,-16,0},{-50,-4,0},{-40,0,0},
+-- The circuit: a flat, one-screen layout in the spirit of the old top-down arcade
+-- racers. Straights joined by round corners of a fixed radius, all at one road width,
+-- so a car never has to turn harder than it can. An original layout: the front
+-- straight, two wide corners, a back straight with a bite out of the middle (a dip
+-- into the infield and out again), two wide corners and home.
+-- Each piece is {length} for a straight or {degrees, radius} for a corner: positive
+-- degrees turn right (toward the infield), negative turn left.
+M.corner=18   -- radius of the four big corners
+M.bend=12     -- radius of the four bends in the bite
+M.pieces={
+ {50},{90,M.corner},{30},{90,M.corner},
+ {14},{90,M.bend},{14},{-90,M.bend},{24},{-90,M.bend},{14},{90,M.bend},{14},
+ {90,M.corner},{30},{90,M.corner},{50},
 }
-for _,p in ipairs(points) do p[1],p[2]=p[1]*S,p[2]*S end
-
--- Sample the spline finely, then resample at equal distances so a lap fraction maps
--- straight to a place on the road.
-local N=480
-local px,py,pz={},{},{}
+-- Walk the pieces once: where each starts (x, z, heading) and how far along it is.
+-- Heading a means travel along (cos a, -sin a), the way Pine3D turns a model that
+-- points along +x; right of travel is (-sin a, -cos a).
+local segs={}
 do
- local fine={}
- local n=#points
- local function cr(a,b,c,d,t)
-  local t2,t3=t*t,t*t*t
-  return .5*(2*b+(-a+c)*t+(2*a-5*b+4*c-d)*t2+(-a+3*b-3*c+d)*t3)
- end
- for k=1,n do
-  local a,b,c,d=points[(k-2)%n+1],points[k],points[k%n+1],points[(k+1)%n+1]
-  for j=0,23 do
-   local t=j/24
-   fine[#fine+1]={cr(a[1],b[1],c[1],d[1],t),cr(a[2],b[2],c[2],d[2],t),cr(a[3],b[3],c[3],d[3],t)}
+ local x,z,a,s=0,0,0,0
+ for _,p in ipairs(M.pieces) do
+  local g={x=x,z=z,a=a,s=s}
+  if p[2] then
+   local turn,r=math.rad(p[1]),p[2]
+   g.turn,g.r,g.len=turn,r,math.abs(turn)*r
+   local side=turn>0 and 1 or -1
+   g.cx,g.cz=x+side*r*-sin(a),z+side*r*-cos(a)
+   a=a+turn
+   x,z=g.cx-side*r*-sin(a),g.cz-side*r*-cos(a)
+  else
+   g.len=p[1]
+   x,z=x+cos(a)*p[1],z-sin(a)*p[1]
   end
+  s=s+g.len; segs[#segs+1]=g
  end
- local cum={0}
- for i=2,#fine+1 do
-  local p,q=fine[i-1],fine[(i-1)%#fine+1]
-  cum[i]=cum[i-1]+sqrt((q[1]-p[1])^2+(q[2]-p[2])^2)
- end
- M.length=cum[#cum]
- local j=1
- for i=0,N-1 do
-  local s=i/N*M.length
-  while cum[j+1]<s do j=j+1 end
-  local p,q=fine[j],fine[j%#fine+1]
-  local f=(s-cum[j])/(cum[j+1]-cum[j])
-  px[i],pz[i],py[i]=p[1]+(q[1]-p[1])*f,p[2]+(q[2]-p[2])*f,math.max(0,p[3]+(q[3]-p[3])*f)
- end
+ M.length=s
+ assert(math.abs(x)<1e-6 and math.abs(z)<1e-6 and math.abs(a-2*pi)<1e-6,'scene: the circuit must close')
 end
-local function sample(i) i=i%N; return px[i],py[i],pz[i] end
--- Direction of travel at sample i, as a unit vector (x, z).
-local function tangent(i)
- local x1,_,z1=sample(i-1); local x2,_,z2=sample(i+1)
- local dx,dz=x2-x1,z2-z1; local l=sqrt(dx*dx+dz*dz)
- return dx/l,dz/l
+-- Centre line at a distance along the road: x, z, heading, and how hard it turns
+-- there (radians per unit of road; + is right).
+local function centre(s)
+ s=s%M.length
+ local lo,hi=1,#segs
+ while lo<hi do local m=(lo+hi+1)//2; if segs[m].s<=s then lo=m else hi=m-1 end end
+ local g=segs[lo]; local d=s-g.s
+ if not g.turn then return g.x+cos(g.a)*d,g.z-sin(g.a)*d,g.a,0 end
+ local side=g.turn>0 and 1 or -1
+ local a=g.a+side*d/g.r
+ return g.cx-side*g.r*-sin(a),g.cz-side*g.r*-cos(a),a,side/g.r
 end
+-- Sample the centre line for tree placement.
+local N=480
+local px,pz={},{}
+for i=0,N-1 do px[i],pz[i]=centre(i/N*M.length) end
 
 -- Track position for a fraction of one lap and a lane: x, z, heading, height, slope.
--- Heading a means the car faces (cos a, -sin a), which is how Pine3D turns a model
--- that points along +x. Lane 0 is on the inside of the circuit.
+-- Lane 0 is on the inside of the circuit (right of travel). The circuit is flat.
 function M.pose(progress,lane)
- local u=(progress%1)*N
- local i=floor(u); local f=u-i
- local x1,y1,z1=sample(i); local x2,y2,z2=sample(i+1)
- local tx1,tz1=tangent(i); local tx2,tz2=tangent(i+1)
- local tx,tz=tx1+(tx2-tx1)*f,tz1+(tz2-tz1)*f
- local l=sqrt(tx*tx+tz*tz); tx,tz=tx/l,tz/l
- -- The inside of this clockwise circuit is to the right of travel: (tz, -tx).
+ local x,z,a=centre((progress%1)*M.length)
  local off=(1.5-(lane or 1.5))*M.laneWidth
- local x,z=x1+(x2-x1)*f+tz*off,z1+(z2-z1)*f-tx*off
- local slope=(y2-y1)/(M.length/N)
- return x,z,atan2(-tz,tx),y1+(y2-y1)*f,slope
+ return x-sin(a)*off,z-cos(a)*off,a,0,0
 end
 -- Where a car is for its share of the race (0..1) and lane.
 -- A little past 1 lets finished cars roll on down the straight.
@@ -4667,9 +4686,38 @@ function M.beside(progress,offset,height)
 end
 -- How hard the road turns at a lap fraction (radians per unit of road).
 function M.curve(progress)
- local i=floor((progress%1)*N)
- local ax,az=tangent(i-2); local bx,bz=tangent(i+2)
- return atan2(ax*bz-az*bx,ax*bx+az*bz)/(4*M.length/N)
+ local _,_,_,k=centre((progress%1)*M.length)
+ return k
+end
+-- How far the whole circuit reaches, for the overhead camera: min x, max x, min z, max z.
+function M.bounds()
+ local x0,x1,z0,z1=math.huge,-math.huge,math.huge,-math.huge
+ for i=0,N-1 do
+  x0,x1,z0,z1=math.min(x0,px[i]),math.max(x1,px[i]),math.min(z0,pz[i]),math.max(z1,pz[i])
+ end
+ local e=M.half+1.1
+ return x0-e,x1+e,z0-e,z1+e
+end
+
+-- A car's heading on screen: it points where it is actually going (so it angles a
+-- little into a lane change) and swings round smoothly instead of snapping.
+-- previous: last heading (or nil), (x0,z0)->(x1,z1): how it moved since, road: the
+-- road's heading there.
+function M.steer(previous,x0,z0,x1,z1,road)
+ local function wrap(d) return (d+pi)%(2*pi)-pi end
+ local want=road
+ local dx,dz=x0 and x1-x0 or 0,z0 and z1-z0 or 0
+ if dx*dx+dz*dz>.0025 then
+  local moved=atan2(-dz,dx)
+  -- Only trust the motion when it roughly agrees with the road (not a reset or a
+  -- jump between races); never more than 30 degrees off the road.
+  local off=wrap(moved-road)
+  if math.abs(off)<pi/2 then want=road+math.max(-pi/6,math.min(pi/6,off)) end
+ end
+ if not previous then return want end
+ local d=wrap(want-previous)
+ if math.abs(d)>pi/2 then return want end
+ return previous+d*.6
 end
 
 -- The palette: deep sky blue to pale horizon, two greens, asphalt, concrete, and a
@@ -4758,7 +4806,7 @@ for k=0,13 do M.posts[#M.posts+1]={(k+.5)/14,k%2==0 and 10 or -9,k%2==0 and 6.5 
 
 -- The world, in layers that render.lua draws in order, each over the last:
 --  sky    the horizon ring and distant hills (follows the camera)
---  ground grass and the banks under the hill
+--  ground grass
 --  road   the road, kerbs and start line (flat, so it never hides anything upright)
 --  solid  walls, signs, stands, trees, the gantry: everything that stands up
 -- Pine3D sorts by whole triangles, so drawing flat layers first keeps the road from
@@ -4798,8 +4846,8 @@ function M.world()
   mesh.quad(m,{160,-.05,-200},{F,-.05,-200},{F,-.05,160},{160,-.05,160},colors.green,{0,1,0})
   W.far=m
  end
- -- Road, kerbs on the bends, and banks where the road climbs.
- local steps=144
+ -- Road, kerbs on the bends, and a low wall on the outside.
+ local steps=216
  local kerb=.7
  local function edge(u,off,h)
   local x,z,a,y=M.pose(u,1.5)
@@ -4807,7 +4855,7 @@ function M.world()
   -- off > 0 is outside (left of travel).
   return {x-tz*off,y+(h or 0),z+tx*off}
  end
- local roadChunk,bankChunk,solidChunk={}, {}, {}
+ local roadChunk,solidChunk={},{}
  local per=12
  for n=0,steps-1 do
   local a,b=n/steps,(n+1)/steps
@@ -4821,18 +4869,9 @@ function M.world()
   -- A low concrete wall on the outside, both faces drawn.
   local wo=half+kerb+.4
   mesh.quad(solidChunk,edge(a,wo),edge(b,wo),edge(b,wo,1),edge(a,wo,1),n%8<4 and colors.lightGray or colors.white)
-  -- Banks down to the grass where the road is up on the hill.
-  local _,_,_,ya=M.pose(a,1.5); local _,_,_,yb=M.pose(b,1.5)
-  if ya>.05 or yb>.05 then
-   local function foot(u,off,y) local p=edge(u,off); local s=off>0 and 1 or -1; local q=edge(u,off+s*y*1.6); q[2]=0; return p,q end
-   local p1,q1=foot(a,half+kerb,ya); local p2,q2=foot(b,half+kerb,yb)
-   mesh.quad(bankChunk,p1,p2,q2,q1,colors.brown)
-   p1,q1=foot(a,-half-kerb,ya); p2,q2=foot(b,-half-kerb,yb)
-   mesh.quad(bankChunk,p1,p2,q2,q1,colors.brown)
-  end
-  if (n+1)%per==0 then add(W.road,roadChunk); add(W.ground,bankChunk); add(W.solid,solidChunk); roadChunk,bankChunk,solidChunk={},{},{} end
+  if (n+1)%per==0 then add(W.road,roadChunk); add(W.solid,solidChunk); roadChunk,solidChunk={},{} end
  end
- add(W.road,roadChunk); add(W.ground,bankChunk); add(W.solid,solidChunk)
+ add(W.road,roadChunk); add(W.solid,solidChunk)
  -- Start/finish: a chequered stripe across the road and a gantry over it.
  do
   local m={}
@@ -4889,17 +4928,17 @@ function M.world()
   letters(g,text,-textWidth(text,cell)/2,3.75,cell,ink,function(uu,vv) return at(-uu,vv,.05) end,{nx,0,nz})
   add(W.solid,g)
  end
- -- Trees: chunky four-sided cones, kept clear of the road.
+ -- Trees: chunky four-sided cones, kept clear of the road and the TV camera posts.
  do
   local seed=7
   local function rnd() seed=(seed*1103515245+12345)%2147483648; return seed/2147483648 end
   local groups={{},{},{},{}}
   local placed=0
   while placed<44 do
-   local x,z=-120+rnd()*200,-110+rnd()*125
+   local x,z=-110+rnd()*220,-110+rnd()*125
    local near=math.huge
    for i=0,N-1,4 do local d=(px[i]-x)^2+(pz[i]-z)^2; if d<near then near=d end end
-   if near>14*14 and not (z>4 and z<26 and x>-40 and x<30) then
+   if near>20*20 and not (z>4 and z<26 and x>-40 and x<30) then
     local g=groups[(x<-20 and 1 or 2)+(z<-40 and 2 or 0)]
     local h,r=4+rnd()*3,1.4+rnd()*.8
     local top={x,h,z}
@@ -10239,9 +10278,10 @@ main()
 ]])
 
 writeFile('pinearcade/app.lua', [[
--- Pine Arcade: a Pine3D menu of the games get.lua installed beside it. LEFT and RIGHT
--- turn the carousel, CENTER picks a game; a picked game can be played or made what this
--- computer boots into. The last tile, STARTUP, boots into this menu or into nothing.
+-- Pine Arcade: a Pine3D menu of the games get.lua installed beside it. Touch first: tap the
+-- < and > tabs (or either side of the carousel) to turn it, PLAY to play the game in front,
+-- or the game itself (or STARTUP) for its card, where it can be made what this computer
+-- boots into. Cabinet buttons and keys still work: LEFT and RIGHT turn, CENTER picks. The last tile, STARTUP, boots into this menu or into nothing.
 -- Boot changes go through `get boot`, so the installer's saved state stays the truth.
 local render=require('pinearcade.render')
 local exit=require('pinearcade.exit')
@@ -10342,9 +10382,12 @@ function M.run(opts)
  local function say(text) flash=text; flashUntil=clock()+3 end
  local function options()
   local it=item()
-  if mode=='browse' then return {{label='< PREV'},{label=it.name=='boot' and 'STARTUP' or 'CHOOSE'},{label='NEXT >'}} end
-  if it.name=='boot' then return {{label='BACK'},{label='MENU AT BOOT'},{label='NOTHING AT BOOT'}} end
-  return {{label='BACK'},{label='PLAY'},{label=state.boot==it.name and 'MENU AT BOOT' or 'START AT BOOT'}}
+  if mode=='browse' then
+   if it.name=='boot' then return {{label='CHOOSE WHAT STARTS AT BOOT',press='CENTER',tone='boot'}} end
+   return {{label='PLAY '..it.title:upper(),press='PLAY',tone='go',weight=3},{label='STARTUP',press='CENTER',tone='plain'}}
+  end
+  if it.name=='boot' then return {{label='BACK',press='LEFT'},{label='MENU AT BOOT',press='CENTER',tone='boot',weight=2},{label='NOTHING',press='RIGHT',tone='off'}} end
+  return {{label='BACK',press='LEFT'},{label='PLAY',press='CENTER',tone='go',weight=2},{label=state.boot==it.name and 'MENU AT BOOT' or 'START AT BOOT',press='RIGHT',tone='boot'}}
  end
  local function status()
   if flash and clock()<flashUntil then return flash,true end
@@ -10355,7 +10398,8 @@ function M.run(opts)
   local it=item()
   local text,hi=status()
   view:draw({angle=pos*2*math.pi/n,selected=selected(),spin=spin,zoom=zoom,bob=mode=='card' and math.sin(clock()*3)*.08 or 0,
-   boot=state.boot,title=it.title:upper(),subtitle=it.description,status=text,highlight=hi,options=options(),counter=selected()..'/'..n})
+   boot=state.boot,title=it.title:upper(),subtitle=it.description,status=text,highlight=hi,options=options(),counter=selected()..'/'..n,
+   tabs=mode=='browse'})
  end
  local function changeBoot(name)
   if setBoot(name) then
@@ -10395,7 +10439,8 @@ function M.run(opts)
   if mode=='browse' then
    if b=='LEFT' then index=index-1; spin=0; cue('left')
    elseif b=='RIGHT' then index=index+1; spin=0; cue('right')
-   elseif b=='CENTER' then mode='card'; cue('choose') end
+   elseif b=='CENTER' then mode='card'; cue('choose')
+   elseif b=='PLAY' then if it.name=='boot' then mode='card'; cue('choose') else play(it) end end
   elseif b=='LEFT' then mode='browse'; cue('back')
   elseif it.name=='boot' then
    changeBoot(b=='CENTER' and launcher() or 'off')
@@ -10405,9 +10450,9 @@ function M.run(opts)
  local function pointer(x,y)
   local w,h=t.getSize()
   if exit.hit(w,h,x,y) then return 'EXIT' end
-  if y==h then
-   for i,s in ipairs(render.slots(w)) do if x>=s.x1 and x<=s.x2 then return ({'LEFT','CENTER','RIGHT'})[i] end end
-  elseif mode=='browse' and y>1 and y<h-3 then
+  if y>h-render.barRows(h) then
+   for _,r in ipairs(render.buttons(w,h,options())) do if x>=r.x1-1 and x<=r.x2+1 then return r.option.press end end
+  elseif mode=='browse' and y>1 and y<=1+render.sceneRows(h) then
    return x<=w/3 and 'LEFT' or x>w*2/3 and 'RIGHT' or 'CENTER'
   end
  end
@@ -10714,6 +10759,9 @@ writeFile('pinearcade/exit.lua', [=[
 --    changes the palette, so it stays the lightest box with the darkest X.
 --  * A tap or click on the X, or Ctrl+T, asks the game to stop: its next event wait raises
 --    an error, so its own cleanup runs. A game that still keeps going is dropped.
+--    Only the game's own coroutines see that error. Everything else on the computer that
+--    waits for events (rednet.run beside the shell, multishell) shares os.pullEventRaw, and
+--    an error there shuts the whole computer down.
 --  * Afterwards the screen, palettes, monitor text scales and speakers are put back.
 -- The game never receives the tap, click or terminate that asked it to leave.
 local M={}
@@ -10840,12 +10888,14 @@ function M.run(start,opts)
  local terminal=watch(home)
  local pull,wrap,find=os.pullEventRaw,peripheral.wrap,peripheral.find
  local leaving=false
+ -- True only while the game (or a coroutine it started) is running.
+ local inGame=false
  local function restore()
   os.pullEventRaw,peripheral.wrap,peripheral.find=pull,wrap,find
  end
  os.pullEventRaw=function(filter)
   local ev=table.pack(coroutine.yield(filter))
-  if leaving then error(M.EXIT,0) end
+  if leaving and inGame then error(M.EXIT,0) end
   return table.unpack(ev,1,ev.n)
  end
  peripheral.wrap=function(name)
@@ -10877,7 +10927,9 @@ function M.run(start,opts)
  local co=coroutine.create(start)
  local filter,result
  local function resume(...)
+  inGame=true
   local r=table.pack(coroutine.resume(co,...))
+  inGame=false
   if coroutine.status(co)=='dead' then result=r else filter=r[2] end
  end
  term.redirect(terminal.proxy)
@@ -10914,8 +10966,9 @@ return M
 ]=])
 
 writeFile('pinearcade/render.lua', [[
--- Pine Arcade screen: a Pine3D carousel of emblems on pedestals above three text rows and
--- the LEFT / CENTER / RIGHT button bar. Camera on -x looking +x; +z is screen right.
+-- Pine Arcade screen: a Pine3D carousel of emblems on pedestals, big < and > tabs on its
+-- edges, three text rows, then a row of tall touch buttons (PLAY first and widest).
+-- Camera on -x looking +x; +z is screen right.
 local pine=require('derby.vendor.Pine3D')
 local mesh=require('casino.mesh')
 local emblems=require('pinearcade.emblems')
@@ -10929,11 +10982,33 @@ local function line(t,y,text,fg,bg,center)
  t.setCursorPos(1,y); t.setBackgroundColor(bg or colors.black); t.setTextColor(fg or colors.white)
  t.write((text..string.rep(' ',w)):sub(1,w))
 end
-function M.slots(w)
- local third=math.floor(w/3)
- return {{x1=1,x2=third},{x1=third+1,x2=2*third},{x1=2*third+1,x2=w}}
+-- Rows the touch buttons take: 2 on small screens, 3 when there's room.
+function M.barRows(h) if h>=24 then return 3 end return 2 end
+-- Rows the 3D view takes (from row 2).
+function M.sceneRows(h) return math.max(1,h-4-M.barRows(h)) end
+-- Button rectangles: options {{label, press, weight?, tone?}...}, widths by weight, one
+-- blank column between buttons. A button with an empty label is left out.
+function M.buttons(w,h,options)
+ local list,total={},0
+ for _,o in ipairs(options or {}) do if o.label and o.label~='' then list[#list+1]=o; total=total+(o.weight or 1) end end
+ local out={}; if #list==0 then return out end
+ local free=w-(#list-1); local x=1; local used=0
+ for k,o in ipairs(list) do
+  used=used+(o.weight or 1)
+  local x2=k==#list and w or math.floor(free*used/total+.5)+(k-1)
+  out[#out+1]={x1=x,x2=x2,y1=h-M.barRows(h)+1,y2=h,option=o}
+  x=x2+2
+ end
+ return out
 end
-M.barColors={{colors.black,colors.white},{colors.black,colors.yellow},{colors.white,colors.red}}
+-- Light-on-dark or dark-on-light pairs; the words carry the meaning, colour only helps.
+M.tones={go={colors.black,colors.lime},plain={colors.black,colors.white},boot={colors.black,colors.yellow},off={colors.white,colors.red}}
+-- The big < and > tabs on the 3D view's edges (browse only).
+function M.tabs(w,h)
+ local tw=w>=60 and 5 or 3; local th=math.min(M.sceneRows(h),M.sceneRows(h)>=9 and 5 or 3)
+ local y1=2+math.floor((M.sceneRows(h)-th)/2)
+ return {{x1=1,x2=tw,y1=y1,y2=y1+th-1,text='<'},{x1=w-tw+1,x2=w,y1=y1,y2=y1+th-1,text='>'}}
+end
 -- Ring radius that keeps neighbours M.spacing apart.
 function M.radius(n) return n<2 and 0 or M.spacing/(2*math.sin(math.pi/math.max(3,n))) end
 -- items: {name, title, ...}. Models are built once and swapped when the boot choice moves.
@@ -10941,7 +11016,7 @@ function M.new(t,items)
  assert(t.isColor(),'Pine Arcade needs an advanced colour computer or monitor')
  local old=term.redirect(t)
  local w,h=t.getSize()
- local f=pine.newFrame(1,2,w,math.max(1,h-5)); f:setBackgroundColor(colors.black)
+ local f=pine.newFrame(1,2,w,M.sceneRows(h)); f:setBackgroundColor(colors.black)
  local floor={}
  mesh.quad(floor,{-40,-.36,-40},{40,-.36,-40},{40,-.36,40},{-40,-.36,40},colors.black,{0,1,0})
  local floorObj=f:newObject(floor,0,0,0)
@@ -10958,14 +11033,14 @@ function M.new(t,items)
  function api:draw(v)
   local previous=term.redirect(t)
   local ww,hh=t.getSize()
-  if ww~=w or hh~=h then w,h=ww,hh; f:setSize(1,2,w,math.max(1,h-5)) end
+  if ww~=w or hh~=h then w,h=ww,hh; f:setSize(1,2,w,M.sceneRows(h)) end
   if w<M.minW or h<M.minH then
    t.setBackgroundColor(colors.black); t.clear(); line(t,2,' PINE ARCADE needs '..M.minW..' x '..M.minH); line(t,4,' Use a bigger screen.')
    term.redirect(previous); return
   end
   local n=#slots; local R=M.radius(n)
   -- Pull in closer when a game is chosen; wide, short frames get a wider lens.
-  local aspect=w/math.max(1,h-5)
+  local aspect=w/M.sceneRows(h)
   f:setFoV(aspect>3 and 64 or aspect>2 and 56 or 50)
   local zoom=v.zoom or 0
   local d=7.2-zoom*1.5
@@ -10994,16 +11069,30 @@ function M.new(t,items)
   local b=exit.box(w,h)
   if v.counter then local c=v.counter..' '; t.setCursorPos(math.max(1,b.x1-1-#c),1); t.setTextColor(colors.white); t.setBackgroundColor(colors.blue); t.write(c) end
   exit.stamp(t)
-  line(t,h-3,v.title or '',colors.yellow,colors.black,true)
-  line(t,h-2,v.subtitle or '',colors.lightGray,colors.black,true)
-  line(t,h-1,v.status or '',v.highlight and colors.black or colors.lime,v.highlight and colors.yellow or colors.black,true)
-  for i,s in ipairs(M.slots(w)) do
-   local label=v.options and v.options[i] and v.options[i].label or ''
-   local width=s.x2-s.x1+1; local lp=math.max(0,math.floor((width-#label)/2))
-   local fg,bg=M.barColors[i][1],M.barColors[i][2]
-   if label=='' then fg,bg=colors.gray,colors.black end
-   t.setCursorPos(s.x1,h); t.setTextColor(fg); t.setBackgroundColor(bg)
-   t.write((string.rep(' ',lp)..label..string.rep(' ',width)):sub(1,width))
+  if v.tabs and n>1 then
+   for _,tab in ipairs(M.tabs(w,h)) do
+    local mid=math.floor((tab.y1+tab.y2)/2); local tw=tab.x2-tab.x1+1
+    for y=tab.y1,tab.y2 do
+     t.setCursorPos(tab.x1,y); t.setTextColor(colors.black); t.setBackgroundColor(colors.white)
+     t.write(y==mid and ((' '):rep(math.floor(tw/2))..tab.text..(' '):rep(tw-math.floor(tw/2)-1)) or (' '):rep(tw))
+    end
+   end
+  end
+  local bar=M.barRows(h)
+  line(t,h-bar-2,v.title or '',colors.yellow,colors.black,true)
+  line(t,h-bar-1,v.subtitle or '',colors.white,colors.black,true)
+  line(t,h-bar,v.status or '',v.highlight and colors.black or colors.lime,v.highlight and colors.yellow or colors.black,true)
+  for y=h-bar+1,h do line(t,y,'') end
+  for _,b in ipairs(M.buttons(w,h,v.options)) do
+   local tone=M.tones[b.option.tone or 'plain'] or M.tones.plain
+   local width=b.x2-b.x1+1; local label=b.option.label:sub(1,width)
+   local mid=b.y1+math.floor((b.y2-b.y1+1)/2)
+   for y=b.y1,b.y2 do
+    local text=y==mid and label or ''
+    local lp=math.max(0,math.floor((width-#text)/2))
+    t.setCursorPos(b.x1,y); t.setTextColor(tone[1]); t.setBackgroundColor(tone[2])
+    t.write((string.rep(' ',lp)..text..string.rep(' ',width)):sub(1,width))
+   end
   end
   term.redirect(previous)
  end
@@ -11334,7 +11423,9 @@ function M.run(opts)
  local function balance() local s=wallet:session(); return s and s.balance end
  local function avatarName(i) local a=avatars.get(i); return a and a.name or 'MASCOT' end
  local function wait(s) coroutine.yield({wait=clock()+s}) end
- local function ask(options,card) return coroutine.yield({ask=options,card=card}) end
+ -- touch: {tiles=true} lets a tap on the tile strip answer 'tileN'; {scene='roll'} lets a
+ -- tap on the 3D table answer 'roll'.
+ local function ask(options,card,touch) return coroutine.yield({ask=options,card=card,touch=touch}) end
  local function boardText()
   local out={}; for n=1,9 do out[n]=rules.has(board,n) and tostring(n) or '.' end
   return table.concat(out,' ')
@@ -11385,7 +11476,7 @@ function M.run(opts)
    -- The score tags fill the info row in a match; the chips already show the board.
    info=solo and ('BOARD %s   CHANCE TO CLEAR %.1f%%'):format(boardText(),rules.chance(board)*100) or ('POT %d   CLEAR %.1f%%'):format(players.pot,rules.chance(board)*100)
    say(tag..'ROLL THE DICE',not solo)
-   ask({{name='',label=''},{name='roll',label='ROLL'},{name='',label=''}})
+   ask({{name='',label=''},{name='roll',label='ROLL'},{name='',label=''}},nil,{scene='roll'})
    local values=roll()
    local total=values[1]+values[2]
    local moves=rules.moves(board,total)
@@ -11404,9 +11495,23 @@ function M.run(opts)
    while true do
     selection=moves[pick]
     local names={}; for _,n in ipairs(rules.tiles(selection)) do names[#names+1]=tostring(n) end
-    say(('TAKE %s?%s'):format(table.concat(names,' + '),selection==best and ' (BEST)' or ''),selection==best)
+    say(('TAKE %s?%s  TAP A TILE TO CHANGE'):format(table.concat(names,' + '),selection==best and ' (BEST)' or ''),selection==best)
     local many=#moves>1
-    local a=ask({many and {name='prev',label='< OTHER'} or {name='',label=''},{name='take',label='TAKE'},many and {name='next',label='OTHER >'} or {name='',label=''}})
+    local a=ask({many and {name='prev',label='< OTHER'} or {name='',label=''},{name='take',label='TAKE'},many and {name='next',label='OTHER >'} or {name='',label=''}},nil,{tiles=true})
+    -- A tapped tile: one already lit takes the play; another picks the best play using it.
+    local tapped=type(a)=='string' and tonumber(a:match('^tile(%d)$'))
+    if tapped then
+     local bitN=bit32.lshift(1,tapped-1)
+     if bit32.band(selection,bitN)~=0 then a='take'
+     else
+      local found
+      if bit32.band(best,bitN)~=0 then found=best end
+      for i,m in ipairs(moves) do if not found and bit32.band(m,bitN)~=0 then found=m end end
+      for i,m in ipairs(moves) do if m==found then pick=i end end
+      if found then sound:play(clock(),'hat',.5,17) else sound:play(clock(),'bass',.6,4) end
+      a=nil
+     end
+    end
     if a=='prev' then pick=(pick-2)%#moves+1; sound:play(clock(),'hat',.5,16)
     elseif a=='next' then pick=pick%#moves+1; sound:play(clock(),'hat',.5,18)
     elseif a=='take' then break end
@@ -11640,7 +11745,17 @@ function M.run(opts)
   elseif e=='monitor_touch' or e=='mouse_click' then
    local w,h=t.getSize()
    local i=request and request.ask and buttons.hit(w,h,request.ask,b,c)
-   if i then choose(i) end
+   if i then choose(i)
+   elseif request and request.ask and request.touch then
+    -- Tap the game itself: a tile on the strip, or the table to roll.
+    local touch=request.touch
+    local n=touch.tiles and renderer.chipAt(w,h,b,c)
+    if n then resume('tile'..n)
+    elseif touch.scene then
+     local _,y1,_,vh=renderer.view(w,h)
+     if c>=y1 and c<y1+vh then choose(nil,touch.scene) end
+    end
+   end
   elseif e=='disk' or e=='disk_eject' then nextCard=0
   elseif e=='term_resize' or e=='monitor_resize' then draw(clock())
   else
@@ -11679,6 +11794,13 @@ function M.chips(w)
  local cw=math.max(1,math.floor((w+1)/9)-1); local left=math.floor((w-(9*cw+8))/2)+1
  local out={}; for n=1,9 do out[n]={x1=left+(n-1)*(cw+1),x2=left+(n-1)*(cw+1)+cw-1} end
  return out
+end
+-- The tile under a touch on the strip (a gap counts for the tile to its right), or nil.
+function M.chipAt(w,h,x,y)
+ local rows=M.strip(h); local info=h-M.below(h)+1
+ if y<info-rows or y>info-1 then return end
+ for n,c in ipairs(M.chips(w)) do if x<=c.x2 then return n end end
+ return 9
 end
 local font=require('casino.font')
 local hex='0123456789abcdef'
@@ -16182,8 +16304,9 @@ showMenu()
 writeFile('wordle/app.lua', [[
 -- Daily Wordle: guess the day's five-letter Minecraft word in six tries. Every computer
 -- on the server gets the same word on the same (UTC) day.
--- Type on the keyboard, touch the on-screen keys, or use the cabinet buttons: LEFT and
--- RIGHT move along the on-screen keys and CENTER presses the one lit up.
+-- Touch the on-screen keys (and the big DELETE / ENTER buttons under them), type on the
+-- keyboard, or use the cabinet buttons: LEFT and RIGHT move along the on-screen keys and
+-- CENTER presses the one lit up.
 local rules=require('wordle.rules')
 local render=require('wordle.render')
 local M={}
@@ -16252,12 +16375,18 @@ local function centre(t,y,text,fg,bg)
  t.setBackgroundColor(bg or C.bg); t.setCursorPos(1,y); t.clearLine()
  t.setTextColor(fg or C.text); t.setCursorPos(math.max(1,math.floor((w-#text)/2)+1),y); t.write(text)
 end
--- The bottom row: three button slots, as wide as the cabinet buttons are apart.
+-- The bottom row: two big touch buttons, DELETE and ENTER while guessing, QUIT and NEXT
+-- PLAYER when the game is over. (The cabinet's three buttons still walk the keyboard.)
 local function slots(w)
- local a=math.floor(w/3)
- return {{x1=1,x2=a},{x1=a+1,x2=w-a},{x1=w-a+1,x2=w}}
+ local a=math.floor(w/2)
+ return {{x1=1,x2=a},{x1=a+2,x2=w}}
 end
 M.slots=slots
+local function bar(done)
+ if done then return {{label='QUIT',value='LEFT',fg=colors.white,bg=colors.red},{label='NEXT PLAYER',value='CENTER',fg=colors.black,bg=colors.lime}} end
+ return {{label='DELETE',value='DEL',fg=colors.black,bg=colors.white},{label='ENTER',value='ENTER',fg=colors.black,bg=colors.lime}}
+end
+M.bar=bar
 -- opts: target, args, clock() (seconds, for animation), now() (UTC milliseconds, for the
 -- day's word), button(event,p1), sound (casino.sound's play(at,instrument,volume,pitch) and
 -- tick(now)), random(a,b) for the confetti
@@ -16279,6 +16408,9 @@ function M.run(opts)
   for _,n in ipairs(CUES[name]) do sound:play(at+n[1],n[2],n[3],n[4]) end
   sound:tick(at)
  end
+ -- walked: the cabinet buttons have been used, so the lit key is shown; touch players
+ -- never see a key lit that they didn't press.
+ local walked=false
  local puzzle,rows,typed,cursor,done,flash,flashUntil,shakeUntil,reveal,popAt,wonAt,confetti
  local function newGame()
   puzzle=rules.daily(now())
@@ -16327,7 +16459,7 @@ function M.run(opts)
   local seen=rules.keyboard(reveal and {table.unpack(rows,1,#rows-1)} or rows)
   local keys={}
   for n,k in ipairs(L.keys) do
-   keys[n]={x=k.x,y=k.y,w=k.w,value=k.value,mark=seen[k.value],cursor=n==cursor and not done}
+   keys[n]={x=k.x,y=k.y,w=k.w,value=k.value,mark=seen[k.value],cursor=n==cursor and walked and not done}
   end
   local shake=0
   if at<shakeUntil then shake=math.floor(2*math.sin((shakeUntil-at)*50)+.5) end
@@ -16335,18 +16467,19 @@ function M.run(opts)
    keys=keys,flip=flip,bounce=bounce,shake=shake,pop=at<popAt+POP and #typed or nil,confetti=confetti})
   local text,fg=message(w)
   centre(t,h-1,text,fg)
-  local bar=done and {'QUIT','NEXT PLAYER','QUIT'} or {'< KEY','PRESS '..KEYS[cursor].value,'KEY >'}
+  local items=bar(done)
+  t.setBackgroundColor(C.bg); t.setCursorPos(1,h); t.clearLine()
   for i,s in ipairs(slots(w)) do
    local wd=s.x2-s.x1+1
-   t.setBackgroundColor(i==2 and C.miss or C.stone); t.setTextColor(C.text)
+   t.setBackgroundColor(items[i].bg); t.setTextColor(items[i].fg)
    t.setCursorPos(s.x1,h); t.write((' '):rep(wd))
-   t.setCursorPos(s.x1+math.floor((wd-#bar[i])/2),h); t.write(bar[i])
+   t.setCursorPos(s.x1+math.floor((wd-#items[i].label)/2),h); t.write(items[i].label)
   end
  end
  local function hitWhat(x,y)
   if not L then return end
   local w,h=t.getSize()
-  if y==h then for i,s in ipairs(slots(w)) do if x>=s.x1 and x<=s.x2 then return ({'LEFT','CENTER','RIGHT'})[i] end end end
+  if y==h then for i,s in ipairs(slots(w)) do if x>=s.x1-1 and x<=s.x2 then return bar(done)[i].value end end end
   for _,k in ipairs(L.keys) do if x>=k.x and x<k.x+k.w and y>=k.y and y<k.y+L.kh then return k.value end end
  end
  local function refuse(text) say(text); shakeUntil=clock()+SHAKE; cue('bad') end
@@ -16383,8 +16516,9 @@ function M.run(opts)
    elseif v=='LEFT' or v=='RIGHT' then return true end
    return
   end
-  if v=='LEFT' then cursor=(cursor-2)%#KEYS+1; cue('move'); return end
-  if v=='RIGHT' then cursor=cursor%#KEYS+1; cue('move'); return end
+  if v=='LEFT' then walked=true; cursor=(cursor-2)%#KEYS+1; cue('move'); return end
+  if v=='RIGHT' then walked=true; cursor=cursor%#KEYS+1; cue('move'); return end
+  if v=='CENTER' then walked=true end
   if v=='CENTER' then v=KEYS[cursor].value end
   if v=='ENTER' then submit()
   elseif v=='DEL' then if #typed>0 then typed=typed:sub(1,-2); cue('erase') end
@@ -16768,7 +16902,7 @@ local function tile(r) return (line(L.gridY+(r-1)*(L.th+L.rg)):gsub('[^%u]',''))
 local ok,err=pcall(function()
  send(); run(.2)
  check(has(1,'DAILY WORDLE #1'),'Title and number')
- check(has(19,'PRESS Q'),'Bar shows the lit key')
+ check(has(19,'DELETE') and has(19,'ENTER'),'Bar offers big DELETE and ENTER')
  -- Too short, then not a word: refused, the row stays.
  word('sto'); key(keys.enter); run(.1)
  check(has(18,'NOT ENOUGH LETTERS'),'Short guess refused'); check(sounded('bass:6'),'Refusal buzz')
@@ -16788,10 +16922,10 @@ local ok,err=pcall(function()
  eq(bg:sub(L.gridX,L.gridX),colors.toBlit(colors.gray),'C is a miss')
  eq(bg:sub(L.gridX+3*(L.tw+1),L.gridX+3*(L.tw+1)),colors.toBlit(colors.green),'N is a hit')
  -- The cabinet buttons: RIGHT moves along the keys, CENTER presses, then type the rest.
- key(keys.right); check(has(19,'PRESS W'),'RIGHT moves to W')
- key(keys.left); key(keys.left); check(has(19,'PRESS DEL'),'LEFT wraps to DEL')
+ -- (RIGHT, LEFT, LEFT wraps to DEL; 16 more back to S; CENTER types it.)
+ key(keys.right); key(keys.left); key(keys.left)
  for _=1,16 do key(keys.left) end
- check(has(19,'PRESS S'),'Back along the bottom row and up to S'); key(keys.up)
+ key(keys.up)
  word('tone'); key(keys.enter); run(3)
  eq(tile(2),'STONE','Solved on guess two')
  check(has(18,'MAGNIFICENT! SOLVED 2/6'),'Win message'); check(sounded('chime:24'),'Win jingle')
