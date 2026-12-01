@@ -39,6 +39,7 @@ jobs:
         run: |
           python3 cc-arcade/tools/test_contracts.py --lua lua${{ matrix.lua }} --suite tests/casino_iron.lua
           python3 cc-arcade/tools/test_contracts.py --lua lua${{ matrix.lua }} --suite tests/arcade_pay.lua
+          python3 cc-arcade/tools/test_contracts.py --lua lua${{ matrix.lua }} --suite tests/test_mode.lua
       - name: Test production currency and migration
         run: |
           python3 cc-arcade/tools/test_contracts.py --lua lua${{ matrix.lua }} --suite tests/currency_runtime.lua

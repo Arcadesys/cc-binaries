@@ -12,6 +12,9 @@ end
 function M.wallet(args,game,name)
  local w=require('casino.wallet')
  for _,a in ipairs(args) do if a=='--demo' or a=='demo' then return w.exhibition(name) end end
+ -- Test mode (house test on) wins over the house: a pretend card, pretend credits.
+ local test=require('casino.testmode')
+ if test.active() then return test.wallet(name) end
  local c=require('derby.config').read()
  if c and (c.role=='station' or c.role=='cashier') then return w.live(game,name) end
  return w.exhibition(name)

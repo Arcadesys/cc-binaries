@@ -29,6 +29,8 @@ function M.keepEvents(fn)
 end
 function M.new(game,opts)
  opts=opts or {}
+ local test=opts.testmode or require('casino.testmode')
+ if test.active() then return function() return test.pay(M.price) end end
  local config=opts.config or require('derby.config')
  if not config.read() then return function() return true,'FREE PLAY' end end
  local credits=opts.credits or require('credits')
