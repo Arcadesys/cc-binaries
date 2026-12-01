@@ -1,0 +1,169 @@
+-- Phase 5: the four-car race. The race engine, odds, the house's update path from the
+-- old three-horse race, the camera director and the leaderboard text.
+-- Execute with: python3 cc-arcade/tools/test_contracts.py --suite tests/four_car_race.lua
+-- Pure Lua only; the 3D picture itself is checked with tools/screens/shoot.lua.
+local count=0
+local function check(v,msg) count=count+1; assert(v,msg) end
+local function eq(a,b,msg) check(a==b,(msg or '')..': expected '..tostring(b)..', got '..tostring(a)) end
+package.path='./?.lua;'..package.path
+colors=colors or {}
+for i,name in ipairs({'white','orange','magenta','lightBlue','yellow','lime','pink','gray','lightGray','cyan','purple','blue','brown','green','red','black'}) do colors[name]=colors[name] or math.tointeger(2^(i-1)) end
+local sim=require('derby.sim')
+local odds=require('derby.odds')
+local house=require('derby.house')
+local ledger=require('derby.ledger')
+local director=require('derby.director')
+local store=require('derby.store')
+
+-- Race engine: four cars, every race finishes, and a restart mid-race replays exactly.
+eq(sim.count,4,'Four cars'); eq(#sim.cars,4,'Four named cars')
+local passes,leadChanges=0,0
+for seed=1,200 do
+ local a=sim.run(seed)
+ eq(#a.order,4,'All four finish, seed '..seed)
+ local seen={}; for _,i in ipairs(a.order) do check(not seen[i],'No car finishes twice'); seen[i]=true end
+ for k=1,3 do check(a.cars[a.order[k]].finish<=a.cars[a.order[k+1]].finish,'Finish order follows crossing time') end
+ local b=sim.new(seed); for _=1,173 do sim.step(b) end
+ b=store.copy(b); while #b.order<4 do sim.step(b) end
+ for k=1,4 do eq(b.order[k],a.order[k],'Restart replays the same result') end
+ for _,e in ipairs(a.events or {}) do if e.kind=='pass' then passes=passes+1 end end
+ local lanes=sim.lanesOf(a); eq(#lanes,4,'A lane for every car')
+ for i=1,4 do check(lanes[i]>=0 and lanes[i]<=3,'Lanes stay on the track') end
+end
+local busy=0
+for seed=1,200 do
+ local r=sim.new(seed); local leader
+ while #r.order<4 do
+  sim.step(r)
+  local ranks=director.ranks(sim.positions(r))
+  if leader and ranks[1]~=leader then busy=busy+1 end
+  leader=ranks[1]
+ end
+end
+check(busy/200>=2,'The lead changes hands at least twice a race on average ('..busy/200 ..')')
+
+-- Odds: one schedule per car, matching this race version, and the house keeps an edge.
+eq(odds.simulation,sim.version,'Odds were made for this race version')
+eq(#odds.payouts,4,'Odds for four cars'); eq(#odds.wins,4,'Win counts for four cars')
+local total=0; for i=1,4 do total=total+odds.wins[i] end
+eq(total,odds.samples,'Every sample race has one winner')
+for i=1,4 do
+ for _,stake in ipairs({5,10,20}) do
+  local pays=odds.payouts[i][tostring(stake)]
+  check(pays>stake,'A winning ticket pays more than its stake')
+  check(pays*odds.wins[i]/odds.samples<=stake,'The house keeps an edge on car '..i..' at '..stake)
+ end
+end
+
+-- House: bets on cars 1 to 4 only.
+local function host()
+ local s=house.new(odds); s.bank=1000
+ s.accounts['house-1']={name='ALPHA',balance=100}; s.accounts['house-2']={name='BETA',balance=100}; s.nextAccount=2
+ house.nextRace(s,743)
+ return s
+end
+local s=host()
+eq(house.bet(s,{id='1:a',account='house-1',race='race-1',horse=4,stake=5}).ok,true,'Car 4 takes bets')
+eq(house.bet(s,{id='1:b',account='house-2',race='race-1',horse=5,stake=5}).error,'Choose a car','No car 5')
+eq(house.bet(s,{id='1:c',account='house-2',race='race-1',horse=0,stake=5}).error,'Choose a car','No car 0')
+local snap=house.snapshot(s); eq(#snap.positions,4,'Four positions'); eq(#snap.lanes,4,'Four lanes'); eq(#snap.payouts,4,'Four payouts')
+for i=1,4 do eq(snap.lanes[i],i-1,'Grid lanes') end
+-- A full race settles once all four have finished.
+for _=1,700 do house.tick(s,1) end
+eq(s.race.phase,'RUNNING','Race starts after betting and the countdown')
+local guard=0; while s.race.phase=='RUNNING' and guard<2000 do house.tick(s,1); guard=guard+1 end
+eq(s.race.phase,'RESULT','Race settles'); eq(#s.race.sim.order,4,'All four placed')
+
+-- Update path: a race saved by the old three-horse version is refunded, not replayed.
+local function oldRace(phase)
+ local o=host()
+ o.odds={version='sim-1-calibration-100000-v1',payouts={{['5']=11,['10']=23,['20']=47},{['5']=17,['10']=34,['20']=68},{['5']=12,['10']=25,['20']=50}}}
+ o.race.payouts=o.odds.payouts; o.race.oddsVersion=o.odds.version
+ assert(house.bet(o,{id='9:a',account='house-1',race='race-1',horse=2,stake=10}).ok)
+ eq(o.accounts['house-1'].balance,90,'Old ticket paid for')
+ o.race.phase=phase
+ if phase~='OPEN' then o.race.sim={version=1,tick=120,seed=743} end
+ return o
+end
+for _,phase in ipairs({'OPEN','LOCKED','RUNNING'}) do
+ local o=oldRace(phase)
+ eq(house.retire(o,odds),true,phase..' old race is retired')
+ eq(o.race.phase,'CANCELLED',phase..' old race shows as cancelled')
+ eq(o.accounts['house-1'].balance,100,phase..' old ticket refunded')
+ eq(o.odds.version,odds.version,'New odds from now on')
+ eq(#house.snapshot(o).payouts,4,'Snapshot shows four cars right away')
+ for _=1,151 do house.tick(o,5) end
+ eq(o.race.id,'race-2','Next race starts'); eq(o.race.oddsVersion,odds.version,'Next race uses the new odds')
+ eq(house.retire(o,odds),false,'A current race is left alone')
+end
+local done=oldRace('RESULT'); done.race.tickets={}
+eq(house.retire(done,odds),true,'A finished old race moves on'); eq(done.race.id,'race-2','Straight to the next race')
+eq(done.race.phase,'OPEN','Next race takes bets'); eq(#done.race.payouts,4,'With four cars')
+eq(house.retire(host(),odds),false,'Nothing to retire on a current host')
+
+-- Director: the grid camera while betting, the finish camera at the end, and a pass cuts
+-- to the two cars involved.
+local d=director.new()
+local shot,cam=d:update({phase='OPEN',positions={0,0,0,0},lanes={0,1,2,3}},0)
+eq(shot,'grid','Grid shot while betting'); check(cam.eye and cam.target and cam.fov,'A full camera')
+shot=d:update({phase='RUNNING',positions={.3,.2,.1,.05},lanes={0,1,2,3}},1)
+check(shot~='grid','Leaves the grid when the race starts')
+shot=d:update({phase='RUNNING',positions={.3,.2,.1,.31},lanes={0,1,2,3}},1.1)
+eq(shot,'battle','Car 4 takes the lead: battle cam')
+eq(d.focus[1],4,'Battle cam follows the passing car'); eq(d.focus[2],1,'and the car it passed')
+local seen={}
+for t=2,40,.1 do seen[(d:update({phase='RUNNING',positions={.4,.39,.38,.37},lanes={0,1,2,3}},t))]=true end
+for _,name in ipairs({'heli','chase','corner','battle'}) do check(seen[name],'Uses the '..name..' shot') end
+eq((d:update({phase='RUNNING',positions={.95,.9,.9,.9},lanes={0,1,2,3}},41)),'finish','Finish camera for the last stretch')
+eq((d:update({phase='RESULT',positions={1,1,1,1},lanes={0,1,2,3},order={2,1,3,4}},42)),'finish','Finish camera for the result')
+
+-- Leaderboard text: odds while betting, places and gaps while racing. Every row names its
+-- car by number, so colour is never the only cue.
+local render=require('derby.render')
+do
+ local rows=render.rows({phase='OPEN',payouts=odds.payouts})
+ eq(#rows,4,'Four rows while betting')
+ for i=1,4 do eq(rows[i].left,tostring(i),'Car number'); check(rows[i].right:find(tostring(odds.payouts[i]['5'])),'Shows what 5 pays') end
+ rows=render.rows({phase='RUNNING',positions={.3,.5,.4,.1}})
+ eq(rows[1].car,2,'Leader first'); eq(rows[1].left,'1ST','Place'); check(rows[1].text:find('^2 '),'Number with the name')
+ check(rows[1].right:find('LAP'),'Leader shows the lap'); check(rows[2].right:find('^%-'),'Others show the gap')
+ rows=render.rows({phase='RESULT',positions={1,1,1,1},order={3,1,4,2}})
+ eq(rows[1].car,3,'Winner first'); eq(rows[1].right,'WINNER','Winner marked'); eq(rows[4].car,2,'Last car last')
+end
+-- Betting kiosk on a pretend monitor: pick a car, a stake, confirm; one ticket sent.
+keys=keys or setmetatable({},{__index=function(t,k) rawset(t,k,k); return k end})
+local screen=dofile('tools/screens/screen.lua')
+local station=require('derby.station')
+local buttons=require('casino.buttons')
+for _,size in ipairs({{39,19},{50,26},{82,40}}) do
+ local W,H=size[1],size[2]
+ local monitor=screen.new(W,H)
+ local snap={ok=true,id='race-1',phase='OPEN',paused=false,seconds=45,payouts=odds.payouts}
+ local calls,card={},{account='house-1'}
+ local client={}
+ function client:read(q) if q.op=='lookup' then return {ok=true,balance=12} end local r={}; for k,v in pairs(snap) do r[k]=v end return r end
+ function client:mutate(q) calls[#calls+1]=q; snap.ticket={horse=q.horse,stake=q.stake,returns=odds.payouts[q.horse][tostring(q.stake)],round='r',transaction='t'}; return {ok=true} end
+ local k=station.new(client,monitor,{card=function() return card end})
+ k:refresh(); k:draw()
+ eq(k.step,'pick','Starts on the car list ('..W..'x'..H..')')
+ local tiles=station.tiles(W,H)
+ for i=2,4 do check(tiles[i].y1>tiles[i-1].y2,'Car tiles do not overlap') end
+ eq(tiles[4].y2,H,'Car tiles fill the screen')
+ k:touch(5,tiles[3].y1); eq(k.step,'stake','Touching a car asks how much'); eq(k.car,3,'Car 3 picked'); k:draw()
+ local panel=buttons.layout(W,H,k:options())
+ k:touch(panel[4].x1,panel[4].y1); eq(k.step,'stake','Can\'t bet 20 with 12 credits'); eq(k.status,'NOT ENOUGH CREDITS','Says why')
+ k:touch(panel[3].x1,panel[3].y1); eq(k.step,'review','Stake 10 goes to review'); eq(k.stake,10,'Stake 10'); k:draw()
+ k:key(keys.backspace); eq(k.step,'stake','Backspace goes back'); k:key(keys.three); eq(k.step,'review','Key 3 picks BET 10')
+ card=nil; k:key(keys.two); eq(#calls,0,'Card removed: nothing sent'); eq(k.step,'pick','Back to the start')
+ card={account='house-1'}; k:refresh()
+ k:key(keys.three); k:key(keys.three); k:draw()
+ local confirm=buttons.layout(W,H,k:options())[2]
+ k:touch(confirm.x2,confirm.y2)
+ eq(#calls,1,'One ticket sent'); eq(calls[1].horse,3,'For car 3'); eq(calls[1].stake,10,'For 10 credits'); eq(calls[1].race,'race-1','For this race')
+ eq(k.status,'TICKET ACCEPTED','Ticket accepted'); k:draw()
+ k:touch(5,tiles[1].y1); eq(k.step,'pick','No second ticket'); eq(#calls,1,'Still one ticket')
+ snap.phase='LOCKED'; snap.ticket=nil; k:refresh(); k:key(keys.one); eq(k.step,'pick','Bets closed: no picking'); eq(k.status,'BETS CLOSED','Says bets are closed')
+ snap.phase='OPEN'; k.status=''; k:refresh(); k:key(keys.two); eq(k.step,'stake','Picked'); snap.phase='LOCKED'; k:refresh(); eq(k.step,'pick','Closing mid-bet starts again')
+ snap.phase='RESULT'; snap.positions={1,1,1,1}; snap.order={2,4,1,3}; snap.ticket={horse=2,stake=5,returns=15,round='r',transaction='t'}; k:refresh(); k:draw()
+end
+print(('PASS four-car race (%d checks)'):format(count))

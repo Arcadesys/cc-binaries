@@ -122,7 +122,7 @@
     },
     {
      "path": "casino/bigtext.lua",
-     "size": 3166
+     "size": 3280
     },
     {
      "path": "casino/buttons.lua",
@@ -241,7 +241,7 @@
     },
     {
      "path": "casino/bigtext.lua",
-     "size": 3166
+     "size": 3280
     },
     {
      "path": "casino/buttons.lua",
@@ -368,7 +368,7 @@
     },
     {
      "path": "casino/bigtext.lua",
-     "size": 3166
+     "size": 3280
     },
     {
      "path": "casino/buttons.lua",
@@ -493,10 +493,18 @@
    ]
   },
   "race": {
-   "title": "Pine3D Derby",
+   "title": "Pine Grand Prix",
    "entry": "race.lua",
-   "description": "House-run 3D horse race: display, betting station or exhibition",
+   "description": "House-run 3D four-car race: display, betting station or exhibition",
    "files": [
+    {
+     "path": "casino/bigtext.lua",
+     "size": 3280
+    },
+    {
+     "path": "casino/buttons.lua",
+     "size": 5417
+    },
     {
      "path": "casino/font.lua",
      "size": 1708
@@ -515,7 +523,7 @@
     },
     {
      "path": "derby/app.lua",
-     "size": 4124
+     "size": 4044
     },
     {
      "path": "derby/cage.lua",
@@ -542,8 +550,12 @@
      "size": 9615
     },
     {
+     "path": "derby/director.lua",
+     "size": 4737
+    },
+    {
      "path": "derby/house.lua",
-     "size": 3917
+     "size": 5340
     },
     {
      "path": "derby/inventory.lua",
@@ -555,11 +567,11 @@
     },
     {
      "path": "derby/odds.json",
-     "size": 217
+     "size": 246
     },
     {
      "path": "derby/odds.lua",
-     "size": 316
+     "size": 351
     },
     {
      "path": "derby/palette.lua",
@@ -567,11 +579,11 @@
     },
     {
      "path": "derby/render.lua",
-     "size": 3499
+     "size": 7891
     },
     {
      "path": "derby/scene.lua",
-     "size": 5152
+     "size": 5380
     },
     {
      "path": "derby/server.lua",
@@ -579,11 +591,11 @@
     },
     {
      "path": "derby/service.lua",
-     "size": 10873
+     "size": 11019
     },
     {
      "path": "derby/sfx.lua",
-     "size": 2358
+     "size": 2361
     },
     {
      "path": "derby/sha256.lua",
@@ -591,11 +603,11 @@
     },
     {
      "path": "derby/sim.lua",
-     "size": 1763
+     "size": 5885
     },
     {
      "path": "derby/station.lua",
-     "size": 4108
+     "size": 11255
     },
     {
      "path": "derby/store.lua",
@@ -740,6 +752,14 @@
    "description": "House host, station, cashier and display roles (house setup ...)",
    "files": [
     {
+     "path": "casino/bigtext.lua",
+     "size": 3280
+    },
+    {
+     "path": "casino/buttons.lua",
+     "size": 5417
+    },
+    {
      "path": "casino/font.lua",
      "size": 1708
     },
@@ -757,7 +777,7 @@
     },
     {
      "path": "derby/app.lua",
-     "size": 4124
+     "size": 4044
     },
     {
      "path": "derby/cage.lua",
@@ -784,8 +804,12 @@
      "size": 9615
     },
     {
+     "path": "derby/director.lua",
+     "size": 4737
+    },
+    {
      "path": "derby/house.lua",
-     "size": 3917
+     "size": 5340
     },
     {
      "path": "derby/inventory.lua",
@@ -797,7 +821,7 @@
     },
     {
      "path": "derby/odds.lua",
-     "size": 316
+     "size": 351
     },
     {
      "path": "derby/palette.lua",
@@ -805,11 +829,11 @@
     },
     {
      "path": "derby/render.lua",
-     "size": 3499
+     "size": 7891
     },
     {
      "path": "derby/scene.lua",
-     "size": 5152
+     "size": 5380
     },
     {
      "path": "derby/server.lua",
@@ -817,11 +841,11 @@
     },
     {
      "path": "derby/service.lua",
-     "size": 10873
+     "size": 11019
     },
     {
      "path": "derby/sfx.lua",
-     "size": 2358
+     "size": 2361
     },
     {
      "path": "derby/sha256.lua",
@@ -829,11 +853,11 @@
     },
     {
      "path": "derby/sim.lua",
-     "size": 1763
+     "size": 5885
     },
     {
      "path": "derby/station.lua",
-     "size": 4108
+     "size": 11255
     },
     {
      "path": "derby/store.lua",

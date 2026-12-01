@@ -1709,7 +1709,7 @@ M.glyphs={
  ['6']={'.##','#..','###','#.#','###'},['7']={'###','..#','.#.','.#.','.#.'},['8']={'###','#.#','###','#.#','###'},
  ['9']={'###','#.#','###','..#','##.'},[' ']={'...','...','...','...','...'},
  ['<']={'..#','.#.','#..','.#.','..#'},['>']={'#..','.#.','..#','.#.','#..'},['+']={'...','.#.','###','.#.','...'},
- ['-']={'...','...','###','...','...'},['.']={'...','...','...','...','.#.'},['?']={'###','..#','.#.','...','.#.'},
+ ['-']={'...','...','###','...','...'},['#']={'#.#','###','#.#','###','#.#'},['/']={'..#','..#','.#.','#..','#..'},[':']={'...','.#.','...','.#.','...'},['.']={'...','...','...','...','.#.'},['?']={'###','..#','.#.','...','.#.'},
 }
 -- Width in screen columns, or nil if a character has no big glyph.
 function M.width(text)
@@ -2630,42 +2630,40 @@ end
 
 writeFile('derby/app.lua', [[
 local M={}
+-- The race wall. With demo, it runs practice races on its own (no host, no money).
 function M.display(client,t,demo,verify)
  local sim=require('derby.sim'); local render=require('derby.render').new(t)
- local camera=settings.get('derby.camera','follow')
- local snapshot={phase='CONNECTING',positions={0,0,0},order={}}
+ local house=require('derby.house')
+ local snapshot={phase='CONNECTING',positions=house.zeros(),lanes=house.grid(),order={}}
  local race=demo and sim.new(1977); local tick=0
  local nextStep=os.epoch('utc'); local started=nextStep; local frames=0
  local sfx=require('derby.sfx').new()
  local timer=os.startTimer(.05)
  while true do
-  local e,a,b,c=os.pullEvent()
+  local e,a=os.pullEvent()
   if e=='timer' and a==timer then
+   local now=os.epoch('utc')
    if demo then
-    local now=os.epoch('utc')
     while now>=nextStep do
      tick=tick+1; nextStep=nextStep+100
-     if tick>30 and #race.order<3 then sim.step(race) end
+     if tick>80 and #race.order<sim.count then sim.step(race) end
     end
-    snapshot={phase=tick<=30 and 'LOCKED' or (#race.order==3 and 'RESULT' or 'RUNNING'),positions=sim.positions(race),order=race.order,tick=race.tick,seconds=tick<=30 and math.ceil((30-tick)/10) or 0}
-    if verify and #race.order==3 then
+    snapshot={phase=tick<=50 and 'OPEN' or tick<=80 and 'LOCKED' or (#race.order==sim.count and 'RESULT' or 'RUNNING'),
+     positions=sim.positions(race),lanes=sim.lanesOf(race),order=race.order,tick=race.tick,
+     seconds=tick<=50 and math.ceil((50-tick)/10) or tick<=80 and math.ceil((80-tick)/10) or 0,payouts=require('derby.odds').payouts}
+    if verify and #race.order==sim.count then
      local f=assert(fs.open('/derby-exhibition.json','w'))
      f.write(textutils.serializeJSON({seed=race.seed,order=race.order,frames=frames,elapsed=(now-started)/1000,fps=frames/math.max(.001,(now-started)/1000)})); f.close(); verify=false
     end
-    if tick>race.tick+180 then race=sim.new(race.seed+1); tick=0 end
+    if tick>race.tick+80+120 then race=sim.new(race.seed+1); tick=0 end
    else
     local r=client:read({op='snapshot'})
-    snapshot=r.ok and r or {phase='HOUSE OFFLINE',positions=snapshot.positions,order={},paused=true}
+    snapshot=r.ok and r or {phase='HOUSE OFFLINE',positions=snapshot.positions,lanes=snapshot.lanes,order={},paused=true}
    end
-   sfx:hear(snapshot,os.epoch('utc'))
-   render:draw(snapshot,camera,demo); frames=frames+1; timer=os.startTimer(.05)
-  elseif e=='key' then
-   if a==keys.q or a==keys.backspace then return
-   elseif a==keys.c then camera=camera=='follow' and 'overview' or camera=='overview' and 'finish' or 'follow'
-   elseif a==keys.one then camera='follow' elseif a==keys.two then camera='overview' elseif a==keys.three then camera='finish' end
-   settings.set('derby.camera',camera); settings.save('/derby-settings')
-   render:draw(snapshot,camera,demo)
-  elseif e=='term_resize' or e=='monitor_resize' then render:draw(snapshot,camera,demo) end
+   sfx:hear(snapshot,now)
+   render:draw(snapshot,now/1000,demo); frames=frames+1; timer=os.startTimer(.05)
+  elseif e=='key' and (a==keys.q or a==keys.backspace) then return
+  elseif e=='term_resize' or e=='monitor_resize' then render:draw(snapshot,os.epoch('utc')/1000,demo) end
  end
 end
 local function run(args)
@@ -3354,6 +3352,123 @@ end
 return M
 ]])
 
+writeFile('derby/director.lua', [=[
+-- The race wall's camera director: picks shots like a TV race broadcast. Pure (no CC
+-- calls), so tests can run it anywhere.
+--
+-- Shots:
+--  grid     low at the start line, looking along the cars (betting and countdown)
+--  heli     high and wide, following the pack
+--  chase    behind and above the leader
+--  battle   side-on, tracking the two cars fighting over a place
+--  corner   a fixed camera on the next bend, panning as the pack goes by
+--  finish   low at the finish line for the last stretch and the result
+-- A new pass cuts straight to the battle. Otherwise the director changes shot every
+-- few seconds, and holds the finish camera once the leader is on the last stretch.
+local scene=require('derby.scene')
+local M={}
+M.hold=5 -- seconds per shot
+M.order={'heli','chase','corner','battle'}
+
+-- Places, best first, from race progress.
+function M.ranks(positions)
+ local r={}
+ for i=1,#positions do r[i]=i end
+ table.sort(r,function(a,b) if positions[a]~=positions[b] then return positions[a]>positions[b] end return a<b end)
+ return r
+end
+local function world(v,i)
+ local x,z,a=scene.carPose(v.positions[i] or 0,(v.lanes or {})[i] or (i-1))
+ return x,z,a
+end
+local function mid(v,list)
+ local sx,sz=0,0
+ for _,i in ipairs(list) do local x,z=world(v,i); sx,sz=sx+x,sz+z end
+ return sx/#list,sz/#list
+end
+
+function M.new()
+ local d={shot='grid',since=0,focus=nil,ranks=nil,cut=0}
+ -- v: snapshot {phase, positions, lanes, order}. now: seconds. Returns the shot name
+ -- and the camera {eye={x,y,z}, target={x,y,z}, fov}.
+ function d:update(v,now)
+  local positions=v.positions or {0,0,0,0}
+  local ranks=M.ranks(positions)
+  local leader=positions[ranks[1]] or 0
+  local want
+  if v.phase=='OPEN' or v.phase=='LOCKED' or v.phase==nil then want='grid'
+  elseif v.phase=='RESULT' or v.phase=='CANCELLED' then want='finish'
+  elseif leader>.93 then want='finish'
+  else
+   -- A pass since the last frame: cut to those two cars.
+   if self.ranks then
+    for place,i in ipairs(ranks) do
+     local before; for k,j in ipairs(self.ranks) do if j==i then before=k end end
+     if before and place<before and place<#ranks then self.focus={i,ranks[place+1]}; want='battle'; self.cut=self.cut+1 end
+    end
+   end
+   if not want then
+    if self.shot=='grid' or self.shot=='finish' or now-self.since>=M.hold then
+     local k=1; for n,s in ipairs(M.order) do if s==self.shot then k=n%#M.order+1 end end
+     want=M.order[k]
+     if want=='battle' then
+      -- The closest pair on track.
+      local best,pair=math.huge
+      for n=1,#ranks-1 do local gap=positions[ranks[n]]-positions[ranks[n+1]]; if gap<best then best,pair=gap,{ranks[n],ranks[n+1]} end end
+      self.focus=pair
+     end
+    else want=self.shot end
+   end
+  end
+  if want~=self.shot or (want=='battle' and self.cut~=self.lastCut) then self.shot=want; self.since=now; self.lastCut=self.cut end
+  self.ranks=ranks
+  return self.shot,M.camera(self.shot,v,ranks,self.focus,now-self.since)
+ end
+ return d
+end
+
+-- Camera for a shot, t seconds into it.
+function M.camera(shot,v,ranks,focus,t)
+ local eye,target,fov
+ if shot=='grid' then
+  -- In front of the grid, looking back at the cars' noses with the gantry behind.
+  local x,z=scene.pose(0,1.5)
+  eye={x+11,2.6,z+2+math.sin(t*.3)*2}; target={x-1,.7,z}; fov=58
+ elseif shot=='finish' then
+  -- From outside the track just past the line, looking back across it at the cars
+  -- crossing, with both gantry legs out of the way.
+  local x,z=scene.pose(0,1.5)
+  eye={x+4,3,z+13}; target={x+2,.6,z}; fov=58
+  -- Once there's a winner, pan with it as it rolls on down the straight.
+  local win=v.order and v.order[1]
+  if win then local wx,wz=world(v,win); target={wx,.6,wz} end
+ elseif shot=='heli' then
+  local x,z=mid(v,ranks)
+  local a=t*.12
+  eye={x-math.cos(a)*24,22,z+18+math.sin(a)*6}; target={x,0,z}; fov=60
+ elseif shot=='chase' then
+  local x,z,a=world(v,ranks[1])
+  eye={x-math.cos(a)*7,3.2,z-math.sin(a)*7}; target={x+math.cos(a)*4,.6,z+math.sin(a)*4}; fov=70
+ elseif shot=='battle' then
+  local pair=focus or {ranks[1],ranks[2]}
+  local x,z=mid(v,pair)
+  local _,_,a=world(v,pair[1])
+  -- Side-on from outside the track, slightly ahead, so the overtake reads left to right.
+  local ox,oz=-math.sin(a),math.cos(a)
+  local out=(x*ox+z*oz)>=0 and 1 or -1
+  eye={x+ox*out*9+math.cos(a)*3,2.6,z+oz*out*9+math.sin(a)*3}; target={x,.6,z}; fov=58
+ else -- corner: the bend ahead of the pack
+  local p=(v.positions[ranks[1]] or 0)*scene.laps%1
+  local bendCentre=(p<.25 or p>.85) and 20 or -20
+  local side=bendCentre>0 and 1 or -1
+  eye={bendCentre+side*(scene.radius(5)+4),5,(p<.25 or p>.85) and 6 or -6}
+  local x,z=mid(v,ranks); target={x,.5,z}; fov=55
+ end
+ return {eye=eye,target=target,fov=fov}
+end
+return M
+]=])
+
 writeFile('derby/house.lua', [[
 local ledger=require('derby.ledger')
 local sim=require('derby.sim')
@@ -3383,7 +3498,7 @@ function M.bet(s,q)
   if old.transaction==q.id and old.horse==q.horse and old.stake==q.stake then return {ok=true,ticket=old} end
   return {ok=false,error='One confirmed ticket per account per race'}
  end
- if q.horse~=1 and q.horse~=2 and q.horse~=3 then return {ok=false,error='Choose a horse'} end
+ if type(q.horse)~='number' or q.horse%1~=0 or q.horse<1 or q.horse>sim.count then return {ok=false,error='Choose a car'} end
  if q.stake~=5 and q.stake~=10 and q.stake~=20 then return {ok=false,error='Choose 5, 10 or 20 credits'} end
  local payout=race.payouts[q.horse][tostring(q.stake)]
  local round=race.id..':'..q.account
@@ -3416,15 +3531,37 @@ function M.tick(s,seed)
  r.elapsed=r.elapsed+1 -- tenths, advanced by the host only
  if r.phase=='OPEN' and r.elapsed>=600 then r.phase='LOCKED'; r.elapsed=0; r.sim=sim.new(r.seed)
  elseif r.phase=='LOCKED' and r.elapsed>=50 then r.phase='RUNNING'; r.elapsed=0
- elseif r.phase=='RUNNING' then sim.step(r.sim); if #r.sim.order==3 then settle(s,false) end
+ elseif r.phase=='RUNNING' then sim.step(r.sim); if #r.sim.order==sim.count then settle(s,false) end
  elseif (r.phase=='RESULT' or r.phase=='CANCELLED') and r.elapsed>=150 then M.nextRace(s,seed) end
+end
+-- Every car at the start line, each in its own lane.
+function M.zeros() local t={}; for i=1,sim.count do t[i]=0 end return t end
+function M.grid() local t={}; for i=1,sim.count do t[i]=i-1 end return t end
+-- After an update that changes the race (three horses to four cars): use the new odds
+-- from the next race on, and refund an unfinished race that used the old race or odds,
+-- since it can't be replayed or paid fairly. Returns true if it refunded a race.
+function M.retire(s,odds)
+ if odds and (not s.odds or s.odds.version~=odds.version) then s.odds=odds end
+ local race=s.race
+ if not race then return false end
+ local stale=(race.sim and race.sim.version~=sim.version) or (s.odds and race.oddsVersion~=s.odds.version)
+ if not stale then return false end
+ -- A finished race is already paid: go straight to the next one.
+ if race.phase=='RESULT' or race.phase=='CANCELLED' then M.nextRace(s,(race.seed or 0)+1); return true end
+ for account,t in pairs(race.tickets or {}) do
+  local r=ledger.apply(s,{op='refund',id=race.id..':result:'..account,round=t.round,account=account,owner='host'})
+  assert(r.ok,r.error); t.paid=r.paid
+ end
+ race.sim=nil; race.phase='CANCELLED'; race.elapsed=0
+ race.payouts=s.odds and s.odds.payouts or race.payouts; race.oddsVersion=s.odds and s.odds.version or race.oddsVersion
+ return true
 end
 function M.snapshot(s,account)
  local r=s.race
  if not r then return {ok=true,paused=s.paused} end
  local seconds=r.phase=='OPEN' and math.ceil((600-r.elapsed)/10) or r.phase=='LOCKED' and math.ceil((50-r.elapsed)/10) or 0
  return {ok=true,id=r.id,phase=r.phase,paused=s.paused or next(s.pending)~=nil,seconds=seconds,payouts=r.payouts,
-  positions=r.sim and sim.positions(r.sim) or {0,0,0},tick=r.sim and r.sim.tick or 0,
+  positions=r.sim and sim.positions(r.sim) or M.zeros(),lanes=r.sim and sim.lanesOf(r.sim) or M.grid(),tick=r.sim and r.sim.tick or 0,
   order=r.sim and r.sim.order or {},ticket=account and r.tickets[account] or nil,oddsVersion=r.oddsVersion}
 end
 return M
@@ -3699,12 +3836,12 @@ return M
 ]])
 
 writeFile('derby/odds.json', [[
-{"meanSeconds":42.333199103433,"version":"sim-1-calibration-100000-v1","samples":100000,"payouts":[{"10":23,"5":11,"20":47},{"10":34,"5":17,"20":68},{"10":25,"5":12,"20":50}],"wins":[38045,26209,35746],"simulation":1}]])
+{"meanSeconds":43.6945806971,"version":"sim-2-calibration-100000-v1","samples":100000,"payouts":[{"10":33,"5":16,"20":67},{"10":30,"5":15,"20":60},{"10":42,"5":21,"20":84},{"10":40,"5":20,"20":81}],"wins":[26854,29766,21251,22129],"simulation":2}]])
 
 writeFile('derby/odds.lua', [[
 -- Generated by tools/calibrate.lua, seeds 1..100000. Total returns include stake.
-return {version='sim-1-calibration-100000-v1',simulation=1,samples=100000,wins={38045,26209,35746},meanSeconds=42.333199103433,
- payouts={{['5']=11,['10']=23,['20']=47},{['5']=17,['10']=34,['20']=68},{['5']=12,['10']=25,['20']=50}}}
+return {version='sim-2-calibration-100000-v1',simulation=2,samples=100000,wins={26854,29766,21251,22129},meanSeconds=43.6945806971,
+ payouts={{['5']=16,['10']=33,['20']=67},{['5']=15,['10']=30,['20']=60},{['5']=21,['10']=42,['20']=84},{['5']=20,['10']=40,['20']=81}}}
 ]])
 
 writeFile('derby/palette.lua', [[
@@ -3720,172 +3857,282 @@ end
 return M
 ]])
 
-writeFile('derby/render.lua', [[
+writeFile('derby/render.lua', [=[
+-- The race wall: Pine3D four-car race with a broadcast camera director, a title bar
+-- with the race status, and a leaderboard in big letters along the bottom.
+-- Built for a fixed monitor wall; it also works down to 39 x 19.
 local pine=require('derby.vendor.Pine3D')
 local scene=require('derby.scene')
 local sim=require('derby.sim')
+local director=require('derby.director')
+local bigtext=require('casino.bigtext')
 local M={}
+M.minW,M.minH=39,19
+M.shotNames={grid='STARTING GRID',heli='HELICOPTER',chase='CHASE CAM',battle='BATTLE CAM',corner='CORNER CAM',finish='FINISH LINE'}
+M.ordinal={'1ST','2ND','3RD','4TH'}
 local function line(t,y,text,fg,bg)
  local w,h=t.getSize(); if y>h or y<1 then return end
  t.setCursorPos(1,y); t.setBackgroundColor(bg or colors.black); t.setTextColor(fg or colors.white)
  t.write((text..string.rep(' ',w)):sub(1,w))
 end
 M.line=line
+local function put(t,x,y,text,fg,bg)
+ t.setCursorPos(x,y); t.setTextColor(fg); t.setBackgroundColor(bg); t.write(text)
+end
+local function clean(text) return (tostring(text):upper():gsub('.',function(ch) return bigtext.glyphs[ch] and ch or ' ' end)) end
+-- Big letters if they fit in width, else plain text. Returns rows used.
+local function say(t,x,y,text,fg,bg,width,big)
+ text=clean(text)
+ local bw=big and bigtext.width(text)
+ if bw and bw<=width then bigtext.draw(t,x,y,text,fg,bg); return 2 end
+ put(t,x,y,text:sub(1,width),fg,bg); return 1
+end
+-- Screen rows: title, the 3D view, then the leaderboard (big letters on a big wall).
+function M.layout(w,h)
+ local big=h>=40 and w>=100
+ local board=big and 4*3+1 or 4
+ return {big=big,board=board,viewTop=2,viewH=math.max(4,h-1-board),boardTop=h-board+1}
+end
+M.carColors={colors.red,colors.lightBlue,colors.lime,colors.yellow}
+M.carText={colors.white,colors.black,colors.black,colors.black}
+-- Text for the leaderboard rows: places during a race, odds while betting. Cars go by
+-- number, never '#n': a big '#' reads like an H.
+function M.rows(v)
+ local positions=v.positions or {0,0,0,0}
+ local out={}
+ if v.phase=='OPEN' or v.phase=='LOCKED' or not v.phase then
+  for i,car in ipairs(sim.cars) do
+   local pay=v.payouts and v.payouts[i] and v.payouts[i]['5']
+   out[i]={car=i,left=tostring(i),text=car.name..'  '..car.style,right=pay and ('5 PAYS '..pay) or ''}
+  end
+  return out
+ end
+ local ranks=director.ranks(positions)
+ local finished={}; for k,i in ipairs(v.order or {}) do finished[i]=k end
+ if #(v.order or {})>0 then
+  -- Finishers first, in finishing order.
+  table.sort(ranks,function(a,b)
+   local fa,fb=finished[a],finished[b]
+   if fa and fb then return fa<fb elseif fa or fb then return fa~=nil end
+   return positions[a]>positions[b]
+  end)
+ end
+ local lead=positions[ranks[1]] or 0
+ for k,i in ipairs(ranks) do
+  local gap=(lead-(positions[i] or 0))*sim.distance
+  local lap=math.min(scene.laps,math.floor((positions[i] or 0)*scene.laps)+1)
+  local right
+  if finished[i] then right=finished[i]==1 and 'WINNER' or 'FINISHED'
+  elseif k==1 then right='LAP '..lap..'/'..scene.laps
+  else right=('-%.1f'):format(gap/10) end
+  out[k]={car=i,left=M.ordinal[k],text=i..' '..sim.cars[i].name,right=right}
+ end
+ return out
+end
 function M.new(t)
- assert(t.isColor(),'Pine3D Derby requires an advanced colour computer or monitor')
+ assert(t.isColor(),'The race needs an advanced colour computer or monitor')
  require('derby.palette').apply(t)
  local old=term.redirect(t)
  local w,h=t.getSize()
- local f=pine.newFrame(1,4,w,math.max(1,h-8)); f:setBackgroundColor(colors.lightBlue); f:setFoV(65)
- local track=f:newObject(scene.track(false),0,0,0)
- local horses={}; local objects={track}; local frames={}
- for i=1,3 do
-  frames[i]={}; for p=1,8 do frames[i][p]=scene.horse(i,(p-1)*math.pi/4) end
-  horses[i]=f:newObject(frames[i][1],0,0,0); objects[#objects+1]=horses[i]
+ local L=M.layout(w,h)
+ local f=pine.newFrame(1,L.viewTop,w,L.viewH); f:setBackgroundColor(colors.lightBlue); f:setFoV(60)
+ local track=f:newObject(scene.track(),0,0,0)
+ local frames,cars={},{}
+ for i=1,sim.count do
+  frames[i]={}; for k=1,4 do frames[i][k]=scene.car(i,(k-1)*math.pi/2) end
+  cars[i]=f:newObject(frames[i][1],0,0,0)
  end
  term.redirect(old)
- local api={}
- local smooth
- local function look(x,y,z,tx,ty,tz)
-  local dx,dz=tx-x,tz-z
-  f:setCamera({x=x,y=y,z=z,rotX=-90,rotY=math.deg(math.atan2(dz,dx)),rotZ=math.deg(math.atan2(ty-y,math.sqrt(dx*dx+dz*dz)))})
+ local direct=director.new()
+ local shown -- smoothed positions and lanes
+ local api={frame=f}
+ local function look(c)
+  local e,g=c.eye,c.target
+  local dx,dz=g[1]-e[1],g[3]-e[3]
+  f:setFoV(c.fov or 60)
+  f:setCamera({x=e[1],y=e[2],z=e[3],rotX=-90,rotY=math.deg(math.atan2(dz,dx)),rotZ=math.deg(math.atan2(g[2]-e[2],math.sqrt(dx*dx+dz*dz)))})
  end
- function api:draw(v,camera,exhibition)
+ -- v: snapshot. now: seconds (for the director). exhibition: no money on this race.
+ function api:draw(v,now,exhibition)
   local previous=term.redirect(t)
   local ww,hh=t.getSize()
-  if ww~=w or hh~=h then w,h=ww,hh; f:setSize(1,4,w,math.max(1,h-8)) end
-  if w<39 or h<19 then
-   t.setBackgroundColor(colors.black); t.clear(); line(t,2,'DERBY: display needs 39 x 19'); line(t,4,'Resize or use a larger monitor.'); term.redirect(previous); return
+  if ww~=w or hh~=h then w,h=ww,hh; L=M.layout(w,h); f:setSize(1,L.viewTop,w,L.viewH) end
+  if w<M.minW or h<M.minH then
+   t.setBackgroundColor(colors.black); t.clear(); line(t,2,'RACE: display needs 39 x 19'); line(t,4,'Resize or use a larger monitor.'); term.redirect(previous); return
   end
-  local positions=v.positions or {0,0,0}; local leader=1
-  for i=2,3 do if positions[i]>positions[leader] then leader=i end end
-  for i,o in ipairs(horses) do
-   local x,z,a=scene.pose(positions[i]>=1 and .999 or positions[i],(i-1)*2)
-   local running=v.phase=='RUNNING'; local p=running and math.floor((v.tick or 0)*.8)%8+1 or 1
-   o:setModel(frames[i][p]); o:setPos(x,running and math.abs(math.sin((v.tick or 0)*.45+i))*.13 or 0,z); o:setRot(0,a,0)
+  -- Ease toward the host's numbers so cars glide between its 10-a-second updates.
+  local target={positions={},lanes={}}
+  -- Finished cars roll on past the line, spaced by finishing place, instead of stopping
+  -- in a heap on it.
+  local placed={}; for k,i in ipairs(v.order or {}) do placed[i]=k end
+  for i=1,sim.count do
+   target.positions[i]=placed[i] and 1+(sim.count+1-placed[i])*.006 or (v.positions or {})[i] or 0
+   target.lanes[i]=(v.lanes or {})[i] or i-1
   end
-  if camera~='follow' then smooth=nil end
-  if camera=='overview' then look(-65,58,60,0,0,0); f:setFoV(68)
-  elseif camera=='finish' then look(-36,9,30,-17,1,16); f:setFoV(70)
-  elseif v.phase~='RUNNING' then look(-43,15,36,-9,1,16); f:setFoV(70)
-  else
-   local progress=(positions[1]+positions[2]+positions[3])/3
-   local x,z,a=scene.pose(math.min(.999,progress),2)
-   local target={x-math.cos(a)*15+math.sin(a)*13,10,z+math.sin(a)*15+math.cos(a)*13,x,1.3,z}
-   smooth=smooth or target
-   for i=1,6 do smooth[i]=smooth[i]+(target[i]-smooth[i])*.2 end
-   look(table.unpack(smooth)); f:setFoV(76)
+  if not shown or target.positions[1]<shown.positions[1]-.2 then
+   shown={positions={table.unpack(target.positions)},lanes={table.unpack(target.lanes)}}
+  end
+  for i=1,sim.count do
+   local ease=placed[i] and .08 or .45
+   shown.positions[i]=shown.positions[i]+(target.positions[i]-shown.positions[i])*ease
+   shown.lanes[i]=shown.lanes[i]+(target.lanes[i]-shown.lanes[i])*.3
+  end
+  local view={phase=v.phase,positions=shown.positions,lanes=shown.lanes,order=v.order}
+  local shot,camera=direct:update(view,now or 0)
+  look(camera)
+  local objects={track}
+  local running=v.phase=='RUNNING'
+  for i,o in ipairs(cars) do
+   local x,z,a=scene.carPose(shown.positions[i],shown.lanes[i])
+   o:setModel(frames[i][running and math.floor((v.tick or 0)+i)%4+1 or 1])
+   o:setPos(x,0,z); o:setRot(0,a,0)
+   objects[#objects+1]=o
   end
   f:drawObjects(objects); f:drawBuffer()
-  line(t,1,' PINE3D DERBY'..(exhibition and ' | EXHIBITION - NO MONEY' or ' | '..tostring(v.id or 'CONNECTING')),colors.white,colors.blue)
-  line(t,2,' '..(v.paused and 'PAUSED' or v.phase or 'CONNECTING')..((v.seconds or 0)>0 and (' | '..v.seconds..' seconds') or ''),colors.yellow)
-  local win=v.order and v.order[1]
-  line(t,3,win and (' WINNER: '..win..' '..sim.horses[win].name) or ' Same race. Three horses. Pick your winner.',colors.white)
-  for i=1,3 do line(t,h-5+i,' '..i..' '..sim.horses[i].name..'  '..math.floor((positions[i] or 0)*100)..'%',colors.white) end
-  line(t,h-1,' [C] Camera: '..(camera or 'follow')..'  [Q] Exit',colors.yellow)
-  line(t,h,exhibition and ' Practice only | 1=Follow 2=Overview 3=Finish' or ' Bet at a station | 1=Follow 2=Overview 3=Finish',colors.white)
+  -- Title bar: race and status on the left, the countdown on the right.
+  local status=v.paused and 'PAUSED' or v.phase=='OPEN' and 'BETTING OPEN' or v.phase=='LOCKED' and 'BETS CLOSED' or v.phase=='RUNNING' and 'RACING'
+   or v.phase=='RESULT' and 'RESULT' or v.phase=='CANCELLED' and 'CANCELLED: BETS REFUNDED' or (v.phase or 'CONNECTING')
+  line(t,1,' PINE GRAND PRIX'..(exhibition and ' (PRACTICE)' or (v.id and ' | '..tostring(v.id):upper() or ''))..' | '..status,colors.yellow,colors.blue)
+  if (v.seconds or 0)>0 then local s=v.seconds..'s '; put(t,w-#s-5,1,s,colors.white,colors.blue) end
+  -- Shot name in the corner of the picture, like a TV caption.
+  put(t,2,L.viewTop+1,' LIVE ',colors.white,colors.red); put(t,8,L.viewTop+1,' '..(M.shotNames[shot] or shot)..' ',colors.black,colors.white)
+  -- Winner banner.
+  if v.phase=='RESULT' and v.order and v.order[1] then
+   local win=v.order[1]
+   local text='WINNER: '..sim.cars[win].name
+   local y=L.viewTop+3 -- near the top, so the cars stay in view
+   line(t,y,'',M.carText[win],M.carColors[win]); line(t,y+1,'',M.carText[win],M.carColors[win])
+   local bw=bigtext.width(clean(text))
+   if bw and bw<=w-2 then bigtext.draw(t,math.floor((w-bw)/2)+1,y,clean(text),M.carText[win],M.carColors[win])
+   else put(t,math.max(1,math.floor((w-#text)/2)+1),y,text,M.carText[win],M.carColors[win]) end
+  end
+  -- Leaderboard.
+  for y=L.boardTop,h do line(t,y,'',colors.white,colors.black) end
+  local rowH=L.big and 3 or 1
+  for k,r in ipairs(M.rows(v)) do
+   local y=L.boardTop+(k-1)*rowH+(L.big and 1 or 0)
+   local tag=L.big and 10 or 5
+   for dy=0,(L.big and 1 or 0) do put(t,1,y+dy,string.rep(' ',tag),M.carText[r.car],M.carColors[r.car]) end
+   say(t,2,y,r.left,M.carText[r.car],M.carColors[r.car],tag-1,L.big)
+   local rw=#clean(r.right)*(L.big and 2 or 1)+1
+   say(t,tag+2,y,r.text,colors.white,colors.black,w-tag-rw-3,L.big)
+   say(t,w-rw,y,r.right,colors.yellow,colors.black,rw,L.big)
+  end
   term.redirect(previous)
+  return shot
  end
  return api
 end
 return M
-]])
+]=])
 
 writeFile('derby/scene.lua', [[
+-- Pine3D meshes for the four-car race: a stadium oval with four lanes, kerbs, a
+-- start/finish line, grandstand and a big infield screen, plus the cars.
+-- y is up. The near straight runs along +x at z = +radius; cars drive anticlockwise
+-- seen from above.
 local M={}
 local pi=math.pi
--- A stadium oval: two 40-unit straights and two radius-16 bends.
-M.length=80+32*pi
+M.inner=14   -- radius of the inside edge of the road
+M.laneWidth=1.7
+M.lanes=4
+M.laps=3     -- the race is three laps; it starts and finishes on the near straight
+M.length=80+2*pi*(M.inner+M.laneWidth*2)
+-- Lane centre radius for a lane number 0 (inside) .. 3 (outside); fractions allowed.
+function M.radius(lane) return M.inner+M.laneWidth*(lane+.5) end
+-- Track position for a fraction of one lap and a lane: x, z, heading (radians).
 function M.pose(progress,lane)
- local d=(progress%1)*M.length; local r=16+(lane or 0)
+ local u=progress%1
+ local r=M.radius(lane or 1.5)
+ local bend=pi*r
+ local d=u*(80+2*bend)
  if d<40 then return -20+d,r,0
- elseif d<40+16*pi then local a=(d-40)/16; return 20+math.sin(a)*r,math.cos(a)*r,a
- elseif d<80+16*pi then return 20-(d-40-16*pi),-r,pi
- else local a=(d-80-16*pi)/16; return -20-math.sin(a)*r,-math.cos(a)*r,pi+a end
+ elseif d<40+bend then local a=(d-40)/r; return 20+math.sin(a)*r,math.cos(a)*r,a
+ elseif d<80+bend then return 20-(d-40-bend),-r,pi
+ else local a=(d-80-bend)/r; return -20-math.sin(a)*r,-math.cos(a)*r,pi+a end
 end
+-- Where a car is for its share of the race (0..1) and lane.
+-- A little past 1 lets finished cars roll on down the straight.
+function M.carPose(raceProgress,lane)
+ return M.pose(math.min(raceProgress,1.05)*M.laps,lane)
+end
+
 local function tri(m,a,b,c,color)
  m[#m+1]={x1=a[1],y1=a[2],z1=a[3],x2=b[1],y2=b[2],z2=b[3],x3=c[1],y3=c[2],z3=c[3],c=color,forceRender=true}
 end
 local function quad(m,a,b,c,d,color) tri(m,a,b,c,color); tri(m,a,c,d,color) end
-function M.box(m,x,y,z,sx,sy,sz,c)
+M.quad=quad
+function M.box(m,x,y,z,sx,sy,sz,c,top)
  local a={x,y,z}; local b={x+sx,y,z}; local d={x,y,z+sz}; local e={x,y+sy,z}; local f={x+sx,y+sy,z}; local g={x+sx,y+sy,z+sz}; local h={x,y+sy,z+sz}; local j={x+sx,y,z+sz}
- quad(m,a,b,f,e,c); quad(m,d,h,g,j,c); quad(m,a,e,h,d,c); quad(m,b,j,g,f,c); quad(m,e,f,g,h,c); quad(m,a,d,j,b,c)
+ quad(m,a,b,f,e,c); quad(m,d,h,g,j,c); quad(m,a,e,h,d,c); quad(m,b,j,g,f,c); quad(m,e,f,g,h,top or c)
 end
-function M.track(detail)
- local m={}; local steps=detail and 100 or 56
- quad(m,{-80,-.12,-65},{80,-.12,-65},{80,-.12,65},{-80,-.12,65},colors.green)
+-- A strip along the track between two lane offsets (lane units), at height y.
+local function band(m,steps,from,to,y,color,every)
  for n=0,steps-1 do
-  local a,b=n/steps,(n+1)/steps
-  local x1,z1=M.pose(a,-3); local x2,z2=M.pose(a,5)
-  local x3,z3=M.pose(b,5); local x4,z4=M.pose(b,-3)
-  quad(m,{x1,0,z1},{x2,0,z2},{x3,0,z3},{x4,0,z4},colors.brown)
-  for _,offset in ipairs({-3,5}) do
-   local x,z=M.pose(a,offset); local xx,zz=M.pose(b,offset)
-   quad(m,{x,.85,z},{xx,.85,zz},{xx,1.05,zz},{x,1.05,z},colors.white)
-   if n%2==0 then M.box(m,x,.05,z,.14,.95,.14,colors.lightGray) end
+  if not every or every(n) then
+   local a,b=n/steps,(n+1)/steps
+   local x1,z1=M.pose(a,from); local x2,z2=M.pose(a,to)
+   local x3,z3=M.pose(b,to); local x4,z4=M.pose(b,from)
+   quad(m,{x1,y,z1},{x2,y,z2},{x3,y,z3},{x4,y,z4},type(color)=='function' and color(n) or color)
   end
  end
- -- Starting gates and finish gantry, at the beginning of the near straight.
- for i=0,3 do M.box(m,-20,.05,13.4+i*2.1,.25,2,.25,colors.lightGray) end
- M.box(m,-20,2,13.4,.4,.3,6.7,colors.yellow)
- for _,z in ipairs({12.3,22}) do M.box(m,-19.7,0,z,.5,5,.5,colors.white) end
- M.box(m,-19.7,4.7,12.3,.5,.7,10.2,colors.black)
- for n=0,7 do
-  quad(m,{-20,.02,13+n},{-19,.02,13+n},{-19,.02,14+n},{-20,.02,14+n},n%2==0 and colors.white or colors.black)
+end
+function M.track()
+ local m={}; local steps=64
+ -- Grass, then the road and its edges.
+ quad(m,{-70,-.1,-55},{70,-.1,-55},{70,-.1,55},{-70,-.1,55},colors.green)
+ band(m,steps,-.5,3.5,0,colors.gray)
+ -- Kerbs on the bends: red and white blocks, so the corners read at a glance.
+ local function onBend(n) local u=(n+.5)/steps; local bend=pi*M.radius(1.5); local d=u*(80+2*bend); return (d>40 and d<40+bend) or d>80+bend end
+ band(m,steps,-.75,-.5,.02,function(n) return n%2==0 and colors.red or colors.white end,onBend)
+ band(m,steps,3.5,3.75,.02,function(n) return n%2==0 and colors.red or colors.white end,onBend)
+ -- Dashed lane lines.
+ for _,l in ipairs({.5,1.5,2.5}) do band(m,steps*2,l-.04,l+.04,.03,colors.lightGray,function(n) return n%2==0 end) end
+ -- Outer wall, low, with white top.
+ band(m,steps,3.9,4.1,.9,colors.white)
+ -- Start/finish line: a chequered strip across the near straight at x = -20.
+ local z0,z1=M.radius(-.5),M.radius(3.5)
+ local cells=8
+ for k=0,cells-1 do
+  for row=0,1 do
+   local za=z0+(z1-z0)*k/cells; local zb=z0+(z1-z0)*(k+1)/cells
+   quad(m,{-20+row*.5,.04,za},{-19.5+row*.5,.04,za},{-19.5+row*.5,.04,zb},{-20+row*.5,.04,zb},(k+row)%2==0 and colors.white or colors.black)
+  end
  end
- -- Tiered grandstand behind the far straight, so every camera looks across the track at it
- -- rather than through it. A shallow cantilevered roof covers only the back rows.
- for n=0,3 do M.box(m,-16,0,-32-n*2,32,1.2+n*1.2,2, n%2==0 and colors.lightGray or colors.gray) end
- M.box(m,-16,0,-40.5,32,6.2,.5,colors.gray)
- M.box(m,-17,6.2,-41,34,.25,5,colors.red)
- for _,x in ipairs({-16,15.6}) do M.box(m,x,0,-40.5,.4,6.2,.4,colors.white) end
- -- Tote board in the infield: three large light panels instead of tiny scenery text.
- M.box(m,5,0,-5,.5,6,.5,colors.gray); M.box(m,18,0,-5,.5,6,.5,colors.gray)
- M.box(m,4,4,-5.2,15,5,.5,colors.black)
- for i=1,3 do M.box(m,5,4+i,-4.65,12,.5,.1,colors.white) end
+ -- Gantry over the line.
+ for _,z in ipairs({z0-.8,z1+.8}) do M.box(m,-20,0,z,.5,5,.5,colors.lightGray) end
+ M.box(m,-20.2,4.6,z0-.8,.9,1,z1-z0+2.1,colors.black,colors.yellow)
+ -- Grandstand outside the far straight; the big screen in the infield.
+ for n=0,3 do M.box(m,-18,0,-M.radius(4)-2-n*2,36,1.2+n*1.2,2,n%2==0 and colors.lightGray or colors.gray) end
+ M.box(m,-19,6.2,-M.radius(4)-10.5,38,.25,4,colors.red)
+ M.box(m,-8,0,-2,.6,5,.6,colors.gray); M.box(m,8,0,-2,.6,5,.6,colors.gray)
+ M.box(m,-9,4,-2.3,18,6,.4,colors.black,colors.gray)
+ for i=1,4 do M.box(m,-8+(i-1)*4.1,5,-1.85,3.6,4,.1,({colors.red,colors.lightBlue,colors.lime,colors.yellow})[i]) end
  return m
 end
--- A box along a line in the side (x-y) plane: used for legs, neck, head and tail so the
--- horse reads as a silhouette instead of a stack of axis-aligned blocks.
-function M.limb(m,x1,y1,x2,y2,thick,z,width,c)
- local dx,dy=x2-x1,y2-y1; local len=math.sqrt(dx*dx+dy*dy); if len==0 then return end
- local nx,ny=-dy/len*thick/2,dx/len*thick/2; local z1,z2=z-width/2,z+width/2
- local p={{x1+nx,y1+ny},{x2+nx,y2+ny},{x2-nx,y2-ny},{x1-nx,y1-ny}}
- local function v(k,zz) return {p[k][1],p[k][2],zz} end
- quad(m,v(1,z1),v(2,z1),v(3,z1),v(4,z1),c); quad(m,v(1,z2),v(2,z2),v(3,z2),v(4,z2),c)
- for k=1,4 do local n=k%4+1; quad(m,v(k,z1),v(n,z1),v(n,z2),v(k,z2),c) end
-end
--- Coat, mane and jockey silks. Silks match sim.horses[i].color so the UI and track agree.
-M.coats={{colors.pink,colors.black},{colors.black,colors.gray},{colors.lightGray,colors.gray}}
-M.silks={colors.orange,colors.lightGray,colors.purple}
-function M.horse(i,phase)
- local m={}; local coat,mane=M.coats[i][1],M.coats[i][2]; local silk=M.silks[i]
- -- Barrel, chest and rump, then a sloping neck and a head angled toward the ground.
- M.box(m,-.95,1.22,-.36,1.95,.78,.72,coat)
- M.limb(m,.7,1.5,1.3,2.5,.62,0,.52,coat)
- M.limb(m,1.2,2.58,1.95,2.06,.36,0,.4,coat)
- M.box(m,1.08,2.72,-.16,.12,.24,.1,coat); M.box(m,1.08,2.72,.06,.12,.24,.1,coat)
- M.limb(m,.5,1.9,1.08,2.76,.14,0,.2,mane)
- local sway=math.sin(phase)*.12
- M.limb(m,-.92,1.92,-1.5,1.2+sway,.22,0,.2,mane)
- -- Rotary gallop: each leg is a thigh plus a cannon that folds back as the leg swings forward.
- for _,leg in ipairs({{-.68,-.2,0},{-.68,.2,.7},{.68,-.2,pi},{.68,.2,pi+.7}}) do
-  local hx,hz,off=leg[1],leg[2],leg[3]
-  local swing=math.sin(phase+off)*.5; local fold=math.max(0,math.cos(phase+off))*.9
-  local kx,ky=hx+math.sin(swing)*.62,1.4-math.cos(swing)*.62
-  local lower=swing-fold
-  local fx,fy=kx+math.sin(lower)*.56,ky-math.cos(lower)*.56
-  local tx,ty=kx+math.sin(lower)*.72,ky-math.cos(lower)*.72
-  M.limb(m,hx,1.45,kx,ky,.24,hz,.2,coat)
-  M.limb(m,kx,ky,fx,fy,.16,hz,.17,coat)
-  M.limb(m,fx,fy,tx,ty,.2,hz,.2,colors.black)
+-- Car colours (body, trim). Numbers on the roof and doors say which car is which,
+-- so colour is never the only cue.
+M.bodies={{colors.red,colors.white},{colors.lightBlue,colors.white},{colors.lime,colors.black},{colors.yellow,colors.black}}
+local font=require('casino.font')
+-- A car facing +x, wheels on y=0. spin turns the wheels' tread marks.
+function M.car(i,spin)
+ local m={}; local body,trim=M.bodies[i][1],M.bodies[i][2]
+ -- Floor pan, body, nose and cabin.
+ M.box(m,-1.5,.25,-.75,3,.45,1.5,body)
+ M.box(m,1.5,.25,-.6,.5,.3,1.2,body)
+ M.box(m,-.7,.7,-.55,1.3,.45,1.1,colors.black,body)
+ -- Rear wing.
+ M.box(m,-1.55,.95,-.8,.3,.08,1.6,trim)
+ M.box(m,-1.45,.7,-.1,.12,.25,.2,trim)
+ -- Stripe and the race number on the roof, big and in the trim colour.
+ M.box(m,-1.5,.705,-.12,3.5,.01,.24,trim)
+ font.flat(m,1.17,tostring(i),-.25,.45,.22,trim)
+ -- Wheels, with a lighter mark that moves as they turn.
+ for _,w in ipairs({{-1,-.8},{-1,.62},{1,-.8},{1,.62}}) do
+  M.box(m,w[1]-.3,0,w[2],.6,.55,.18,colors.black)
+  local a=spin or 0
+  M.box(m,w[1]-.1+math.cos(a)*.18,.22+math.sin(a)*.18,w[2]+(w[2]<0 and -.01 or .01),.12,.12,.2,colors.gray)
  end
- -- Saddlecloth and a crouched jockey in the horse's racing colours.
- M.box(m,-.5,1.5,-.39,.85,.55,.78,silk)
- M.limb(m,-.25,2.12,.3,1.98,.2,0,.66,colors.white)
- M.limb(m,-.2,2.15,.42,2.55,.4,0,.42,silk)
- M.limb(m,.32,2.45,.8,2.2,.12,0,.56,silk)
- M.box(m,.36,2.56,-.16,.32,.28,.32,silk)
  return m
 end
 return M
@@ -3969,9 +4216,11 @@ function M.new(storage,config,wrap)
  local s=storage:get()
  assert(s.version==1 or s.version==2,'Unsupported saved ledger version; restore compatible runtime/state offline')
  -- Reconstruct exact floating-point state instead of trusting JSON-rounded positions.
- if s.race and s.race.sim then
+ -- An update that changes the race (three horses to four cars) refunds the race that
+ -- was in progress instead of refusing to start, and the new odds apply from then on.
+ local retired=house.retire(s,require('derby.odds'))
+ if s.race and s.race.sim and not retired then
   local sim=require('derby.sim')
-  assert(s.race.sim.version==sim.version,'Saved race requires its original simulation version')
   local restored=sim.new(s.race.seed)
   for _=1,s.race.sim.tick do sim.step(restored) end
   s.race.sim=restored
@@ -4152,7 +4401,7 @@ writeFile('derby/sfx.lua', [[
 -- Times are milliseconds on os.epoch('utc'); the caller passes `now` and ticks the queue.
 local M={}
 local GALLOP=450
-local PLACES={24,19,14}
+local PLACES={24,19,14,10}
 function M.new(sound)
  local self={sound=sound or require('casino.sound')(),phase=nil,second=nil,placed=0,gallopAt=0}
  local function note(at,instrument,volume,pitch) self.sound:play(at,instrument,volume,pitch) end
@@ -4289,147 +4538,411 @@ return M
 ]])
 
 writeFile('derby/sim.lua', [[
--- Pure, versioned simulation. Distances and time do not depend on the renderer.
-local M = { version = 1, dt = .1, distance = 450 }
-M.horses = {
- {name="COPPER COMET", style="STEADY", color=2},
- {name="LEDGER LIZARD", style="CLOSER", color=256},
- {name="NEON PANIC", style="CHAOS", color=1024},
+-- Pure, versioned race simulation: four cars, four lanes. Distances and time do not
+-- depend on the renderer, so the host, the displays and the odds all agree.
+--
+-- Version 2 races cars that jockey for position:
+--  * Slipstream: a car close behind another in the same lane gets a tow.
+--  * Blocking: a faster car stuck behind a slower one must change lanes to pass.
+--  * Defending: the FRONT-RUNNER moves over to block a car trying to pass it.
+--  * The inside lane is shortest, so cars drift back to it when it's clear.
+--  * Each car has a style: FRONT-RUNNER (fast start, tyres fade), CLOSER (saves its
+--    push for the last lap), DRAFTER (huge tow, weak in clean air), WILDCARD (big
+--    swings, can spin out or find a surge).
+-- s.events keeps the last moves (pass, draft, block, spin, surge, finish) for the
+-- camera director.
+local M = { version = 2, dt = .1, distance = 450, laps = 2.5, lanes = 4 }
+M.cars = {
+ {name="RED BLAZE", style="FRONT-RUNNER", color='red'},
+ {name="BLUE COMET", style="CLOSER", color='blue'},
+ {name="GREEN GHOST", style="DRAFTER", color='lime'},
+ {name="GOLD STORM", style="WILDCARD", color='yellow'},
 }
+M.horses = M.cars -- older callers
+M.count = #M.cars
 local function random(s)
  s.rng = (s.rng * 48271) % 2147483647
  return s.rng / 2147483647
 end
 function M.new(seed)
- local s={seed=seed, rng=math.floor(seed)%2147483646+1, tick=0, horses={}, order={}, version=M.version}
+ local s={seed=seed, rng=math.floor(seed)%2147483646+1, tick=0, cars={}, order={}, events={}, version=M.version}
  for _=1,8 do random(s) end
- for i=1,3 do s.horses[i]={distance=0, ability=.88+random(s)*.24, surge=0} end
+ for i=1,M.count do
+  -- Grid: staggered so nobody starts level, each in its own lane.
+  s.cars[i]={distance=-(i-1)*.6, lane=i-1, target=i-1, speed=0, ability=.9+random(s)*.2, surge=0, push=1, spun=0}
+ end
+ s.horses=s.cars
  return s
 end
+local function event(s,kind,car,other)
+ local list=s.events
+ list[#list+1]={tick=s.tick,kind=kind,car=car,other=other}
+ while #list>12 do table.remove(list,1) end
+end
+-- The nearest car ahead of car i in roughly the same lane, and the gap.
+local function ahead(s,i,lane)
+ local me=s.cars[i]; local best,gap
+ for j,o in ipairs(s.cars) do
+  if j~=i and not o.finish and math.abs(o.lane-lane)<.7 then
+   local d=o.distance-me.distance
+   if d>0 and (not gap or d<gap) then best,gap=j,d end
+  end
+ end
+ return best,gap
+end
+-- Is lane clear of other cars within `room` units of car i?
+local function clear(s,i,lane,room)
+ if lane<0 or lane>M.lanes-1 then return false end
+ local me=s.cars[i]
+ for j,o in ipairs(s.cars) do
+  if j~=i and not o.finish and math.abs(o.target-lane)<.7 and math.abs(o.distance-me.distance)<room then return false end
+ end
+ return true
+end
+-- What car i would do in clean air this tick.
+local function pace(s,i,c,p)
+ local r=random(s)
+ local v
+ if i==1 then v=1.06-.16*p+(r-.5)*.12 -- front-runner fades
+ elseif i==2 then v=.93+(p>.6 and .1 or 0)*c.push+(r-.5)*.12 -- closer kicks on the last lap
+ elseif i==3 then v=.96+(r-.5)*.12 -- drafter: plain in clean air
+ else
+  v=1.0+(r-.5)*.5 -- wildcard
+  if r>.992 and c.spun==0 then c.surge=.35; event(s,'surge',i) end
+  if r<.006 and c.spun==0 then c.spun=12; event(s,'spin',i) end
+ end
+ return v
+end
 function M.step(s)
- if #s.order == 3 then return s end
+ if #s.order == M.count then return s end
  s.tick=s.tick+1
+ if s.tick%30==1 then for _,c in ipairs(s.cars) do c.wind=(random(s)-.5)*.1 end end
  local crossing={}
- for i,h in ipairs(s.horses) do
-  if not h.finish then
-   local p=h.distance/M.distance
-   local r=random(s)
-   local speed
-   if i==1 then speed=.95+r*.12
-   elseif i==2 then speed=.82+.36*p+(r-.5)*.2
-   else speed=.99+(r-.5)*1.6; if r>.97 then speed=2.5 elseif r<.04 then speed=0 end end
-   if s.tick%25==1 then h.surge=(random(s)-.5)*.25 end
-   speed=math.max(.03,(speed+h.surge)*h.ability)
-   local previous=h.distance
-   h.distance=previous+speed
-   if h.distance>=M.distance then
-    h.finish=(s.tick-1+(M.distance-previous)/speed)*M.dt
-    crossing[#crossing+1]={id=i,time=h.finish,tie=random(s)}
+ for i,c in ipairs(s.cars) do
+  if not c.finish then
+   local p=math.max(0,c.distance/M.distance)
+   local v=pace(s,i,c,p)+(c.wind or 0)+c.surge
+   c.surge=c.surge*.9
+   -- Slipstream from the car just ahead in this lane.
+   local j,gap=ahead(s,i,c.lane)
+   if j and gap<6 and gap>.8 then
+    v=v+(i==3 and .24 or .06)
+    if s.tick%20==0 then event(s,'draft',i,j) end
+   end
+   -- Stuck behind a slower car: pull out to pass if a lane is free, else sit behind.
+   if j and gap<1.6 and v>s.cars[j].speed then
+    local moved=false
+    for _,d in ipairs({-1,1}) do
+     if not moved and math.abs(c.target-c.lane)<.05 and clear(s,i,c.lane+d,2.2) then c.target=c.lane+d; moved=true end
+    end
+    if moved then
+     -- The front-runner defends by moving across into the same lane.
+     local o=s.cars[j]
+     if j==1 and clear(s,j,c.target,1.2) and random(s)<.35 then o.target=c.target; event(s,'block',j,i) end
+    else
+     v=math.min(v,s.cars[j].speed+.01)
+    end
+   elseif math.abs(c.target-c.lane)<.05 and c.lane>0 and clear(s,i,c.lane-1,3) then
+    c.target=c.lane-1 -- back to the shorter inside line
+   end
+   -- Outside lanes are longer.
+   v=v*(1-.012*c.lane)
+   if c.spun>0 then c.spun=c.spun-1; v=.15 end
+   v=math.max(.03,v*c.ability)
+   c.speed=v
+   -- Steer toward the target lane.
+   if c.lane<c.target then c.lane=math.min(c.target,c.lane+.25) elseif c.lane>c.target then c.lane=math.max(c.target,c.lane-.25) end
+   local previous=c.distance
+   c.distance=previous+v
+   if c.distance>=M.distance then
+    c.finish=(s.tick-1+(M.distance-previous)/v)*M.dt
+    crossing[#crossing+1]={id=i,time=c.finish,tie=random(s)}
    end
   end
  end
+ -- Passes: who moved ahead of whom this tick.
+ local rank={}
+ for i,c in ipairs(s.cars) do rank[#rank+1]=i end
+ table.sort(rank,function(a,b) return s.cars[a].distance>s.cars[b].distance end)
+ if s.rank then
+  for place,i in ipairs(rank) do
+   local before; for k,j in ipairs(s.rank) do if j==i then before=k end end
+   if before and place<before and not s.cars[i].finish then event(s,'pass',i,s.rank[place]) end
+  end
+ end
+ s.rank=rank
  table.sort(crossing,function(a,b) if a.time==b.time then return a.tie<b.tie end return a.time<b.time end)
- for _,c in ipairs(crossing) do s.order[#s.order+1]=c.id end
+ for _,x in ipairs(crossing) do s.order[#s.order+1]=x.id; event(s,'finish',x.id) end
  return s
 end
 function M.run(seed)
  local s=M.new(seed)
- while #s.order<3 do M.step(s) end
+ while #s.order<M.count do M.step(s) end
  return s
 end
 function M.positions(s)
  local out={}
- for i,h in ipairs(s.horses) do out[i]=math.min(1,h.distance/M.distance) end
+ for i,c in ipairs(s.cars) do out[i]=math.max(0,math.min(1,c.distance/M.distance)) end
+ return out
+end
+function M.lanesOf(s)
+ local out={}
+ for i,c in ipairs(s.cars) do out[i]=c.lane end
  return out
 end
 return M
 ]])
 
-writeFile('derby/station.lua', [[
+writeFile('derby/station.lua', [=[
+-- The touch betting kiosk under the race wall. Three taps: pick a car, pick a stake,
+-- confirm. Everything is big: car tiles fill the screen, each with its number, name and
+-- what it pays, so colour is never the only cue. Number keys work too.
+--
+-- options (all optional, for tests and screenshots): card() -> {account=} or nil,
+-- clock() -> seconds, sfx.
 local ui=require('derby.ui')
 local sim=require('derby.sim')
+local buttons=require('casino.buttons')
+local bigtext=require('casino.bigtext')
 local M={}
-function M.run(client,t)
- local horse,stakeIndex,focus=1,1,1
- local stakes={5,10,20}; local status=''; local review
- local snapshot={}; local account,balance,card
- local timer=os.startTimer(0)
- local sfx=require('derby.sfx').new()
- local tone=os.startTimer(.1)
- local function refresh()
-  card=ui.card(); account=card and card.account
-  local r=client:read({op='snapshot',account=account})
-  snapshot=r
-  if account then local a=client:read({op='lookup',account=account}); balance=a.ok and a.balance or nil; if not a.ok then status=a.error end else balance=nil end
+M.stakes={5,10,20}
+M.carColors={colors.red,colors.lightBlue,colors.lime,colors.yellow}
+M.carText={colors.white,colors.black,colors.black,colors.black}
+M.ordinal={'1ST','2ND','3RD','4TH'}
+
+local function clean(text) return (tostring(text):upper():gsub('.',function(ch) return bigtext.glyphs[ch] and ch or ' ' end)) end
+local function put(t,x,y,text,fg,bg) t.setCursorPos(x,y); t.setTextColor(fg); t.setBackgroundColor(bg); t.write(text) end
+local function fill(t,y1,y2,bg) local w=t.getSize(); for y=y1,y2 do put(t,1,y,string.rep(' ',w),colors.white,bg) end end
+-- Big letters when they fit, else plain text. Returns rows used.
+local function say(t,x,y,text,fg,bg,width,big)
+ text=clean(text)
+ local bw=big and bigtext.width(text)
+ if bw and bw<=width then bigtext.draw(t,x,y,text,fg,bg); return 2 end
+ put(t,x,y,text:sub(1,math.max(0,width)),fg,bg); return 1
+end
+local function centred(t,y,text,fg,bg,big)
+ local w=t.getSize(); text=clean(text)
+ local bw=big and bigtext.width(text)
+ if bw and bw<=w-2 then bigtext.draw(t,math.floor((w-bw)/2)+1,y,text,fg,bg); return 2 end
+ put(t,math.max(1,math.floor((w-#text)/2)+1),y,text:sub(1,w),fg,bg); return 1
+end
+
+-- What pays for a car and stake, or nil.
+function M.pays(snapshot,car,stake)
+ local p=snapshot and snapshot.payouts and snapshot.payouts[car]
+ return p and p[tostring(stake)]
+end
+-- Screen areas for a w x h kiosk.
+function M.layout(w,h)
+ local big=h>=24 and w>=50
+ local panel=buttons.rows(h)
+ local top=big and 5 or 3 -- title bar, then the status line
+ return {big=big,panel=panel,top=top,bottom=h-panel-1,w=w,h=h}
+end
+-- The four car tiles while picking: y ranges, top to bottom.
+function M.tiles(w,h,reserve)
+ local L=M.layout(w,h)
+ local area=h-L.top+1-(reserve or 0)
+ local each=math.floor(area/4)
+ local out={}
+ for i=1,4 do
+  local y1=L.top+(i-1)*each
+  out[i]={car=i,y1=y1,y2=i==4 and h-(reserve or 0) or y1+each-2}
  end
- local function draw()
-  if not ui.usable(t) then return end
-  ui.clear(t,'DERBY BETTING')
-  ui.line(t,2,account and (' Balance: '..tostring(balance or 'UNAVAILABLE')..' credits') or ' Insert a house account card',colors.yellow)
-  if review then
-   ui.line(t,4,' CONFIRM YOUR TICKET',colors.yellow)
-   ui.line(t,6,' '..review.horse..' '..sim.horses[review.horse].name)
-   ui.line(t,8,' Stake: '..review.stake..' credits')
-   ui.line(t,10,' Total return if winner: '..review.returns)
-   ui.line(t,11,' Includes your stake')
-   ui.button(t,13,'ENTER: PLACE BET',true,false)
-   ui.line(t,17,' Backspace: back | Q: exit')
-  else
-   ui.line(t,3,snapshot.ok and (' '..tostring(snapshot.phase)..' | '..tostring(snapshot.seconds or 0)..'s'..(snapshot.paused and ' | PAUSED' or '')) or ' HOUSE OFFLINE - BETTING UNAVAILABLE',colors.yellow)
-   for i,h in ipairs(sim.horses) do
-    local returns=snapshot.payouts and snapshot.payouts[i][tostring(stakes[stakeIndex])]
-    ui.button(t,4+(i-1)*3,i..' '..h.name..' | return '..tostring(returns or '--'),focus==i,horse==i)
-   end
-   ui.line(t,14,(focus==4 and '> ' or '  ')..'Stake: '..stakes[stakeIndex]..'  [Left/Right]',colors.white,focus==4 and colors.blue or colors.black)
-   ui.button(t,15,snapshot.ticket and 'TICKET ACCEPTED' or 'REVIEW BET',focus==5,false)
-   ui.line(t,18,' Tab/Arrows | Enter | R: retry | Q: exit')
+ return out
+end
+-- One car's tile: a coloured block with the big number, then the name, style and odds.
+local function tile(t,y1,y2,car,right,big,picked,sub)
+ local w=t.getSize()
+ local fg,bg=M.carText[car],M.carColors[car]
+ local tag=big and 9 or 5
+ fill(t,y1,y2,colors.gray)
+ for y=y1,y2 do put(t,1,y,string.rep(' ',tag),fg,bg) end
+ local mid=y1+math.max(0,math.floor((y2-y1+1-(big and 2 or 1))/2))
+ -- Just the number in big letters: a big '#' reads like an H.
+ say(t,math.floor((tag-(big and 2 or 1))/2)+1,mid,tostring(car),fg,bg,tag-1,big)
+ local c=sim.cars[car]
+ local rw=right and (#clean(right)*(big and 2 or 1)+2) or 0
+ local nameRows=say(t,tag+2,mid,c.name,colors.white,colors.gray,w-tag-rw-3,big)
+ if y2>=mid+nameRows then put(t,tag+2,mid+nameRows,c.style..(sub and '  '..sub or '')..(picked and '  YOUR PICK' or ''),colors.yellow,colors.gray) end
+ if right then say(t,w-rw+1,mid,right,colors.yellow,colors.gray,rw-1,big) end
+end
+
+function M.new(client,t,options)
+ options=options or {}
+ local self={step='pick',car=nil,stake=nil,status='',snapshot={},account=nil,balance=nil}
+ local readCard=options.card or ui.card
+ -- Bottom buttons for the current step.
+ function self:options()
+  if self.step=='stake' then
+   local o={{name='back',label='BACK'}}
+   for _,s in ipairs(M.stakes) do o[#o+1]={name='bet',label='BET '..s,icon=M.pays(self.snapshot,self.car,s) and ('PAYS '..M.pays(self.snapshot,self.car,s)) or ''} end
+   return o
+  elseif self.step=='review' then
+   return {{name='back',label='BACK'},{name='deal',label='CONFIRM',icon='OK'}}
   end
-  local w,h=t.getSize(); ui.line(t,h,' '..status,colors.yellow)
+  return {}
  end
- local function activate()
+ -- Is a new ticket possible right now? Returns true or a reason.
+ function self:canBet()
+  local s=self.snapshot
+  if not s.ok then return 'HOUSE OFFLINE' end
+  if not self.account then return 'INSERT YOUR CARD' end
+  if s.phase~='OPEN' or s.paused then return 'BETS CLOSED' end
+  if s.ticket then return 'TICKET PLACED' end
+  return true
+ end
+ function self:refresh()
+  local card=readCard(); self.account=card and card.account
+  self.snapshot=client:read({op='snapshot',account=self.account}) or {}
+  if self.account then
+   local a=client:read({op='lookup',account=self.account}) or {}
+   self.balance=a.ok and a.balance or nil
+  else self.balance=nil end
+  -- Betting closed or the card came out halfway through: start again.
+  if self.step~='pick' and self:canBet()~=true then self.step='pick'; self.car=nil; self.stake=nil end
+ end
+ function self:pick(car)
+  local ok=self:canBet()
+  if ok~=true then self.status=ok; return end
+  self.car=car; self.step='stake'; self.status=''
+ end
+ function self:choose(index) -- an index into options()
+  local o=self:options()[index]; if not o then return end
+  if o.name=='back' then
+   if self.step=='review' then self.step='stake' else self.step='pick'; self.car=nil end
+  elseif self.step=='stake' then
+   local stake=M.stakes[index-1]
+   if self.balance and self.balance<stake then self.status='NOT ENOUGH CREDITS'; return end
+   self.stake=stake; self.step='review'; self.status=''
+  elseif self.step=='review' then
+   local card=readCard()
+   if not card or card.account~=self.account then self.status='CARD CHANGED: BET NOT SENT'; self.step='pick'; return end
+   local r=client:mutate({op='bet',account=self.account,race=self.snapshot.id,horse=self.car,stake=self.stake}) or {}
+   self.status=r.ok and 'TICKET ACCEPTED' or clean(r.error or 'BET FAILED')
+   if options.sfx then options.sfx:ticket(r.ok,(options.clock and options.clock() or 0)*1000) end
+   self.step='pick'; self.car=nil; self.stake=nil
+   self:refresh()
+  end
+ end
+ function self:touch(x,y)
+  local w,h=t.getSize()
+  if self.step=='pick' then
+   if self.snapshot.ticket or self:canBet()~=true then return end
+   for _,r in ipairs(M.tiles(w,h)) do if y>=r.y1 and y<=r.y2 then return self:pick(r.car) end end
+  else
+   local i=buttons.hit(w,h,self:options(),x,y); if i then self:choose(i) end
+  end
+ end
+ function self:key(code)
+  if code==keys.backspace then
+   if self.step=='review' then self.step='stake' elseif self.step=='stake' then self.step='pick'; self.car=nil end
+   return
+  end
+  if self.step=='pick' then
+   for i,name in ipairs({'one','two','three','four'}) do if code==keys[name] then return self:pick(i) end end
+  else
+   local i=buttons.key(code,self:options()); if i then self:choose(i) end
+  end
+ end
+ function self:draw()
   if not ui.usable(t) then return end
-  if review then
-   local now=ui.card()
-   if not now or now.account~=review.account then status='Card changed. Bet not sent.'; review=nil; return end
-   local r=client:mutate({op='bet',account=review.account,race=review.race,horse=review.horse,stake=review.stake})
-   status=r.ok and 'Ticket accepted. Winnings reach your account.' or r.error; review=nil; sfx:ticket(r.ok,os.epoch('utc')); refresh()
-  elseif focus<=3 then horse=focus
-  elseif focus==4 then stakeIndex=stakeIndex%3+1
-  elseif snapshot.ok and snapshot.phase=='OPEN' and not snapshot.paused and account and balance and not snapshot.ticket then
-   review={account=account,race=snapshot.id,horse=horse,stake=stakes[stakeIndex],returns=snapshot.payouts[horse][tostring(stakes[stakeIndex])]}
-  else status='Bet unavailable: check card, host and race status.' end
+  require('derby.palette').apply(t)
+  local w,h=t.getSize(); local L=M.layout(w,h); local s=self.snapshot
+  t.setBackgroundColor(colors.black); t.clear()
+  buttons.title(t,'PINE GRAND PRIX BETTING',self.account and ('CREDITS '..tostring(self.balance or '--')) or 'NO CARD')
+  -- Status: what you can do now, in the biggest letters that fit.
+  local headline
+  local can=self:canBet()
+  if self.status~='' then headline=self.status
+  elseif s.ticket and s.phase=='OPEN' then headline='GOOD LUCK! RACE IN '..tostring(s.seconds or 0)..'S'
+  elseif can==true then headline=(self.step=='pick' and 'PICK A CAR' or self.step=='stake' and 'HOW MUCH?' or 'CHECK YOUR BET')..'  '..tostring(s.seconds or 0)..'S'
+  elseif can=='BETS CLOSED' then headline=s.phase=='RUNNING' and 'RACING: WATCH THE WALL' or s.phase=='RESULT' and 'RESULT' or 'BETS CLOSED'
+  else headline=can end
+  fill(t,2,L.top-1,colors.black)
+  centred(t,L.big and 2 or 2,headline,colors.yellow,colors.black,L.big)
+  if self.step=='pick' then self:drawPick(w,h,L) else self:drawBet(w,h,L) end
  end
- draw()
+ function self:drawPick(w,h,L)
+  local s=self.snapshot
+  local ranks
+  if (s.phase=='RUNNING' or s.phase=='RESULT') and s.positions then
+   ranks={}; for i=1,4 do ranks[i]=i end
+   local done={}; for k,i in ipairs(s.order or {}) do done[i]=k end
+   table.sort(ranks,function(a,b)
+    if done[a] or done[b] then if done[a] and done[b] then return done[a]<done[b] end return done[a]~=nil end
+    return (s.positions[a] or 0)>(s.positions[b] or 0) end)
+  end
+  local place={}; if ranks then for k,i in ipairs(ranks) do place[i]=k end end
+  local ticket=s.ticket
+  local reserve=ticket and (L.big and 3 or 1) or 0
+  for k,r in ipairs(M.tiles(w,h,reserve)) do
+   local car=ranks and ranks[k] or r.car
+   local right
+   local sub
+   if ranks then right=M.ordinal[place[car]]
+   else local p=M.pays(s,car,5); right=p and ('PAYS '..p) or nil; sub=p and 'BET 5' end
+   tile(t,r.y1,r.y2,car,right,L.big,ticket and ticket.horse==car,sub)
+  end
+  -- Your ticket, over the bottom of the list.
+  if ticket then
+   local won=s.phase=='RESULT' and s.order and s.order[1]==ticket.horse
+   local lost=s.phase=='RESULT' and s.order and s.order[1] and not won
+   local text=won and ('YOU WON '..ticket.returns..' CREDITS') or lost and 'NOT THIS TIME' or
+    ('CAR '..ticket.horse..' BET '..ticket.stake..' PAYS '..ticket.returns)
+   local y=h-(L.big and 2 or 1)+1
+   fill(t,h-reserve+1,h,won and colors.lime or colors.white)
+   centred(t,y,text,colors.black,won and colors.lime or colors.white,L.big)
+  end
+ end
+ function self:drawBet(w,h,L)
+  local s=self.snapshot
+  local y=L.top
+  local tileH=L.big and 5 or 3
+  tile(t,y,y+tileH-1,self.car,nil,L.big,false)
+  y=y+tileH+1
+  if self.step=='stake' then
+   for _,stake in ipairs(M.stakes) do
+    if y+(L.big and 1 or 0)>L.bottom then break end
+    local p=M.pays(s,self.car,stake)
+    y=y+centred(t,y,'BET '..stake..' PAYS '..tostring(p or '--'),colors.white,colors.black,L.big)+(L.big and 1 or 0)
+   end
+   if y<=L.bottom then centred(t,y,'Pays include your stake.',colors.lightGray,colors.black,false) end
+  else
+   local p=M.pays(s,self.car,self.stake)
+   y=y+centred(t,y,'BET '..self.stake..' ON CAR '..self.car,colors.white,colors.black,L.big)+(L.big and 1 or 0)
+   if y<=L.bottom then y=y+centred(t,y,'PAYS '..tostring(p or '--')..' IF IT WINS',colors.yellow,colors.black,L.big)+1 end
+   if y<=L.bottom then centred(t,y,'One ticket per race.',colors.lightGray,colors.black,false) end
+  end
+  buttons.draw(t,self:options())
+ end
+ return self
+end
+
+function M.run(client,t,options)
+ options=options or {}
+ options.sfx=options.sfx or require('derby.sfx').new()
+ local k=M.new(client,t,options)
+ local timer=os.startTimer(0)
+ local tone=os.startTimer(.1)
+ local clearStatus
+ k:refresh(); k:draw()
  while true do
   local e,a,b,c=os.pullEvent()
-  if e=='timer' and a==timer then refresh(); timer=os.startTimer(1)
-  elseif e=='timer' and a==tone then sfx:tick(os.epoch('utc')); tone=os.startTimer(.1)
+  if e=='timer' and a==timer then
+   k:refresh(); timer=os.startTimer(1)
+   if k.status~='' then clearStatus=(clearStatus or 0)+1; if clearStatus>=4 then k.status=''; clearStatus=nil end end
+  elseif e=='timer' and a==tone then options.sfx:tick(os.epoch('utc')); tone=os.startTimer(.1)
   elseif e=='key' then
    if a==keys.q then return
-   elseif a==keys.r then local r=client:retry(); status=r.ok and 'Request acknowledged' or r.error; refresh()
-   elseif a==keys.backspace then review=nil
-   elseif a==keys.enter then activate()
-   elseif not review then
-    local moved=true
-    if a==keys.tab or a==keys.down then focus=focus%5+1 elseif a==keys.up then focus=(focus-2)%5+1
-    elseif a==keys.left then stakeIndex=(stakeIndex-2)%3+1 elseif a==keys.right then stakeIndex=stakeIndex%3+1
-    else moved=false end
-    if moved then sfx:move(os.epoch('utc')) end
-   end
-  elseif e=='monitor_touch' or e=='mouse_click' then
-   local y=c
-   if review and y>=13 and y<=15 then activate()
-   elseif not review then
-    if y>=4 and y<=12 then focus=math.floor((y-4)/3)+1; activate()
-    elseif y==14 then focus=4; activate()
-    elseif y>=15 and y<=17 then focus=5; activate() end
-   end
-  end
-  draw()
+   elseif a==keys.r then local r=client:retry(); k.status=r.ok and 'REQUEST ACKNOWLEDGED' or clean(r.error or ''); k:refresh()
+   else k:key(a); options.sfx:move(os.epoch('utc')) end
+  elseif e=='monitor_touch' or e=='mouse_click' then k:touch(b,c); options.sfx:move(os.epoch('utc')) end
+  k:draw()
  end
 end
 return M
-]])
+]=])
 
 writeFile('derby/store.lua', [[
 -- Two generation slots: interrupted writes leave the previous committed state.

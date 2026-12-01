@@ -1,67 +1,165 @@
+-- The race wall: Pine3D four-car race with a broadcast camera director, a title bar
+-- with the race status, and a leaderboard in big letters along the bottom.
+-- Built for a fixed monitor wall; it also works down to 39 x 19.
 local pine=require('derby.vendor.Pine3D')
 local scene=require('derby.scene')
 local sim=require('derby.sim')
+local director=require('derby.director')
+local bigtext=require('casino.bigtext')
 local M={}
+M.minW,M.minH=39,19
+M.shotNames={grid='STARTING GRID',heli='HELICOPTER',chase='CHASE CAM',battle='BATTLE CAM',corner='CORNER CAM',finish='FINISH LINE'}
+M.ordinal={'1ST','2ND','3RD','4TH'}
 local function line(t,y,text,fg,bg)
  local w,h=t.getSize(); if y>h or y<1 then return end
  t.setCursorPos(1,y); t.setBackgroundColor(bg or colors.black); t.setTextColor(fg or colors.white)
  t.write((text..string.rep(' ',w)):sub(1,w))
 end
 M.line=line
+local function put(t,x,y,text,fg,bg)
+ t.setCursorPos(x,y); t.setTextColor(fg); t.setBackgroundColor(bg); t.write(text)
+end
+local function clean(text) return (tostring(text):upper():gsub('.',function(ch) return bigtext.glyphs[ch] and ch or ' ' end)) end
+-- Big letters if they fit in width, else plain text. Returns rows used.
+local function say(t,x,y,text,fg,bg,width,big)
+ text=clean(text)
+ local bw=big and bigtext.width(text)
+ if bw and bw<=width then bigtext.draw(t,x,y,text,fg,bg); return 2 end
+ put(t,x,y,text:sub(1,width),fg,bg); return 1
+end
+-- Screen rows: title, the 3D view, then the leaderboard (big letters on a big wall).
+function M.layout(w,h)
+ local big=h>=40 and w>=100
+ local board=big and 4*3+1 or 4
+ return {big=big,board=board,viewTop=2,viewH=math.max(4,h-1-board),boardTop=h-board+1}
+end
+M.carColors={colors.red,colors.lightBlue,colors.lime,colors.yellow}
+M.carText={colors.white,colors.black,colors.black,colors.black}
+-- Text for the leaderboard rows: places during a race, odds while betting. Cars go by
+-- number, never '#n': a big '#' reads like an H.
+function M.rows(v)
+ local positions=v.positions or {0,0,0,0}
+ local out={}
+ if v.phase=='OPEN' or v.phase=='LOCKED' or not v.phase then
+  for i,car in ipairs(sim.cars) do
+   local pay=v.payouts and v.payouts[i] and v.payouts[i]['5']
+   out[i]={car=i,left=tostring(i),text=car.name..'  '..car.style,right=pay and ('5 PAYS '..pay) or ''}
+  end
+  return out
+ end
+ local ranks=director.ranks(positions)
+ local finished={}; for k,i in ipairs(v.order or {}) do finished[i]=k end
+ if #(v.order or {})>0 then
+  -- Finishers first, in finishing order.
+  table.sort(ranks,function(a,b)
+   local fa,fb=finished[a],finished[b]
+   if fa and fb then return fa<fb elseif fa or fb then return fa~=nil end
+   return positions[a]>positions[b]
+  end)
+ end
+ local lead=positions[ranks[1]] or 0
+ for k,i in ipairs(ranks) do
+  local gap=(lead-(positions[i] or 0))*sim.distance
+  local lap=math.min(scene.laps,math.floor((positions[i] or 0)*scene.laps)+1)
+  local right
+  if finished[i] then right=finished[i]==1 and 'WINNER' or 'FINISHED'
+  elseif k==1 then right='LAP '..lap..'/'..scene.laps
+  else right=('-%.1f'):format(gap/10) end
+  out[k]={car=i,left=M.ordinal[k],text=i..' '..sim.cars[i].name,right=right}
+ end
+ return out
+end
 function M.new(t)
- assert(t.isColor(),'Pine3D Derby requires an advanced colour computer or monitor')
+ assert(t.isColor(),'The race needs an advanced colour computer or monitor')
  require('derby.palette').apply(t)
  local old=term.redirect(t)
  local w,h=t.getSize()
- local f=pine.newFrame(1,4,w,math.max(1,h-8)); f:setBackgroundColor(colors.lightBlue); f:setFoV(65)
- local track=f:newObject(scene.track(false),0,0,0)
- local horses={}; local objects={track}; local frames={}
- for i=1,3 do
-  frames[i]={}; for p=1,8 do frames[i][p]=scene.horse(i,(p-1)*math.pi/4) end
-  horses[i]=f:newObject(frames[i][1],0,0,0); objects[#objects+1]=horses[i]
+ local L=M.layout(w,h)
+ local f=pine.newFrame(1,L.viewTop,w,L.viewH); f:setBackgroundColor(colors.lightBlue); f:setFoV(60)
+ local track=f:newObject(scene.track(),0,0,0)
+ local frames,cars={},{}
+ for i=1,sim.count do
+  frames[i]={}; for k=1,4 do frames[i][k]=scene.car(i,(k-1)*math.pi/2) end
+  cars[i]=f:newObject(frames[i][1],0,0,0)
  end
  term.redirect(old)
- local api={}
- local smooth
- local function look(x,y,z,tx,ty,tz)
-  local dx,dz=tx-x,tz-z
-  f:setCamera({x=x,y=y,z=z,rotX=-90,rotY=math.deg(math.atan2(dz,dx)),rotZ=math.deg(math.atan2(ty-y,math.sqrt(dx*dx+dz*dz)))})
+ local direct=director.new()
+ local shown -- smoothed positions and lanes
+ local api={frame=f}
+ local function look(c)
+  local e,g=c.eye,c.target
+  local dx,dz=g[1]-e[1],g[3]-e[3]
+  f:setFoV(c.fov or 60)
+  f:setCamera({x=e[1],y=e[2],z=e[3],rotX=-90,rotY=math.deg(math.atan2(dz,dx)),rotZ=math.deg(math.atan2(g[2]-e[2],math.sqrt(dx*dx+dz*dz)))})
  end
- function api:draw(v,camera,exhibition)
+ -- v: snapshot. now: seconds (for the director). exhibition: no money on this race.
+ function api:draw(v,now,exhibition)
   local previous=term.redirect(t)
   local ww,hh=t.getSize()
-  if ww~=w or hh~=h then w,h=ww,hh; f:setSize(1,4,w,math.max(1,h-8)) end
-  if w<39 or h<19 then
-   t.setBackgroundColor(colors.black); t.clear(); line(t,2,'DERBY: display needs 39 x 19'); line(t,4,'Resize or use a larger monitor.'); term.redirect(previous); return
+  if ww~=w or hh~=h then w,h=ww,hh; L=M.layout(w,h); f:setSize(1,L.viewTop,w,L.viewH) end
+  if w<M.minW or h<M.minH then
+   t.setBackgroundColor(colors.black); t.clear(); line(t,2,'RACE: display needs 39 x 19'); line(t,4,'Resize or use a larger monitor.'); term.redirect(previous); return
   end
-  local positions=v.positions or {0,0,0}; local leader=1
-  for i=2,3 do if positions[i]>positions[leader] then leader=i end end
-  for i,o in ipairs(horses) do
-   local x,z,a=scene.pose(positions[i]>=1 and .999 or positions[i],(i-1)*2)
-   local running=v.phase=='RUNNING'; local p=running and math.floor((v.tick or 0)*.8)%8+1 or 1
-   o:setModel(frames[i][p]); o:setPos(x,running and math.abs(math.sin((v.tick or 0)*.45+i))*.13 or 0,z); o:setRot(0,a,0)
+  -- Ease toward the host's numbers so cars glide between its 10-a-second updates.
+  local target={positions={},lanes={}}
+  -- Finished cars roll on past the line, spaced by finishing place, instead of stopping
+  -- in a heap on it.
+  local placed={}; for k,i in ipairs(v.order or {}) do placed[i]=k end
+  for i=1,sim.count do
+   target.positions[i]=placed[i] and 1+(sim.count+1-placed[i])*.006 or (v.positions or {})[i] or 0
+   target.lanes[i]=(v.lanes or {})[i] or i-1
   end
-  if camera~='follow' then smooth=nil end
-  if camera=='overview' then look(-65,58,60,0,0,0); f:setFoV(68)
-  elseif camera=='finish' then look(-36,9,30,-17,1,16); f:setFoV(70)
-  elseif v.phase~='RUNNING' then look(-43,15,36,-9,1,16); f:setFoV(70)
-  else
-   local progress=(positions[1]+positions[2]+positions[3])/3
-   local x,z,a=scene.pose(math.min(.999,progress),2)
-   local target={x-math.cos(a)*15+math.sin(a)*13,10,z+math.sin(a)*15+math.cos(a)*13,x,1.3,z}
-   smooth=smooth or target
-   for i=1,6 do smooth[i]=smooth[i]+(target[i]-smooth[i])*.2 end
-   look(table.unpack(smooth)); f:setFoV(76)
+  if not shown or target.positions[1]<shown.positions[1]-.2 then
+   shown={positions={table.unpack(target.positions)},lanes={table.unpack(target.lanes)}}
+  end
+  for i=1,sim.count do
+   local ease=placed[i] and .08 or .45
+   shown.positions[i]=shown.positions[i]+(target.positions[i]-shown.positions[i])*ease
+   shown.lanes[i]=shown.lanes[i]+(target.lanes[i]-shown.lanes[i])*.3
+  end
+  local view={phase=v.phase,positions=shown.positions,lanes=shown.lanes,order=v.order}
+  local shot,camera=direct:update(view,now or 0)
+  look(camera)
+  local objects={track}
+  local running=v.phase=='RUNNING'
+  for i,o in ipairs(cars) do
+   local x,z,a=scene.carPose(shown.positions[i],shown.lanes[i])
+   o:setModel(frames[i][running and math.floor((v.tick or 0)+i)%4+1 or 1])
+   o:setPos(x,0,z); o:setRot(0,a,0)
+   objects[#objects+1]=o
   end
   f:drawObjects(objects); f:drawBuffer()
-  line(t,1,' PINE3D DERBY'..(exhibition and ' | EXHIBITION - NO MONEY' or ' | '..tostring(v.id or 'CONNECTING')),colors.white,colors.blue)
-  line(t,2,' '..(v.paused and 'PAUSED' or v.phase or 'CONNECTING')..((v.seconds or 0)>0 and (' | '..v.seconds..' seconds') or ''),colors.yellow)
-  local win=v.order and v.order[1]
-  line(t,3,win and (' WINNER: '..win..' '..sim.horses[win].name) or ' Same race. Three horses. Pick your winner.',colors.white)
-  for i=1,3 do line(t,h-5+i,' '..i..' '..sim.horses[i].name..'  '..math.floor((positions[i] or 0)*100)..'%',colors.white) end
-  line(t,h-1,' [C] Camera: '..(camera or 'follow')..'  [Q] Exit',colors.yellow)
-  line(t,h,exhibition and ' Practice only | 1=Follow 2=Overview 3=Finish' or ' Bet at a station | 1=Follow 2=Overview 3=Finish',colors.white)
+  -- Title bar: race and status on the left, the countdown on the right.
+  local status=v.paused and 'PAUSED' or v.phase=='OPEN' and 'BETTING OPEN' or v.phase=='LOCKED' and 'BETS CLOSED' or v.phase=='RUNNING' and 'RACING'
+   or v.phase=='RESULT' and 'RESULT' or v.phase=='CANCELLED' and 'CANCELLED: BETS REFUNDED' or (v.phase or 'CONNECTING')
+  line(t,1,' PINE GRAND PRIX'..(exhibition and ' (PRACTICE)' or (v.id and ' | '..tostring(v.id):upper() or ''))..' | '..status,colors.yellow,colors.blue)
+  if (v.seconds or 0)>0 then local s=v.seconds..'s '; put(t,w-#s-5,1,s,colors.white,colors.blue) end
+  -- Shot name in the corner of the picture, like a TV caption.
+  put(t,2,L.viewTop+1,' LIVE ',colors.white,colors.red); put(t,8,L.viewTop+1,' '..(M.shotNames[shot] or shot)..' ',colors.black,colors.white)
+  -- Winner banner.
+  if v.phase=='RESULT' and v.order and v.order[1] then
+   local win=v.order[1]
+   local text='WINNER: '..sim.cars[win].name
+   local y=L.viewTop+3 -- near the top, so the cars stay in view
+   line(t,y,'',M.carText[win],M.carColors[win]); line(t,y+1,'',M.carText[win],M.carColors[win])
+   local bw=bigtext.width(clean(text))
+   if bw and bw<=w-2 then bigtext.draw(t,math.floor((w-bw)/2)+1,y,clean(text),M.carText[win],M.carColors[win])
+   else put(t,math.max(1,math.floor((w-#text)/2)+1),y,text,M.carText[win],M.carColors[win]) end
+  end
+  -- Leaderboard.
+  for y=L.boardTop,h do line(t,y,'',colors.white,colors.black) end
+  local rowH=L.big and 3 or 1
+  for k,r in ipairs(M.rows(v)) do
+   local y=L.boardTop+(k-1)*rowH+(L.big and 1 or 0)
+   local tag=L.big and 10 or 5
+   for dy=0,(L.big and 1 or 0) do put(t,1,y+dy,string.rep(' ',tag),M.carText[r.car],M.carColors[r.car]) end
+   say(t,2,y,r.left,M.carText[r.car],M.carColors[r.car],tag-1,L.big)
+   local rw=#clean(r.right)*(L.big and 2 or 1)+1
+   say(t,tag+2,y,r.text,colors.white,colors.black,w-tag-rw-3,L.big)
+   say(t,w-rw,y,r.right,colors.yellow,colors.black,rw,L.big)
+  end
   term.redirect(previous)
+  return shot
  end
  return api
 end

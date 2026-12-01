@@ -42,6 +42,8 @@ jobs:
           python3 cc-arcade/tools/test_contracts.py --lua lua${{ matrix.lua }} --suite tests/test_mode.lua
       - name: Test touch buttons and game screens
         run: python3 cc-arcade/tools/test_contracts.py --lua lua${{ matrix.lua }} --suite tests/touch_buttons.lua
+      - name: Test four-car race
+        run: python3 cc-arcade/tools/test_contracts.py --lua lua${{ matrix.lua }} --suite tests/four_car_race.lua
       - name: Test Storage Vault
         working-directory: storage-vault
         run: lua${{ matrix.lua }} tests/run.lua

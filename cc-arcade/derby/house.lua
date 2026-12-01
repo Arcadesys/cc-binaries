@@ -26,7 +26,7 @@ function M.bet(s,q)
   if old.transaction==q.id and old.horse==q.horse and old.stake==q.stake then return {ok=true,ticket=old} end
   return {ok=false,error='One confirmed ticket per account per race'}
  end
- if q.horse~=1 and q.horse~=2 and q.horse~=3 then return {ok=false,error='Choose a horse'} end
+ if type(q.horse)~='number' or q.horse%1~=0 or q.horse<1 or q.horse>sim.count then return {ok=false,error='Choose a car'} end
  if q.stake~=5 and q.stake~=10 and q.stake~=20 then return {ok=false,error='Choose 5, 10 or 20 credits'} end
  local payout=race.payouts[q.horse][tostring(q.stake)]
  local round=race.id..':'..q.account
@@ -59,15 +59,37 @@ function M.tick(s,seed)
  r.elapsed=r.elapsed+1 -- tenths, advanced by the host only
  if r.phase=='OPEN' and r.elapsed>=600 then r.phase='LOCKED'; r.elapsed=0; r.sim=sim.new(r.seed)
  elseif r.phase=='LOCKED' and r.elapsed>=50 then r.phase='RUNNING'; r.elapsed=0
- elseif r.phase=='RUNNING' then sim.step(r.sim); if #r.sim.order==3 then settle(s,false) end
+ elseif r.phase=='RUNNING' then sim.step(r.sim); if #r.sim.order==sim.count then settle(s,false) end
  elseif (r.phase=='RESULT' or r.phase=='CANCELLED') and r.elapsed>=150 then M.nextRace(s,seed) end
+end
+-- Every car at the start line, each in its own lane.
+function M.zeros() local t={}; for i=1,sim.count do t[i]=0 end return t end
+function M.grid() local t={}; for i=1,sim.count do t[i]=i-1 end return t end
+-- After an update that changes the race (three horses to four cars): use the new odds
+-- from the next race on, and refund an unfinished race that used the old race or odds,
+-- since it can't be replayed or paid fairly. Returns true if it refunded a race.
+function M.retire(s,odds)
+ if odds and (not s.odds or s.odds.version~=odds.version) then s.odds=odds end
+ local race=s.race
+ if not race then return false end
+ local stale=(race.sim and race.sim.version~=sim.version) or (s.odds and race.oddsVersion~=s.odds.version)
+ if not stale then return false end
+ -- A finished race is already paid: go straight to the next one.
+ if race.phase=='RESULT' or race.phase=='CANCELLED' then M.nextRace(s,(race.seed or 0)+1); return true end
+ for account,t in pairs(race.tickets or {}) do
+  local r=ledger.apply(s,{op='refund',id=race.id..':result:'..account,round=t.round,account=account,owner='host'})
+  assert(r.ok,r.error); t.paid=r.paid
+ end
+ race.sim=nil; race.phase='CANCELLED'; race.elapsed=0
+ race.payouts=s.odds and s.odds.payouts or race.payouts; race.oddsVersion=s.odds and s.odds.version or race.oddsVersion
+ return true
 end
 function M.snapshot(s,account)
  local r=s.race
  if not r then return {ok=true,paused=s.paused} end
  local seconds=r.phase=='OPEN' and math.ceil((600-r.elapsed)/10) or r.phase=='LOCKED' and math.ceil((50-r.elapsed)/10) or 0
  return {ok=true,id=r.id,phase=r.phase,paused=s.paused or next(s.pending)~=nil,seconds=seconds,payouts=r.payouts,
-  positions=r.sim and sim.positions(r.sim) or {0,0,0},tick=r.sim and r.sim.tick or 0,
+  positions=r.sim and sim.positions(r.sim) or M.zeros(),lanes=r.sim and sim.lanesOf(r.sim) or M.grid(),tick=r.sim and r.sim.tick or 0,
   order=r.sim and r.sim.order or {},ticket=account and r.tickets[account] or nil,oddsVersion=r.oddsVersion}
 end
 return M

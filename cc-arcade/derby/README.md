@@ -1,26 +1,35 @@
-# Pine3D Derby and the diamond house
+# Pine Grand Prix and the diamond house
 
-A working prototype of a shared horse race, separate betting terminals, and a
-central diamond-backed arcade wallet. The existing `race.lua` / Horse Race
-launch path is retained. Live Minecraft installation and physical diamond
-transfers remain an acceptance gate; new hosts start paused.
+A shared four-car race on a fixed monitor wall, a touch betting kiosk beneath it,
+and a central diamond-backed arcade wallet. The `race.lua` launch path is kept.
+Live Minecraft installation and physical diamond transfers remain an acceptance
+gate; new hosts start paused.
 
 ## Imagine the room
 
 ![Diamond betting-house concept](docs/diamond-house-concept.png)
 
-The venue has a constantly running race on an overhead monitor wall and **three
-betting stations** beneath it. Each station can select any horse, showing its
-name, odds, portrait and racing personality. A side cashier exchanges diamonds
-and credits. The image is a visual concept: its portraits, fractional odds,
-extra signage and monitor graphics illustrate the room rather than the current
-ComputerCraft interface. Horse portraits are a future interface addition.
+The race wall is as big as it gets: an 8 × 6 wall of advanced monitors at text
+scale 0.5 (164 × 81 characters) that shows only the race. A touch betting kiosk
+sits below it, and a side cashier exchanges diamonds and credits. The image is a
+concept from the horse-race days; the room is the same.
 
-The prototype preserves **COPPER COMET** (steady), **LEDGER LIZARD** (closer), and
-**NEON PANIC** (chaotic). Its generated oval includes rails, starting gates,
-finish gantry, infield, grandstand and a scenery tote board. The live interface
-uses numbered saddlecloths, text labels and large controls. Camera choices are
-follow, fixed overview and finish line.
+Four cars race three laps of a four-lane oval:
+
+| # | Car | Style |
+| ---: | --- | --- |
+| 1 | RED BLAZE | Front-runner: quick away, fades late |
+| 2 | BLUE COMET | Closer: saves its pace for the last lap |
+| 3 | GREEN GHOST | Drafter: gains most from the slipstream |
+| 4 | GOLD STORM | Wildcard: surges and the odd spin |
+
+Cars jockey for position: they slipstream the car ahead, pull out to pass, get
+blocked when the lane beside them is taken, and drift back to the inside line.
+A camera director cuts between broadcast shots like a TV race: starting grid,
+helicopter, chase cam, corner cam, a battle cam that cuts in whenever there's a
+pass, and the finish line. The leaderboard along the bottom shows places, laps
+and gaps in big letters. Every car carries its number on the roof and on the
+leaderboard, so colour is never the only way to tell them apart.
 
 ## Try the exhibition
 
@@ -32,14 +41,14 @@ its complete `derby` subfolder. In ArcadeOS, open a terminal and change to
 race --demo
 ```
 
-Use **1 / 2 / 3** to choose follow / overview / finish, **C** to cycle cameras,
-and **Q** to exit. The camera preference is saved. The colour display must be at
-least 39 × 19 characters. The exhibition has no redeemable funds.
+Practice races run back to back with no money. **Q** exits. The colour display
+must be at least 39 × 19 characters; the big-letter leaderboard turns on from
+100 × 40.
 
 ## Set up a house
 
 Use house-owned advanced computers and colour monitors, a private wired modem
-network, disk drives at player stations and the cashier, and three separate
+network, disk drives at betting kiosks and the cashier, and three separate
 cashier inventories: intake, bank and output. Bearer cards identify accounts;
 they do not authenticate Minecraft players. This is scoped to a private friends'
 server, not a hostile public network.
@@ -50,7 +59,7 @@ Run setup on each computer from its installed arcade directory:
 | --- | --- | --- |
 | House host | `house setup host <wired-modem>` | `house host` |
 | Overhead display | `house setup display <wired-modem> <host-id>` | `house display` |
-| Each of three betting stations | `house setup station <wired-modem> <host-id>` | `house station` or `race` |
+| Betting kiosk (one or more) | `house setup station <wired-modem> <host-id>` | `house station` or `race` |
 | Cashier | `house setup cashier <wired-modem> <host-id>` | `house cashier` |
 
 Host setup asks for the intake, bank and output peripheral names and the allowed
@@ -115,7 +124,7 @@ the Box's steps to that range. Pine Slots keeps its 1 to 5 line bets.
 (`house test on 500` for more). Every casino and arcade game on the computer
 uses it. You don't need a host, cashier or floppy. Credits carry from game to
 game in `/casino-test.json`. They are not real and never reach the house bank.
-`house test off` goes back to real cards. The horse race keeps its own
+`house test off` goes back to real cards. The race keeps its own
 `race --demo`.
 
 ## Touch buttons
@@ -144,18 +153,27 @@ rendering and terminal width cannot change the result. The host persists the
 locked seed and accepted tickets. On restart it reconstructs the same simulation
 from the saved seed and tick.
 
-Each account can confirm one ticket per race for 5, 10 or 20 credits. The station
-shows the exact **total return including stake** before final confirmation.
+Each account can confirm one ticket per race for 5, 10 or 20 credits. The kiosk
+takes three taps: pick a car, pick a stake, then confirm on a screen that shows
+the exact **total return including stake**. Number keys work too (1 to 4 for a
+car, then the number on each button), and Backspace goes back. Pulling the card
+before confirming sends nothing.
+
 Calibration ran 100,000 seeds and targets a 10% house margin before whole-credit
 rounding. `odds.json` records the sample counts and version; `odds.lua` is the
-bundled runtime table. Observed wins were 38,045 / 26,209 / 35,746; mean winning
-finish time was 42.33 seconds. Final payouts include the stake:
+bundled runtime table. Observed wins were 26,854 / 29,766 / 21,251 / 22,129; the
+mean winning time was 43.7 seconds. Final payouts include the stake:
 
-| Horse | Stake 5 | Stake 10 | Stake 20 |
+| Car | Stake 5 | Stake 10 | Stake 20 |
 | --- | ---: | ---: | ---: |
-| COPPER COMET | 11 | 23 | 47 |
-| LEDGER LIZARD | 17 | 34 | 68 |
-| NEON PANIC | 12 | 25 | 50 |
+| 1 RED BLAZE | 16 | 33 | 67 |
+| 2 BLUE COMET | 15 | 30 | 60 |
+| 3 GREEN GHOST | 21 | 42 | 84 |
+| 4 GOLD STORM | 20 | 40 | 81 |
+
+Updating a host from the three-horse race: on restart, the host switches to the
+new odds, refunds every ticket on a race that hadn't finished, and shows it as
+cancelled. A finished race moves straight on to the next one.
 
 Wagers reserve enough house diamonds for their maximum return. Slots, Blackjack,
 RPS Rogue and Track use acknowledged reservations and settlements through the

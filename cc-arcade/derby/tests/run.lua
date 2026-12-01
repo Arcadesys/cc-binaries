@@ -19,8 +19,8 @@ for seed=1,150 do
  local a=sim.run(seed); local b=sim.new(seed)
  for _=1,173 do sim.step(b) end
  b=store.copy(b)
- while #b.order<3 do sim.step(b) end
- for i=1,3 do eq(a.horses[i].finish,b.horses[i].finish,'Restart deterministic'); eq(a.order[i],b.order[i],'Same finish order') end
+ while #b.order<sim.count do sim.step(b) end
+ for i=1,sim.count do eq(a.horses[i].finish,b.horses[i].finish,'Restart deterministic'); eq(a.order[i],b.order[i],'Same finish order') end
  check(a.horses[a.order[1]].finish<=a.horses[a.order[2]].finish,'Crossing time order')
 end
 local function fakeInventory(items)

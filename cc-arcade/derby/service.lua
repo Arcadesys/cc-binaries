@@ -13,9 +13,11 @@ function M.new(storage,config,wrap)
  local s=storage:get()
  assert(s.version==1 or s.version==2,'Unsupported saved ledger version; restore compatible runtime/state offline')
  -- Reconstruct exact floating-point state instead of trusting JSON-rounded positions.
- if s.race and s.race.sim then
+ -- An update that changes the race (three horses to four cars) refunds the race that
+ -- was in progress instead of refusing to start, and the new odds apply from then on.
+ local retired=house.retire(s,require('derby.odds'))
+ if s.race and s.race.sim and not retired then
   local sim=require('derby.sim')
-  assert(s.race.sim.version==sim.version,'Saved race requires its original simulation version')
   local restored=sim.new(s.race.seed)
   for _=1,s.race.sim.tick do sim.step(restored) end
   s.race.sim=restored
