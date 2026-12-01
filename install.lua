@@ -7,6 +7,7 @@
 -- After that the computer checks for updates every time it starts (at most a
 -- few seconds; it starts anyway when GitHub can't be reached), and `install`
 -- shows the menu again. Other commands:
+--   install               the admin menu (or, the first time, what to install)
 --   install update        update now
 --   install list          what can be installed
 --   install <role> [job]  for example: install casino cashier
@@ -26,6 +27,8 @@ local MAIN = RAW .. "/main"
 local STATE = "/.install.json"
 local HOME = "/cc/install.lua"
 local ARCADE = "/arcade"
+-- The files an update replaced, so the admin menu (or two quick crashes) can go back.
+local PREV = "/.install-prev"
 -- Old names still work.
 local OLD_IDS = { genie = "factory", fm = "factory", turtleos = "turtle", wallpapers = "wallpaper" }
 
@@ -99,10 +102,20 @@ local function menu(heading, choices, footer)
     end
 end
 
-local function ask(question)
+local function ask(question, mask)
     fg(colors.yellow); print(question); plain()
     write("> ")
-    return read()
+    return read(mask)
+end
+
+local function anyKey()
+    say("")
+    say("Press any key, or tap.", colors.lightGray)
+    while true do
+        local e, k = os.pullEvent()
+        if e == "char" or e == "mouse_click" or e == "monitor_touch" then return end
+        if e == "key" and (k == keys.enter or k == keys.numPadEnter) then return end
+    end
 end
 
 ---------------------------------------------------------------- files
@@ -199,7 +212,8 @@ end
 -- Download what changed, check it all, then write it. Returns the number of
 -- files written, or nil and why. Nothing on disk changes unless it all worked.
 -- show(text) reports progress; tries = attempts per file.
-local function apply(index, holder, state, src, show, tries)
+-- backup = keep the replaced files in PREV, so this update can be taken back.
+local function apply(index, holder, state, src, show, tries, backup)
     local files, order = {}, {}
     for _, p in ipairs(holder.packages) do
         for _, f in ipairs(index.packages[p] or {}) do
@@ -239,9 +253,29 @@ local function apply(index, holder, state, src, show, tries)
     if need > free then
         return nil, ("Not enough disk space: needs %dK more, %dK free."):format(math.ceil(need / 1024), math.floor(free / 1024))
     end
+    if backup and #got > 0 then
+        -- Keeping the old files costs the new files' full size. No room: no backup.
+        local full = 0
+        for _, g in ipairs(got) do full = full + #g[2] end
+        if fs.exists(PREV) then fs.delete(PREV) end
+        if full + 2048 <= fs.getFreeSpace("/") then
+            local prev = { version = state.version, files = state.files, start = state.start, aliases = state.aliases,
+                get = readText(ARCADE .. "/.get.json"), added = {} }
+            local function keep(dest)
+                fs.makeDir(fs.getDir(PREV .. dest))
+                fs.move(dest, PREV .. dest)
+            end
+            for _, g in ipairs(got) do
+                if fs.exists(g[1]) and not fs.isDir(g[1]) then keep(g[1]) else prev.added[#prev.added + 1] = g[1] end
+            end
+            for _, dest in ipairs(stale) do if fs.exists(dest) and not fs.isDir(dest) then keep(dest) end end
+            writeJSON(PREV .. "/state.json", prev)
+        end
+    end
     for _, dest in ipairs(stale) do if fs.exists(dest) and not fs.isDir(dest) then fs.delete(dest) end end
     for _, g in ipairs(got) do
         fs.makeDir(fs.getDir(g[1]))
+        if fs.exists(g[1]) then fs.delete(g[1]) end
         local h = fs.open(g[1], "wb")
         if not h then return nil, "Cannot write " .. g[1] end
         h.write(g[2]); h.close()
@@ -268,6 +302,38 @@ local function arcadeState(index, holder, src)
     })
 end
 
+local function walk(dir, out)
+    for _, name in ipairs(fs.list(dir)) do
+        local p = fs.combine(dir, name)
+        if fs.isDir(p) then walk(p, out) else out[#out + 1] = "/" .. p end
+    end
+    return out
+end
+
+local function canGoBack() return fs.exists(PREV .. "/state.json") end
+
+-- Put back the files the last update replaced. Returns the version now on disk.
+local function rollback(state)
+    local prev = readJSON(PREV .. "/state.json")
+    if not prev then return nil, "No earlier version is saved." end
+    for _, dest in ipairs(prev.added or {}) do if fs.exists(dest) then fs.delete(dest) end end
+    for _, p in ipairs(walk(PREV, {})) do
+        local dest = p:sub(#PREV + 1)
+        if dest ~= "/state.json" then
+            if fs.exists(dest) then fs.delete(dest) end
+            fs.makeDir(fs.getDir(dest))
+            fs.move(p, dest)
+        end
+    end
+    if prev.get then local f = fs.open(ARCADE .. "/.get.json", "w"); f.write(prev.get); f.close() end
+    state.skip = state.version
+    state.version, state.files = prev.version, prev.files
+    state.start, state.aliases = prev.start or state.start, prev.aliases
+    state.crashes = nil
+    fs.delete(PREV)
+    return prev.version
+end
+
 local function writeStartup()
     local old = readText("/startup.lua")
     if old and old:sub(1, #STARTUP_MARK) ~= STARTUP_MARK then
@@ -287,6 +353,21 @@ local function aliases(state)
     if not shell then return end
     shell.setAlias("install", HOME)
     for name, path in pairs(state.aliases or {}) do shell.setAlias(name, path) end
+end
+
+-- Runs the program; returns whether it ended without an error, and the error.
+local function run(...)
+    local last, pe = nil, _G.printError
+    _G.printError = function(...)
+        local parts = { ... }
+        for i = 1, select("#", ...) do parts[i] = tostring(parts[i]) end
+        last = table.concat(parts, " ")
+        return pe(...)
+    end
+    local ok, ran = pcall(shell.run, ...)
+    _G.printError = pe
+    if not ok then return false, tostring(ran) end
+    return ran, last
 end
 
 ---------------------------------------------------------------- casino house
@@ -324,28 +405,48 @@ local function houseSetup(role, saved)
         end
     end
     local old = shell.dir(); shell.setDir(ARCADE)
-    local ok, err = pcall(shell.run, "house", "setup", role, modem, host and tostring(host) or nil)
+    local ok, err = run("house", "setup", role, modem, host and tostring(host) or nil)
     shell.setDir(old)
-    if not ok then say(tostring(err), colors.red) return false end
+    if not ok then say("House setup stopped: " .. tostring(err), colors.red) return false end
     return true, host
+end
+
+---------------------------------------------------------------- admin PIN
+-- Keeps players out of the admin menu. It is not a lock on the computer:
+-- anyone can still hold Ctrl+T at boot.
+local function pinHash(pin) return adler32("cc-binaries pin:" .. tostring(pin)) end
+
+local function pinOK(state)
+    if not state or not state.pin then return true end
+    for _ = 1, 3 do
+        if pinHash(ask("ADMIN PIN?", "*")) == state.pin then return true end
+        say("Wrong PIN.", colors.red)
+    end
+    return false
+end
+
+local function askNewPin(prompt)
+    local pin = ask(prompt, "*")
+    if not pin or pin == "" then return nil end
+    if ask("Type it again:", "*") ~= pin then say("They don't match. No PIN set.", colors.yellow); return false end
+    return pinHash(pin)
 end
 
 ---------------------------------------------------------------- start
 local function start(state)
     local s = state.start
-    if not s then return end
+    if not s then return true end
     if s.arcade then
         local saved = readJSON(ARCADE .. "/.get.json") or {}
         local catalog = saved.catalog or {}
         local pick = saved.boot and catalog[saved.boot] and saved.boot or s.arcade
         local p = catalog[pick] or { entry = pick .. ".lua" }
         shell.setDir(ARCADE)
-        if saved.monitor and p.monitor ~= false then shell.run(p.entry, "--monitor", saved.monitor)
-        else shell.run(p.entry) end
-        return
+        if saved.monitor and p.monitor ~= false then return run(p.entry, "--monitor", saved.monitor) end
+        return run(p.entry)
     end
     shell.setDir(s.dir or "/")
-    shell.run(s.run, table.unpack(s.args or {}))
+    return run(s.run, table.unpack(s.args or {}))
 end
 
 ---------------------------------------------------------------- state
@@ -401,7 +502,8 @@ local function installRole(index, src, roleKey, jobKey, saved)
     title("INSTALLING " .. role.title .. (role.jobs and (": " .. holder.title) or ""), named(role.color))
     say("Version " .. index.version .. (src.custom and (" from " .. src.base) or ""), colors.lightGray)
     -- Files this installer put here before stay tracked, so a new role removes the old one's.
-    local state = { files = saved and saved.files or {}, auto = not saved or saved.auto ~= false, host = saved and saved.host }
+    local state = { files = saved and saved.files or {}, auto = not saved or saved.auto ~= false,
+        host = saved and saved.host, pin = saved and saved.pin }
     local _, y = term.getCursorPos()
     local function show(text) term.setCursorPos(1, y); term.clearLine(); term.write(text:sub(1, (term.getSize()))) end
     local n, err = apply(index, holder, state, src, show, 4)
@@ -412,14 +514,33 @@ local function installRole(index, src, roleKey, jobKey, saved)
         say("Nothing was changed. Try again in a minute.", colors.yellow)
         error("", 0)
     end
+    if fs.exists(PREV) then fs.delete(PREV) end -- a backup of another role's files is no use
     for _, p in ipairs(role.remove or {}) do if fs.exists(p) then fs.delete(p) end end
     if role.label and not os.getComputerLabel() then
         os.setComputerLabel((turtle and "Turtle " or "Computer ") .. os.getComputerID())
     end
     if holder.arcade then arcadeState(index, holder, src) end
+    local note
     if holder.house then
+        local was = readJSON("/house-config.json")
+        if was and was.role ~= holder.house then
+            -- A new casino job: join the house again in the new role, same bank.
+            if fs.exists("/house-config.json.old") then fs.delete("/house-config.json.old") end
+            fs.move("/house-config.json", "/house-config.json.old")
+            say("This computer was a house " .. tostring(was.role) .. ". Old settings: /house-config.json.old", colors.lightGray)
+            saved = saved or {}
+            saved.host = saved.host or was.host
+            if holder.house ~= "host" then
+                note = "On the house bank, list computer " .. os.getComputerID() .. " as a " .. holder.house .. "."
+            end
+        end
         local _, host = houseSetup(holder.house, saved)
         state.host = host or state.host
+    end
+    if role.offerPin and not state.pin and not (saved and saved.role_key == roleKey) then
+        say("")
+        local pin = askNewPin("ADMIN PIN? Keeps players out of the admin menu. Press Enter for none.")
+        if pin then state.pin = pin; say("PIN set.", colors.lime) end
     end
     state.role_key, state.job = roleKey, role.jobs and jobKey or nil
     state.title = role.title .. (role.jobs and (": " .. holder.title) or "")
@@ -430,6 +551,7 @@ local function installRole(index, src, roleKey, jobKey, saved)
     aliases(state)
     title("DONE: " .. state.title, colors.lime)
     say(holder.done or role.done or "Installed.")
+    if note then say(note, colors.yellow) end
     say("")
     say("It checks for updates each time it starts.", colors.yellow)
     say("To change it later, type: install", colors.yellow)
@@ -449,6 +571,7 @@ local function update(state, quick)
         v = v and v:match("^%s*(%x+)%s*$")
         if not v then return "Offline. Starting anyway." end
         if v == state.version then return "Up to date (version " .. v .. ")." end
+        if v == state.skip then return "Staying on version " .. tostring(state.version) .. " (" .. v .. " was taken back)." end
     end
     local src = source(state, quick)
     local index, err = getIndex(src, quick and 5 or 20)
@@ -458,14 +581,18 @@ local function update(state, quick)
     end
     if not index then return "Offline (" .. tostring(err) .. "). Starting anyway." end
     if index.version == state.version then return "Up to date (version " .. index.version .. ")." end
+    if index.version == state.skip then
+        return "Staying on version " .. tostring(state.version) .. " (" .. index.version .. " was taken back)."
+    end
     local holder = holderFor(index, state.role_key, state.job)
     if not holder then return "Update skipped: this role is no longer offered." end
     local _, y = term.getCursorPos()
     local function show(text) term.setCursorPos(1, y); term.clearLine(); term.write(text:sub(1, (term.getSize()))) end
-    local n, why = apply(index, holder, state, src, show, quick and 2 or 4)
+    local n, why = apply(index, holder, state, src, show, quick and 2 or 4, true)
     term.setCursorPos(1, y); term.clearLine()
     if not n then return "Update skipped: " .. why end
     state.start, state.aliases = holder.start, index.roles[state.role_key].aliases
+    state.skip, state.crashes = nil, nil
     if holder.arcade then arcadeState(index, holder, src) end
     saveState(state)
     return ("Updated %d file%s to version %s."):format(n, n == 1 and "" or "s", index.version)
@@ -474,6 +601,134 @@ end
 local function held(state)
     for _, p in ipairs(state.hold or {}) do if fs.exists(p) then return true end end
     return false
+end
+
+---------------------------------------------------------------- picking a role
+local function readIndex(saved)
+    title("CC-BINARIES INSTALLER", colors.yellow)
+    say("Reading the list of programs...")
+    local src = source(saved, false)
+    local index, err = getIndex(src, 20)
+    if not index and src.sha then
+        src = { base = MAIN, bust = true }
+        index, err = getIndex(src, 20)
+    end
+    if not index then error("Could not read the list of programs: " .. tostring(err), 0) end
+    return index, src
+end
+
+local function chooseRole(index)
+    local list = choices(index, false)
+    list[#list + 1] = { key = "more", title = "MORE", line = "Single programs and older tools", color = "lightGray" }
+    local key = menu("WHAT IS THIS COMPUTER FOR?", list)
+    if key == "more" then key = menu("MORE PROGRAMS", choices(index, true)) end
+    return key
+end
+
+-- Pick (or use the named) role and install it. Returns false if cancelled.
+local function pickAndInstall(saved, roleKey, jobKey)
+    local index, src = readIndex(saved)
+    roleKey = roleKey and (OLD_IDS[roleKey] or roleKey) or chooseRole(index)
+    if not roleKey then say("Cancelled."); return false end
+    if not index.roles[roleKey] then error("Unknown choice: " .. roleKey .. ". Type: install list", 0) end
+    installRole(index, src, roleKey, jobKey, saved)
+    return true
+end
+
+---------------------------------------------------------------- admin menu
+local function info(state)
+    title("ABOUT THIS COMPUTER", colors.lightBlue)
+    say("Is a:       " .. (state.title or state.role_key))
+    say("Version:    " .. tostring(state.version or "older installer"))
+    say("From:       " .. (state.base or "GitHub, main"))
+    say("Updates:    " .. (state.auto == false and "OFF" or "ON, at every start"))
+    say("Go back to: " .. (canGoBack() and tostring((readJSON(PREV .. "/state.json") or {}).version) or "nothing saved"))
+    say("Admin PIN:  " .. (state.pin and "set" or "none"))
+    say("Computer:   " .. os.getComputerID() .. (os.getComputerLabel() and (", " .. os.getComputerLabel()) or ""))
+    say(("Disk free:  %dK"):format(math.floor(fs.getFreeSpace("/") / 1024)))
+    anyKey()
+end
+
+-- Every file this installer put here, its startup.lua and its state. Settings stay.
+local function removeAll(state)
+    local sure = menu("REMOVE EVERYTHING?", {
+        { key = "no", title = "NO, KEEP IT", line = "Go back to the admin menu", color = "lime" },
+        { key = "yes", title = "YES, REMOVE IT", line = "Delete " .. (state.title or "it") .. " and the installer", color = "red" },
+    })
+    if sure ~= "yes" then return false end
+    for dest in pairs(state.files or {}) do if fs.exists(dest) then fs.delete(dest) end end
+    for _, d in ipairs({ ARCADE .. "/.get.json", PREV, STATE, HOME }) do if fs.exists(d) then fs.delete(d) end end
+    local startup = readText("/startup.lua")
+    if startup and startup:sub(1, #STARTUP_MARK) == STARTUP_MARK then fs.delete("/startup.lua") end
+    for _, d in ipairs({ "/cc", ARCADE, "/factory-manager", "/wallpapers", "/turtleos" }) do
+        if fs.isDir(d) and #walk(d, {}) == 0 then fs.delete(d) end
+    end
+    title("REMOVED", colors.lime)
+    say("Settings files (like /house-config.json) are kept.")
+    say("To install again:", colors.yellow)
+    say("wget run " .. MAIN .. "/install.lua")
+    return true
+end
+
+-- Returns "start" (go on and start the program), "done" (a new install already
+-- started it, or it was removed) or "quit".
+local function admin(state, fromBoot)
+    if not pinOK(state) then say("No admin menu without the PIN.", colors.red); return fromBoot and "start" or "quit" end
+    while true do
+        local list = {
+            { key = "update", title = "UPDATE NOW", line = "Get the newest version", color = "lightBlue" },
+            { key = "role", title = "CHANGE WHAT IT IS", line = "Now: " .. (state.title or state.role_key), color = "yellow" },
+        }
+        if state.role_key == "casino" then
+            list[#list + 1] = { key = "job", title = "CHANGE CASINO JOB", line = "Cabinet, race wall, kiosk, cashier, bank", color = "lime" }
+        end
+        list[#list + 1] = { key = "auto", title = state.auto == false and "UPDATES ARE OFF" or "UPDATES ARE ON",
+            line = state.auto == false and "Turn on: check at every start" or "Turn off: never check", color = "white" }
+        if canGoBack() then
+            list[#list + 1] = { key = "back", title = "GO BACK TO LAST VERSION",
+                line = "Version " .. tostring((readJSON(PREV .. "/state.json") or {}).version), color = "orange" }
+        end
+        list[#list + 1] = { key = "pin", title = state.pin and "CHANGE ADMIN PIN" or "SET ADMIN PIN",
+            line = "Keeps players out of this menu", color = "lightGray" }
+        list[#list + 1] = { key = "info", title = "INFO", line = "Version, disk space, computer ID", color = "lightGray" }
+        list[#list + 1] = { key = "remove", title = "REMOVE EVERYTHING", line = "Asks first", color = "red" }
+        local pick = menu("ADMIN: " .. (state.title or state.role_key), list,
+            fromBoot and "Tap a choice or type its number. Q starts it." or "Tap a choice or type its number. Q quits.")
+        if not pick then return fromBoot and "start" or "quit" end
+        if pick == "update" then
+            title("UPDATING " .. (state.title or state.role_key:upper()), colors.lightBlue)
+            local ok, report = pcall(update, state, false)
+            say(ok and report or ("Update skipped: " .. tostring(report)))
+            anyKey()
+        elseif pick == "role" or pick == "job" then
+            local ok, err = pcall(pickAndInstall, state, pick == "job" and "casino" or nil)
+            if ok and err ~= false then return "done" end
+            if not ok and err ~= "" then say(tostring(err), colors.red) end
+            anyKey()
+            state = loadState() or state
+        elseif pick == "auto" then
+            state.auto = state.auto == false
+            saveState(state)
+        elseif pick == "back" then
+            title("GOING BACK", colors.orange)
+            local v, err = rollback(state)
+            saveState(state)
+            say(v and ("Back on version " .. v .. ". Updates skip the version that was taken back.") or err)
+            anyKey()
+        elseif pick == "pin" then
+            clear()
+            local pin = askNewPin("NEW ADMIN PIN? Press Enter for no PIN.")
+            if pin ~= false then
+                state.pin = pin or nil
+                saveState(state)
+                say(pin and "PIN set." or "No PIN now.", colors.lime)
+                sleep(1)
+            end
+        elseif pick == "info" then info(state)
+        elseif pick == "remove" then
+            if removeAll(state) then return "done" end
+        end
+    end
 end
 
 ---------------------------------------------------------------- main
@@ -492,15 +747,48 @@ if command == "boot" then
         local ok, report = pcall(update, state, true)
         say(ok and report or ("Update skipped: " .. tostring(report)), colors.lightGray)
     end
-    sleep(1)
+    -- Two seconds to open the admin menu.
+    local _, h = term.getSize()
+    band(h, "Press A for the admin menu", colors.white)
+    local timer, wants = os.startTimer(2), false
+    while true do
+        local e, a = os.pullEvent()
+        if e == "timer" and a == timer then break end
+        if e == "char" and a:lower() == "a" then wants = true; break end
+    end
+    if wants then
+        os.cancelTimer(timer)
+        if admin(state, true) == "done" then return end
+        state = loadState()
+        if not state then return end
+    end
     clear()
-    start(state)
-    return
+    while true do
+        local began = os.clock()
+        local ok, err = start(state)
+        if ok then
+            if state.crashes then state.crashes = nil; saveState(state) end
+            return
+        end
+        -- Ctrl+T, or an error long after starting, is not the update's fault.
+        if err == "Terminated" or os.clock() - began > 60 then return end
+        state.crashes = (state.crashes or 0) + 1
+        saveState(state)
+        if state.crashes < 2 or not canGoBack() then return end
+        title("GOING BACK TO THE LAST VERSION", colors.orange)
+        say("The new version stopped with an error twice:")
+        say(tostring(err), colors.lightGray)
+        local v = rollback(state)
+        saveState(state)
+        say("Back on version " .. tostring(v) .. ". Starting it again.", colors.yellow)
+        sleep(3)
+        clear()
+    end
 end
 
 if command == "help" or command == "list" or command == "--help" then
     say("cc-binaries installer", colors.yellow)
-    say("  install            pick what this computer is for")
+    say("  install            admin menu (or pick what to install)")
     say("  install factory    factory dashboard and storage genie")
     say("  install turtle     TurtleOS jobs (on a turtle)")
     say("  install arcade     Pine games, free play")
@@ -520,9 +808,7 @@ if command == "update" then
     if not saved or not saved.role_key then error("Nothing to update yet. Type install and pick what this computer is for.", 0) end
     if not saved.version then
         -- Installed by the older installer: reinstall the same role and job, no questions.
-        local src = source(saved, false)
-        local index, err = getIndex(src, 20)
-        if not index then error("Could not read the file list: " .. tostring(err), 0) end
+        local index, src = readIndex(saved)
         installRole(index, src, saved.role_key, saved.job, saved)
         return
     end
@@ -538,24 +824,12 @@ if command == "arcade" and #words > 1 then
     return
 end
 
-title("CC-BINARIES INSTALLER", colors.yellow)
-say("Reading the list of programs...")
-local src = source(saved, false)
-local index, err = getIndex(src, 20)
-if not index and src.sha then
-    src = { base = MAIN, bust = true }
-    index, err = getIndex(src, 20)
+local installed = saved and saved.role_key and saved.version
+if installed and (not command or command == "admin") then
+    admin(saved, false)
+    return
 end
-if not index then error("Could not read the list of programs: " .. tostring(err), 0) end
-
-local roleKey = command and (OLD_IDS[command] or command)
-if not roleKey then
-    local list = choices(index, false)
-    list[#list + 1] = { key = "more", title = "MORE", line = "Single programs and older tools", color = "lightGray" }
-    roleKey = menu("WHAT IS THIS COMPUTER FOR?", list)
-    if roleKey == "more" then roleKey = menu("MORE PROGRAMS", choices(index, true)) end
-    if not roleKey then say("Cancelled."); return end
-end
-if not index.roles[roleKey] then error("Unknown choice: " .. roleKey .. ". Type: install list", 0) end
+if installed and not pinOK(saved) then error("Wrong PIN. Nothing was changed.", 0) end
 -- Reinstalling the same role keeps its job unless one is named.
-installRole(index, src, roleKey, words[2], saved)
+if command == "admin" then command = nil end
+pickAndInstall(saved, command, words[2])

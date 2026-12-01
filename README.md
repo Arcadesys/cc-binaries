@@ -31,7 +31,20 @@ wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/install.lu
 wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/install.lua disco
 ```
 
-**Updates at every start.** The installer keeps itself at `/cc/install.lua` and `startup.lua` runs it first. It checks one small file on GitHub (`install/version.txt`), waits at most 5 seconds, and downloads only the files that changed. Offline, it starts anyway. A turtle in the middle of a saved job is not updated. To update now, type `install update`; to change what the computer is, type `install` and pick again. Files of the old role are removed; settings files are kept.
+**Updates at every start.** The installer keeps itself at `/cc/install.lua` and `startup.lua` runs it first. It checks one small file on GitHub (`install/version.txt`), waits at most 5 seconds, and downloads only the files that changed. Offline, it starts anyway. A turtle in the middle of a saved job is not updated. Files of the old role are removed when you pick a new one; settings files are kept.
+
+**Admin menu.** Type `install`, or press **A** on the STARTING screen. It offers:
+
+- **UPDATE NOW**
+- **CHANGE WHAT IT IS** (another role)
+- **CHANGE CASINO JOB** (casino computers): joins the house again in the new job with the same house bank, and says which computer ID to list on the bank
+- **UPDATES ARE ON / OFF**
+- **GO BACK TO LAST VERSION**, after an update: puts the replaced files back, and later updates skip that version
+- **SET ADMIN PIN**: casino setup offers one too. It keeps players out of this menu; it is not a lock on the computer
+- **INFO**: version, source, disk space, computer ID
+- **REMOVE EVERYTHING** (asks first; settings files stay)
+
+**Crash safety.** If the program stops with an error twice in a row, each time within a minute of starting, right after an update, the computer goes back to the version before it and starts that. Ctrl+T doesn't count.
 
 **No half-updated files.** Every file's size and checksum is listed in [`install/index.json`](./install/index.json). The installer downloads everything first, checks every file, checks the disk space, and only then writes. A stale or cut-off file from GitHub's cache means "Nothing was changed", never a broken computer.
 
