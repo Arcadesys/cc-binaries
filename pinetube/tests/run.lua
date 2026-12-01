@@ -178,7 +178,7 @@ do
  write=function() end; print=function() end
  peripheral={getNames=function() return {} end}
  sleep=function() end
- local answers={' 10.0.0.5:8460/ ','','never gonna give you up'}
+ local answers={'','never gonna give you up'}
  _G.read=function()
   local a=table.remove(answers,1)
   if a==nil then error('Terminated',0) end
@@ -189,9 +189,50 @@ do
  tube.launch=function(o) launched[#launched+1]=o.query; return true end
  local ok,err=pcall(tube.theater,{},nil,nil)
  eq(err,'Terminated','Theater mode runs until Ctrl+T')
- eq(store['pinetube.server'],'http://10.0.0.5:8460','Theater asks for the converter and tidies the address')
+ eq(store['pinetube.server'],nil,'Theater asks for no converter address')
+ eq(tube.server(),tube.DEFAULT,'With no address set, the house Pi is used')
+ store['pinetube.server']='http://10.0.0.5:8460'
+ eq(tube.server(),'http://10.0.0.5:8460','Your own converter wins when it is set')
+ store['pinetube.server']='default'
+ eq(tube.server(),tube.DEFAULT,'"default" means the house Pi')
+ store['pinetube.server']=nil
  eq(#launched,1,'An empty line plays nothing')
  eq(launched[1],'never gonna give you up','Plays what was typed')
+ -- With a converter that keeps an approved list: pick by number, or ask for more.
+ local pages={['/library']='https://youtu.be/AAA\tFirst approved\nhttps://youtu.be/BBB\tNewest approved\n'}
+ local asked={}
+ _G.http={get=function(url)
+  local path=url:gsub('^https?://[^/]+','')
+  if path:find('^/request') then
+   asked[#asked+1]=path
+   if path:find('cat',1,true) then return {readAll=function() return 'requested\tCat plays piano' end,close=function() end} end
+   if path:find('BBB',1,true) then return {readAll=function() return 'approved\tNewest approved' end,close=function() end} end
+   return {readAll=function() return 'error\tcould not find that video' end,close=function() end}
+  end
+  local body=pages[path]
+  if not body then return nil,'Not Found' end
+  return {readAll=function() return body end,close=function() end}
+ end}
+ local lines={}
+ print=function(s) lines[#lines+1]=tostring(s) end
+ launched={}
+ tube.launch=function(o) launched[#launched+1]=o.query; return true end
+ answers={'1','cat video','','https://youtu.be/BBB','dog','',''}
+ eq(select(2,pcall(tube.theater,{},nil,nil)),'Terminated','Library theater runs until Ctrl+T')
+ eq(launched[1],'https://youtu.be/BBB','1 plays the newest approved video')
+ eq(asked[1],'/request?q=cat%20video','Words that are not a number become a request')
+ local said=table.concat(lines,'|')
+ check(said:find('Asked for: Cat plays piano',1,true),'Says what it asked for: '..said)
+ check(said:find('Newest approved',1,true) and said:find('First approved',1,true),'Lists the approved videos')
+ eq(launched[2],'https://youtu.be/BBB','Asking for an approved video plays it')
+ check(said:find('could not find that video',1,true),'Says why a request failed')
+ eq(#launched,2,'Requests that are not approved do not play')
+ pages['/library']=''
+ lines={}; answers={''}
+ pcall(tube.theater,{},nil,nil)
+ check(table.concat(lines,'|'):find('Nothing approved yet',1,true),'An empty library says so')
+ _G.http=nil
+ print=function() end
  store['pinetube.autoplay']='lofi beats'
  local loops=0
  tube.launch=function(o)

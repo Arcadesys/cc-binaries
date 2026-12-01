@@ -3,9 +3,11 @@
 -- 3D set: a cinema, a drive-in, a landscape, a spinning TV.
 --
 -- It needs the Pine Tube converter (server/pinetube_server.py) running on a computer
--- with ffmpeg and yt-dlp, which the Minecraft server can reach. See README.md.
+-- with ffmpeg and yt-dlp, like the house Raspberry Pi (server/setup-pi.sh). It uses
+-- the Pi unless told otherwise. See README.md.
 --
---   tube server http://192.168.1.20:8460   remember where the converter is
+--   tube server http://192.168.1.20:8460   use another converter
+--   tube server default                    back to the house Pi
 --   tube never gonna give you up           search YouTube and play the first hit
 --   tube https://youtu.be/XXXXXXXXXXX      play a link
 --   tube --view landscape LINK             start on one view (theater, drivein,
@@ -34,6 +36,14 @@ M.ahead=6          -- seconds of picture to keep fetched ahead
 M.nameTime=3       -- seconds a view's name shows when it changes
 M.titleTime=5      -- seconds the video's title shows at the start
 M.audioChunk=6000  -- DFPWM bytes per request: one second at 48 kHz
+M.DEFAULT='http://house.local:8460'  -- the RetroMachine Pi (server/setup-pi.sh)
+
+-- The converter to use: the pinetube.server setting, or the house Pi.
+function M.server()
+ local s=settings.get('pinetube.server')
+ if s==nil or s=='' or s=='default' then return M.DEFAULT end
+ return s
+end
 
 ---------------------------------------------------------------- text
 local function bigtext() return require('bigtext') end
@@ -178,6 +188,28 @@ local function getText(url)
  if not r then return nil,err end
  local body=r.readAll(); r.close()
  return body
+end
+
+-- The converter's approved videos: a list of {url=,title=}, newest first. nil if
+-- the converter has no library (an older one, or started with --open).
+function M.library(server)
+ local ok,body=pcall(getText,server..'/library')
+ if not ok or not body then return nil end
+ local list={}
+ for line in body:gmatch('[^\n]+') do
+  local url,title=line:match('^([^\t]+)\t(.*)$')
+  if url then table.insert(list,1,{url=url,title=title}) end
+ end
+ return list
+end
+
+-- Ask the converter's owner for a video. Returns 'approved', 'requested' or 'error',
+-- and the title (or why not).
+function M.request(server,q)
+ local ok,body=pcall(getText,server..'/request?q='..urlencode(q))
+ if not ok or not body then return 'error','Cannot reach the converter at '..server end
+ local status,rest=body:match('^(%a+)\t(.*)$')
+ return status or 'error',rest or body
 end
 
 ---------------------------------------------------------------- player
@@ -351,8 +383,7 @@ end
 
 -- Play opts.query on the monitor. Returns true if it played, false if not.
 function M.launch(opts,monitorName,scale)
- opts.server=opts.server or settings.get('pinetube.server')
- if not opts.server then printError('Tell Pine Tube where the converter is first:'); print('  tube server http://ADDRESS:8460'); return false end
+ opts.server=opts.server or M.server()
  local mon=M.findMonitor(monitorName,scale or .5)
  if not mon then printError('Pine Tube needs an Advanced Monitor.'); return false end
  opts.target=mon
@@ -387,26 +418,52 @@ function M.theater(opts,monitorName,scale)
   end
   term.setTextColor(colors.yellow); print('PINE TUBE THEATER'); term.setTextColor(colors.white)
   print('')
-  if not settings.get('pinetube.server') then
-   term.setTextColor(colors.orange); print('No converter address yet.'); term.setTextColor(colors.white)
-   print('Type it below, like http://192.168.1.20:8460')
+  local server=opts.server or M.server()
+  local list=M.library(server)
+  local function play(q)
+   local o={}
+   for k,v in pairs(opts) do o[k]=v end
+   o.query=q
+   if not M.launch(o,monitorName,scale) then print('Press Enter to go on.'); read() end
+  end
+  if list then
+   -- Approved videos only: pick one by number, or ask the owner for a new one.
+   print('What should we watch?')
+   local th=19
+   if term.getSize then local _,h=term.getSize(); th=h or th end
+   local rows=math.max(1,th-8)
+   if #list==0 then term.setTextColor(colors.lightGray); print('Nothing approved yet.') end
+   for i=1,math.min(#list,rows) do
+    term.setTextColor(colors.white); write(('%2d '):format(i))
+    term.setTextColor(colors.lightGray); print(list[i].title)
+   end
+   term.setTextColor(colors.yellow)
+   print('Type a number to watch.')
+   print('Or paste a YouTube link to ask for it.')
+   term.setTextColor(colors.white)
    write('> ')
-   local a=(read() or ''):gsub('^%s+',''):gsub('%s+$','')
-   if a~='' then
-    if not a:find('://',1,true) then a='http://'..a end
-    settings.set('pinetube.server',(a:gsub('/+$',''))); settings.save()
+   local q=(read() or ''):gsub('^%s+',''):gsub('%s+$','')
+   local n=tonumber(q)
+   if n and list[n] then play(list[n].url)
+   elseif q~='' then
+    local status,title=M.request(server,q)
+    if status=='approved' then play(q)
+    elseif status=='requested' then
+     term.setTextColor(colors.lime); print('Asked for: '..title)
+     term.setTextColor(colors.white); print('It shows up here once it is approved.')
+     print('Press Enter to go on.'); read()
+    else
+     term.setTextColor(colors.orange); print(title)
+     term.setTextColor(colors.white); print('Press Enter to go on.'); read()
+    end
    end
   else
+   -- A converter with no approval list plays anything.
    print('What should we watch?')
    term.setTextColor(colors.lightGray); print('A YouTube link or search words, then Enter.'); print('Ctrl+T leaves.'); term.setTextColor(colors.white)
    write('> ')
    local q=(read() or ''):gsub('^%s+',''):gsub('%s+$','')
-   if q~='' then
-    local o={}
-    for k,v in pairs(opts) do o[k]=v end
-    o.query=q
-    if not M.launch(o,monitorName,scale) then print('Press Enter to go on.'); read() end
-   end
+   if q~='' then play(q) end
   end
  end
 end
@@ -431,14 +488,21 @@ local function main(args)
   i=i+1
  end
  if words[1]=='server' then
-  if not words[2] then print('Converter: '..tostring(settings.get('pinetube.server'))); return end
-  settings.set('pinetube.server',words[2]); settings.save()
-  print('Pine Tube will use the converter at '..words[2]); return
+  if not words[2] then print('Converter: '..M.server()); return end
+  if words[2]=='default' then
+   settings.unset('pinetube.server'); settings.save()
+   print('Pine Tube will use the house Pi: '..M.DEFAULT); return
+  end
+  local a=words[2]
+  if not a:find('://',1,true) then a='http://'..a end
+  a=a:gsub('/+$','')
+  settings.set('pinetube.server',a); settings.save()
+  print('Pine Tube will use the converter at '..a); return
  end
  if words[1]=='views' or words[1]=='list' or #words==0 then
   for n,v in ipairs(views.list) do print(n..'. '..v.id..'  '..v.name) end
   print('Usage: tube <YouTube link or search words> [--view NAME] [--loop]')
-  print('First time: tube server http://ADDRESS:8460')
+  print('Converter: '..M.server())
   return
  end
  if words[1]=='autoplay' then

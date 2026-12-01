@@ -30,34 +30,58 @@ A ComputerCraft computer can't decode video, so two parts work together:
 13 of the monitor's 16 colours go to the picture, changing every frame. The other 3
 (black, gray and lightGray) belong to the 3D set, so seats and neon stay steady.
 
-## Setting up the converter
+## The converter on the RetroMachine Pi (the default)
 
-On any computer the Minecraft server can reach (the server machine itself is easiest):
+Pine Tube uses the converter at **`http://house.local:8460`** unless told otherwise:
+the RetroMachine Pi. To set it up (or update it), run this **on the Pi**:
+
+```
+curl -fsSL https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/pinetube/server/setup-pi.sh | bash
+```
+
+It installs ffmpeg if needed, puts the converter and its own yt-dlp in `~/pinetube`,
+and adds a `pinetube` service that starts on boot. The service runs at low priority
+so games stay smooth, updates yt-dlp each time it starts, and restarts once a week.
+At the end it prints two lines:
+
+```
+  CONVERTER ADDRESS:  http://house.local:8460
+  APPROVE REQUESTS:   http://house.local:8460/admin?key=...
+```
+
+**Bookmark the approval page.** Players can't play just anything: they ask for a video
+in Minecraft, it shows up on that page, and only the ones you **APPROVE** play.
+**TURN DOWN** drops a request; **REMOVE** takes an approved video away. Approving
+starts converting it, so it plays at once later. The key is in
+`~/pinetube/cache/admin-key.txt` if you lose the link.
+
+**CC:Tweaked blocks home-network addresses by default.** Allow the Pi in the world's
+`serverconfig/computercraft-server.toml`, above the `$private` deny rule, then restart
+the Minecraft server (the setup prints the Pi's IP for this):
+
+```
+[[http.rules]]
+    host = "192.168.86.36"   # the Pi's address
+    action = "allow"
+```
+
+The Minecraft server also has to be able to find `house.local`. If it can't (a
+hosted server, or a machine without mDNS), point the computers at the Pi's IP or a
+public address instead: `tube server http://ADDRESS:8460`.
+
+### Another converter, or no approval
+
+`server/pinetube_server.py` runs on any computer with Python 3, ffmpeg and yt-dlp:
 
 ```
 pip install yt-dlp          # and ffmpeg: brew install ffmpeg (Mac), apt install ffmpeg (Linux)
 python3 pinetube_server.py  # listens on port 8460
 ```
 
-When it starts it prints the line to copy:
-
-```
-  CONVERTER ADDRESS:  http://192.168.1.20:8460
-```
-
-`--port` changes the port. `--media FOLDER` lets computers also play your own video
-files from that folder by name (`tube myclip.mp4`). Leave it running while people watch.
-
-**CC:Tweaked blocks local addresses by default.** If the converter is on the same
-machine or home network as the Minecraft server, allow it in
-`config/computercraft-server.toml` (in the world's `serverconfig` folder), above the
-`$private` deny rule, then restart the server:
-
-```
-[[http.rules]]
-    host = "192.168.1.20"   # the converter's address (or 127.0.0.1)
-    action = "allow"
-```
+`--port` changes the port. `--name house.local` sets the address it prints.
+`--media FOLDER` lets computers also play your own video files from that folder by
+name (`tube myclip.mp4`); those need no approval. `--open` turns approval off: every
+link or search plays, like before.
 
 ## Installing the player: the THEATER role
 
@@ -68,18 +92,21 @@ pick **6 THEATER**, or name it:
 wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/install.lua theater
 ```
 
-(`install tube` works too.) It asks for the **converter address**: paste the one the
-converter printed. Typing just `192.168.1.20:8460` is fine; it adds `http://`. It then
-knocks on the converter and says **Found it.** or **Couldn't reach it** (the address
-is saved either way, so you can start the converter later). Enter skips the question.
+(`install tube` works too.) It asks for a **converter address**: press **Enter** to use
+the RetroMachine Pi. To use another converter, type its address. Typing just
+`192.168.1.20:8460` is fine; it adds `http://`. It then knocks on the converter and
+says **Found it.** or **Couldn't reach it** (the address is saved either way).
 
-After that the computer starts in **theater mode** every time it boots: it asks
-"What should we watch?" on the computer, plays it on the biggest colour monitor, and
-asks again when the video ends or you press Q. Updates come in at each boot like every
-other role.
+After that the computer starts in **theater mode** every time it boots. It lists the
+approved videos, newest first: **type a number** to watch one on the biggest colour
+monitor. **Paste a YouTube link** (or search words) to ask for a new one; it says
+"Asked for: TITLE" and the video shows up in the list once you approve it. When the
+video ends or you press Q, it shows the list again. Updates come in at each boot like
+every other role.
 
 **To change the converter address later:** type `install`, then pick
-**SET CONVERTER ADDRESS** in the admin menu. Or type `tube server http://ADDRESS:8460`.
+**SET CONVERTER ADDRESS** in the admin menu (type `default` there to go back to the
+Pi). Or type `tube server http://ADDRESS:8460`, and `tube server default` to go back.
 
 **For a back wall that plays one video forever:** `tube autoplay LINK` (or search
 words) and reboot. Theater mode then loops that video instead of asking.
@@ -87,8 +114,9 @@ words) and reboot. Theater mode then loops that video instead of asking.
 
 ## Using it
 
-- `tube never gonna give you up` searches YouTube and plays the first hit.
-- `tube https://youtu.be/...` plays a link.
+- `tube https://youtu.be/...` plays a link, once it is approved. Not approved yet? It
+  asks for it and says so.
+- `tube never gonna give you up` does the same with the first search hit.
 - **Tap the monitor** for the next view. On the computer: **Right** or **Space** next,
   **Left** back, **1** to **5** pick a view, **Q** stop.
 - `--view landscape` starts on one view. `--every 30` changes view every 30 seconds.
@@ -105,6 +133,7 @@ playing one again starts at once.
 ```
 python3 tests/make_fixture.py /tmp/pt      # makes 3 clips with ffmpeg and converts them
 lua5.4 tests/run.lua /tmp/pt [SHOTS_DIR]
+python3 tests/test_approval.py             # requests, the approval page, the library
 python3 ../cc-arcade/tools/screens/png.py SHOTS_DIR
 ```
 

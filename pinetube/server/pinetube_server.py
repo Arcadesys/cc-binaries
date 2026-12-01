@@ -36,14 +36,28 @@ One frame is FRAME_PALETTE (13) colours x 3 bytes (R, G, B), then w*h colour num
 (0..12) packed two to a byte, high half first, rows top to bottom. So a 32 x 18 frame
 is 39 + 288 = 327 bytes; 10 frames a second is about 3 KB/s, and sound is 6 KB/s.
 
+Approval (on unless --open)
+---------------------------
+Players can't play just anything: they ask, and the owner approves.
+/request?q=..                 ask for a video (link or search words). Text answer, one
+                              line: "approved<TAB>title" or "requested<TAB>title" or
+                              "error<TAB>why"
+/library                      approved videos, one per line: "link<TAB>title"
+/load?q=..                    only plays approved videos (and --media files); anything
+                              else is filed as a request and refused with a message
+/admin?key=..                 the owner's page: approve or turn down requests, remove
+                              videos. The key is printed at start (cache/admin-key.txt)
+
 Network note: CC:Tweaked refuses private addresses (127.0.0.1, 192.168.x.x ...) until
 you allow them in computercraft-server.toml. See ../README.md.
 """
 import argparse
 import hashlib
+import html
 import json
 import os
 import re
+import secrets
 import shutil
 import socket
 import subprocess
@@ -51,7 +65,7 @@ import sys
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, quote, urlparse
 
 FRAME_PALETTE = 13           # colours per frame given to the picture
 MAX_W, MAX_H = 96, 54        # biggest picture we will make
@@ -59,6 +73,16 @@ MAX_FPS = 20
 MAX_SECONDS = 60 * 30        # refuse to convert more than 30 minutes
 AUDIO_RATE = 48000
 KEEP_JOBS = 12               # finished conversions kept on disk
+MAX_PENDING = 50             # requests waiting for the owner
+
+
+def yt_dlp_cmd():
+    """yt-dlp, with Node as its JavaScript runtime when deno isn't installed
+    (the RetroMachine Pi has Node)."""
+    cmd = ['yt-dlp', '--no-playlist', '--no-warnings']
+    if not shutil.which('deno') and shutil.which('node'):
+        cmd += ['--js-runtimes', 'node']
+    return cmd
 
 
 def frame_bytes(w, h):
@@ -143,7 +167,7 @@ class Job:
             raise RuntimeError('yt-dlp is not installed on the server')
         target = q if is_link(q) else 'ytsearch1:' + q
         # Smallest stream that has both picture and sound; we shrink it a lot anyway.
-        cmd = ['yt-dlp', '--no-playlist', '--no-warnings', '-f', 'worst[vcodec!=none][acodec!=none]/worst',
+        cmd = yt_dlp_cmd() + ['-f', 'worst[vcodec!=none][acodec!=none]/worst',
                '--print', 'title', '--print', 'duration', '--print', 'url', '--', target]
         out = subprocess.run(cmd, capture_output=True, text=True, timeout=90)
         lines = [x for x in out.stdout.splitlines() if x.strip()]
@@ -199,12 +223,108 @@ class Job:
             return f.read(length)
 
 
+def look_up(q):
+    """Ask yt-dlp what a link or search is, without converting it.
+    Returns {key, title, url, duration}."""
+    if not shutil.which('yt-dlp'):
+        raise RuntimeError('yt-dlp is not installed on the server')
+    target = q if is_link(q) else 'ytsearch1:' + q
+    cmd = yt_dlp_cmd() + ['--skip-download', '--print', 'id', '--print', 'title', '--print', 'duration',
+                          '--print', 'webpage_url', '--', target]
+    out = subprocess.run(cmd, capture_output=True, text=True, timeout=60)
+    lines = [x for x in out.stdout.splitlines() if x.strip()]
+    if out.returncode != 0 or len(lines) < 4:
+        raise RuntimeError('could not find that video: ' + (out.stderr.strip().splitlines() or ['?'])[-1][:120])
+    try:
+        duration = float(lines[2])
+    except ValueError:
+        duration = 0
+    return {'key': lines[0], 'title': lines[1], 'duration': duration, 'url': lines[3]}
+
+
+class Library:
+    """Requested and approved videos, kept in library.json in the cache folder."""
+
+    def __init__(self, root):
+        self.path = os.path.join(root, 'library.json')
+        self.lock = threading.Lock()
+        self.pending, self.approved = [], []
+        if os.path.exists(self.path):
+            with open(self.path) as f:
+                d = json.load(f)
+            self.pending, self.approved = d.get('pending', []), d.get('approved', [])
+
+    def save(self):
+        tmp = self.path + '.tmp'
+        with open(tmp, 'w') as f:
+            json.dump({'pending': self.pending, 'approved': self.approved}, f, indent=1)
+        os.replace(tmp, self.path)
+
+    def find(self, q):
+        """The approved video a /load or /request means: its link, id or exact title."""
+        q = q.strip()
+        for v in self.approved:
+            if q in (v['url'], v['key']) or q.lower() == v['title'].lower():
+                return v
+        return None
+
+    def ask(self, video):
+        """File a request. Returns 'approved' or 'requested'."""
+        with self.lock:
+            if any(v['key'] == video['key'] for v in self.approved):
+                return 'approved'
+            if not any(v['key'] == video['key'] for v in self.pending):
+                if len(self.pending) >= MAX_PENDING:
+                    raise RuntimeError('too many requests waiting; ask again later')
+                self.pending.append(dict(video, asked=time.strftime('%Y-%m-%d %H:%M')))
+                self.save()
+            return 'requested'
+
+    def decide(self, key, what):
+        with self.lock:
+            hit = [v for v in self.pending if v['key'] == key]
+            self.pending = [v for v in self.pending if v['key'] != key]
+            if what == 'approve':
+                for v in hit:
+                    if not any(a['key'] == key for a in self.approved):
+                        self.approved.append({k: v[k] for k in ('key', 'title', 'url', 'duration')})
+            elif what == 'remove':
+                self.approved = [v for v in self.approved if v['key'] != key]
+            self.save()
+            return hit[0] if hit else None
+
+
 class Server:
-    def __init__(self, root, media):
+    def __init__(self, root, media, open_mode=False):
         self.root, self.media = root, media
+        self.open = open_mode
         self.jobs = {}
         self.lock = threading.Lock()
         os.makedirs(root, exist_ok=True)
+        self.library = Library(root)
+        key_path = os.path.join(root, 'admin-key.txt')
+        if not os.path.exists(key_path):
+            with open(key_path, 'w') as f:
+                f.write(secrets.token_urlsafe(9))
+        with open(key_path) as f:
+            self.admin_key = f.read().strip()
+
+    def is_media(self, q):
+        local = self.media and os.path.join(self.media, os.path.basename(q.strip()))
+        return bool(local and os.path.isfile(local))
+
+    def allowed(self, q):
+        """What /load may convert for q: the approved link, or q itself in open mode or
+        for a --media file. Otherwise files a request and raises with a message."""
+        if self.open or self.is_media(q):
+            return q
+        hit = self.library.find(q)
+        if hit:
+            return hit['url']
+        video = look_up(q)
+        if self.library.ask(video) == 'approved':
+            return video['url']
+        raise RuntimeError('Not approved yet. Asked the owner for "%s".' % video['title'][:60])
 
     def load(self, q, w, h, fps):
         w = max(4, min(MAX_W, w)); h = max(4, min(MAX_H, h)); fps = max(1, min(MAX_FPS, fps))
@@ -245,6 +365,34 @@ def make_handler(server):
         def json(self, obj, code=200):
             self.send(code, json.dumps(obj).encode(), 'application/json')
 
+        def text(self, s):
+            self.send(200, s.encode(), 'text/plain; charset=utf-8')
+
+        def do_POST(self):
+            """The admin page's buttons: key, do (approve, reject, remove), video."""
+            if urlparse(self.path).path != '/admin':
+                return self.json({'error': 'not found'}, 404)
+            size = min(int(self.headers.get('Content-Length') or 0), 4096)
+            form = {k: v[0] for k, v in parse_qs(self.rfile.read(size).decode(errors='replace')).items()}
+            key = form.get('key', '')
+            if not secrets.compare_digest(key, server.admin_key):
+                return self.send(403, b'Wrong key.', 'text/plain')
+            what, vid = form.get('do', ''), form.get('video', '')
+            note = ''
+            if what in ('approve', 'reject', 'remove'):
+                hit = server.library.decide(vid, what)
+                if what == 'approve' and hit:
+                    server.load(hit['url'], 32, 18, 10)      # convert now so it starts fast
+                    note = 'Approved: ' + hit['title']
+                elif what == 'reject' and hit:
+                    note = 'Turned down: ' + hit['title']
+                elif what == 'remove':
+                    note = 'Removed.'
+            self.send_response(303)
+            self.send_header('Location', '/admin?key=%s&note=%s' % (quote(key), quote(note)))
+            self.send_header('Content-Length', '0')
+            self.end_headers()
+
         def log_message(self, fmt, *args):
             sys.stderr.write('[pinetube] ' + (fmt % args) + '\n')
 
@@ -261,10 +409,34 @@ def make_handler(server):
                 q = qs.get('q', '').strip()
                 if not q:
                     return self.json({'error': 'say what to play: /load?q=LINK or search words'}, 400)
+                try:
+                    q = server.allowed(q)
+                except Exception as e:
+                    return self.json({'status': 'error', 'error': str(e), 'done': True})
                 return self.json(server.load(q, num('w', 32), num('h', 18), num('fps', 10)).info())
+            if url.path == '/request':
+                q = qs.get('q', '').strip()
+                try:
+                    if not q:
+                        raise RuntimeError('say what to ask for: a YouTube link or search words')
+                    if server.open:
+                        return self.text('approved\t' + q)
+                    hit = server.library.find(q)
+                    video = hit or look_up(q)
+                    return self.text(server.library.ask(video) + '\t' + video['title'])
+                except Exception as e:
+                    return self.text('error\t' + str(e).replace('\n', ' '))
+            if url.path == '/library':
+                return self.text(''.join('%s\t%s\n' % (v['url'], v['title'].replace('\t', ' '))
+                                         for v in server.library.approved))
+            if url.path == '/admin':
+                if not secrets.compare_digest(qs.get('key', ''), server.admin_key):
+                    return self.send(403, b'Wrong or missing key. It is in the converter cache folder: admin-key.txt',
+                                     'text/plain; charset=utf-8')
+                return self.send(200, admin_page(server, qs.get('note', '')).encode(), 'text/html; charset=utf-8')
             job = server.find(qs.get('id', ''))
             if url.path == '/' or url.path == '/health':
-                return self.json({'pinetube': 1, 'yt_dlp': bool(shutil.which('yt-dlp'))})
+                return self.json({'pinetube': 1, 'yt_dlp': bool(shutil.which('yt-dlp')), 'approval': not server.open})
             if job is None:
                 return self.json({'error': 'unknown id'}, 404)
             if url.path == '/info':
@@ -279,6 +451,47 @@ def make_handler(server):
                                  'application/octet-stream')
             return self.json({'error': 'not found'}, 404)
     return Handler
+
+
+ADMIN_STYLE = """
+body{background:#000;color:#fff;font:28px/1.4 system-ui,sans-serif;margin:0;padding:24px;max-width:900px}
+h1{font-size:44px;margin:0 0 8px;color:#ffe940} h2{font-size:34px;margin:32px 0 8px;color:#ffe940}
+.note{background:#ffe940;color:#000;padding:12px 16px;font-weight:700;border-radius:8px}
+.card{border:3px solid #fff;border-radius:12px;padding:16px;margin:12px 0}
+.title{font-size:32px;font-weight:700} .meta{color:#ddd;font-size:24px}
+a{color:#7fd8ff} form{display:inline}
+button{font:700 30px system-ui,sans-serif;padding:14px 28px;margin:12px 12px 0 0;border-radius:10px;border:3px solid #fff;cursor:pointer}
+.yes{background:#0a0;color:#fff} .no{background:#fff;color:#000}
+"""
+
+
+def admin_page(server, note):
+    lib, key = server.library, html.escape(server.admin_key)
+
+    def minutes(v):
+        d = int(v.get('duration') or 0)
+        return '%d:%02d' % (d // 60, d % 60)
+
+    def card(v, buttons):
+        title, url = html.escape(v['title']), html.escape(v['url'])
+        btns = ''.join('<form method="post" action="/admin"><input type="hidden" name="key" value="%s">'
+                       '<input type="hidden" name="do" value="%s"><input type="hidden" name="video" value="%s">'
+                       '<button class="%s">%s</button></form>' % (key, do, html.escape(v['key']), cls, label)
+                       for do, label, cls in buttons)
+        when = (' &middot; asked ' + html.escape(v['asked'])) if v.get('asked') else ''
+        return ('<div class="card"><div class="title">%s</div><div class="meta">%s%s &middot; '
+                '<a href="%s" target="_blank" rel="noopener">watch on YouTube</a></div>%s</div>'
+                % (title, minutes(v), when, url, btns))
+    parts = ['<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width">',
+             '<title>Pine Tube requests</title><style>%s</style>' % ADMIN_STYLE, '<h1>Pine Tube requests</h1>']
+    if note:
+        parts.append('<p class="note">%s</p>' % html.escape(note))
+    parts.append('<h2>Waiting for you (%d)</h2>' % len(lib.pending))
+    parts += [card(v, [('approve', 'APPROVE', 'yes'), ('reject', 'TURN DOWN', 'no')]) for v in lib.pending] \
+        or ['<p>Nothing waiting.</p>']
+    parts.append('<h2>Approved (%d)</h2>' % len(lib.approved))
+    parts += [card(v, [('remove', 'REMOVE', 'no')]) for v in reversed(lib.approved)] or ['<p>None yet.</p>']
+    return ''.join(parts)
 
 
 def lan_address():
@@ -299,16 +512,20 @@ def main():
     ap.add_argument('--port', type=int, default=8460)
     ap.add_argument('--cache', default=os.path.join(os.path.dirname(os.path.abspath(__file__)), 'cache'))
     ap.add_argument('--media', default=None, help='folder of your own video files the computers may play by name')
+    ap.add_argument('--open', action='store_true', help='play anything asked for, no approval needed')
+    ap.add_argument('--name', default=None, help='address to print instead of the LAN IP, like house.local')
     a = ap.parse_args()
     if not shutil.which('ffmpeg'):
         sys.exit('Pine Tube needs ffmpeg on the PATH.')
     if not shutil.which('yt-dlp'):
         print('Note: yt-dlp is not installed, so only files in --media can play. pip install yt-dlp')
-    srv = Server(a.cache, a.media)
+    srv = Server(a.cache, a.media, a.open)
     print(f'Pine Tube converter on http://{a.host}:{a.port}/  (cache: {a.cache})')
-    address = f'http://{lan_address() if a.host in ("0.0.0.0", "") else a.host}:{a.port}'
+    address = f'http://{a.name or (lan_address() if a.host in ("0.0.0.0", "") else a.host)}:{a.port}'
     print()
     print('  CONVERTER ADDRESS:  ' + address)
+    if not a.open:
+        print('  APPROVE REQUESTS:   ' + address + '/admin?key=' + srv.admin_key)
     print()
     print('  Give that address to the THEATER computer in Minecraft: the installer asks')
     print('  for it, or type  tube server ' + address)

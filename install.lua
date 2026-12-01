@@ -511,10 +511,17 @@ local function askSetting(q, force)
     say(q.question, colors.yellow)
     if q.hint then say(q.hint, colors.lightGray) end
     if q.example then say("Like: " .. q.example, colors.lightGray) end
-    say(now and ("Now: " .. tostring(now) .. ". Enter keeps it.") or "Enter skips it for now.", colors.lightGray)
+    say(now and ("Now: " .. tostring(now) .. ". Enter keeps it.") or (q.skip or "Enter skips it for now."), colors.lightGray)
+    if now and q.reset then say("Type " .. q.reset .. " to go back to the default.", colors.lightGray) end
     write("> ")
     local answer = (read() or ""):gsub("^%s+", ""):gsub("%s+$", "")
     if answer == "" then return end
+    if q.reset and answer:lower() == q.reset then
+        settings.unset(q.setting)
+        settings.save()
+        say(q.reset_say or "Back to the default.", colors.lime)
+        return
+    end
     if q.check then
         -- An address: add http:// if missing, drop a trailing slash, then knock.
         if not answer:find("://", 1, true) then answer = "http://" .. answer end

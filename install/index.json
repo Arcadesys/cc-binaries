@@ -2382,9 +2382,9 @@
   "core": [
    {
     "dest": "/cc/install.lua",
-    "size": 42925,
+    "size": 43239,
     "src": "install.lua",
-    "sum": 638926469
+    "sum": 1318100924
    }
   ],
   "factory": [
@@ -2476,9 +2476,9 @@
    },
    {
     "dest": "/pinetube/tube.lua",
-    "size": 19334,
+    "size": 21608,
     "src": "pinetube/tube.lua",
-    "sum": 688545020
+    "sum": 2804437111
    },
    {
     "dest": "/pinetube/vendor/LICENSE",
@@ -2968,15 +2968,18 @@
      "check": "/health",
      "example": "http://192.168.1.20:8460",
      "expect": "pinetube",
-     "hint": "The Pine Tube converter prints it when it starts.",
+     "hint": "Pine Tube uses the house Pi. Only type an address to use another converter.",
      "question": "CONVERTER ADDRESS?",
+     "reset": "default",
+     "reset_say": "Back to the house Pi.",
      "setting": "pinetube.server",
+     "skip": "Enter uses the house Pi.",
      "title": "CONVERTER ADDRESS"
     }
    ],
    "color": "red",
    "done": "It asks what to watch and plays it on the monitor.",
-   "line": "YouTube videos as a 3D cinema (needs the converter)",
+   "line": "YouTube videos as a 3D cinema",
    "needs": "computer",
    "order": 6,
    "packages": [
@@ -3051,5 +3054,5 @@
    "title": "ONE WALLPAPER"
   }
  },
- "version": "32f4b5261f5e"
+ "version": "3aa0f98ac861"
 }

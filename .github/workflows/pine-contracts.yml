@@ -63,6 +63,7 @@ jobs:
         working-directory: pinetube
         run: |
           sudo apt-get install --yes ffmpeg
+          python3 tests/test_approval.py
           python3 tests/make_fixture.py "$RUNNER_TEMP/pinetube"
           lua${{ matrix.lua }} tests/run.lua "$RUNNER_TEMP/pinetube"
       - name: Test production currency and migration
