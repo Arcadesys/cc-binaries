@@ -10695,6 +10695,9 @@ writeFile('pinearcade/exit.lua', [=[
 --    changes the palette, so it stays the lightest box with the darkest X.
 --  * A tap or click on the X, or Ctrl+T, asks the game to stop: its next event wait raises
 --    an error, so its own cleanup runs. A game that still keeps going is dropped.
+--    Only the game's own coroutines see that error. Everything else on the computer that
+--    waits for events (rednet.run beside the shell, multishell) shares os.pullEventRaw, and
+--    an error there shuts the whole computer down.
 --  * Afterwards the screen, palettes, monitor text scales and speakers are put back.
 -- The game never receives the tap, click or terminate that asked it to leave.
 local M={}
@@ -10821,12 +10824,14 @@ function M.run(start,opts)
  local terminal=watch(home)
  local pull,wrap,find=os.pullEventRaw,peripheral.wrap,peripheral.find
  local leaving=false
+ -- True only while the game (or a coroutine it started) is running.
+ local inGame=false
  local function restore()
   os.pullEventRaw,peripheral.wrap,peripheral.find=pull,wrap,find
  end
  os.pullEventRaw=function(filter)
   local ev=table.pack(coroutine.yield(filter))
-  if leaving then error(M.EXIT,0) end
+  if leaving and inGame then error(M.EXIT,0) end
   return table.unpack(ev,1,ev.n)
  end
  peripheral.wrap=function(name)
@@ -10858,7 +10863,9 @@ function M.run(start,opts)
  local co=coroutine.create(start)
  local filter,result
  local function resume(...)
+  inGame=true
   local r=table.pack(coroutine.resume(co,...))
+  inGame=false
   if coroutine.status(co)=='dead' then result=r else filter=r[2] end
  end
  term.redirect(terminal.proxy)
