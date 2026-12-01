@@ -5,11 +5,13 @@ on:
     paths:
       - 'cc-arcade/**'
       - 'computercraft_scripts/pine-*/**'
+      - 'pinetube/**'
       - '.github/workflows/pine-contracts.yml'
   pull_request:
     paths:
       - 'cc-arcade/**'
       - 'computercraft_scripts/pine-*/**'
+      - 'pinetube/**'
       - '.github/workflows/pine-contracts.yml'
   workflow_dispatch:
 
@@ -50,6 +52,12 @@ jobs:
       - name: Test Storage Vault
         working-directory: storage-vault
         run: lua${{ matrix.lua }} tests/run.lua
+      - name: Test Pine Tube (converter + 3D player)
+        working-directory: pinetube
+        run: |
+          sudo apt-get install --yes ffmpeg
+          python3 tests/make_fixture.py "$RUNNER_TEMP/pinetube"
+          lua${{ matrix.lua }} tests/run.lua "$RUNNER_TEMP/pinetube"
       - name: Test production currency and migration
         run: |
           python3 cc-arcade/tools/test_contracts.py --lua lua${{ matrix.lua }} --suite tests/currency_runtime.lua

@@ -10,7 +10,7 @@
 --   ... install.lua casino     Casino: every game costs credits and pays out iron
 --
 -- Afterwards `install update` brings this computer up to date the same way.
--- Older ids still work: fm, turtleos, factory, screensaver, wallpapers, and
+-- Older ids still work: fm, turtleos, factory, screensaver, wallpapers, tube, and
 -- `arcade <program ...> [options]` for one cabinet game (passed to cc-arcade/get.lua).
 --
 -- Every download comes from one exact version of the repository (the newest
@@ -272,6 +272,7 @@ local MORE = {
     { key = "fm", title = "Factory Manager", line = "Same as the genie", path = "factory-manager/install.lua" },
     { key = "game", title = "One arcade game", line = "Pick a single game for a cabinet", path = "cc-arcade/get.lua" },
     { key = "wallpapers", title = "Pine Wallpapers", line = "One monitor, one scene at a time", path = "wallpapers/install.lua" },
+    { key = "tube", title = "Pine Tube", line = "YouTube videos in 3D (needs the converter)", path = "pinetube/install.lua" },
     { key = "turtleos", title = "TurtleOS", line = "Turtle jobs (reboots the turtle)", path = "cc-turtleos/install.lua" },
     { key = "factory", title = "cc-factory", line = "Turtle automation in /cc-factory", path = "cc-factory/dist/factory.lua", directory = "/cc-factory" },
     { key = "screensaver", title = "Screensaver", line = "Idle screens", path = "cc-screensaver/install.lua", subbase = "/cc-screensaver" },
@@ -304,7 +305,7 @@ if choice == "--help" or choice == "help" or choice == "list" then
     say("cc-binaries installer", colors.yellow)
     for _, k in ipairs(ORDER) do say(("  install %-7s %s"):format(k, PROFILES[k].line)) end
     say("  install update  bring this computer up to date")
-    say("  more: fm, game, wallpapers, turtleos, factory, screensaver")
+    say("  more: fm, game, wallpapers, tube, turtleos, factory, screensaver")
     say("Use --base URL for a fork or branch.", colors.lightGray)
     return
 end
