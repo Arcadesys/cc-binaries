@@ -183,6 +183,19 @@ Gambling games keep their own bet steps. `/casino-limits.json` on a game
 computer, such as `{"minBet": 2, "maxBet": 20}`, trims Pine Jack's and Pine Shut
 the Box's steps to that range. Pine Slots keeps its 1 to 5 line bets.
 
+## Practice on casino cabinets
+
+With no card in, Pine Jack, Pine Slots and Pine Box on a casino cabinet say
+`INSERT YOUR HOUSE CARD, OR TAP PRACTICE` and show a **PRACTICE** button (on
+Slots, CASH OUT turns into PRACTICE). Practice is the free-play meter: it starts
+at 100, never talks to the house bank and pays no iron. The title bar says
+PRACTICE the whole time. If a card can't be read because the house bank is
+offline, the screen says `HOUSE OFFLINE: TAP PRACTICE TO PLAY FOR FUN`.
+
+Practice ends when a card goes in (after any practice round finishes) or after
+3 minutes with no play. A round started in practice always settles in practice.
+The cashier computer stays live only. Arcade games keep their 1-credit price.
+
 ## Test mode
 
 `house test on` gives this computer a pretend house card with 100 credits

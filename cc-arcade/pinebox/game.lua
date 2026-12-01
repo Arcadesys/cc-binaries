@@ -262,7 +262,10 @@ function M.run(opts)
     options={{name='bet',label='BET '..bet()},{name='play',label='PLAY'},{name='cash',label=wallet.mode=='live' and 'CASH OUT' or 'RESET'}}
     say(('CLEAR ALL NINE TO WIN %dx: BET %d WINS %d'):format(rules.prize,bet(),bet()*rules.prize))
     info=('BOARD %s   BEST-PLAY CHANCE %.1f%%'):format(boardText(),rules.chance(rules.full)*100)
-   else say(wallet.problem and wallet.problem:upper() or 'INSERT YOUR HOUSE CARD TO PLAY') end
+   else
+    if wallet.practice then options={{name='practice',label='PRACTICE'}} end
+    say(wallet.problem and wallet.problem:upper() or 'INSERT YOUR HOUSE CARD TO PLAY')
+   end
    local a=ask(options,true)
    if a=='bet' then betIndex=betIndex%#bets+1; sound:play(clock(),'pling',.6,6+betIndex*3)
    elseif a=='cash' then
@@ -271,6 +274,9 @@ function M.run(opts)
      if had then say(('CARD RETURNED: %d CREDITS ON YOUR ACCOUNT'):format(had),true) end
     else wallet:cashout(); say('PRACTICE METER RESET TO 100') end
     wait(1.5)
+   elseif a=='practice' then
+    if wallet:practice() then say('PRACTICE: PLAY FOR FUN, NO IRON',true) end
+    wait(1)
    elseif a=='play' then
     local n=seat()
     if n>1 then match(n)

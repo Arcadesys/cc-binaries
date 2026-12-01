@@ -84,6 +84,8 @@ function M.run(opts)
   if spin and spin.demo then spin=nil end
   if name=='bet' then bet=bet%reels.maxBet+1; say(('BET %d: %d LINE%s'):format(bet,bet,bet>1 and 'S' or '')); sound:play(now,'pling',.6,8+bet*2)
   elseif name=='max' then bet=reels.maxBet; say('MAX BET: ALL 5 LINES'); sound:play(now,'pling',.6,20)
+  elseif name=='cash' and wallet.practice and not wallet:session() then
+   if wallet:practice() then say('PRACTICE: PLAY FOR FUN, NO IRON',true) end
   elseif name=='cash' then
    if hold then say('PAYOUT PENDING: PULL THE ARM TO RETRY'); return end
    if wallet.mode=='exhibition' then
@@ -158,6 +160,10 @@ function M.run(opts)
  end
  local function draw(now)
   local p={}; for k,v in pairs(pressed) do if v>now then p[k]=true end end
+  -- With no card in a cabinet, CASH OUT becomes PRACTICE.
+  for _,o in ipairs(renderer.options or {}) do
+   if o.name=='cash' then o.label=(wallet.practice and not wallet:session()) and 'PRACTICE' or 'CASH OUT' end
+  end
   view:draw({positions=positions,bet=bet,credits=shown or balance(),title=wallet.title,
    lamps=lamps(now),lines=lines(now),pressed=p,message=message,highlight=highlight})
  end
