@@ -1,8 +1,9 @@
 -- Factory Manager installer, on a fresh simulated 1 MB computer.
 -- Run with: python3 factory-manager/tests/ccsim.py
 local INSTALLER = "/src/factory-manager/install.lua"
-local FILES = { "fm.lua", "data.lua", "view.lua", "view3d.lua",
+local FILES = { "fm.lua", "data.lua", "view.lua", "view3d.lua", "search.lua",
     "vendor/Pine3D.lua", "vendor/betterblittle.lua", "vendor/LICENSE" }
+local VAULT = { "vault.lua", "scene.lua", "bigtext.lua" }
 local STARTUP = 'shell.setAlias("fm", "/factory-manager/fm.lua")\nshell.run("/factory-manager/fm.lua")\n'
 
 local function read(p)
@@ -22,6 +23,9 @@ local function screen() return __screen.text() end
 local function installed(T)
     for _, f in ipairs(FILES) do
         T.eq(read("/factory-manager/" .. f), read("/src/factory-manager/" .. f), "installed " .. f)
+    end
+    for _, f in ipairs(VAULT) do
+        T.eq(read("/factory-manager/vault/" .. f), read("/src/storage-vault/" .. f), "installed vault " .. f)
     end
 end
 
@@ -127,19 +131,20 @@ return {
             for _, c in pairs(mon.cells) do if c[3] ~= colors.black then n = n + 1 end end
             return n
         end
-        return { "after install: 3D view on the monitor, tap for text, Q quits", function(T)
+        return { "after install: Storage Vault on the monitor, tap the bottom row for text, Q quits", function(T)
             mon = factory()
             T.ok(shell.run(INSTALLER, "--no-run"), "installer ran")
             T.ok(shell.run("fm"), "fm ran")
         end, script = {
             function()
-                assert(mon.scale == 0.5, "3D page uses the sharpest text size, got " .. tostring(mon.scale))
-                assert(lit() > 200, "3D picture drawn: " .. lit())
+                assert(mon.scale == 0.5, "the vault uses the sharpest text size, got " .. tostring(mon.scale))
+                assert(lit() > 200, "vault picture drawn: " .. lit())
                 local panel = __screen.text()
                 assert(panel:find("FACTORY MANAGER", 1, true), panel)
-                assert(panel:find("Page: 3D", 1, true), panel)
+                assert(panel:find("Page: VAULT", 1, true), panel)
+                local _, h = mon.getSize()
+                os.queueEvent("monitor_touch", "monitor_0", 5, h)
             end,
-            { "monitor_touch", "monitor_0", 5, 5 },
             function()
                 local text = mon.text()
                 assert(text:find("POWER 80%", 1, true), text)

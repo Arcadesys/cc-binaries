@@ -5,7 +5,7 @@
 -- first, so a missing mod or an older Advanced Peripherals version just means
 -- that part of the dashboard says "not found":
 --   * RS Bridge (Advanced Peripherals): getItems / listItems, isOnline,
---     getUsedItemStorage, getTotalItemStorage. Items carry `count` (1.21) or
+--     getUsedItemStorage, getTotalItemStorage (getMaxItemStorage in AP 0.8, ATM10). Items carry `count` (1.21) or
 --     `amount` (older versions).
 --   * CC:Tweaked generic energy_storage: getEnergy, getEnergyCapacity (FE).
 --   * Mekanism: getEnergy, getMaxEnergy, getEnergyFilledPercentage,
@@ -129,8 +129,10 @@ local function readBridge(P, name, ms, out)
     else
         s.readError = true
     end
-    if ms.getUsedItemStorage and ms.getTotalItemStorage then
-        local used, total = num(call(P, name, "getUsedItemStorage")), num(call(P, name, "getTotalItemStorage"))
+    -- Advanced Peripherals 0.8 (ATM10) names the total getMaxItemStorage.
+    local maxMethod = (ms.getTotalItemStorage and "getTotalItemStorage") or (ms.getMaxItemStorage and "getMaxItemStorage")
+    if ms.getUsedItemStorage and maxMethod then
+        local used, total = num(call(P, name, "getUsedItemStorage")), num(call(P, name, maxMethod))
         if used and total and total > 0 then s.used, s.capacity, s.fill = used, total, used / total end
     end
 end

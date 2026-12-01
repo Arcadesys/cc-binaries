@@ -7,7 +7,7 @@
 local data -- set by init
 
 local V = {}
-V.PAGES = { "3D", "STATUS", "POWER", "ITEMS", "MACHINES" }
+V.PAGES = { "3D", "VAULT", "STATUS", "POWER", "ITEMS", "MACHINES" }
 V.TEXT_PAGES = { "STATUS", "POWER", "ITEMS", "MACHINES" }
 
 local C = {

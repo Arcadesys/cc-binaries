@@ -4,7 +4,9 @@
 -- Install with factory-manager/install.lua, then run `fm` (the computer also
 -- starts it at boot). The monitor opens on a Pine3D view of the factory
 -- (Pine3D ships in vendor/). Tap it to see the text pages; the 3D button
--- brings it back.
+-- brings it back. The VAULT page is the Storage Vault show (its files are
+-- installed in vault/), and the FIND button at the top of every page opens
+-- the "Do you have...?" search.
 local dir = fs.getDir(shell.getRunningProgram())
 local function load(name)
     local fn, err = loadfile("/" .. fs.combine(dir, name .. ".lua"), nil, _ENV)
@@ -14,6 +16,7 @@ end
 local data = load("data")
 local V = load("view")
 local V3 = load("view3d")
+local Search = load("search")
 V.init(data)
 
 local CONFIG = "/.factory-manager"
@@ -50,11 +53,109 @@ local state = data.collect(peripheral, cfg)
 local layout = {}
 local message = pine and nil or pineWhy
 
+-- Pages drawn with Pine3D: the factory view and the Storage Vault.
+local PINE_PAGES = { ["3D"] = true }
 local function has3D() return pine ~= nil and mon ~= nil and mon.isColor() end
+
+---------------------------------------------------------------- Storage Vault page
+-- The Storage Vault app's files, loaded from vault/ with their own require.
+local vaultLib, vaultWhy
+local function loadVault()
+    if vaultLib ~= nil then return vaultLib end
+    local vdir = "/" .. fs.combine(dir, "vault")
+    if not fs.exists(fs.combine(vdir, "vault.lua")) then
+        vaultLib, vaultWhy = false, "Vault files missing. Run the installer again."
+        return false
+    end
+    local env = setmetatable({}, { __index = _ENV })
+    env.require, env.package = require("cc.require").make(env, vdir)
+    local ok, lib = pcall(env.require, "vault")
+    if ok and type(lib) == "table" then
+        vaultLib = { vault = lib, scene = env.require("scene") }
+    else
+        vaultLib, vaultWhy = false, "Vault failed to load: " .. tostring(lib)
+    end
+    return vaultLib
+end
+if pine and not loadVault() then
+    -- No vault files: leave the page out rather than show an error.
+    local pages = {}
+    for _, p in ipairs(V.PAGES) do if p ~= "VAULT" then pages[#pages + 1] = p end end
+    V.PAGES = pages
+end
+PINE_PAGES.VAULT = true
+
+local FRAME = 0.15 -- seconds between frames on the moving pages
+local FOCUS_TIME = 30 -- seconds the vault stays on an item you searched for
+local function now() return os.epoch("utc") / 1000 end
+local vs = { flights = {}, shot = 1, started = 0 }
+local focus -- { name, from, to } while showing a searched-for item
+
+-- Factory Manager's reading, in the shape the vault expects.
+local function vaultState(s)
+    local st = s.storage
+    local v = { items = {}, total = st.total or 0, fill = st.fill, online = st.online ~= false }
+    for i, it in ipairs(st.items) do v.items[i] = { name = it.name, label = it.label, count = it.count } end
+    -- An item you searched for always gets a tower, in the last spot if it
+    -- isn't one of the biggest.
+    if focus then
+        local n = vaultLib.scene.towerMax
+        for i, it in ipairs(v.items) do
+            if it.name == focus.name and i > n then
+                table.insert(v.items, n, table.remove(v.items, i))
+                break
+            end
+        end
+    end
+    return v
+end
+
+-- New reading for the vault: towers, and cubes for what changed.
+local function vaultLoad()
+    if not vs.view then return end
+    local t = now()
+    local fresh = vaultLib.vault.compare(vaultState(state), vs.state)
+    vs.state = fresh
+    vs.view:load(fresh)
+    for _, f in ipairs(vaultLib.scene.flights(vs.view:spots(), fresh.items, t, REFRESH)) do vs.flights[#vs.flights + 1] = f end
+    for i = #vs.flights, 1, -1 do
+        local f = vs.flights[i]
+        if t > f.t0 + f.dur then table.remove(vs.flights, i) end
+    end
+end
+
+local function drawVault()
+    local w, h = mon.getSize()
+    if not vs.view then
+        vs.view = vaultLib.vault.new(mon, pine)
+        vs.state = nil
+        vaultLoad()
+        vs.shots, vs.shot, vs.started = vaultLib.scene.shots(vs.state), 1, now()
+    end
+    local t = now()
+    local shot, since, hint
+    if focus and t < focus.to then
+        shot, since = { kind = "item", name = focus.name }, t - focus.from
+        hint = " FOUND IT   TAP THE PICTURE TO GO ON   TAP HERE FOR THE MENU"
+    else
+        if focus then focus = nil; vaultLoad() end
+        if t - vs.started >= vaultLib.scene.shotTime then
+            vs.shot = vs.shot + 1
+            if vs.shot > #vs.shots then vs.shots, vs.shot = vaultLib.scene.shots(vs.state), 1 end
+            vs.started = t
+        end
+        shot, since = vs.shots[vs.shot], t - vs.started
+        hint = (" SHOT %d OF %d   TAP THE PICTURE: NEXT   TAP HERE: MENU"):format(vs.shot, #vs.shots)
+    end
+    vs.view:draw({ shot = shot, t = since, now = t, state = vs.state, fill = vs.state.fill, flights = vs.flights,
+        shotIndex = vs.shot, shotCount = #vs.shots, hint = hint:sub(1, w) })
+    local find = Search.drawButton(mon, 2)
+    return { vault = true, animate = true, find = find, menuRow = h }
+end
 
 local function applyScale()
     if not mon then return end
-    if page == "3D" then
+    if PINE_PAGES[page] then
         mon.setTextScale(cfg.scale3d or 0.5)
     elseif cfg.scale then
         mon.setTextScale(cfg.scale)
@@ -77,8 +178,14 @@ local function findMonitor()
         end
     end
     if monName then mon = peripheral.wrap(monName) end
-    if not page or (page == "3D" and not has3D()) then
-        page = (has3D() and cfg.start ~= "text") and "3D" or "STATUS"
+    vs.view = nil
+    if not page or (PINE_PAGES[page] and not has3D()) then
+        -- Open on the Storage Vault when there is storage to show, else the
+        -- factory view. `start = "3d"` or `start = "text"` in the settings
+        -- picks one.
+        if not has3D() or cfg.start == "text" then page = "STATUS"
+        elseif cfg.start ~= "3d" and state.storage.found and loadVault() then page = "VAULT"
+        else page = "3D" end
     end
     applyScale()
 end
@@ -87,13 +194,33 @@ local function clock()
     return textutils.formatTime(os.time(), cfg.clock24 or false)
 end
 
+local searchOpen, query = false, ""
+
 local function drawMonitor()
     if not mon then return end
+    if searchOpen then
+        local ok, res = pcall(Search.draw, mon, query, Search.find(state.storage.items, query), V3)
+        if ok then layout = res return end
+        message = "Search error: " .. tostring(res)
+        searchOpen = false
+        applyScale()
+    end
+    if page == "VAULT" then
+        local ok, res = pcall(drawVault)
+        if ok then
+            layout = res
+            return
+        end
+        message = "Vault error: " .. tostring(res)
+        page, vs.view = "STATUS", nil
+        applyScale()
+    end
     if page == "3D" then
         if not scene then scene = V3.new(mon, pine) end
         local ok, res = pcall(scene.draw, scene, state, cfg)
         if ok then
             layout = res
+            layout.find = Search.drawButton(mon, 1)
             return
         end
         -- If the 3D view fails, fall back to text so the wall still shows something.
@@ -102,7 +229,10 @@ local function drawMonitor()
         applyScale()
     end
     local ok, res = pcall(V.draw, mon, page, state, cfg, scroll, clock())
-    if ok then layout = res else message = "Draw error: " .. tostring(res) end
+    if ok then
+        layout = res
+        layout.find = Search.drawButton(mon, 1)
+    else message = "Draw error: " .. tostring(res) end
 end
 
 -- The computer's own screen: big plain words, one per line.
@@ -123,7 +253,7 @@ local function drawPanel()
     line("")
     if mon then
         line("Monitor: " .. monName)
-        if page == "3D" then line("Text size: " .. tostring(cfg.scale3d or 0.5) .. " (3D)")
+        if PINE_PAGES[page] then line("Text size: " .. tostring(cfg.scale3d or 0.5) .. " (3D)")
         else line("Text size: " .. tostring(scale) .. (cfg.scale and "" or " (auto)")) end
     else
         line("No monitor found.", colors.yellow)
@@ -139,22 +269,85 @@ local function drawPanel()
     line(" A  watch an item")
     line(" D  stop watching items")
     line(" R  refresh now")
+    line(" F  do you have...? (search)")
     line(" Q  quit")
     if message then line(""); line(message, colors.yellow) end
 end
 
+local animTimer
+local setPage, ask
 local function redraw()
     drawMonitor()
     drawPanel()
+    -- The vault moves: keep a frame timer running while it is showing.
+    if layout.animate and not animTimer then animTimer = os.startTimer(FRAME) end
 end
 
 local function refresh()
     state = data.collect(peripheral, cfg)
+    vaultLoad()
     redraw()
 end
 
-local function setPage(p)
-    if p == "3D" and not has3D() then
+---------------------------------------------------------------- search
+local function openSearch()
+    if not mon then return false end
+    searchOpen, query = true, ""
+    Search.pickScale(mon)
+    redraw()
+    return true
+end
+
+local function closeSearch()
+    searchOpen = false
+    applyScale()
+    redraw()
+end
+
+-- Show the best match: the vault lights up its tower, or the item list.
+local function showFound()
+    local res = Search.find(state.storage.items, query)
+    if not res.best then return false end
+    local it = res.best
+    message = ("YES: %s, %s"):format(it.label, Search.commas(it.count))
+    searchOpen = false
+    if has3D() and vaultLib then
+        local t = now()
+        focus = { name = it.name, from = t, to = t + FOCUS_TIME }
+        if page ~= "VAULT" then
+            page, scroll = "VAULT", 0
+        end
+        applyScale()
+        vaultLoad()
+        redraw()
+    else
+        applyScale()
+        setPage("ITEMS")
+    end
+    return true
+end
+
+local function searchKey(value)
+    local action
+    query, action = Search.press(query, value)
+    if action == "close" then closeSearch()
+    elseif action == "show" then if not showFound() then redraw() end
+    else redraw() end
+end
+
+-- Search from the computer's keyboard when there is no monitor.
+local function askSearch()
+    local q = ask("Do you have...?\nType a name (empty to cancel)")
+    if q and q ~= "" then
+        local res = Search.find(state.storage.items, q)
+        local a = Search.answer(res)
+        message = a and (a[1] .. ": " .. a[2] .. (res.best and (", " .. Search.commas(res.best.count)) or " " .. a[3])) or nil
+    end
+    drawPanel()
+end
+
+function setPage(p)
+    if PINE_PAGES[p] and not has3D() then
         message = mon and pineWhy or "No monitor attached."
         if mon and not mon.isColor() then message = "3D needs an Advanced Monitor." end
         drawPanel()
@@ -180,8 +373,8 @@ end
 local function changeScale(d)
     if not mon then return end
     local list = V.SCALES
-    if page == "3D" then
-        -- On the 3D page the size sets how sharp the picture is.
+    if PINE_PAGES[page] then
+        -- On the 3D pages the size sets how sharp the picture is.
         local cur = cfg.scale3d or 0.5
         local idx = 1
         for i, s in ipairs(list) do if s == cur then idx = i end end
@@ -198,7 +391,7 @@ local function changeScale(d)
     redraw()
 end
 
-local function ask(prompt)
+function ask(prompt)
     term.setTextColor(colors.white)
     term.setBackgroundColor(colors.black)
     term.clear()
@@ -243,6 +436,28 @@ while true do
     if ev == "timer" and a == timer then
         refresh()
         timer = os.startTimer(REFRESH)
+    elseif ev == "timer" and a == animTimer then
+        animTimer = nil
+        if not searchOpen and layout.animate then
+            drawMonitor()
+            if layout.animate then animTimer = os.startTimer(FRAME) end
+        end
+    elseif ev == "monitor_touch" and a == monName and searchOpen then
+        local hit = Search.hit(layout, b, c)
+        if hit then searchKey(hit) end
+    elseif ev == "monitor_touch" and a == monName and layout.find
+        and b >= layout.find[1] and b <= layout.find[3] and c >= layout.find[2] and c <= layout.find[4] then
+        openSearch()
+    elseif ev == "monitor_touch" and a == monName and layout.vault then
+        if c >= layout.menuRow then
+            focus = nil
+            setPage("STATUS")
+        else
+            -- next shot (and stop showing a searched-for item)
+            if focus then focus = nil; vaultLoad() else vs.shot = vs.shot % #vs.shots + 1 end
+            vs.started = now()
+            redraw()
+        end
     elseif ev == "monitor_touch" and a == monName then
         if layout.tapAll then
             setPage("STATUS")
@@ -269,6 +484,13 @@ while true do
         refresh()
     elseif ev == "term_resize" then
         drawPanel()
+    elseif ev == "key" and searchOpen then
+        if a == keys.backspace then searchKey("DEL")
+        elseif a == keys.enter then searchKey("SHOW")
+        end
+    elseif ev == "char" and searchOpen then
+        if a == " " then searchKey("SPACE")
+        elseif a:match("%w") then searchKey(a:upper()) end
     elseif ev == "key" then
         if a == keys.left then step(-1)
         elseif a == keys.right then step(1)
@@ -281,6 +503,7 @@ while true do
         elseif ch == "r" then message = nil; refresh()
         elseif ch == "+" or ch == "=" then changeScale(1)
         elseif ch == "-" then changeScale(-1)
+        elseif ch == "f" then if not openSearch() then askSearch() end
         elseif ch == "a" then addWatch()
         elseif ch == "d" then clearWatch()
         elseif tonumber(ch) and V.PAGES[tonumber(ch)] then setPage(V.PAGES[tonumber(ch)])
