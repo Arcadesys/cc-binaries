@@ -134,41 +134,47 @@ class Job:
                 'done': self.done, 'error': self.error}
 
     def source(self):
-        """Returns (input for ffmpeg, title)."""
+        """Returns (ffmpeg input arguments, title). A YouTube video can come as one
+        stream, or as separate picture and sound streams (then sound is input 1)."""
         q = self.q.strip()
         local = self.media and os.path.join(self.media, os.path.basename(q))
         if local and os.path.isfile(local):
-            return local, os.path.splitext(os.path.basename(q))[0]
+            return ['-i', local], os.path.splitext(os.path.basename(q))[0]
         if not shutil.which('yt-dlp'):
             raise RuntimeError('yt-dlp is not installed on the server')
         target = q if is_link(q) else 'ytsearch1:' + q
-        # Smallest stream that has both picture and sound; we shrink it a lot anyway.
-        cmd = ['yt-dlp', '--no-playlist', '--no-warnings', '-f', 'worst[vcodec!=none][acodec!=none]/worst',
-               '--print', 'title', '--print', 'duration', '--print', 'url', '--', target]
+        # Smallest stream with both picture and sound; many videos no longer have one,
+        # so else the smallest picture-only plus sound-only pair. We shrink it a lot anyway.
+        cmd = ['yt-dlp', '--no-playlist', '--no-warnings', '-f',
+               'worst[vcodec!=none][acodec!=none]/wv*+wa/worst', '-j', '--', target]
         out = subprocess.run(cmd, capture_output=True, text=True, timeout=90)
-        lines = [x for x in out.stdout.splitlines() if x.strip()]
-        if out.returncode != 0 or len(lines) < 3:
-            raise RuntimeError('could not find that video: ' + (out.stderr.strip().splitlines() or ['?'])[-1][:120])
-        title, duration, url = lines[0], lines[1], lines[2]
         try:
-            if float(duration) > MAX_SECONDS:
-                raise RuntimeError('video is longer than %d minutes' % (MAX_SECONDS // 60))
-        except ValueError:
-            pass
-        return url, title
+            info = json.loads(out.stdout.strip().splitlines()[-1])
+        except (ValueError, IndexError):
+            info = None
+        if out.returncode != 0 or not info:
+            raise RuntimeError('could not find that video: ' + (out.stderr.strip().splitlines() or ['?'])[-1][:120])
+        if float(info.get('duration') or 0) > MAX_SECONDS:
+            raise RuntimeError('video is longer than %d minutes' % (MAX_SECONDS // 60))
+        args = []
+        for f in info.get('requested_formats') or [info]:
+            head = ''.join('%s: %s\r\n' % kv for kv in (f.get('http_headers') or {}).items())
+            args += (['-headers', head] if head else []) + ['-i', f['url']]
+        return args, info.get('title') or q
 
     def convert(self):
         try:
-            src, title = self.source()
+            inputs, title = self.source()
             self.title = title
             w, h, fps = self.w, self.h, self.fps
             vf = (f'fps={fps},scale={w}:{h}:force_original_aspect_ratio=decrease:flags=area,'
                   f'pad={w}:{h}:(ow-iw)/2:(oh-ih)/2:black,split[a][b];'
                   f'[a]palettegen=max_colors={FRAME_PALETTE}:reserve_transparent=0:stats_mode=single[p];'
                   f'[b][p]paletteuse=new=1:dither=none')
-            cmd = ['ffmpeg', '-v', 'error', '-nostdin', '-t', str(MAX_SECONDS), '-i', src,
+            sound = '1:a:0?' if inputs.count('-i') > 1 else '0:a:0?'
+            cmd = ['ffmpeg', '-v', 'error', '-nostdin', '-t', str(MAX_SECONDS)] + inputs + [
                    '-filter_complex', f'[0:v:0]{vf}[v]', '-map', '[v]', '-f', 'rawvideo', '-pix_fmt', 'rgb24', 'pipe:1',
-                   '-map', '0:a:0?', '-ac', '1', '-ar', str(AUDIO_RATE), '-f', 'dfpwm', '-y', self.audio_path]
+                   '-map', sound, '-ac', '1', '-ar', str(AUDIO_RATE), '-f', 'dfpwm', '-y', self.audio_path]
             p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
             size = w * h * 3
             with open(self.video_path, 'wb') as out:
