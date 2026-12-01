@@ -179,10 +179,16 @@ function M.run(opts)
  local last=clock()
  local timer=os.startTimer(.05)
  cue('welcome')
+ -- The casino host greets the player once, when the menu opens (if the arcade has a speaker).
+ local found,voice=pcall(require,'casino.voice')
+ local host=found and type(voice)=='table' and voice.host and select(2,pcall(voice.host)) or nil
+ if type(host)~='table' then host=nil end
+ if host then pcall(host.say,host,'arcade/welcome') end
  local ok,err=pcall(function()
   while true do
    local e,p1,p2,p3=os.pullEventRaw()
    if e=='terminate' then return end
+   if host then pcall(host.event,host,e,p1,p2,p3) end
    local b
    if e=='timer' and p1==timer then
     local now=clock(); local dt=math.min(.2,now-last); last=now
@@ -190,7 +196,7 @@ function M.run(opts)
     if math.abs(index-1-pos)<.002 then pos=index-1 end
     zoom=zoom+((mode=='card' and 1 or 0)-zoom)*math.min(1,dt*8)
     spin=spin+dt*(mode=='card' and 2 or .8)
-    sound:tick(now)
+    sound:tick(now); if host then pcall(host.tick,host) end
     draw()
     timer=os.startTimer(.05)
    elseif e=='key' and KEYS_BACK[p1] and mode=='card' then b='LEFT'

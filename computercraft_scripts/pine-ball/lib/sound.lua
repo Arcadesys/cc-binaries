@@ -47,7 +47,7 @@ local SAMPLES = {
 -- The casino host's lines (cc-arcade/voice/host/), when the arcade is installed beside
 -- this game and a speaker is attached. Clips are fetched once and kept on disk if there is room.
 local VOICE = {
-  playball = "host/welcome",
+  playball = "ball/playball",
   homerun = "ball/homerun",
   strikeout = "ball/strikeout",
   final = "ball/final",

@@ -34,6 +34,7 @@ function M.run(opts)
  local view=renderer.new(t)
  local sound=opts.sound or sounds()
  local host=opts.voice or require('casino.voice').host()
+ host:say('slots/start')
  local bet,positions=1,{0,0,0}
  local spin,result,hold
  local message,highlight='',false

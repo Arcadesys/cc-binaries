@@ -1,26 +1,30 @@
 -- Where credits come from, shared by the Pine3D casino games. Live play uses the house:
 -- the card in the drive names an account, each round reserves its stake and largest
 -- possible return, then settles.
--- Exhibition play uses a local practice meter and never touches the house.
+-- Exhibition play (the Arcade install, or any computer not in the house) is free play:
+-- a local practice meter that never touches the house and tops itself back up to 100
+-- whenever it runs low, so nobody is ever told to visit a cashier.
 local M={}
 local STARTING=100
+M.TOPUP=50 -- below this the free-play meter refills (the largest Jack bet is 50)
 function M.exhibition(name)
- local w={mode='exhibition',title=(name or 'PINE CASINO')..' | EXHIBITION - NO MONEY'}
+ local w={mode='exhibition',title=(name or 'PINE CASINO')..' | FREE PLAY'}
  local s={name='PRACTICE',balance=STARTING}
  function w:refresh() return false end
- function w:session() return s end
+ local open=0 -- rounds begun and not yet settled: never top up mid-round
+ function w:session() if open==0 and s.balance<M.TOPUP then s.balance=STARTING end; return s end
  function w:begin(stake)
   if s.balance<stake then return nil,'Not enough credits' end
-  s.balance=s.balance-stake; return {stake=stake}
+  s.balance=s.balance-stake; open=open+1; return {stake=stake}
  end
  function w:increase(round,stake)
   if s.balance<stake then return false,'Not enough credits' end
   s.balance=s.balance-stake; round.stake=round.stake+stake; return true
  end
- function w:settle(_,amount) s.balance=s.balance+amount; return true,s.balance end
- function w:refund(round) s.balance=s.balance+round.stake; return true end
+ function w:settle(_,amount) s.balance=s.balance+amount; open=math.max(0,open-1); return true,s.balance end
+ function w:refund(round) s.balance=s.balance+round.stake; open=math.max(0,open-1); return true end
  function w:retry() return true end
- function w:cashout() local had=s.balance; s.balance=STARTING; return had end
+ function w:cashout() local had=s.balance; s.balance=STARTING; open=0; return had end
  return w
 end
 -- game: ledger game id; name: title; credits: the arcade credits module;

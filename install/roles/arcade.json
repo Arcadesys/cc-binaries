@@ -1,10 +1,11 @@
 {
   "order": 3,
   "title": "ARCADE",
-  "line": "Pine games, free to play. Tiny screens OK",
+  "line": "Every game, free play. Tiny screens OK",
   "color": "yellow",
   "needs": "computer",
-  "arcade": ["pinearcade", "pineball", "pinelinks", "pinelanes", "pinedungeon", "pineface", "wordle"],
+  "arcade": ["pinearcade", "pineball", "pinelinks", "pinelanes", "pinedungeon", "pineface", "wordle",
+             "pineslots", "pinejack", "pinebox", "race"],
   "start": { "arcade": "pinearcade" },
-  "done": "Opens the Pine Arcade menu. Free play: no house card needed."
+  "done": "Opens the Pine Arcade menu. Every game is free: no card, no credits, no iron."
 }

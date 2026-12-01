@@ -94,6 +94,7 @@ function M.run(opts)
  local button=opts.button or require('input').getButton
  local sound=opts.sound or require('casino.sound')()
  local random=opts.random or math.random
+ local host=opts.voice or require('casino.voice').host()
  local monitorName
  for i,a in ipairs(args) do if a=='--monitor' then monitorName=args[i+1] end end
  if not monitorName and peripheral.getName then local ok,name=pcall(peripheral.getName,t); if ok then monitorName=name end end
@@ -111,6 +112,7 @@ function M.run(opts)
   puzzle=rules.daily(now())
   rows={}; typed=''; done=nil; flash=nil; shakeUntil=0; reveal=nil; popAt=-1; wonAt=nil; confetti={}
   cursor=cursor or 1
+  host:say('wordle/start')
  end
  newGame()
  local function say(text,secs) flash=text; flashUntil=clock()+(secs or 2) end
@@ -188,6 +190,7 @@ function M.run(opts)
   local last=rows[#rows]
   if last.word==puzzle.word then
    done='win'; wonAt=clock(); cue('win')
+   host:say(#rows==1 and 'wordle/first' or #rows>=rules.TRIES and 'wordle/close' or 'wordle/win',{now=true})
    -- Iron prize for guesses to spare (opts.prize from wordle.lua).
    if opts.prize then local ok,_,why=pcall(opts.prize,rules.TRIES-#rows); if ok and why then say(why,8) end end
    local w,h=t.getSize()
@@ -195,7 +198,7 @@ function M.run(opts)
    for _=1,math.floor(w*1.2) do
     confetti[#confetti+1]={x=random(1,w*2),y=-random(0,h*2),vx=(random()-.5)*12,vy=random()*20,c=shades[random(1,#shades)]}
    end
-  elseif #rows>=rules.TRIES then done='lose'; cue('lose') end
+  elseif #rows>=rules.TRIES then done='lose'; cue('lose'); host:say('wordle/lose',{now=true}) end
  end
  -- One action: a letter, ENTER, DEL, or a cabinet button. Returns true to quit.
  local function act(v)
@@ -224,6 +227,7 @@ function M.run(opts)
  while true do
   local e,p1,p2,p3=os.pullEventRaw()
   if e=='terminate' then return end
+  host:event(e,p1,p2,p3)
   local v
   if e=='timer' and p1==timer then
    local at=clock()
@@ -244,7 +248,7 @@ function M.run(opts)
      if p.y>h*3 then table.remove(confetti,n) end
     end
    end
-   sound:tick(at)
+   sound:tick(at); host:tick()
    -- Redraw while something moves, and once a second for the countdown and messages.
    local second=math.floor(at)
    if changed or animating() or second~=lastSecond then draw(); lastSecond=second end

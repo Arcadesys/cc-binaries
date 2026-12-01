@@ -360,9 +360,9 @@
    },
    {
     "dest": "/arcade/casino/wallet.lua",
-    "size": 5310,
+    "size": 5753,
     "src": "cc-arcade/casino/wallet.lua",
-    "sum": 4072492016
+    "sum": 1184096672
    },
    {
     "dest": "/arcade/credits.lua",
@@ -456,9 +456,9 @@
    },
    {
     "dest": "/arcade/pinearcade/app.lua",
-    "size": 9723,
+    "size": 10156,
     "src": "cc-arcade/pinearcade/app.lua",
-    "sum": 4001534947
+    "sum": 1648437632
    },
    {
     "dest": "/arcade/pinearcade/emblems.lua",
@@ -626,9 +626,9 @@
    },
    {
     "dest": "/arcade/pine-ball/lib/sound.lua",
-    "size": 5452,
+    "size": 5453,
     "src": "computercraft_scripts/pine-ball/lib/sound.lua",
-    "sum": 3575680629
+    "sum": 3102117559
    },
    {
     "dest": "/arcade/pine-ball/lib/stadium.lua",
@@ -706,9 +706,9 @@
    },
    {
     "dest": "/arcade/casino/wallet.lua",
-    "size": 5310,
+    "size": 5753,
     "src": "cc-arcade/casino/wallet.lua",
-    "sum": 4072492016
+    "sum": 1184096672
    },
    {
     "dest": "/arcade/credits.lua",
@@ -1198,9 +1198,9 @@
    },
    {
     "dest": "/arcade/casino/wallet.lua",
-    "size": 5310,
+    "size": 5753,
     "src": "cc-arcade/casino/wallet.lua",
-    "sum": 4072492016
+    "sum": 1184096672
    },
    {
     "dest": "/arcade/credits.lua",
@@ -1300,9 +1300,9 @@
    },
    {
     "dest": "/arcade/pinejack/game.lua",
-    "size": 14931,
+    "size": 14955,
     "src": "cc-arcade/pinejack/game.lua",
-    "sum": 1343646010
+    "sum": 2449633598
    },
    {
     "dest": "/arcade/pinejack/render.lua",
@@ -1714,9 +1714,9 @@
    },
    {
     "dest": "/arcade/casino/wallet.lua",
-    "size": 5310,
+    "size": 5753,
     "src": "cc-arcade/casino/wallet.lua",
-    "sum": 4072492016
+    "sum": 1184096672
    },
    {
     "dest": "/arcade/credits.lua",
@@ -1816,9 +1816,9 @@
    },
    {
     "dest": "/arcade/pineslots/machine.lua",
-    "size": 8231,
+    "size": 8256,
     "src": "cc-arcade/pineslots/machine.lua",
-    "sum": 3775708679
+    "sum": 2826225319
    },
    {
     "dest": "/arcade/pineslots/reels.lua",
@@ -2089,6 +2089,12 @@
     "sum": 2698014840
    },
    {
+    "dest": "/arcade/casino/voice.lua",
+    "size": 7643,
+    "src": "cc-arcade/casino/voice.lua",
+    "sum": 1472853769
+   },
+   {
     "dest": "/arcade/credits.lua",
     "size": 8592,
     "src": "cc-arcade/credits.lua",
@@ -2162,9 +2168,9 @@
    },
    {
     "dest": "/arcade/wordle/app.lua",
-    "size": 11669,
+    "size": 11936,
     "src": "cc-arcade/wordle/app.lua",
-    "sum": 1667818127
+    "sum": 355352042
    },
    {
     "dest": "/arcade/wordle/guesses.lua",
@@ -2196,7 +2202,7 @@
     "dest": "/cc/install.lua",
     "size": 38089,
     "src": "install.lua",
-    "sum": 3510862741
+    "sum": 591758241
    }
   ],
   "factory": [
@@ -2475,11 +2481,15 @@
     "pinelanes",
     "pinedungeon",
     "pineface",
-    "wordle"
+    "wordle",
+    "pineslots",
+    "pinejack",
+    "pinebox",
+    "race"
    ],
    "color": "yellow",
-   "done": "Opens the Pine Arcade menu. Free play: no house card needed.",
-   "line": "Pine games, free to play. Tiny screens OK",
+   "done": "Opens the Pine Arcade menu. Every game is free: no card, no credits, no iron.",
+   "line": "Every game, free play. Tiny screens OK",
    "needs": "computer",
    "order": 3,
    "packages": [
@@ -2491,6 +2501,10 @@
     "arcade/pinedungeon",
     "arcade/pineface",
     "arcade/wordle",
+    "arcade/pineslots",
+    "arcade/pinejack",
+    "arcade/pinebox",
+    "arcade/race",
     "arcade/house",
     "arcade/config",
     "arcade/get"
@@ -2777,5 +2791,5 @@
    "title": "ONE WALLPAPER"
   }
  },
- "version": "67d4b747b19e"
+ "version": "51845d6bd028"
 }
