@@ -20,9 +20,9 @@ local function buttonsFor(view)
   if view.phase=="play" then
     return {{"left","\27 TURN"},{"fwd","\24 GO"},{"fire","FIRE"},{"back","\25 BACK"},{"right","TURN \26"},{"menu","MENU"}}
   elseif view.phase=="lobby" then
-    return host and {{"start","START"},{"help","HELP"},{"quit","QUIT"}} or {{"help","HELP"},{"quit","QUIT"}}
+    return host and {{"start","START"},{"arena","ARENA"},{"help","HELP"},{"quit","QUIT"}} or {{"help","HELP"},{"quit","QUIT"}}
   elseif view.phase=="over" then
-    return host and {{"start","NEW MATCH"},{"quit","QUIT"}} or {{"quit","QUIT"}}
+    return host and {{"start","NEW MATCH"},{"arena","ARENA"},{"quit","QUIT"}} or {{"quit","QUIT"}}
   elseif view.phase=="lost" then return {{"retry","RETRY"},{"quit","QUIT"}}
   end
   return {{"quit","QUIT"}}
@@ -106,12 +106,13 @@ end
 local help={
   "PINE FACE - Smiley tag in a maze.",
   "UP/W go   DOWN/S back",
-  "LEFT/A RIGHT/D turn",
-  "SPACE fire (one shot in the air)",
+  "LEFT/RIGHT turn  A/D sidestep",
+  "SPACE or CTRL fire (one shot out)",
   "3 hits tags a Smiley: +1 for you.",
   "Fresh spawns flash white: shielded.",
   "First to "..world.WIN.." tags wins.",
   "TAB scores  P menu  Q quit",
+  "Host: M picks the arena in the lobby.",
   "Host: face --host   Join: face --join",
 }
 local function lobby(t,view,top)
@@ -127,6 +128,8 @@ local function lobby(t,view,top)
     put(t,8,top+1+i,who.."  ",C.white,C.black,w-8)
     put(t,8+#who+2,top+1+i,tag,C.lightGray,C.black,w)
   end
+  local arena=world.arenas[world.arenaIndex(view.arena)]
+  put(t,2,top+6,"ARENA: "..arena.name..(view.role=="host" and "  (M changes)" or ""),C.white,C.black,w-2)
   put(t,2,top+7,view.message or "",C.yellow,C.black,w-2)
   if view.role=="host" and view.online then
     put(t,2,top+8,"Others run: face --join "..(os.getComputerID and os.getComputerID() or ""),C.lightGray,C.black,w-2)
@@ -147,7 +150,8 @@ local function results(t,view,top)
     put(t,8,top+1+row,string.format("%-10s %2d tags %2d outs",name(view,i),p.score,p.deaths or 0),C.white,C.black,w-8)
   end
   if view.phase=="over" then
-    put(t,2,top+7,view.role=="host" and "ENTER plays again." or "Waiting for the host...",C.yellow,C.black,w-2)
+    put(t,2,top+6,"NEXT ARENA: "..world.arenas[world.arenaIndex(view.arena)].name,C.white,C.black,w-2)
+    put(t,2,top+7,view.role=="host" and "ENTER plays again. M: next arena." or "Waiting for the host...",C.yellow,C.black,w-2)
   end
 end
 function ui.draw(t,view,layout)

@@ -3,16 +3,19 @@
 local world=require("lib.world")
 local input={}
 local Input={};Input.__index=Input
-local PULSE={[world.FWD]=4,[world.BACK]=3,[world.LEFT]=2,[world.RIGHT]=2,[world.FIRE]=1}
+local PULSE={[world.FWD]=4,[world.BACK]=3,[world.LEFT]=2,[world.RIGHT]=2,[world.FIRE]=1,
+  [world.SLEFT]=2,[world.SRIGHT]=2}
 local function holdKeys()
   local k=keys or {}
   local m={}
   local function add(code,b) if code then m[code]=b end end
   add(k.up,world.FWD);add(k.w,world.FWD)
   add(k.down,world.BACK);add(k.s,world.BACK)
-  add(k.left,world.LEFT);add(k.a,world.LEFT)
-  add(k.right,world.RIGHT);add(k.d,world.RIGHT)
-  add(k.space,world.FIRE);add(k.leftCtrl,world.FIRE)
+  -- Arrows turn; A/D sidestep (strafe), as in most keyboard shooters. Comma/period also
+  -- sidestep for players who keep a hand on the arrow keys.
+  add(k.left,world.LEFT);add(k.right,world.RIGHT)
+  add(k.a,world.SLEFT);add(k.d,world.SRIGHT);add(k.comma,world.SLEFT);add(k.period,world.SRIGHT)
+  add(k.space,world.FIRE);add(k.leftCtrl,world.FIRE);add(k.rightCtrl,world.FIRE)
   return m
 end
 local function commandKeys()
@@ -20,7 +23,7 @@ local function commandKeys()
   local m={}
   local function add(code,c) if code then m[code]=c end end
   add(k.enter,"start");add(k.numPadEnter,"start");add(k.r,"retry")
-  add(k.f1,"help");add(k.h,"help");add(k.tab,"scores");add(k.p,"menu");add(k.q,"quit")
+  add(k.f1,"help");add(k.h,"help");add(k.tab,"scores");add(k.p,"menu");add(k.q,"quit");add(k.m,"arena")
   return m
 end
 input.buttonBits={fwd=world.FWD,back=world.BACK,left=world.LEFT,right=world.RIGHT,fire=world.FIRE}
@@ -43,6 +46,8 @@ function Input:event(event,buttons,monitorName)
       if self.held[b]==nil then self.held[b]={} end
       local was=next(self.held[b])~=nil
       self.held[b][event[2]]=true
+      -- A quick tap of fire still counts if it is released before the next tick.
+      if b==world.FIRE and not event[3] then self.pulses[b]=PULSE[b];return "held" end
       return not was and "held" or nil
     end
     if event[3] then return nil end

@@ -80,6 +80,7 @@ function App:command(cmd)
     self.notice=nil
     self.overlay=nil;s:start();self:emit("start");self:hearPhase();return true
   end
+  if cmd=="arena" and s.role=="host" then return s:nextArena() end
   if cmd=="retry" and s.role=="client" and s.phase=="lost" then
     if not self:payToPlay() then return true end
     self.notice=nil;s:join();return true

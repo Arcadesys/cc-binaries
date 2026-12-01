@@ -2,26 +2,88 @@
 -- Tile (x,z) covers [x-.5,x+.5] x [z-.5,z+.5]. Yaw is degrees: 0 faces +x (east),
 -- 90 faces +z (south), so turning right adds yaw.
 local world={}
-world.map={
-  "################",
-  "#1.....#......2#",
-  "#.##.#.#.##.#..#",
-  "#.#..#...#..#.##",
-  "#.#.##.#r#.##..#",
-  "#......#.......#",
-  "###.##.###.#.#.#",
-  "#...#..r.....#.#",
-  "#.#...##.##.r..#",
-  "#.#.#..r.....#.#",
-  "#...#.##.#.###.#",
-  "#.#.......r....#",
-  "#.#.##.#.#.##.##",
-  "#..r...#.#..#..#",
-  "#3...#.....#..4#",
-  "################",
+-- Arenas: original mazes in the early-90s maze-shooter style. "#" wall, "." floor,
+-- 1-4 seat starts, "r" extra respawn points. Every floor tile must be reachable.
+world.arenas={
+  {name="PINE MAZE",rows={
+    "################",
+    "#1.....#......2#",
+    "#.##.#.#.##.#..#",
+    "#.#..#...#..#.##",
+    "#.#.##.#r#.##..#",
+    "#......#.......#",
+    "###.##.###.#.#.#",
+    "#...#..r.....#.#",
+    "#.#...##.##.r..#",
+    "#.#.#..r.....#.#",
+    "#...#.##.#.###.#",
+    "#.#.......r....#",
+    "#.#.##.#.#.##.##",
+    "#..r...#.#..#..#",
+    "#3...#.....#..4#",
+    "################",
+  }},
+  {name="RING ROAD",rows={
+    "##################",
+    "#1......#.......2#",
+    "#.####..#..####..#",
+    "#.#r...........#.#",
+    "#.#.##########.#.#",
+    "#...#........#...#",
+    "#.#.#.##..##.#.#.#",
+    "#.#...#....#...#.#",
+    "###.#.#.r..#.#.###",
+    "#...#...#r...#...#",
+    "#.#.#.#....#.#.#.#",
+    "#.#.#.##..##.#.#.#",
+    "#...#........#...#",
+    "#.#.####..####.#.#",
+    "#.#r...........#.#",
+    "#..####..#..####.#",
+    "#3.......#......4#",
+    "##################",
+  }},
+  {name="PILLAR HALL",rows={
+    "################",
+    "#1............2#",
+    "#..#..#..#..#..#",
+    "#..............#",
+    "#.r#..#..#..#r.#",
+    "#......##......#",
+    "#..#..#..#..#..#",
+    "#...#......#...#",
+    "#...#......#...#",
+    "#..#..#..#..#..#",
+    "#......##......#",
+    "#.r#..#..#..#r.#",
+    "#..............#",
+    "#..#..#..#..#..#",
+    "#3............4#",
+    "################",
+  }},
+  {name="TWIN COURTS",rows={
+    "####################",
+    "#1.....#....#.....2#",
+    "#..##..#....#..##..#",
+    "#..#r..........r#..#",
+    "#......#.##.#......#",
+    "####.###.##.###.####",
+    "#......#....#......#",
+    "#.#..#........#..#.#",
+    "#.#..#.#.rr.#.#..#.#",
+    "#......#....#......#",
+    "####.###.##.###.####",
+    "#......#.##.#......#",
+    "#..#r..........r#..#",
+    "#..##..#....#..##..#",
+    "#3.....#....#.....4#",
+    "####################",
+  }},
 }
+world.map=world.arenas[1].rows
 world.SEATS=4
 world.FWD,world.BACK,world.LEFT,world.RIGHT,world.FIRE=1,2,4,8,16
+world.SLEFT,world.SRIGHT=32,64 -- strafe (sidestep) left and right
 world.TURN=15         -- degrees per tick
 world.SPEED=.22       -- tiles per tick
 world.RADIUS=.3       -- half-size of a player's collision box
@@ -41,8 +103,15 @@ local function nextRandom(state)
   return state.rng
 end
 function world.random(state,n) return nextRandom(state)%n+1 end
-local function load(state)
-  local rows=world.map
+-- Arena number n, clamped to the list (1 when unknown).
+function world.arenaIndex(n)
+  n=math.floor(tonumber(n) or 1)
+  if n<1 or n>#world.arenas then n=1 end
+  return n
+end
+local function load(state,arena)
+  state.arena=world.arenaIndex(arena or state.arena)
+  local rows=world.arenas[state.arena].rows
   state.width=#rows[1];state.height=#rows;state.tiles={};state.spawns={};state.seatSpawn={}
   for z,row in ipairs(rows) do
     assert(#row==state.width,"uneven arena row "..z)
@@ -111,10 +180,10 @@ local function freeSpawn(state,who)
   end
   return best[world.random(state,#best)]
 end
-function world.new(seed)
+function world.new(seed,arena)
   local state={tick=0,phase="play",rng=(seed or 1)%2147483646+1,players={},bullets={},events={},
     message="First to "..world.WIN.." tags wins!"}
-  load(state)
+  load(state,arena)
   for seat=1,world.SEATS do
     local p={seat=seat,score=0,deaths=0}
     place(state,p,state.spawns[state.seatSpawn[seat]])
@@ -161,9 +230,13 @@ local function stepPlayer(state,p,mask)
   if bit(mask,world.LEFT) then p.yaw=(p.yaw-world.TURN)%360 end
   if bit(mask,world.RIGHT) then p.yaw=(p.yaw+world.TURN)%360 end
   local dir=(bit(mask,world.FWD) and 1 or 0)-(bit(mask,world.BACK) and 1 or 0)
-  if dir~=0 then
-    local r=math.rad(p.yaw)
-    move(state,p,math.cos(r)*world.SPEED*dir,math.sin(r)*world.SPEED*dir)
+  local side=(bit(mask,world.SRIGHT) and 1 or 0)-(bit(mask,world.SLEFT) and 1 or 0)
+  if dir~=0 or side~=0 then
+    -- Strafing is right-angled to facing; going diagonally is no faster than straight.
+    local r=math.rad(p.yaw);local fx,fz=math.cos(r),math.sin(r)
+    local mx,mz=fx*dir-fz*side,fz*dir+fx*side
+    local len=math.sqrt(mx*mx+mz*mz)
+    move(state,p,mx/len*world.SPEED,mz/len*world.SPEED)
   end
   if bit(mask,world.FIRE) and p.cooldown==0 and not state.bullets[p.seat] then
     local r=math.rad(p.yaw);local cx,cz=math.cos(r),math.sin(r)
@@ -212,13 +285,13 @@ function world.snapshot(state,names,kinds)
   for seat=1,world.SEATS do
     local bl=state.bullets[seat];if bl then b[#b+1]={round(bl.x),round(bl.z),seat} end
   end
-  return {t=state.tick,ph=state.phase,w=state.winner,m=state.message,p=p,b=b,e=state.events,
+  return {t=state.tick,a=state.arena,ph=state.phase,w=state.winner,m=state.message,p=p,b=b,e=state.events,
     n=names,k=kinds}
 end
 -- A render-ready state rebuilt from a snapshot.
 function world.fromSnapshot(snap,base)
   local state=base or {}
-  if not state.tiles then load(state) end
+  if not state.tiles or state.arena~=world.arenaIndex(snap.a) then load(state,snap.a) end
   state.tick=snap.t;state.phase=snap.ph;state.winner=snap.w;state.message=snap.m
   state.events=snap.e or {};state.players=state.players or {};state.bullets={}
   for i,v in ipairs(snap.p) do

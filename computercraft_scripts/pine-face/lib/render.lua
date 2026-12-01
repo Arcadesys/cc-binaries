@@ -86,6 +86,7 @@ function render.new(target)
   local closed=false;local api={buttons={}}
   -- Static geometry is built once; each frame only picks what is near and in front.
   local walls,floors,players,bullets=nil,nil,{},{}
+  local builtArena
   local function build(state)
     walls,floors={},{}
     for z=1,state.height do for x=1,state.width do
@@ -107,7 +108,7 @@ function render.new(target)
   end
   local function drawScene(view)
     local s=view.state;local me=s.players[view.mySeat or 1]
-    if not walls then build(s) end
+    if not walls or builtArena~=s.arena then build(s);builtArena=s.arena end
     local yaw=math.rad(me.yaw);local fx,fz=math.cos(yaw),math.sin(yaw)
     local cx,cz=me.x-fx*.05,me.z-fz*.05
     local objects={}
