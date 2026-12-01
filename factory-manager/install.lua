@@ -15,7 +15,8 @@
 local DEFAULT_BASE = "https://raw.githubusercontent.com/Arcadesys/cc-binaries/main"
 local DIR = "/factory-manager"
 local FILES = {
-    "fm.lua", "data.lua", "view.lua", "view3d.lua", "search.lua", "send.lua",
+    "fm.lua", "data.lua", "view.lua", "view3d.lua", "search.lua", "send.lua", "sound.lua",
+    "sounds/ask.dfpwm",
     "vendor/Pine3D.lua", "vendor/betterblittle.lua", "vendor/LICENSE",
     -- The Storage Vault page uses the Storage Vault app's own files, so both
     -- always show the same (latest) vault.

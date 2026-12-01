@@ -37,6 +37,7 @@ local function factory()
     end
     local scan = 0
     _G.__exports = {}
+    _G.__sounds = {}
     _G.__devices = {
         rs_bridge_0 = { types = { "rs_bridge" }, methods = {
             isOnline = function() return true end,
@@ -60,6 +61,11 @@ local function factory()
             end,
         } },
         monitor_0 = { types = { "monitor" }, obj = mon },
+        speaker_0 = { types = { "speaker" }, methods = {
+            playNote = function(inst, vol, pitch) __sounds[#__sounds + 1] = ("note %s %d"):format(inst, pitch); return true end,
+            playSound = function(name) __sounds[#__sounds + 1] = "sound " .. name; return true end,
+            playAudio = function() __sounds[#__sounds + 1] = "audio"; return true end,
+        } },
     }
     return mon
 end
@@ -90,6 +96,21 @@ local function wait(n)
     local out = {}
     for i = 1, n do out[i] = function() end end
     return table.unpack(out)
+end
+
+-- A function call in the middle of a Lua list gives one value, so wait(40)
+-- there is one step. pad(n) is a real table of n steps, for cat() below.
+local function pad(n)
+    local out = {}
+    for i = 1, n do out[i] = function() end end
+    return out
+end
+local function cat(...)
+    local out = {}
+    for _, part in ipairs({ ... }) do
+        for _, item in ipairs(part) do out[#out + 1] = item end
+    end
+    return out
 end
 
 local mon
@@ -178,6 +199,23 @@ return {
         T.eq(select(2, Search.press(q, "SEND")), "send", "send")
         T.eq(select(2, Search.press(q, "CLOSE")), "close", "close")
     end },
+    { "the answer can be tapped, and YES and NO appear while asking", function(T)
+        local t = __newScreen(82, 40, true)
+        local layout = Search.draw(t, "IRON", Search.find(items(), "IRON"), nil, nil, false)
+        T.ok(layout.answer, "the answer has a tap area")
+        T.ok(not layout.yes and not layout.no, "no YES or NO until asked")
+        local ax, ay = layout.answer[1] + 1, layout.answer[2]
+        T.eq(Search.hit(layout, ax, ay), "ASK", "tapping the answer asks")
+        T.eq(select(2, Search.press("IRON", "ASK")), "ask", "ask action")
+        layout = Search.draw(t, "IRON", Search.find(items(), "IRON"), nil, nil, true)
+        T.ok(layout.yes and layout.no, "YES and NO are on screen")
+        T.eq(Search.hit(layout, layout.yes[1] + 1, layout.yes[2]), "YES", "tap YES")
+        T.eq(Search.hit(layout, layout.no[1] + 1, layout.no[2]), "NO", "tap NO")
+        T.eq(select(2, Search.press("IRON", "YES")), "yes", "yes action")
+        T.eq(select(2, Search.press("IRON", "NO")), "no", "no action")
+        local none = Search.draw(t, "NETH", Search.find(items(), "NETH"), nil, nil, true)
+        T.ok(not none.answer and not none.yes, "nothing to ask about when nothing matches")
+    end },
     { "keyboard fits and every key can be tapped", function(T)
         for _, size in ipairs({ { 36, 22 }, { 41, 27 }, { 54, 32 }, { 82, 40 } }) do
             local keys = Search.keyLayout(size[1], size[2])
@@ -189,11 +227,62 @@ return {
             end
         end
     end },
+    { "tap the result: WOULD YOU LIKE ONE? NO does nothing, YES sends it with the chest jingle", function(T)
+        mon = factory()
+        T.ok(shell.run(INSTALLER, "--no-run"), "installer ran")
+        T.ok(shell.run("fm"), "fm ran")
+    end, script = cat({
+        wait(5),
+        function() tap(mon, "FIND") end,
+        wait(5),
+        { "char", "i" }, { "char", "r" }, { "char", "o" }, { "char", "n" },
+        function()
+            assert(find(mon, "Iron Ingot"), mon.text())
+            assert(not find(mon, "WOULD YOU LIKE ONE?"), "not asking yet")
+            assert(#__sounds == 0, "quiet while typing")
+            tap(mon, "Iron Ingot")
+        end,
+        wait(3),
+        function()
+            assert(find(mon, "WOULD YOU LIKE ONE?"), "asks:\n" .. mon.text())
+            assert(find(mon, "YES") and find(mon, "NO"), mon.text())
+            assert(#__exports == 0, "asking sends nothing")
+            assert(__sounds[1] == "audio", "the question is spoken: " .. tostring(__sounds[1]))
+            shot(mon, "4c-search-asking")
+            tap(mon, "NO")
+        end,
+        wait(3),
+        function()
+            assert(not find(mon, "WOULD YOU LIKE ONE?"), "NO closes the question:\n" .. mon.text())
+            assert(#__exports == 0, "NO sends nothing")
+            tap(mon, "Iron Ingot")
+        end,
+        wait(3),
+        function()
+            assert(find(mon, "WOULD YOU LIKE ONE?"), "asks again")
+            __sounds = {}
+            local x, y = find(mon, "YES")
+            os.queueEvent("monitor_touch", "monitor_0", x + 1, y)
+        end,
+    }, pad(40), {
+        function()
+            assert(find(mon, "Sent 64 Iron Ingot"), "YES sends it:\n" .. mon.text())
+            assert(#__exports == 2, "one probe, then the rest: " .. table.concat(__exports, "; "))
+            assert(__sounds[1] == "sound minecraft:block.chest.open", "the chest opens first: " .. tostring(__sounds[1]))
+            local last = __sounds[#__sounds]
+            assert(last == "note bell 24", "the jingle ends on the high bell: " .. tostring(last))
+            local harp = 0
+            for _, snd in ipairs(__sounds) do if snd:find("^note harp") then harp = harp + 1 end end
+            assert(harp == 4, "four rising harp notes, got " .. harp)
+        end,
+        function() tap(mon, "X CLOSE") end,
+        { "char", "q" },
+    }) },
     { "FIND, type IRON, SHOW: the vault lights up the iron tower", function(T)
         mon = factory()
         T.ok(shell.run(INSTALLER, "--no-run"), "installer ran")
         T.ok(shell.run("fm"), "fm ran")
-    end, script = {
+    end, script = cat({
         function()
             assert(__screen.text():find("Page: VAULT", 1, true), "opens on the vault:\n" .. __screen.text())
         end,
@@ -226,7 +315,7 @@ return {
             shot(mon, "4-search-yes")
             tap(mon, "SEND")
         end,
-        wait(4),
+    }, pad(40), {
         function()
             assert(find(mon, "Sent 64 Iron Ingot"), "SEND says what it did:\n" .. mon.text())
             -- one probe item to find the chest, then the rest of the stack
@@ -267,5 +356,5 @@ return {
             shot(mon, "6-vault-found")
         end,
         { "char", "q" },
-    } },
+    }) },
 }

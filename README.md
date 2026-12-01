@@ -10,7 +10,13 @@ On a CC:Tweaked computer with HTTP enabled, run:
 wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/install.lua
 ```
 
-Choose Factory Manager, Pine games and arcade, TurtleOS, cc-factory, the screensaver, Pine Wallpapers, or Loot Provider by number, or enter `q` to cancel. Each choice runs its existing installer, which controls its own prompts, files, and startup behavior. TurtleOS is intended for turtles and reboots by default. cc-factory installs into `/cc-factory`; after installation, run `cd /cc-factory` and then `turtle_os`. An existing nonempty directory requires confirmation before modules are overwritten. See the [safe mining pilot guide](./cc-factory/SAFE_MINING.md) before mining.
+The installer opens a touch menu on an Advanced Monitor, or a plain list in the terminal if no monitor is attached. Tap PREV and NEXT to browse programs. Each page shows what you need, what it runs on, and whether it is installed (the button reads UPDATE when it is). Tap INSTALL and the program's own installer runs, with its output on the monitor. On a big monitor wall a list of every program sits beside the page.
+
+The menu reads its program list from `projects.lua` at the repo root. To add a program, add one entry there (id, name, blurb, needs, runs, path, dir) and give the program an `install.lua`. The installer tests fail if a program folder is missing from the manifest.
+
+TurtleOS is intended for turtles and reboots by default. cc-factory installs into `/cc-factory`; after installation, run `cd /cc-factory` and then `turtle_os`. An existing nonempty directory requires confirmation before modules are overwritten. See the [safe mining pilot guide](./cc-factory/SAFE_MINING.md) before mining.
+
+To skip the menu: `install list` prints every program, and `install <id> [options]` installs one.
 
 You can also select a project directly and pass its installer options, for example:
 

@@ -40,11 +40,28 @@ Put them next to the computer, or connect them with wired modems. Factory Manage
 | + or - | text size on the monitor |
 | A | warn when an item runs low |
 | D | stop all item warnings |
-| F | do you have...? (search) |
+| F | do you have...? (search; Enter shows it in the vault) |
 | R | refresh now |
 | Q | quit |
 
 After quitting, type `fm` to start it again.
+
+## Sending items
+
+On the search screen, SEND moves the item you found into a chest. Factory Manager picks the chest on its own:
+
+1. The chest saved in settings (`chest`).
+2. A side of the RS Bridge with a chest on it. It probes with one item to find out.
+3. A basic chest on the wired network.
+4. Other storage on the network: barrels, drawers, vaults, shulkers.
+
+If a chest fills up, the rest goes to the next one. The first working side is saved, so later sends skip the probe.
+
+## Sound
+
+With a speaker attached, tapping a search result you have narrowed down asks "Would you like one?" with YES and NO buttons. YES sends the item and plays a chest-open jingle. A failed send plays two low notes.
+
+The jingle is an original arpeggio plus Minecraft's own chest sound. It is not the Zelda fanfare. To use your own, save a DFPWM file as `/factory-manager/sounds/success.dfpwm`, or set `successClip = "path/to/file.dfpwm"`. The cues pause the dashboard for about a second. No speaker means no sound and no errors.
 
 ## Starting over
 
@@ -55,7 +72,7 @@ After quitting, type `fm` to start it again.
 
 ## Settings
 
-Saved in `/.factory-manager`: the watch list, text sizes, and which monitor to use (`monitor = "monitor_3"`). Other keys: `ignore` (peripheral names to leave out), `labels` (names to show instead), `lowPower` (warn below this fraction, default 0.2), `start = "3d"` (open on the factory view) or `start = "text"` (open on the text pages), `clock24`.
+Saved in `/.factory-manager`: the watch list, text sizes, and which monitor to use (`monitor = "monitor_3"`). Other keys: `ignore` (peripheral names to leave out), `labels` (names to show instead), `lowPower` (warn below this fraction, default 0.2), `start = "3d"` (open on the factory view) or `start = "text"` (open on the text pages), `clock24`. Sending: `chest` (a side or peripheral name), `sendCount` (default 64), `probe = false` (skip the one-item probe). Sound: `sound = false` (mute), `successClip`.
 
 ## Tests
 

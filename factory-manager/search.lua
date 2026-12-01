@@ -147,7 +147,8 @@ end
 
 -- The whole search screen. Returns the layout for hit testing.
 -- `status` is a line of plain words about the last SEND ("Sent 64 Iron Ingot").
-function S.draw(t, query, res, V3, status)
+-- `ask` shows the "Would you like one?" prompt with YES and NO under the answer.
+function S.draw(t, query, res, V3, status, ask)
     local w, h = t.getSize()
     fill(t, 1, 1, w, h, colors.black)
     -- title bar with a close button
@@ -166,6 +167,8 @@ function S.draw(t, query, res, V3, status)
     -- the answer, between the bar and the keyboard
     local a = S.answer(res)
     local y, bottom = 5, kTop - 2
+    local answerRect, yesRect, noRect
+    local answerTop = y
     if not a then
         put(t, 2, y, ("Type a name on the keys below."):sub(1, w - 2), colors.white, colors.black)
     else
@@ -187,7 +190,10 @@ function S.draw(t, query, res, V3, status)
             if y + 1 <= bottom then put(t, 7, y + 1, a[3]:sub(1, math.max(1, w - 7)), colors.white, colors.black) end
             y = y + 3
         end
-        if res.total > 1 and y <= bottom then
+        -- tapping the answer asks "Would you like one?"
+        if res.best then answerRect = { 1, answerTop, w, math.max(answerTop, y - 2) } end
+        -- (while asking, the question needs the room more than the other matches)
+        if res.total > 1 and y <= bottom and not ask then
             local names = {}
             for _, it in ipairs(res.others) do names[#names + 1] = tostring(it.label or it.name) end
             local more = ("Also: %s"):format(table.concat(names, ", "))
@@ -195,7 +201,26 @@ function S.draw(t, query, res, V3, status)
             put(t, 2, y, more:sub(1, w - 2), colors.white, colors.black)
             y = y + 1
         end
-        if status and status ~= "" then
+        if ask and res.best then
+            -- a plain question and two big words: YES on yellow, NO on white
+            local room = bottom - y + 1
+            local by, bh
+            if room >= 2 then
+                fill(t, 1, y, w, y, colors.yellow)
+                put(t, 2, y, ("WOULD YOU LIKE ONE?"):sub(1, w - 2), colors.black, colors.yellow)
+                by, bh = y + 1, math.min(3, room - 1)
+            else
+                by, bh = y, 1
+            end
+            local half = math.floor(w / 2)
+            yesRect = { 1, by, half - 1, by + bh - 1 }
+            noRect = { half + 1, by, w, by + bh - 1 }
+            fill(t, yesRect[1], yesRect[2], yesRect[3], yesRect[4], colors.yellow)
+            fill(t, noRect[1], noRect[2], noRect[3], noRect[4], colors.white)
+            local ly = by + math.floor((bh - 1) / 2)
+            put(t, yesRect[1] + math.floor((half - 1 - 3) / 2), ly, "YES", colors.black, colors.yellow)
+            put(t, noRect[1] + math.floor((w - half - 2) / 2), ly, "NO", colors.black, colors.white)
+        elseif status and status ~= "" then
             -- black on yellow, and always words: SENT or NOTHING SENT
             local sy = math.min(y + 1, bottom)
             fill(t, 1, sy, w, sy, colors.yellow)
@@ -211,25 +236,35 @@ function S.draw(t, query, res, V3, status)
         if #label > kw then label = label:sub(1, kw) end
         put(t, k[1] + math.floor((kw - #label) / 2), k[2] + math.floor((k[4] - k[2]) / 2), label, colors.black, bg)
     end
-    return { search = true, keys = keys, close = { cx, 1, w, 1 } }
+    return { search = true, keys = keys, close = { cx, 1, w, 1 }, answer = answerRect, yes = yesRect, no = noRect }
 end
 
 -- What a touch at x,y means: a key value, "CLOSE", or nil.
+local function inside(r, x, y)
+    return r and x >= r[1] and x <= r[3] and y >= r[2] and y <= r[4]
+end
+
 function S.hit(layout, x, y)
+    if inside(layout.yes, x, y) then return "YES" end
+    if inside(layout.no, x, y) then return "NO" end
     local c = layout.close
     if c and x >= c[1] and x <= c[3] and y >= c[2] and y <= c[4] then return "CLOSE" end
     for _, k in ipairs(layout.keys or {}) do
         if x >= k[1] and x <= k[3] and y >= k[2] and y <= k[4] then return k[5] end
     end
+    if inside(layout.answer, x, y) then return "ASK" end
     return nil
 end
 
 -- Apply a key to the query. Returns the new query and an action
--- ("close" / "show" / "send") or nil.
+-- ("close" / "show" / "send" / "ask" / "yes" / "no") or nil.
 function S.press(query, value)
     if value == "CLOSE" then return query, "close" end
     if value == "SHOW" then return query, "show" end
     if value == "SEND" then return query, "send" end
+    if value == "ASK" then return query, "ask" end
+    if value == "YES" then return query, "yes" end
+    if value == "NO" then return query, "no" end
     if value == "DEL" then return query:sub(1, -2) end
     if value == "CLEAR" then return "" end
     if value == "SPACE" then

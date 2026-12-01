@@ -12,6 +12,35 @@ do
     end
 end
 
+-- CC's Lua (Cobalt) has Lua 5.2's bit32; Lua 5.4 does not. The DFPWM decoder
+-- in CC's ROM uses it, so give it the 32-bit versions.
+bit32 = bit32 or {
+    band = function(a, b, ...)
+        local r = (a & b) & 0xFFFFFFFF
+        for _, v in ipairs({ ... }) do r = r & v end
+        return r
+    end,
+    bor = function(a, b, ...)
+        local r = (a | b) & 0xFFFFFFFF
+        for _, v in ipairs({ ... }) do r = (r | v) & 0xFFFFFFFF end
+        return r
+    end,
+    bxor = function(a, b, ...)
+        local r = (a ~ b) & 0xFFFFFFFF
+        for _, v in ipairs({ ... }) do r = (r ~ v) & 0xFFFFFFFF end
+        return r
+    end,
+    bnot = function(a) return (~a) & 0xFFFFFFFF end,
+    lshift = function(a, n) return (a << n) & 0xFFFFFFFF end,
+    rshift = function(a, n) return (a & 0xFFFFFFFF) >> n end,
+    arshift = function(a, n)
+        a = a & 0xFFFFFFFF
+        local r = a >> n
+        if a >= 0x80000000 and n > 0 then r = r | ((0xFFFFFFFF << (32 - n)) & 0xFFFFFFFF) end
+        return r
+    end,
+}
+
 -- CC's Lua (Cobalt) still has the Lua 5.2 math.atan2 and math.pow.
 math.atan2 = math.atan2 or function(y, x) return math.atan(y, x) end
 math.pow = math.pow or function(a, b) return a ^ b end
@@ -385,6 +414,7 @@ function __run_tests(path)
     env.require, env.package = makeRequire(env, fs.getDir(s(path)))
     local suite = assert(loadfile(s(path), nil, env))()
     for _, case in ipairs(suite) do
+      if not __only or s(case[1]):find(s(__only), 1, true) then
         disk.wipe()
         __devices, __answers, aliases = {}, {}, {}
         term.redirect(screen)
@@ -395,6 +425,7 @@ function __run_tests(path)
         function T.log(msg) print(msg) end
         local ok, err = __run(function() case[2](T) end, case.script)
         results[#results + 1] = { name = case[1], ok = ok, err = ok and "" or s(err) }
+      end
     end
     return results
 end

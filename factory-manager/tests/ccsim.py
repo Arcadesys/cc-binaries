@@ -150,6 +150,9 @@ def new_computer(disk=None, http_files=None, color=True, size=(51, 19)):
 def run_suite(path):
     """Run a test file: it returns { {name, fn(T)}, ... }."""
     lua, disk = new_computer()
+    only = os.environ.get("CCT_ONLY")
+    if only:
+        lua.globals().__only = only.encode()
     results = lua.globals().__run_tests(path.encode())
     failed = 0
     for i in range(1, len(results) + 1):
@@ -168,7 +171,10 @@ if __name__ == "__main__":
     if not os.path.isdir(ROM):
         sys.exit("CC:Tweaked ROM not found at " + ROM + " (see the top of this file)")
     failed = 0
-    for name in ("test_fm.lua", "test_install.lua", "test_search.lua", "test_send.lua"):
+    only_file = os.environ.get("CCT_FILE")
+    for name in ("test_fm.lua", "test_install.lua", "test_search.lua", "test_send.lua", "test_sound.lua", "test_installer.lua"):
+        if only_file and only_file != name:
+            continue
         print("== " + name)
         failed += run_suite("/src/factory-manager/tests/" + name)
     print("ALL PASSED" if failed == 0 else "%d FAILED" % failed)
