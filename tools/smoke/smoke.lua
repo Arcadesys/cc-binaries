@@ -396,7 +396,7 @@ function T.start(command)
     local co = coroutine.create(function()
         local ok, err = pcall(function()
             if command then
-                os.run({}, "/rom/programs/shell.lua", command)
+                os.run({}, "/rom/programs/shell.lua", "/smoke/cmd.lua", command)
             else
                 os.run({}, "/rom/programs/shell.lua")
             end
