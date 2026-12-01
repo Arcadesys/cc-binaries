@@ -5,7 +5,7 @@ pull request's own files, boots it, and drives the screen like a player:
 
 | Scenario | What it checks |
 |---|---|
-| `arcade` | Installs ARCADE from the menu, reboots, opens **every game** in Pine Arcade and leaves it (X on odd games, Ctrl+T on even ones), the menu plays sound |
+| `arcade` | Installs ARCADE from the menu, reboots, opens **every game** from the Pine Arcade grid (its attract mode, then the game) and leaves it (X or Ctrl+T); silent until touched, sound after |
 | `arcade-attract` | A one-game cabinet: attract mode (TOUCH TO PLAY) moves, a tap starts the game, the X goes back to attract mode |
 | `factory` | Factory dashboard and storage genie start and draw |
 | `turtle` | TurtleOS installs and its job menu answers the arrow keys |
