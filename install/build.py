@@ -41,6 +41,14 @@ def entry(src):
     return {"src": src, "size": len(data), "sum": zlib.adler32(data) & 0xFFFFFFFF}
 
 
+def matches(rel, pattern):
+    """fnmatch, where "**/" also matches no folder at all (as in git): turtleos/**/*.lua
+    includes turtleos/menu.lua as well as turtleos/lib/core.lua."""
+    if fnmatch.fnmatch(rel, pattern):
+        return True
+    return "**/" in pattern and fnmatch.fnmatch(rel, pattern.replace("**/", ""))
+
+
 def folder_files(spec):
     root = os.path.join(REPO, spec["from"])
     out = {}
@@ -48,7 +56,7 @@ def folder_files(spec):
         dirnames[:] = sorted(d for d in dirnames if not d.startswith("."))
         for name in sorted(filenames):
             rel = os.path.relpath(os.path.join(dirpath, name), root).replace(os.sep, "/")
-            if any(fnmatch.fnmatch(rel, p) for p in spec["include"]):
+            if any(matches(rel, p) for p in spec["include"]):
                 out["/" + "/".join(p for p in (spec["to"].strip("/"), rel) if p)] = spec["from"] + "/" + rel
     return out
 
