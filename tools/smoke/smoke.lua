@@ -98,14 +98,18 @@ local function fakeNames()
 end
 peripheral.getNames = fakeNames
 peripheral.isPresent = function(n) return fakes[n] ~= nil or real.isPresent(n) end
+local function fakeOf(p)
+    if type(p) == "string" then return fakes[p] end
+    if type(p) == "table" and getmetatable(p) then return fakes[getmetatable(p).name] end
+end
 peripheral.getType = function(p)
-    if type(p) == "string" and fakes[p] then return "monitor" end
-    if type(p) == "table" and getmetatable(p) and fakes[getmetatable(p).name] then return "monitor" end
+    local f = fakeOf(p)
+    if f then return f.type end
     return real.getType(p)
 end
 peripheral.hasType = function(p, ty)
-    if type(p) == "string" and fakes[p] then return ty == "monitor" end
-    if type(p) == "table" and getmetatable(p) and fakes[getmetatable(p).name] then return ty == "monitor" end
+    local f = fakeOf(p)
+    if f then return f.type == ty or ty == "inventory" and f.inventory or false end
     return real.hasType(p, ty)
 end
 peripheral.getMethods = function(n)
@@ -164,7 +168,7 @@ T.log = log
 local function surface(name)
     if name == nil or name == "term" then return screen end
     local f = fakes[name]
-    if not f then fail("no monitor called " .. tostring(name)) end
+    if not f or not f.win then fail("no monitor called " .. tostring(name)) end
     return f.win
 end
 function T.lines(name)
@@ -201,7 +205,7 @@ end
 function T.shot(label)
     state.shots = state.shots + 1
     local names = { "term" }
-    for _, n in ipairs(fakeOrder) do names[#names + 1] = n end
+    for _, n in ipairs(fakeOrder) do if fakes[n].win then names[#names + 1] = n end end
     for _, n in ipairs(names) do
         local s = surface(n)
         local w, h = s.getSize()
@@ -255,7 +259,7 @@ function T.alive(what)
     T.noErrors()
     if app and app.done then fail((what or "the program") .. " stopped: " .. tostring(app.err or "it returned")) end
     for _, n in ipairs({ "term", table.unpack(fakeOrder) }) do
-        local c = crashText(n)
+        local c = (n == "term" or fakes[n].win) and crashText(n)
         if c then fail("crash text on " .. n .. ": " .. c) end
     end
 end
@@ -357,9 +361,51 @@ end
 -- T.monitor(name, blocksWide, blocksHigh[, advanced = true])
 function T.monitor(name, bw, bh, advanced)
     local obj, win = makeMonitor(name, bw or 1, bh or 1, advanced ~= false)
-    fakes[name] = { obj = obj, win = win }
+    fakes[name] = { type = "monitor", obj = obj, win = win }
     fakeOrder[#fakeOrder + 1] = name
     os.queueEvent("peripheral", name)
+end
+-- A pretend chest (CraftOS-PC has no inventories): items = { [slot] = {name=, count=} }.
+function T.chest(name, items, size)
+    items = items or {}
+    size = size or 27
+    local c = {}
+    function c.size() return size end
+    function c.list()
+        local out = {}
+        for k, v in pairs(items) do out[k] = { name = v.name, count = v.count } end
+        return out
+    end
+    function c.getItemDetail(slot)
+        local v = items[slot]
+        return v and { name = v.name, count = v.count, displayName = v.name, maxCount = 64 } or nil
+    end
+    function c.getItemLimit() return 64 end
+    local function move(from, fromSlot, to, limit, toSlot)
+        local v = from[fromSlot]
+        if not v then return 0 end
+        local n = math.min(limit or v.count, v.count)
+        if toSlot == nil then for i = 1, 27 do if not to[i] or to[i].name == v.name then toSlot = i; break end end end
+        if not toSlot then return 0 end
+        local d = to[toSlot] or { name = v.name, count = 0 }
+        if d.name ~= v.name then return 0 end
+        d.count = d.count + n; to[toSlot] = d
+        v.count = v.count - n; if v.count <= 0 then from[fromSlot] = nil end
+        return n
+    end
+    function c.pushItems(toName, fromSlot, limit, toSlot)
+        local other = fakes[toName]
+        if not other or not other.items then return 0 end
+        return move(items, fromSlot, other.items, limit, toSlot)
+    end
+    function c.pullItems(fromName, fromSlot, limit, toSlot)
+        local other = fakes[fromName]
+        if not other or not other.items then return 0 end
+        return move(other.items, fromSlot, items, limit, toSlot)
+    end
+    setmetatable(c, { __name = "peripheral", name = name, type = "minecraft:chest", types = { "minecraft:chest", "inventory" } })
+    fakes[name] = { type = "minecraft:chest", obj = c, items = items, inventory = true }
+    fakeOrder[#fakeOrder + 1] = name
 end
 -- CraftOS-PC's own peripherals: "modem" (wired), "speaker", "drive", "printer".
 function T.attach(side, kind, ...)
@@ -411,6 +457,44 @@ end
 -- Download and run the installer from BASE, like `wget run .../install.lua`.
 function T.install(extra)
     return T.start("wget run " .. BASE .. "/install.lua --base " .. BASE .. (extra and (" " .. extra) or ""))
+end
+-- Answer whatever the installer (or a program) asks until goal shows up.
+-- answers: { { "QUESTION TEXT", function(T) ... end }, ... }; each is answered once.
+function T.answerUntil(goal, answers, timeout)
+    local handled = {}
+    local deadline = os.clock() + (timeout or 180)
+    while not has(goal) do
+        for i, a in ipairs(answers or {}) do
+            if not handled[i] and T.find(a[1]) then
+                handled[i] = true
+                T.log("answering: " .. a[1])
+                T.wait(0.3)
+                a[2](T)
+            end
+        end
+        if os.clock() > deadline then T.shot("missing"); fail(("never saw %q"):format(goal)) end
+        if app and app.done then T.shot("stopped"); fail(("the installer stopped before %q: %s"):format(goal, tostring(app.err or "it returned"))) end
+        T.wait(0.2)
+    end
+end
+-- Install a role from the installer's first menu, answering its questions.
+function T.installRole(title, answers)
+    T.install()
+    T.waitFor("WHAT IS THIS COMPUTER FOR?", { timeout = 60 })
+    T.shot("installer")
+    T.tap(title)
+    T.answerUntil("DONE: ", answers)
+    T.shot("installed")
+    T.alive("the installer")
+end
+-- Boot the computer (the shell runs /startup.lua) and wait for the program to start.
+function T.boot(title)
+    T.start()
+    T.waitFor("STARTING " .. title, { timeout = 30 })
+    T.waitFor("Press A for the admin menu", { timeout = 40 })
+    T.waitGone("Press A for the admin menu", { timeout = 10 })
+    T.wait(1)
+    T.alive(title)
 end
 function T.running() return app ~= nil and not app.done end
 -- Wait for the program under test to finish on its own.

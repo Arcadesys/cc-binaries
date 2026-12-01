@@ -1,17 +1,13 @@
 -- ARCADE: install from the menu, reboot, then open and leave every game in Pine Arcade.
 local function install(T)
-    T.install()
-    T.tap("ARCADE")
-    T.waitFor("DONE: ARCADE", { timeout = 180 })
-    T.shot("installed")
+    T.installRole("ARCADE", { { "WHAT DOES THIS CABINET PLAY?", function() T.tap("EVERY GAME") end } })
     T.waitFor("PLAY", { timeout = 60 })
     T.alive("Pine Arcade")
     T.reboot()
 end
 
 local function playEverything(T)
-    T.start()
-    T.waitFor("STARTING ARCADE", { timeout = 30 })
+    T.boot("ARCADE")
     T.waitFor("PLAY", { timeout = 60 })
     T.alive("Pine Arcade")
     T.shot("menu")
@@ -20,7 +16,7 @@ local function playEverything(T)
     for _ = 1, 30 do
         if T.find("CHOOSE WHAT STARTS AT BOOT") then break end
         local x, y = T.find("PLAY ")
-        if not x then T.fail("no PLAY button on the menu") end
+        if not x then T.shot("no-play"); T.fail("no PLAY button on the menu") end
         local title = T.lines()[y]:sub(x + 5):match("^(.-)%s*$")
         if seen[title] then T.fail("went round the menu without reaching STARTUP") end
         seen[title] = true
