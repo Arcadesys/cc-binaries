@@ -15,6 +15,7 @@ keys=setmetatable({},{__index=function(t,k) rawset(t,k,k); return k end})
 local screen=dofile('../cc-arcade/tools/screens/screen.lua')
 local scenes=require('scenes')
 local wallpaper=require('wallpaper')
+local disco=require('disco')
 
 -- Scene list and lookups.
 check(#scenes.list>=5,'At least five scenes')
@@ -96,4 +97,135 @@ local function name(mon) return mon end
 run(164,81,{{at=1},{at=2,event={'monitor_touch','top',5,5},name='tap-next'}},'big',{})
 run(57,24,{{at=2,name='small-title'},{at=10,name='small'}},'small',{only=1})
 run(57,24,{{at=5},{at=12}},'small',{every=6})
+
+---------------------------------------------------------------- shuffle, looks, disco
+local n=#scenes.list
+check(n>=10,'At least ten scenes')
+for _,walls in ipairs({1,2,3}) do
+ for _,seed in ipairs({1,1977,424242}) do
+  local pick=disco.picker(n,walls,seed)
+  local seen={}
+  for slot=0,300 do
+   local row={}
+   for k=1,walls do
+    local i=pick(slot,k)
+    check(scenes.list[i],'Picker gives a real scene')
+    check(not row[i],('Walls differ in one slot (walls %d, slot %d)'):format(walls,slot)); row[i]=true
+    if slot>0 then check(i~=pick(slot-1,k),('No scene twice in a row on wall %d (slot %d, seed %d)'):format(k,slot,seed)) end
+    seen[i]=true
+   end
+  end
+  for i=1,n do check(seen[i],'Every scene comes up: '..i) end
+  -- The same seed gives the same order on any computer, even asked out of order.
+  local again=disco.picker(n,walls,seed)
+  for slot=300,0,-7 do for k=1,walls do eq(again(slot,k),pick(slot,k),'Same seed, same order') end end
+ end
+end
+local inOrder=disco.picker(n,1,5,true)
+for slot=0,25 do eq(inOrder(slot,1),slot%n+1,'In order') end
+-- Two computers in --sync (one wall each) agree with one computer driving both walls.
+local both,c1,c2=disco.picker(n,2,1977),disco.picker(n,2,1977),disco.picker(n,2,1977)
+for slot=19000000,19000040 do eq(c1(slot,1),both(slot,1),'Sync wall 1'); eq(c2(slot,2),both(slot,2),'Sync wall 2') end
+-- Looks: the same seed and slot always give the same look; different slots differ.
+local va,vb=disco.variant(9,3,1),disco.variant(9,3,1)
+for key,val in pairs(va) do eq(vb[key],val,'Variant repeats: '..key) end
+check(disco.variant(9,4,1).seed~=va.seed,'Variants change between slots')
+-- Every scene builds and moves with random looks and a beat.
+for _,s in ipairs(scenes.list) do
+ for slot=1,6 do
+  local v=disco.variant(31,slot,1)
+  local st=s.build(colors,v)
+  for _,time in ipairs({0,.26,9.9,61,1800}) do
+   local eye,target=s.step(st,time*v.speed+v.offset,{beat=disco.beat(time,128)})
+   for k=1,3 do check(eye[k]==eye[k] and target[k]==target[k],s.id..' camera with a look') end
+  end
+ end
+end
+-- Comfort: never more than 2.5 beats a second, the bright colours never dim below 72%,
+-- black and white never change.
+eq(disco.clampBpm(400),150,'Beat is capped'); check(150/60<3,'Under 3 flashes a second')
+eq(disco.clampBpm(10),60,'Beat floor')
+for now=0,20,.013 do
+ local b=disco.beat(now,150)
+ local br=disco.brightness(b)
+ check(br>=disco.minBright-1e-9 and br<=1,'Brightness stays between 72% and 100%')
+end
+for _,s in ipairs(scenes.list) do
+ for _,hue in ipairs({0,45,200}) do
+  local p=disco.palette(s.palette,hue,.72)
+  for name,hex in pairs(p) do
+   check(math.type(hex)=='integer' and hex>=0 and hex<=0xFFFFFF,'Palette colour is a colour')
+   if name=='black' or name=='white' then eq(hex,s.palette[name],'Black and white stay put') end
+  end
+ end
+end
+eq(disco.shift(0xFF0000,120,1),0x00FF00,'Red turned a third of the way round is green')
+eq(disco.shift(0x808080,90,1),0x808080,'Grey keeps its colour')
+
+-- Two walls on one computer in disco mode: both change together, show different
+-- scenes, and get their own colours back when stopped.
+local function runWalls(w,h,count,steps,tag,opts)
+ local mons={}
+ for i=1,count do mons[i]=screen.new(w,h) end
+ local now=1000
+ term={_c=mons[1]}
+ term.current=function() return term._c end
+ term.redirect=function(x) local o=term._c; term._c=x; return o end
+ term.getSize=function() return term._c.getSize() end
+ window={create=function(parent,x,y,ww,hh) return screen.window(parent,x,y,ww,hh) end}
+ os.startTimer=function() return 1 end
+ os.pullEvent=function() return coroutine.yield() end
+ package.loaded['vendor.Pine3D']=nil; package.loaded['vendor.betterblittle']=nil
+ local pine=require('vendor.Pine3D')
+ local before={}
+ for i,m in ipairs(mons) do before[i]=m.dump():match('"palette":{.-}') end
+ local o={targets=mons,pine=pine,clock=function() return now end,seed=7}
+ for k,v in pairs(opts or {}) do o[k]=v end
+ local co=coroutine.create(function() return wallpaper.run(o) end)
+ local function send(...) local ok,err=coroutine.resume(co,...); assert(ok,err) end
+ send()
+ for _,st in ipairs(steps) do
+  if st.event then send(table.unpack(st.event)); now=now+.05; send('timer',1) end
+  while now<1000+st.at do now=now+(st.dt or .25); send('timer',1) end
+  if st.check then st.check(mons) end
+  if out and st.name then
+   for i,m in ipairs(mons) do
+    local file=assert(io.open(('%s/disco-%s-%s-%d.json'):format(out,tag,st.name,i),'w')); file:write(m.dump()); file:close()
+   end
+  end
+ end
+ send('key',keys.q)
+ eq(coroutine.status(co),'dead','Q stops the disco')
+ for i,m in ipairs(mons) do eq(m.dump():match('"palette":{.-}'),before[i],'Colours put back on wall '..i) end
+end
+local function palette(m) return m.dump():match('"palette":{.-}') end
+local p1
+runWalls(164,81,2,{
+ {at=1.5,name='1-title'},
+ {at=6,name='2',check=function(m) p1=palette(m[1]) end},
+ {at=6.3,dt=.05,check=function(m) check(palette(m[1])~=p1,'Disco colours move with the beat') end},
+ {at=20,name='3'},
+ {at=36,name='4'},
+ {at=52,name='5'},
+ {at=70,name='6'},
+},'two',{disco=true,every=16,bpm=120})
+runWalls(57,24,2,{{at=2},{at=9,event={'monitor_touch','monitor_0',3,3}},{at=12}},'small',{disco=true,every=0})
+
+-- Rough drawing cost of each scene on a full wall, in plain Lua on this machine (the
+-- game's Lua is slower; this only compares scenes with each other).
+do
+ local mon=screen.new(164,81)
+ term={current=function() return mon end,redirect=function(x) local o=term._c or mon; term._c=x; return o end,getSize=function() return mon.getSize() end}
+ package.loaded['vendor.Pine3D']=nil; package.loaded['vendor.betterblittle']=nil
+ local pine=require('vendor.Pine3D')
+ local report={}
+ for _,s in ipairs(scenes.list) do
+  local view=wallpaper.new(mon,pine)
+  view:load(s)
+  local t0=os.clock()
+  for f=1,20 do view:draw(f*.37,{beat=disco.beat(f*.37,120)}) end
+  report[#report+1]=('%s %.0fms'):format(s.id,(os.clock()-t0)/20*1000)
+ end
+ print('Drawing time per frame on a 164x81 wall: '..table.concat(report,', '))
+end
 print('PASS wallpapers ('..count..' checks; pretend monitor, not Minecraft)')
