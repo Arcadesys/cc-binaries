@@ -2466,7 +2466,9 @@ function M.wallet(args,game,name)
  local test=require('casino.testmode')
  if test.active() then return test.wallet(name) end
  local c=require('derby.config').read()
- if c and (c.role=='station' or c.role=='cashier') then return w.live(game,name) end
+ -- A cabinet offers PRACTICE when no card is in; a cashier computer stays live only.
+ if c and c.role=='station' then return w.house(game,name) end
+ if c and c.role=='cashier' then return w.live(game,name) end
  return w.exhibition(name)
 end
 -- start(target, wallet) runs the game; the terminal and palette are restored afterwards.
@@ -3450,6 +3452,77 @@ function M.live(game,name,credits,card)
   if c.drive then pcall(disk.eject,c.drive) end
   return c.balance
  end
+ return w
+end
+-- A casino cabinet: live play with a house card, and a PRACTICE button when there is
+-- none (or the house is offline). Practice is the free-play meter: it never talks to
+-- the house and pays no iron. It ends when a card goes in, or after 3 minutes idle.
+-- Each round remembers which side it began on, so a round started in practice always
+-- settles in practice.
+M.IDLE=180000
+function M.house(game,name,credits,card)
+ local live=M.live(game,name,credits,card)
+ local prac=M.exhibition(name)
+ prac.title=(name or 'PINE CASINO')..' | PRACTICE'
+ local w={mode='live',title=live.title,practicing=false}
+ local open,last=0,0
+ local function now() return os.epoch('utc') end
+ local function use(on)
+  w.practicing=on; w.mode=on and 'exhibition' or 'live'; w.title=on and prac.title or live.title
+  if on then prac:cashout() end -- a fresh meter every time
+ end
+ local function explain()
+  local p=live.problem
+  if p and tostring(p):lower():find('offline') then w.problem='HOUSE OFFLINE: TAP PRACTICE TO PLAY FOR FUN'
+  elseif p then w.problem=p
+  elseif not live:session() then w.problem='INSERT YOUR HOUSE CARD, OR TAP PRACTICE'
+  else w.problem=nil end
+ end
+ function w:refresh()
+  local changed=live:refresh()
+  if w.practicing and live:session() and open==0 then use(false); changed=true end
+  explain(); return changed
+ end
+ function w:session()
+  if w.practicing then
+   if open==0 and now()-last>M.IDLE then use(false); explain(); return live:session() end
+   return prac:session()
+  end
+  return live:session()
+ end
+ -- Starts practice. Not while a house card is in and working.
+ function w:practice()
+  if live:session() then return false end
+  use(true); last=now(); return true
+ end
+ function w:begin(stake,maximum)
+  if w.practicing then
+   local r,err=prac:begin(stake,maximum)
+   if r then r.practice=true; open=open+1; last=now() end
+   return r,err
+  end
+  local r,err,context=live:begin(stake,maximum)
+  if not r and tostring(err or ''):lower():find('offline') then live.problem='House offline'; explain() end
+  return r,err,context
+ end
+ function w:increase(round,stake,maximum)
+  if round.practice then last=now(); return prac:increase(round,stake) end
+  return live:increase(round,stake,maximum)
+ end
+ function w:settle(round,amount)
+  if round.practice then open=math.max(0,open-1); last=now(); return prac:settle(round,amount) end
+  return live:settle(round,amount)
+ end
+ function w:refund(round)
+  if round.practice then open=math.max(0,open-1); return prac:refund(round) end
+  return live:refund(round)
+ end
+ function w:retry() return live:retry() end
+ function w:cashout()
+  if w.practicing then return prac:cashout() end
+  return live:cashout()
+ end
+ explain()
  return w
 end
 return M
@@ -13515,7 +13588,10 @@ function M.run(opts)
     options={{name='bet',label='BET '..bet()},{name='play',label='PLAY'},{name='cash',label=wallet.mode=='live' and 'CASH OUT' or 'RESET'}}
     say(('CLEAR ALL NINE TO WIN %dx: BET %d WINS %d'):format(rules.prize,bet(),bet()*rules.prize))
     info=('BOARD %s   BEST-PLAY CHANCE %.1f%%'):format(boardText(),rules.chance(rules.full)*100)
-   else say(wallet.problem and wallet.problem:upper() or 'INSERT YOUR HOUSE CARD TO PLAY') end
+   else
+    if wallet.practice then options={{name='practice',label='PRACTICE'}} end
+    say(wallet.problem and wallet.problem:upper() or 'INSERT YOUR HOUSE CARD TO PLAY')
+   end
    local a=ask(options,true)
    if a=='bet' then betIndex=betIndex%#bets+1; sound:play(clock(),'pling',.6,6+betIndex*3)
    elseif a=='cash' then
@@ -13524,6 +13600,9 @@ function M.run(opts)
      if had then say(('CARD RETURNED: %d CREDITS ON YOUR ACCOUNT'):format(had),true) end
     else wallet:cashout(); say('PRACTICE METER RESET TO 100') end
     wait(1.5)
+   elseif a=='practice' then
+    if wallet:practice() then say('PRACTICE: PLAY FOR FUN, NO IRON',true) end
+    wait(1)
    elseif a=='play' then
     local n=seat()
     if n>1 then match(n)
@@ -14214,7 +14293,10 @@ function M.run(opts)
    local s=wallet:session()
    local options
    if s then options={{name='bet',label='BET '..bet()},{name='deal',label='DEAL'},{name='cash',label=wallet.mode=='live' and 'CASH OUT' or 'RESET'}}
-   else options={}; if #hands==0 then say(wallet.problem and wallet.problem:upper() or 'INSERT YOUR HOUSE CARD TO PLAY') end end
+   else
+    options=wallet.practice and {{name='practice',label='PRACTICE'}} or {}
+    if #hands==0 then say(wallet.problem and wallet.problem:upper() or 'INSERT YOUR HOUSE CARD TO PLAY') end
+   end
    if s and #hands==0 then say(('%s: CHOOSE A BET, THEN DEAL'):format(s.name:upper())) end
    local a=ask(options,true)
    if a=='bet' then betIndex=betIndex%#bets+1; say(('BET %d'):format(bet())); sound:play(clock(),'pling',.6,6+betIndex*3)
@@ -14225,6 +14307,9 @@ function M.run(opts)
      if had then say(('CARD RETURNED: %d CREDITS ON YOUR ACCOUNT'):format(had),true) end
     else wallet:cashout(); say('PRACTICE METER RESET TO 100') end
     wait(1.5)
+   elseif a=='practice' then
+    if wallet:practice() then say('PRACTICE: PLAY FOR FUN, NO IRON',true) end
+    wait(1)
    elseif a=='deal' then
     if (balance() or 0)<bet() then say('NOT ENOUGH CREDITS: LOWER THE BET'); wait(1)
     else if #hands>0 then sweep() end; round() end
@@ -14745,6 +14830,8 @@ function M.run(opts)
   if spin and spin.demo then spin=nil end
   if name=='bet' then bet=bet%reels.maxBet+1; say(('BET %d: %d LINE%s'):format(bet,bet,bet>1 and 'S' or '')); sound:play(now,'pling',.6,8+bet*2)
   elseif name=='max' then bet=reels.maxBet; say('MAX BET: ALL 5 LINES'); sound:play(now,'pling',.6,20)
+  elseif name=='cash' and wallet.practice and not wallet:session() then
+   if wallet:practice() then say('PRACTICE: PLAY FOR FUN, NO IRON',true) end
   elseif name=='cash' then
    if hold then say('PAYOUT PENDING: PULL THE ARM TO RETRY'); return end
    if wallet.mode=='exhibition' then
@@ -14819,6 +14906,10 @@ function M.run(opts)
  end
  local function draw(now)
   local p={}; for k,v in pairs(pressed) do if v>now then p[k]=true end end
+  -- With no card in a cabinet, CASH OUT becomes PRACTICE.
+  for _,o in ipairs(renderer.options or {}) do
+   if o.name=='cash' then o.label=(wallet.practice and not wallet:session()) and 'PRACTICE' or 'CASH OUT' end
+  end
   view:draw({positions=positions,bet=bet,credits=shown or balance(),title=wallet.title,
    lamps=lamps(now),lines=lines(now),pressed=p,message=message,highlight=highlight})
  end

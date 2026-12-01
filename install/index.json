@@ -590,9 +590,9 @@
   "arcade/pinearcade": [
    {
     "dest": "/arcade/casino/app.lua",
-    "size": 1537,
+    "size": 1663,
     "src": "cc-arcade/casino/app.lua",
-    "sum": 1542787262
+    "sum": 3028368295
    },
    {
     "dest": "/arcade/casino/bigtext.lua",
@@ -632,9 +632,9 @@
    },
    {
     "dest": "/arcade/casino/wallet.lua",
-    "size": 5753,
+    "size": 8454,
     "src": "cc-arcade/casino/wallet.lua",
-    "sum": 1184096672
+    "sum": 2864674565
    },
    {
     "dest": "/arcade/credits.lua",
@@ -942,9 +942,9 @@
   "arcade/pinebox": [
    {
     "dest": "/arcade/casino/app.lua",
-    "size": 1537,
+    "size": 1663,
     "src": "cc-arcade/casino/app.lua",
-    "sum": 1542787262
+    "sum": 3028368295
    },
    {
     "dest": "/arcade/casino/bigtext.lua",
@@ -1002,9 +1002,9 @@
    },
    {
     "dest": "/arcade/casino/wallet.lua",
-    "size": 5753,
+    "size": 8454,
     "src": "cc-arcade/casino/wallet.lua",
-    "sum": 1184096672
+    "sum": 2864674565
    },
    {
     "dest": "/arcade/credits.lua",
@@ -1122,9 +1122,9 @@
    },
    {
     "dest": "/arcade/pinebox/game.lua",
-    "size": 18457,
+    "size": 18660,
     "src": "cc-arcade/pinebox/game.lua",
-    "sum": 927048013
+    "sum": 2107826076
    },
    {
     "dest": "/arcade/pinebox/render.lua",
@@ -1452,9 +1452,9 @@
   "arcade/pinejack": [
    {
     "dest": "/arcade/casino/app.lua",
-    "size": 1537,
+    "size": 1663,
     "src": "cc-arcade/casino/app.lua",
-    "sum": 1542787262
+    "sum": 3028368295
    },
    {
     "dest": "/arcade/casino/bigtext.lua",
@@ -1512,9 +1512,9 @@
    },
    {
     "dest": "/arcade/casino/wallet.lua",
-    "size": 5753,
+    "size": 8454,
     "src": "cc-arcade/casino/wallet.lua",
-    "sum": 1184096672
+    "sum": 2864674565
    },
    {
     "dest": "/arcade/credits.lua",
@@ -1620,9 +1620,9 @@
    },
    {
     "dest": "/arcade/pinejack/game.lua",
-    "size": 14955,
+    "size": 15144,
     "src": "cc-arcade/pinejack/game.lua",
-    "sum": 2449633598
+    "sum": 2329979464
    },
    {
     "dest": "/arcade/pinejack/render.lua",
@@ -1998,9 +1998,9 @@
   "arcade/pineslots": [
    {
     "dest": "/arcade/casino/app.lua",
-    "size": 1537,
+    "size": 1663,
     "src": "cc-arcade/casino/app.lua",
-    "sum": 1542787262
+    "sum": 3028368295
    },
    {
     "dest": "/arcade/casino/bigtext.lua",
@@ -2046,9 +2046,9 @@
    },
    {
     "dest": "/arcade/casino/wallet.lua",
-    "size": 5753,
+    "size": 8454,
     "src": "cc-arcade/casino/wallet.lua",
-    "sum": 1184096672
+    "sum": 2864674565
    },
    {
     "dest": "/arcade/credits.lua",
@@ -2154,9 +2154,9 @@
    },
    {
     "dest": "/arcade/pineslots/machine.lua",
-    "size": 8256,
+    "size": 8627,
     "src": "cc-arcade/pineslots/machine.lua",
-    "sum": 2826225319
+    "sum": 1594244441
    },
    {
     "dest": "/arcade/pineslots/reels.lua",
@@ -3231,5 +3231,5 @@
    "title": "ONE WALLPAPER"
   }
  },
- "version": "68e9adc1dc41"
+ "version": "adc331c86ecd"
 }

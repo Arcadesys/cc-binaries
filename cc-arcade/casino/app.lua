@@ -16,7 +16,9 @@ function M.wallet(args,game,name)
  local test=require('casino.testmode')
  if test.active() then return test.wallet(name) end
  local c=require('derby.config').read()
- if c and (c.role=='station' or c.role=='cashier') then return w.live(game,name) end
+ -- A cabinet offers PRACTICE when no card is in; a cashier computer stays live only.
+ if c and c.role=='station' then return w.house(game,name) end
+ if c and c.role=='cashier' then return w.live(game,name) end
  return w.exhibition(name)
 end
 -- start(target, wallet) runs the game; the terminal and palette are restored afterwards.
