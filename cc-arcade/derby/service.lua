@@ -5,11 +5,12 @@ local inventory=require('derby.inventory')
 local currency=require('derby.currency')
 local card=require('derby.card')
 local sign=require('derby.sign')
+local records=require('derby.records')
 local M={}
 -- Requests that spend or reveal an account's credits must carry its card's key and disk ID.
 -- Settle, refund, increase and roundStatus act on a round the requesting computer already
 -- owns, so they keep working after a card is pulled mid-round.
-local CARD_CHECKED={lookup=true,reserve=true,bet=true,exchange=true,deposit=true,withdraw=true,snapshot=true,bindCard=true}
+local CARD_CHECKED={history=true,lookup=true,reserve=true,bet=true,exchange=true,deposit=true,withdraw=true,snapshot=true,bindCard=true}
 function M.new(storage,config,wrap)
  local s=storage:get()
  assert(s.version==1 or s.version==2,'Unsupported saved ledger version; restore compatible runtime/state offline')
@@ -43,9 +44,15 @@ function M.new(storage,config,wrap)
   expected[dest][p.entryId]=(expected[dest][p.entryId] or 0)+moved
   assert(same(now,expected),'Classified inventory deltas differ; isolate inventories and reconcile')
  end
+ -- Finished games leave state.journal; their lines go to today's record file once
+ -- the save holding their totals is safe. A full disk loses lines, never balances.
  local function commit(nextState)
+  local now=os.epoch('utc')
+  local lines=records.drain(nextState,now)
   storage:save(nextState); s=nextState
+  records.write(lines,now)
  end
+
  local function denied(message) return {ok=false,error=message} end
  local hashes={} -- key -> hash, so a busy host hashes each card once per run
  local function hashOf(key)
@@ -85,6 +92,7 @@ function M.new(storage,config,wrap)
   if q.op=='currency' then return {ok=true,apiVersion=s.version,policy=s.version==2 and store.copy(s.currency) or nil} end
   if q.op=='snapshot' then return house.snapshot(s,q.account) end
   if q.op=='lookup' or q.op=='status' or q.op=='roundStatus' then return ledger.apply(s,q) end
+  if q.op=='history' then return records.history(s,q.account) end
   if role=='display' then return denied('Display is read only') end
   if type(q.id)~='string' or not q.id:match('^'..tostring(owner)..':') then return denied('Wrong transaction owner') end
   if q.op=='create' or q.op=='deposit' or q.op=='withdraw' or q.op=='exchange' or q.op=='bindCard' then
@@ -104,6 +112,8 @@ function M.new(storage,config,wrap)
   end
   local result=request.op=='bet' and house.bet(nextState,request) or ledger.apply(nextState,request)
   if not result.ok then return result end
+  -- Raising a stake counts as activity: the stuck-round clock starts again.
+  if request.op=='increase' and nextState.rounds[request.round] then nextState.rounds[request.round].openedAt=os.epoch('utc') end
   if observed and result.pending then
    local p=nextState.pending[q.id]; p.observed=observed
    p.source=q.direction=='deposit' and config.intake or config.bank
@@ -137,11 +147,27 @@ function M.new(storage,config,wrap)
   end
   return result
  end
+ local ticks=0
  function api:tick(seed)
   local n=store.copy(s); house.tick(n,seed)
+  ticks=ticks+1
+  -- Every 10 seconds: stamp times, forget old closed rounds, and hand back the stake
+  -- of an arcade round nobody has finished for 10 minutes. Old record days go hourly.
+  local kept=false
+  if ticks%100==1 then
+   local now=os.epoch('utc')
+   -- A bank from before records: lifetime totals from the rounds it still has.
+   records.migrate(n)
+   for _,id in ipairs(records.housekeep(n,now)) do
+    local r=n.rounds[id]
+    ledger.apply(n,{op='refund',id='auto-refund:'..id,round=id,account=r.account,owner=r.owner,detail='auto: no reply for 10 min'})
+   end
+   if ticks%36000==1 then pcall(records.pruneFiles,now) end
+   kept=true
+  end
   -- Save every second and every phase boundary. Replayed sub-second steps use the saved RNG.
   local boundary=not s.race or (n.race and n.race.phase~=s.race.phase)
-  if boundary or (n.race and n.race.elapsed%10==0) then commit(n) else s=n end
+  if boundary or kept or (n.race and n.race.elapsed%10==0) then commit(n) else s=n end
  end
  function api:operator(op,id,amount)
   local n=store.copy(s)

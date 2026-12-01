@@ -571,7 +571,7 @@
     },
     {
      "path": "derby/cashier.lua",
-     "size": 7223
+     "size": 8892
     },
     {
      "path": "derby/client.lua",
@@ -599,7 +599,7 @@
     },
     {
      "path": "derby/ledger.lua",
-     "size": 10134
+     "size": 11190
     },
     {
      "path": "derby/odds.json",
@@ -618,6 +618,10 @@
      "size": 432
     },
     {
+     "path": "derby/records.lua",
+     "size": 5164
+    },
+    {
      "path": "derby/render.lua",
      "size": 12349
     },
@@ -631,7 +635,7 @@
     },
     {
      "path": "derby/service.lua",
-     "size": 11392
+     "size": 12662
     },
     {
      "path": "derby/sfx.lua",
@@ -853,7 +857,7 @@
     },
     {
      "path": "derby/cashier.lua",
-     "size": 7223
+     "size": 8892
     },
     {
      "path": "derby/client.lua",
@@ -881,7 +885,7 @@
     },
     {
      "path": "derby/ledger.lua",
-     "size": 10134
+     "size": 11190
     },
     {
      "path": "derby/odds.lua",
@@ -894,6 +898,10 @@
     {
      "path": "derby/palette.lua",
      "size": 432
+    },
+    {
+     "path": "derby/records.lua",
+     "size": 5164
     },
     {
      "path": "derby/render.lua",
@@ -909,7 +917,7 @@
     },
     {
      "path": "derby/service.lua",
-     "size": 11392
+     "size": 12662
     },
     {
      "path": "derby/sfx.lua",

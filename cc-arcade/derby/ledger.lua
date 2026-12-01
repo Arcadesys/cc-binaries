@@ -10,6 +10,8 @@ local function canonical(v)
  local out={}; for _,k in ipairs(keys) do out[#out+1]=canonical(k)..'='..canonical(v[k]) end
  return '{'..table.concat(out,';')..'}'
 end
+-- Finished items for the record files; records.drain() takes them out before a save.
+local function journal(s,rec) s.journal=s.journal or {}; s.journal[#s.journal+1]=rec end
 function M.new() return {version=1,bank=0,accounts={},rounds={},transactions={},nextAccount=0,pending={}} end
 local function integer(n) return type(n)=='number' and n==n and n>=0 and n%1==0 and n<=1000000000 end
 function M.liability(s)
@@ -89,7 +91,17 @@ function M.apply(s,q)
   local amount=q.op=='refund' and r.stake or q.amount
   if not integer(amount) or amount>r.maximum then return fail('Return exceeds reservation') end
   if r.status~='open' then return fail('Round already settled') end
+  if q.detail~=nil and (type(q.detail)~='string' or #q.detail>48) then return fail('Detail must be short text') end
   r.status=q.op=='refund' and 'refunded' or 'settled'; r.paid=amount; a.balance=a.balance+amount
+  if q.op=='settle' then
+   local t=a.totals or {games=0,bet=0,won=0,net=0,biggest=0}
+   if r.stake>0 then t.games=t.games+1 end
+   t.bet=t.bet+r.stake; t.won=t.won+amount; t.net=t.won-t.bet
+   if amount-r.stake>t.biggest then t.biggest=amount-r.stake end
+   a.totals=t
+  end
+  journal(s,{kind=q.op=='refund' and 'refund' or (r.stake==0 and 'prize' or 'round'),id=q.id,account=q.account,
+   game=r.game,round=q.round,stake=r.stake,paid=amount,balance=a.balance,detail=q.detail})
   result={ok=true,balance=a.balance,paid=amount}
  elseif q.op=='exchange' then
   if s.version~=2 or q.apiVersion~=2 then return fail('Currency API version 2 required') end
@@ -134,6 +146,7 @@ function M.complete(s,id,moved)
    policyId=p.policyId,policyRevision=p.policyRevision,direction=p.kind,requestedItems=p.requestedItems,
    confirmedItems=moved,unitsPerItem=p.entry.unitsPerItem,unitsDelta=sign*units,balance=a.balance,completed=true}
   s.transactions[id].result=result; s.pending[id]=nil
+  journal(s,{kind=p.kind,id=id,account=p.account,item=p.entry.itemId,items=moved,credits=sign*units,balance=a.balance})
   assert(M.available(s)>=0 and s.bank==currency.value(s.currency,s.stock),'Unbacked currency ledger')
   return result
  end
@@ -143,6 +156,8 @@ function M.complete(s,id,moved)
  else s.bank=s.bank-moved; a.balance=a.balance+p.amount-moved end
  local result={ok=true,moved=moved,balance=a.balance,id=id}
  s.transactions[id].result=result; s.pending[id]=nil
+ journal(s,{kind=p.kind=='deposit' and 'deposit' or 'redeem',id=id,account=p.account,items=moved,
+  credits=p.kind=='deposit' and moved or -moved,balance=a.balance})
  assert(M.available(s)>=0,'Unbacked ledger')
  return result
 end

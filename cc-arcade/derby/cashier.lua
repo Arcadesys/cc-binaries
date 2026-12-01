@@ -46,7 +46,7 @@ function M.run(client,t)
    v.options={'CONFIRM','','CANCEL'}
   else
    v.prompt=(entry and (currency.label(entry.itemId)..'  [Up/Down]  ') or '')..'Amount: '..amounts[index]..'  [Left/Right]'
-   v.hint='[N] New card  [R] Retry  [Q] Exit'
+   v.hint='[N] New card  [H] History  [R] Retry  [Q] Exit'
    v.options={'DEPOSIT',tostring(amounts[index]),'WITHDRAW'}
   end
   cage:draw(v)
@@ -98,6 +98,32 @@ function M.run(client,t)
     requestedItems=amounts[index],policyId=policy.policyId,policyRevision=policy.revision}
   else review={op=op,account=card.account,amount=amounts[index]} end
  end
+ -- The player's record: lifetime totals and the last 10 games. Any key or tap goes back.
+ local function history()
+  if not ui.usable(t) then return end
+  refresh()
+  if not (card and card.account) then status='Insert a house card to see its history'; return end
+  local r=client:read({op='history',account=card.account})
+  if not r.ok then status=r.error; return end
+  local w=t.getSize()
+  local function signed(n) return (n>0 and '+' or '')..tostring(n) end
+  ui.clear(t,'HISTORY: '..tostring(r.name or card.account))
+  local tt=r.totals
+  ui.line(t,3,' Balance '..tostring(r.balance)..'   Games '..tt.games)
+  ui.line(t,4,' Bet '..tt.bet..'   Won '..tt.won)
+  ui.line(t,5,' Net '..signed(tt.net)..'   Best win '..signed(tt.biggest),tt.net>=0 and colors.lime or colors.orange)
+  ui.line(t,7,' LAST '..#r.recent..(#r.recent==1 and ' GAME' or ' GAMES'),colors.yellow)
+  for i,g in ipairs(r.recent) do
+   local net=(g.paid or 0)-(g.stake or 0)
+   local what=g.kind=='refund' and 'REFUND' or g.kind=='prize' and 'PRIZE' or (net>0 and 'WON' or net<0 and 'LOST' or 'EVEN')
+   local game=string.upper(tostring(g.game or '?')):sub(1,8)
+   local line=' '..game..string.rep(' ',9-#game)..what..string.rep(' ',7-#what)..signed(net)
+   if g.detail and #line+3+#g.detail<=w then line=line..'  '..g.detail end
+   ui.line(t,7+i,line,net>0 and colors.lime or (net<0 and colors.orange or colors.white))
+  end
+  local _,h=t.getSize(); ui.line(t,h,' Any key or tap: back',colors.black,colors.yellow)
+  repeat local e=os.pullEvent() until e=='key' or e=='monitor_touch' or e=='mouse_click'
+ end
  local function confirm()
   if not ui.usable(t) then return end
   if not review then return end
@@ -118,11 +144,12 @@ function M.run(client,t)
    elseif a==keys.r then local r=client:retry(); status=r.ok and 'Request acknowledged; check balance' or r.error; refresh()
    elseif not review then
     if policy and #entries>0 and a==keys.up then selected=(selected-2)%#entries+1 elseif policy and #entries>0 and a==keys.down then selected=selected%#entries+1 elseif a==keys.left then index=(index-2)%#amounts+1 elseif a==keys.right then index=index%#amounts+1
-    elseif a==keys.n then create() elseif a==keys.d then choose('deposit') elseif a==keys.w then choose('withdraw') end
+    elseif a==keys.n then create() elseif a==keys.h then history() elseif a==keys.d then choose('deposit') elseif a==keys.w then choose('withdraw') end
    end
   elseif e=='monitor_touch' or e=='mouse_click' then
    local w,h=t.getSize()
-   if c>=h-1 then
+   if c<=2 and not review then history()
+   elseif c>=h-1 then
     local slot; for i,s in ipairs(slots(w)) do if b>=s.x1 and b<=s.x2 then slot=i end end
     if review then if slot==1 then confirm() elseif slot==3 then review=nil end
     elseif slot==1 then choose('deposit') elseif slot==2 then index=index%#amounts+1 elseif slot==3 then choose('withdraw') end
