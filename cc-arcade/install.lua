@@ -1686,6 +1686,89 @@ end
 return M
 ]])
 
+writeFile('casino/coin.lua', [=[
+-- Pay to play for the arcade (non-gambling) games: each new game costs M.price credits
+-- from the house card in the drive. The house keeps the credit. A computer that is not
+-- set up as a house station stays free to play, as do copies of a game installed
+-- without the arcade.
+--
+-- coin.new(game [, opts]) returns pay(). pay() returns true when the game may start,
+-- or false and a short message to show the player.
+local M={price=1}
+-- Money calls wait on the house over Rednet and drop other events while they wait.
+-- Keep the game alive by putting back its timers, its own network messages and
+-- anything else that isn't a press made while the payment was going through.
+local DROP={key=true,key_up=true,char=true,mouse_click=true,mouse_up=true,mouse_drag=true,mouse_scroll=true,monitor_touch=true,paste=true}
+local HOUSE='pine-derby-house-v1'
+function M.keepEvents(fn)
+ local raw=os.pullEvent; local seen={}
+ os.pullEvent=function(filter)
+  local e=table.pack(raw(filter))
+  seen[#seen+1]=e
+  return table.unpack(e,1,e.n)
+ end
+ local result=table.pack(pcall(fn))
+ os.pullEvent=raw
+ for _,e in ipairs(seen) do
+  local house=e[1]=='rednet_message' and e[4]==HOUSE
+  if not DROP[e[1]] and not house then os.queueEvent(table.unpack(e,1,e.n)) end
+ end
+ if not result[1] then error(result[2],0) end
+ return table.unpack(result,2,result.n)
+end
+function M.new(game,opts)
+ opts=opts or {}
+ local config=opts.config or require('derby.config')
+ if not config.read() then return function() return true,'FREE PLAY' end end
+ local credits=opts.credits or require('credits')
+ local path=opts.path
+ return function()
+  return M.keepEvents(function()
+   -- Finish any payment the house never acknowledged before taking another.
+   pcall(credits.retry)
+   local round,err=credits.beginRound(game,M.price,M.price,path)
+   if not round then
+    err=tostring(err or ''):gsub('^HOUSE: ','')
+    if err:find('Insert') or err=='' then return false,'INSERT HOUSE CARD: '..M.price..' CREDIT PER GAME' end
+    if err:find('Not enough') then return false,'NOT ENOUGH CREDITS: VISIT THE CASHIER' end
+    return false,err
+   end
+   -- The credit stays with the house: settle the round at zero. If the reply is lost
+   -- the stake is already taken, so the game still starts and retry finishes it later.
+   local ok,balance=pcall(credits.settleRound,round,0)
+   if ok then return true,'PAID '..M.price..' CREDIT. BALANCE '..tostring(balance) end
+   return true,'PAID '..M.price..' CREDIT'
+  end)
+ end
+end
+-- A full-screen message for a game that can't start: big, yellow on black, on the
+-- first colour monitor (or this computer). Waits for a key or touch, or 10 seconds.
+function M.notice(message)
+ local t=term.current()
+ pcall(function() local m=peripheral.find('monitor',function(_,mon) return mon.isColor() end); if m then t=m end end)
+ if t.setTextScale then pcall(t.setTextScale,1) end
+ t.setBackgroundColor(colors.black); t.clear()
+ local w,h=t.getSize()
+ local lines={}
+ for word in tostring(message):gmatch('%S+') do
+  if #lines==0 or #lines[#lines]+#word+1>w-2 then lines[#lines+1]=word else lines[#lines]=lines[#lines]..' '..word end
+ end
+ lines[#lines+1]=''; lines[#lines+1]='TOUCH OR PRESS A KEY'
+ local top=math.max(1,math.floor((h-#lines)/2)+1)
+ for i,line in ipairs(lines) do
+  t.setCursorPos(math.max(1,math.floor((w-#line)/2)+1),top+i-1)
+  t.setTextColor(i<=#lines-2 and colors.yellow or colors.white); t.write(line)
+ end
+ local timer=os.startTimer(10)
+ while true do
+  local e,a=os.pullEvent()
+  if e=='key' or e=='monitor_touch' or e=='mouse_click' or (e=='timer' and a==timer) then break end
+ end
+ t.setBackgroundColor(colors.black); t.clear(); t.setCursorPos(1,1)
+end
+return M
+]=])
+
 writeFile('casino/font.lua', [[
 -- A 3x5 pixel font for ranks and numbers, built from merged runs of cells so each row
 -- costs few triangles. '1' is one column wide so "10" fits.
@@ -1725,6 +1808,46 @@ end
 -- Text lying flat on the plane y, u along z and v along x.
 function M.flat(m,y,text,u0,v0,cell,color)
  M.draw(m,text,u0,v0,cell,color,function(u,v) return {v,y,u} end,{0,1,0})
+end
+return M
+]])
+
+writeFile('casino/limits.lua', [[
+-- One place for the casino's bet limits. Edit /casino-limits.json on a game computer:
+--   {"minBet": 1, "maxBet": 64}
+-- Each gambling game keeps its own bet steps and offers only the steps inside the
+-- limits. With no file, or a broken one, the defaults below apply.
+local M={path='/casino-limits.json',defaults={minBet=1,maxBet=64}}
+local function whole(n) return type(n)=='number' and n==n and n>=1 and n%1==0 and n<=1000000 end
+function M.read()
+ local out={minBet=M.defaults.minBet,maxBet=M.defaults.maxBet}
+ local ok,v=pcall(function()
+  if not (fs and fs.exists(M.path)) then return nil end
+  local f=fs.open(M.path,'r'); local text=f.readAll(); f.close()
+  return textutils.unserializeJSON(text)
+ end)
+ if ok and type(v)=='table' then
+  if whole(v.minBet) then out.minBet=v.minBet end
+  if whole(v.maxBet) then out.maxBet=v.maxBet end
+ end
+ if out.minBet>out.maxBet then out.minBet,out.maxBet=M.defaults.minBet,M.defaults.maxBet end
+ return out
+end
+-- The steps from a game's list that fall inside the limits, in order. If none do,
+-- the one step closest to the limits, so the game always has a bet to offer.
+function M.filter(steps,limits)
+ limits=limits or M.read()
+ local out={}
+ for _,s in ipairs(steps) do if s>=limits.minBet and s<=limits.maxBet then out[#out+1]=s end end
+ if #out==0 then
+  local best
+  for _,s in ipairs(steps) do
+   local d=s<limits.minBet and limits.minBet-s or s-limits.maxBet
+   if not best or d<best.d then best={s=s,d=d} end
+  end
+  out[1]=best and best.s or limits.minBet
+ end
+ return out
 end
 return M
 ]])
@@ -2490,8 +2613,8 @@ function M.new(t)
    objects[#objects+1]=pileObj
   end
   f:drawObjects(objects); f:drawBuffer()
-  line(t,1,' '..(v.title or 'DIAMOND CASHIER'),colors.white,colors.blue)
-  local right='1 DIAMOND = 1 CREDIT '
+  line(t,1,' '..(v.title or 'HOUSE CASHIER'),colors.white,colors.blue)
+  local right=(v.rate or '1 DIAMOND = 1 CREDIT')..' '
   t.setCursorPos(math.max(1,w-#right+1),1); t.setTextColor(colors.yellow); t.setBackgroundColor(colors.blue); t.write(right)
   line(t,h-5,' '..(v.info or ''),colors.white,colors.gray)
   line(t,h-4,' '..(v.prompt or ''),colors.yellow,colors.black)
@@ -2607,16 +2730,17 @@ function M.run(client,t)
    else dx=(anim.op=='deposit' and u or 1-u)*7.5; hide=anim.op=='deposit' and u>.85 end
   end
   local entry=policy and policy.entries[entries[selected]]
-  local v={balance=balance,count=review and (review.amount or review.requestedItems) or amounts[index],dx=dx,hidePile=hide,status=status,
+  local rate=entry and (currency.label(entry.itemId)..' = '..entry.unitsPerItem..' CREDIT'..(entry.unitsPerItem==1 and '' or 'S')) or nil
+  local v={rate=rate,balance=balance,count=review and (review.amount or review.requestedItems) or amounts[index],dx=dx,hidePile=hide,status=status,
    info=(card and (card.account or 'New card: issue an account') or 'Insert a floppy disk')..'  |  Balance: '..tostring(balance or 'UNAVAILABLE')}
   if review then
    if review.op=='exchange' then
-    v.prompt=review.direction:upper()..' '..review.requestedItems..' '..reviewItem..'?'
+    v.prompt=review.direction:upper()..' '..review.requestedItems..' '..currency.label(reviewItem)..'?'
     v.hint=reviewUnits..' credits; balance '..reviewBalance..'  Enter: confirm  Backspace: cancel'
    else v.prompt=review.op:upper()..' '..review.amount..' DIAMONDS?'; v.hint='Enter: confirm  Backspace: cancel' end
    v.options={'CONFIRM','','CANCEL'}
   else
-   v.prompt=(entry and (entry.itemId..' = '..entry.unitsPerItem..' credits [Up/Down]  ') or '')..'Amount: '..amounts[index]..'  [Left/Right]'
+   v.prompt=(entry and (currency.label(entry.itemId)..'  [Up/Down]  ') or '')..'Amount: '..amounts[index]..'  [Left/Right]'
    v.hint='[N] New card  [R] Retry  [Q] Exit'
    v.options={'DEPOSIT',tostring(amounts[index]),'WITHDRAW'}
   end
@@ -2787,7 +2911,7 @@ function M.setup(role,modem,host)
    for id in ids:gmatch('%d+') do assert(not c.clients[id],'Duplicate client ID'); c.clients[id]=r end
   end
   c.enabled=false
-  c.currency=require('derby.currency').default()
+  c.currency=require('derby.currency').iron()
  else c.host=assert(tonumber(host or ask('House host computer ID')),'Host ID required') end
  M.write(c); print('Saved '..M.path..'. Run house '..role)
 end
@@ -2871,6 +2995,19 @@ function M.default()
    gold={itemId='minecraft:gold_ingot',depositEnabled=false,redeemEnabled=false,identity=plain()},
    ender_eye={itemId='minecraft:ender_eye',depositEnabled=false,redeemEnabled=false,identity=plain()},
   }}
+end
+-- The casino's policy: iron ingots in and out at one credit each. The other known
+-- items stay listed with no rate, so they can't be deposited or redeemed.
+function M.iron()
+ local p=M.default()
+ p.entries.iron={itemId='minecraft:iron_ingot',depositEnabled=true,redeemEnabled=true,unitsPerItem=1,identity={allowNoNbt=true,nbtHashes={},metadata={}}}
+ p.entries.diamond={itemId='minecraft:diamond',depositEnabled=false,redeemEnabled=false,identity={allowNoNbt=true,nbtHashes={},metadata={}}}
+ return p
+end
+-- A short name for screens: minecraft:iron_ingot -> IRON INGOT.
+function M.label(itemId)
+ local name=tostring(itemId or ''):gsub('^[^:]*:','')
+ return (name:gsub('_',' '):upper())
 end
 -- Both normalized records and CC:Tweaked details are accepted. Never use display
 -- names/tags to identify an item. The documented NBT fingerprint covers variant
@@ -3518,7 +3655,15 @@ local M={}
 function M.run(c)
  config.network(c)
  local initial=house.new(require('derby.odds')); initial.paused=true
+ local fresh=not fs.exists('/house-bank/state.0') and not fs.exists('/house-bank/state.1')
  local db=store.open('/house-bank/state',initial)
+ -- A brand-new bank starts on the configured currency (iron for the casino). An
+ -- existing bank keeps its saved state; apply a new policy to it with M.
+ if fresh and c.currency then
+  local bank=c.bank and peripheral.wrap(c.bank)
+  local ok,stock=pcall(function() return require('derby.inventory').stock(assert(bank,'Bank unavailable'),c.currency) end)
+  if ok then db:changeCurrency(ledger.changeCurrency(db:get(),c.currency,stock)) end
+ end
  local host=service.new(db,c,peripheral.wrap)
  local t=term.current(); local message='P: start after live acceptance. F: recognise funded bank.'
  local function draw()
@@ -3979,7 +4124,7 @@ function M.run(client,t)
    ui.line(t,6,' '..review.horse..' '..sim.horses[review.horse].name)
    ui.line(t,8,' Stake: '..review.stake..' credits')
    ui.line(t,10,' Total return if winner: '..review.returns)
-   ui.line(t,11,' Includes your stake | 1 credit = 1 diamond')
+   ui.line(t,11,' Includes your stake')
    ui.button(t,13,'ENTER: PLACE BET',true,false)
    ui.line(t,17,' Backspace: back | Q: exit')
   else
@@ -9566,6 +9711,8 @@ function M.run(opts)
  local sound=opts.sound or sounds()
  local view=renderer.new(t)
  local betIndex=1
+ -- Bet steps inside the casino's limits (casino/limits.lua).
+ local bets=require('casino.limits').filter(rules.bets)
  local seats=2
  local players -- {list=scores, current=i, avatars=mascot indexes} during a match
  local soloAvatar=1
@@ -9579,7 +9726,7 @@ function M.run(opts)
  local request
  local celebrate=0
  local function say(text,hi) message=text; highlight=hi or false end
- local function bet() return rules.bets[betIndex] end
+ local function bet() return bets[betIndex] end
  local function balance() local s=wallet:session(); return s and s.balance end
  local function avatarName(i) local a=avatars.get(i); return a and a.name or 'MASCOT' end
  local function wait(s) coroutine.yield({wait=clock()+s}) end
@@ -9787,7 +9934,7 @@ function M.run(opts)
     info=('BOARD %s   BEST-PLAY CHANCE %.1f%%'):format(boardText(),rules.chance(rules.full)*100)
    else say(wallet.problem and wallet.problem:upper() or 'INSERT YOUR HOUSE CARD TO PLAY') end
    local a=ask(options,true)
-   if a=='bet' then betIndex=betIndex%#rules.bets+1; sound:play(clock(),'pling',.6,6+betIndex*3)
+   if a=='bet' then betIndex=betIndex%#bets+1; sound:play(clock(),'pling',.6,6+betIndex*3)
    elseif a=='cash' then
     if wallet.mode=='live' then
      local had=wallet:cashout()
@@ -10290,6 +10437,8 @@ function M.run(opts)
  local view=renderer.new(t)
  local act=actors(clock)
  local betIndex=1
+ -- Bet steps inside the casino's limits (casino/limits.lua).
+ local bets=require('casino.limits').filter(rules.bets)
  local newShoe=opts.newShoe or function() return rules.newShoe(random) end
  local shoe=newShoe()
  local hands,dealer,active={},{},0
@@ -10297,7 +10446,7 @@ function M.run(opts)
  local request -- what the script is waiting for: {wait=time} or {ask=options}
  local results -- per-hand outcome labels after settlement
  local function say(text,hi) message=text; highlight=hi or false end
- local function bet() return rules.bets[betIndex] end
+ local function bet() return bets[betIndex] end
  local function balance() local s=wallet:session(); return s and s.balance end
  local function wait(s) coroutine.yield({wait=clock()+s}) end
  local function ask(options,card) return coroutine.yield({ask=options,card=card}) end
@@ -10469,7 +10618,7 @@ function M.run(opts)
    else options={}; if #hands==0 then say(wallet.problem and wallet.problem:upper() or 'INSERT YOUR HOUSE CARD TO PLAY') end end
    if s and #hands==0 then say(('%s: CHOOSE A BET, THEN DEAL'):format(s.name:upper())) end
    local a=ask(options,true)
-   if a=='bet' then betIndex=betIndex%#rules.bets+1; say(('BET %d'):format(bet())); sound:play(clock(),'pling',.6,6+betIndex*3)
+   if a=='bet' then betIndex=betIndex%#bets+1; say(('BET %d'):format(bet())); sound:play(clock(),'pling',.6,6+betIndex*3)
    elseif a=='cash' then
     if #hands>0 then sweep() end
     if wallet.mode=='live' then
@@ -14624,7 +14773,11 @@ function M.run(opts)
  local function act(v)
   if reveal then return end
   if done then
-   if v=='CENTER' then newGame()
+   if v=='CENTER' then
+    -- One credit per game on a house station (opts.coin from wordle.lua).
+    local paid,why=true
+    if opts.coin then paid,why=opts.coin() end
+    if paid then newGame() else say(why,4) end
    elseif v=='LEFT' or v=='RIGHT' then return true end
    return
   end
@@ -15168,8 +15321,13 @@ for i,a in ipairs(args) do
  if a=='--monitor' then t=assert(peripheral.wrap(args[i+1] or ''),'No monitor named '..tostring(args[i+1])); t.setTextScale(1) end
 end
 t=t or require('derby.ui').target()
+-- On a house station each game costs one credit from the house card.
+local coin=require('casino.coin')
+local pay=coin.new('wordle')
+local paid,why=pay()
+if not paid then coin.notice(why) return end
 local restore=require('derby.palette').save(t)
-local ok,err=pcall(require('wordle.app').run,{target=t,args=args})
+local ok,err=pcall(require('wordle.app').run,{target=t,args=args,coin=pay})
 restore()
 t.setBackgroundColor(colors.black); t.setTextColor(colors.white); t.clear(); t.setCursorPos(1,1)
 if not ok then error(err,0) end

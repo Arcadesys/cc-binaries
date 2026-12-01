@@ -91,6 +91,24 @@ operator who must keep old cards playing can set `"legacyCards": true` in
 Not covered: a lost card cannot be replaced yet, and the wired network must
 stay where players can't reach it.
 
+## Iron and pay to play
+
+`house setup host` now writes an iron currency policy: iron ingots in and out
+at 1 credit each, diamonds and other items switched off. A brand-new bank
+starts on it right away. An existing bank keeps its saved currency until the
+operator applies a new policy with host **M** (see [CURRENCY.md](CURRENCY.md)).
+The iron stays in the bank chest and backs every credit in play.
+
+Arcade games (Pine Ball, Links, Lanes, Dungeon, Face and Wordle) charge 1
+credit from the house card each time a new game starts, through
+`casino/coin.lua`. The house keeps the credit. Set up each arcade computer as a
+house station (`house setup station <wired-modem> <host-id>`) and add its ID to
+the host's station list; a computer that is not a house station plays free.
+
+Gambling games keep their own bet steps. `/casino-limits.json` on a game
+computer, such as `{"minBet": 2, "maxBet": 20}`, trims Pine Jack's and Pine Shut
+the Box's steps to that range. Pine Slots keeps its 1 to 5 line bets.
+
 ## Betting and recovery
 
 The schedule opens betting for 60 seconds, locks for 5 seconds, runs the race,

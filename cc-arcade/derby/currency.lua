@@ -75,6 +75,19 @@ function M.default()
    ender_eye={itemId='minecraft:ender_eye',depositEnabled=false,redeemEnabled=false,identity=plain()},
   }}
 end
+-- The casino's policy: iron ingots in and out at one credit each. The other known
+-- items stay listed with no rate, so they can't be deposited or redeemed.
+function M.iron()
+ local p=M.default()
+ p.entries.iron={itemId='minecraft:iron_ingot',depositEnabled=true,redeemEnabled=true,unitsPerItem=1,identity={allowNoNbt=true,nbtHashes={},metadata={}}}
+ p.entries.diamond={itemId='minecraft:diamond',depositEnabled=false,redeemEnabled=false,identity={allowNoNbt=true,nbtHashes={},metadata={}}}
+ return p
+end
+-- A short name for screens: minecraft:iron_ingot -> IRON INGOT.
+function M.label(itemId)
+ local name=tostring(itemId or ''):gsub('^[^:]*:','')
+ return (name:gsub('_',' '):upper())
+end
 -- Both normalized records and CC:Tweaked details are accepted. Never use display
 -- names/tags to identify an item. The documented NBT fingerprint covers variant
 -- properties (including enchantments/lore); these display projections are ignored.
