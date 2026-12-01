@@ -2,7 +2,7 @@
 --
 --   wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/install.lua
 --
--- or name it straight away:   ... install.lua factory | turtle | arcade | casino | disco
+-- or name it straight away:   ... install.lua factory | turtle | arcade | casino | disco | theater
 --
 -- After that the computer checks for updates every time it starts (at most a
 -- few seconds; it starts anyway when GitHub can't be reached), and `install`
@@ -33,7 +33,8 @@ local ARCADE = "/arcade"
 -- The files an update replaced, so the admin menu (or two quick crashes) can go back.
 local PREV = "/.install-prev"
 -- Old names still work.
-local OLD_IDS = { genie = "factory", fm = "factory", turtleos = "turtle", wallpapers = "wallpaper" }
+local OLD_IDS = { genie = "factory", fm = "factory", turtleos = "turtle", wallpapers = "wallpaper",
+    tube = "theater", pinetube = "theater" }
 
 local args = { ... }
 local words, opts = {}, {}
@@ -500,6 +501,40 @@ local function loadState()
 end
 local function saveState(state) writeJSON(STATE, state) end
 
+---------------------------------------------------------------- questions
+-- A role's "ask" list: settings it needs, like Pine Tube's converter address.
+-- Each is asked once (Enter skips); the admin menu can change it later (force).
+local function askSetting(q, force)
+    local now = settings.get(q.setting)
+    if now ~= nil and not force then return end
+    say("")
+    say(q.question, colors.yellow)
+    if q.hint then say(q.hint, colors.lightGray) end
+    if q.example then say("Like: " .. q.example, colors.lightGray) end
+    say(now and ("Now: " .. tostring(now) .. ". Enter keeps it.") or "Enter skips it for now.", colors.lightGray)
+    write("> ")
+    local answer = (read() or ""):gsub("^%s+", ""):gsub("%s+$", "")
+    if answer == "" then return end
+    if q.check then
+        -- An address: add http:// if missing, drop a trailing slash, then knock.
+        if not answer:find("://", 1, true) then answer = "http://" .. answer end
+        answer = answer:gsub("/+$", "")
+        say("Checking " .. answer .. " ...", colors.lightGray)
+        local body, err = fetch(answer .. q.check, 5)
+        if body and body:find(q.expect or "", 1, true) then
+            say("Found it.", colors.lime)
+        else
+            if err and err:find("didn't answer", 1, true) then err = "no answer in 5 seconds" end
+            say("Couldn't reach it: " .. tostring(err or "wrong answer"), colors.orange)
+            say("Saved anyway. Is the converter running?", colors.yellow)
+            say("Does the server's http.rules allow it?", colors.yellow)
+        end
+    end
+    settings.set(q.setting, answer)
+    settings.save()
+    say("Saved: " .. answer, colors.lime)
+end
+
 ---------------------------------------------------------------- commands
 local function external(role, extra)
     local e = role.external
@@ -577,6 +612,7 @@ local function installRole(index, src, roleKey, jobKey, saved)
         local _, host = houseSetup(holder.house, saved)
         state.host = host or state.host
     end
+    for _, q in ipairs(role.ask or {}) do askSetting(q) end
     if role.offerPin and not state.pin and not (saved and saved.role_key == roleKey) then
         say("")
         local pin = askNewPin("ADMIN PIN? Keeps players out of the admin menu. Press Enter for none.")
@@ -585,6 +621,7 @@ local function installRole(index, src, roleKey, jobKey, saved)
     state.role_key, state.job = roleKey, role.jobs and jobKey or nil
     state.title = role.title .. (role.jobs and (": " .. holder.title) or "")
     state.start, state.aliases, state.hold = holder.start, role.aliases, role.holdUpdatesWhile
+    state.ask = role.ask
     state.base = src.custom and src.base or nil
     saveState(state)
     writeStartup()
@@ -632,6 +669,7 @@ local function update(state, quick)
     term.setCursorPos(1, y); term.clearLine()
     if not n then return "Update skipped: " .. why end
     state.start, state.aliases = holder.start, index.roles[state.role_key].aliases
+    state.ask = index.roles[state.role_key].ask
     state.skip, state.crashes = nil, nil
     if holder.arcade then arcadeState(index, holder, src) end
     saveState(state)
@@ -700,7 +738,7 @@ local function removeAll(state)
     for _, d in ipairs({ ARCADE .. "/.get.json", PREV, STATE, HOME }) do if fs.exists(d) then fs.delete(d) end end
     local startup = readText("/startup.lua")
     if startup and startup:sub(1, #STARTUP_MARK) == STARTUP_MARK then fs.delete("/startup.lua") end
-    for _, d in ipairs({ "/cc", ARCADE, "/factory-manager", "/wallpapers", "/turtleos" }) do
+    for _, d in ipairs({ "/cc", ARCADE, "/factory-manager", "/wallpapers", "/turtleos", "/pinetube" }) do
         if fs.isDir(d) and #walk(d, {}) == 0 then fs.delete(d) end
     end
     title("REMOVED", colors.lime)
@@ -721,6 +759,11 @@ local function admin(state, fromBoot)
         }
         if state.role_key == "casino" then
             list[#list + 1] = { key = "job", title = "CHANGE CASINO JOB", line = "Cabinet, race wall, kiosk, cashier, bank", color = "lime" }
+        end
+        for n, q in ipairs(state.ask or {}) do
+            local now = settings.get(q.setting)
+            list[#list + 1] = { key = "ask" .. n, title = "SET " .. (q.title or q.setting),
+                line = "Now: " .. (now ~= nil and tostring(now) or "not set"), color = "cyan" }
         end
         list[#list + 1] = { key = "auto", title = state.auto == false and "UPDATES ARE OFF" or "UPDATES ARE ON",
             line = state.auto == false and "Turn on: check at every start" or "Turn off: never check", color = "white" }
@@ -746,6 +789,11 @@ local function admin(state, fromBoot)
             if not ok and err ~= "" then say(tostring(err), colors.red) end
             anyKey()
             state = loadState() or state
+        elseif pick:match("^ask%d+$") then
+            local q = state.ask[tonumber(pick:sub(4))]
+            title(q.title or q.setting, colors.cyan)
+            askSetting(q, true)
+            anyKey()
         elseif pick == "auto" then
             state.auto = state.auto == false
             saveState(state)
@@ -834,6 +882,7 @@ if command == "help" or command == "list" or command == "--help" then
     say("  install arcade     Every game, free play")
     say("  install casino     games that cost credits and pay iron")
     say("  install disco      3D wallpapers on every monitor")
+    say("  install theater    YouTube as a 3D cinema (Pine Tube)")
     say("  install update     update now")
     say("More: vault, wallpaper, game, cc-factory, screensaver", colors.lightGray)
     say("Use --base URL for a fork or branch.", colors.lightGray)
