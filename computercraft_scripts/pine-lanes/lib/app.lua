@@ -137,6 +137,7 @@ function App:action(action)
   if self.phase=='SETUP' then
     if action=='players_up' or action=='adjust_up' then self:resetMatch(math.min(4,self.playerCount+1)); self:cue('tick')
     elseif action=='players_down' or action=='adjust_down' then self:resetMatch(math.max(1,self.playerCount-1)); self:cue('tick')
+    elseif action:match('^players_%d$') then self:resetMatch(math.max(1,math.min(4,tonumber(action:sub(9))))); self:cue('tick')
     elseif action=='start' then if not self:payToPlay() then return end; self.phase='MASCOTS'; self.mascotPlayer=1; self.message='Player 1: choose a mascot.' end
     return
   end
@@ -145,7 +146,7 @@ function App:action(action)
     elseif action=='mascot_next' or action=='adjust_up' then self.playerMascots[self.mascotPlayer]=self.playerMascots[self.mascotPlayer]%#mascots.list+1; self:cue('tick')
     elseif action=='mascot_confirm' or action=='start' then
       if self.mascotPlayer<self.playerCount then self.mascotPlayer=self.mascotPlayer+1; self.message='Player '..self.mascotPlayer..': choose a mascot.'
-      else self.phase='AIM'; self.message='Player 1: position, aim, power, hook; ROLL.'; self:cue('start') end
+      else self.phase='AIM'; self.message='Player 1 bowls first.'; self:cue('start') end
     end
     return
   end
@@ -169,6 +170,14 @@ function App:action(action)
   if self.phase~='AIM' then return end
   if action=='roll' then self:roll(); return end
   if action=='fine' then self.fine=not self.fine; return end
+  -- A tap on the slider: "set@fx" sets the chosen value directly, snapped to its step.
+  local fx=action:match('^set@([%d%.]+)$')
+  if fx then
+    local p=self.selected; local bounds=limits[p]; local step=bounds[self.fine and 4 or 3]
+    local v=bounds[1]+math.max(0,math.min(1,tonumber(fx)))*(bounds[2]-bounds[1])
+    self:currentSettings()[p]=math.max(bounds[1],math.min(bounds[2],math.floor(v/step+.5)*step))
+    self:cue('tick'); return
+  end
   for _,p in ipairs(parameters) do if action=='select_'..p then self.selected=p; self:cue('tick'); return end end
   if action=='select_prev' or action=='select_next' then
     for i,p in ipairs(parameters) do if self.selected==p then self.selected=parameters[((i-1+(action=='select_next' and 1 or -1))%4)+1]; self:cue('tick'); return end end

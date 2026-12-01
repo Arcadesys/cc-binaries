@@ -50,6 +50,7 @@ function M.new(w,h)
  -- Read back one cell, for tests.
  function t.char(x,y) return s.text[y][x] end
  function t.bg(x,y) return s.bgs[y][x] end
+ function t.getLine(y) return table.concat(s.text[y]) end
  -- A JSON dump of the screen for png.py.
  function t.dump()
   local rows={}
@@ -71,6 +72,7 @@ function M.window(parent,x,y,w,h)
  function win.getSize() return ww,wh end
  function win.setCursorPos(cx,cy) parent.setCursorPos(cx+ox,cy+oy) end
  function win.getCursorPos() local cx,cy=parent.getCursorPos(); return cx-ox,cy-oy end
+ function win.getLine(cy) return parent.getLine(cy+oy):sub(ox+1,ox+ww) end
  function win.reposition(nx,ny,nw,nh) ox,oy=nx-1,ny-1; if nw then ww,wh=nw,nh end end
  return win
 end

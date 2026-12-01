@@ -25,9 +25,11 @@ function ui.layout(w,h,phase,camera)
     return out
   end
 
+  -- Touch first: values are tiles or a slider you tap, not -/+ steps; the lane itself
+  -- continues or skips when there is nothing to choose. HELP lives in the MENU.
+  local function zone(id) out[#out+1]={id=id,zone=true,x=1,y=5,w=w,h=math.max(1,startY-5)} end
   if phase=="SETUP" then
-    add(1,1,"players_down","PLAYERS -",2)
-    add(1,3,"players_up","PLAYERS +",2)
+    for n=1,4 do add(1,n,"players_"..n,n==1 and "1 PLAYER" or (n.." PLAYERS"),1) end
     add(2,1,"help","HELP",2)
     add(2,3,"pause","MENU",2)
     add(3,1,"start","START",4)
@@ -37,34 +39,37 @@ function ui.layout(w,h,phase,camera)
     add(2,1,"help","HELP",2); add(2,3,"pause","MENU",2)
     add(3,1,"mascot_confirm","LOCK IN",4)
   elseif phase=="RESULT" then
-    add(1,1,"select_prev","PLAYER -",2)
-    add(1,3,"select_next","PLAYER +",2)
-    add(2,1,"view","VIEW",1); add(2,2,"help","HELP",1)
+    add(1,1,"select_prev","< PLAYER",2)
+    add(1,3,"select_next","PLAYER >",2)
+    add(2,1,"view","VIEW",2)
     add(2,3,"pause","MENU",2)
     add(3,1,"continue","CONTINUE",4)
+    zone("continue")
   elseif phase=="FINAL" then
-    add(1,1,"select_prev","PLAYER -",2)
-    add(1,3,"select_next","PLAYER +",2)
-    add(2,1,"view","VIEW",1); add(2,2,"help","HELP",1)
-    add(2,3,"pause","MENU",2)
+    add(1,1,"select_prev","< PLAYER",2)
+    add(1,3,"select_next","PLAYER >",2)
+    add(2,1,"view","VIEW",2)
+    add(2,3,"help","HELP",2)
     add(3,1,"restart","NEW GAME",2)
     add(3,3,"quit","QUIT",2)
   elseif phase=="HELP" or phase=="PAUSED" then
     add(1,1,"start","RESUME",2)
     add(1,3,"restart","RESTART",2)
-    add(3,1,"quit","QUIT",2); add(3,3,"pause",phase=="PAUSED" and "RESUME" or "MENU",2)
+    add(2,1,"help",phase=="HELP" and "CONTROLS" or "HELP",4)
+    add(3,1,"quit","QUIT",4)
   elseif phase=="SIMULATE" or phase=="PLAYBACK" then
-    add(3,1,"skip","SKIP",2); add(3,3,"help","HELP",1); add(3,4,"pause","MENU",1)
+    add(3,1,"skip","SKIP",2); add(3,3,"pause","MENU",2)
+    zone("skip")
   else
     if camera=="score" then
-      add(1,1,"select_prev","PLAYER -",2); add(1,3,"select_next","PLAYER +",2)
+      add(1,1,"select_prev","< PLAYER",2); add(1,3,"select_next","PLAYER >",2)
     else
       add(1,1,"select_position","POSITION",1); add(1,2,"select_aim","AIM",1)
       add(1,3,"select_power","POWER",1); add(1,4,"select_hook","HOOK",1)
     end
-    add(2,1,"adjust_down","-",1); add(2,2,"adjust_up","+",1)
-    add(2,3,"fine","FINE",1); add(2,4,"view","VIEW",1)
-    add(3,1,"roll","ROLL",2); add(3,3,"help","HELP",1); add(3,4,"pause","MENU",1)
+    -- The slider: tap anywhere along it to set the chosen value.
+    out[#out+1]=button("set","",1,startY+rowH,w,rowH); out[#out].slider=true
+    add(3,1,"roll","ROLL",2); add(3,3,"view","VIEW",1); add(3,4,"pause","MENU",1)
   end
   return out
 end
@@ -156,10 +161,10 @@ function ui.draw(t,view,buttons)
   for id=1,10 do if pinState[id] and not pinState[id].down then standing=standing+1 else down=down+1 end end
   local stateLine=string.format("PINS %d UP %d DOWN",standing,down)
   if phase=="SETUP" then
-    stateLine=string.format("%d PLAYERS | LEFT/RIGHT OR +/-",view.playerCount or 1)
+    stateLine=string.format("%d PLAYER%s | TAP HOW MANY ARE BOWLING",view.playerCount or 1,(view.playerCount or 1)>1 and "S" or "")
   elseif phase=="MASCOTS" then
     local ms=require("lib.mascots"); local m=ms.get((view.mascots or {})[view.mascotPlayer or 1] or 1)
-    stateLine="MASCOT: "..m.name.." | LEFT/RIGHT TO CHANGE"
+    stateLine="MASCOT: "..m.name.." | < > TO CHANGE"
   elseif view.message then stateLine=stateLine.." | "..tostring(view.message) end
   put(t,1,3,stateLine,white,black,w)
   if phase=="RESULT" then
@@ -167,7 +172,8 @@ function ui.draw(t,view,buttons)
     put(t,1,4,"NEXT: "..nextPlayer.." - CONTINUE",gold,black,w)
   elseif phase=="FINAL" then
     put(t,1,4,"NEXT: FINAL RESULTS",gold,black,w)
-  elseif view.lastInput then put(t,1,4,"INPUT: "..tostring(view.lastInput),gold,black,w) end
+  elseif phase=="AIM" then put(t,1,4,"TAP A SETTING, TAP THE SLIDER, THEN ROLL",gold,black,w)
+  elseif phase=="PLAYBACK" or phase=="SIMULATE" then put(t,1,4,"TAP THE LANE TO SKIP",gold,black,w) end
   if buttons.small then
     put(t,1,math.max(1,h-1),"RESIZE: NEED 39 x 19",gold,black,w)
   end
@@ -186,8 +192,8 @@ function ui.draw(t,view,buttons)
   end
 
   if phase=="HELP" then
-    put(t,1,5,"ARROWS: select or adjust | 1-4: setting",white,black,w)
-    put(t,1,6,"SPACE: primary | TAB: view | F: fine",white,black,w)
+    put(t,1,5,"TAP a setting, then tap the slider to set it.",white,black,w)
+    put(t,1,6,"Keys: arrows, 1-4, SPACE roll, TAB view, F fine",white,black,w)
     put(t,1,7,"H: help P: menu S: skip R: restart",white,black,w)
     put(t,1,8,"BACKSPACE: quit from menus",white,black,w)
   elseif phase=="PAUSED" then
@@ -211,18 +217,51 @@ function ui.draw(t,view,buttons)
 
   for i=1,#buttons do
     local b=buttons[i]
-    local label=b.id=="fine" and (view.fine and "FINE ON" or "FINE OFF") or b.label
-    local active=false
-    if b.id=="select_position" then active=selected=="position"
-    elseif b.id=="select_aim" then active=selected=="aim"
-    elseif b.id=="select_power" then active=selected=="power"
-    elseif b.id=="select_hook" then active=selected=="hook" end
-    local fg,bg=active and black or white,active and colors.lime or colors.gray
-    if b.id=="roll" or b.id=="start" or b.id=="continue" then fg,bg=black,colors.lime end
-    for y=b.y,math.min(h,b.y+b.h-1) do put(t,b.x,y,string.rep(" ",b.w),fg,bg,b.w) end
-    put(t,b.x+math.max(0,math.floor((b.w-#label)/2)),b.y+math.floor((b.h-1)/2),label,fg,bg,math.min(#label,b.w))
+    if b.slider then ui.drawSlider(t,b,view)
+    elseif not b.zone then
+      local label=b.label
+      local active=b.id=="select_"..tostring(selected) or b.id=="players_"..tostring(view.playerCount)
+      if active then label=">"..label.."<" end
+      local fg,bg=black,colors.white
+      if active then fg,bg=black,gold end
+      if b.id=="roll" or b.id=="start" or b.id=="continue" or b.id=="mascot_confirm" or b.id=="restart" and phase=="FINAL" then fg,bg=black,colors.lime end
+      if b.id=="quit" then fg,bg=white,colors.red end
+      for y=b.y,math.min(h,b.y+b.h-1) do put(t,b.x,y,string.rep(" ",b.w),fg,bg,b.w) end
+      put(t,b.x+math.max(0,math.floor((b.w-#label)/2)),b.y+math.floor((b.h-1)/2),label,fg,bg,math.min(#label,b.w))
+    end
   end
   t.setCursorPos(1,h)
+end
+
+-- Slider limits per setting (lib/app.lua's limits), for drawing and for taps.
+ui.limits={position={-100,100},aim={-100,100},power={0,100},hook={-100,100}}
+-- The value a tap at fx (0..1 along the slider) sets.
+function ui.sliderValue(param,fx)
+  local l=ui.limits[param] or {0,100}
+  return l[1]+math.max(0,math.min(1,fx))*(l[2]-l[1])
+end
+-- Full-width bar: the setting's name and value, a track with a marker where it sits,
+-- and the ends labelled. Dark marker on a light track, so it reads without colour.
+function ui.drawSlider(t,b,view)
+  local param=view.selected or "position"
+  local l=ui.limits[param]; local v=(view.settings or {})[param] or 0
+  local ends={position={"LEFT","RIGHT"},aim={"LEFT","RIGHT"},power={"SOFT","HARD"},hook={"HOOK L","HOOK R"}}
+  local e=ends[param] or {"",""}
+  local fx=(v-l[1])/(l[2]-l[1])
+  local inner=b.w-2
+  local mark=1+math.floor(fx*(inner-1)+.5)
+  for y=b.y,b.y+b.h-1 do
+    put(t,b.x,y,string.rep(" ",b.w),colors.black,colors.white,b.w)
+  end
+  local label=string.format("TAP TO SET %s: %+d",string.upper(param),v)
+  if param=="power" then label=string.format("TAP TO SET POWER: %d%%",v) end
+  local top=b.y
+  put(t,b.x+1,top,e[1],colors.black,colors.white,#e[1])
+  put(t,b.x+b.w-#e[2]-1,top,e[2],colors.black,colors.white,#e[2])
+  put(t,b.x+math.max(0,math.floor((b.w-#label)/2)),top,label,colors.black,colors.white,math.min(#label,b.w))
+  local track=b.y+b.h-1
+  put(t,b.x+1,track,string.rep("-",inner),colors.gray,colors.white,inner)
+  put(t,b.x+mark-1,track,"[#]",colors.white,colors.black,3)
 end
 
 function ui.drawScore(t,view,panelX)

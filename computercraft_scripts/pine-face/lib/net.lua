@@ -29,8 +29,8 @@ function net.host(opts)
     self.online=true
     pcall(self.rn.host,net.PROTOCOL,opts.hostname or ("pineface-"..(os.getComputerID and os.getComputerID() or 0)))
   end
-  self.message=self.online and "ENTER starts. Open seats play as bots."
-    or "No modem: you vs 3 bots. ENTER starts."
+  self.message=self.online and "Tap START. Open seats play as bots."
+    or "No modem: you vs 3 bots. Tap START."
   return self
 end
 function Host:names()

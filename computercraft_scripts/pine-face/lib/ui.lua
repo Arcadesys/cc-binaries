@@ -13,48 +13,74 @@ ui.put=put
 local function center(t,y,s,fg,bg)
   local w=t.getSize();put(t,math.max(1,math.floor((w-#s)/2)+1),y,s,fg,bg)
 end
+-- Touch first. In play the 3D view is the move pad: tap its left or right side to turn,
+-- the middle to go, the bottom middle to back up. One tall FIRE button and MENU sit
+-- below it. Buttons are dark on light (or white on red for QUIT); words carry meaning.
 local function buttonsFor(view)
-  if not view then return {{"left","\27 TURN"},{"fwd","\24 GO"},{"fire","FIRE"},{"back","\25 BACK"},{"right","TURN \26"},{"menu","MENU"}} end
-  if view.overlay then return {{"resume","RESUME"},{"quit","QUIT"}} end
+  local play={{"fire","FIRE","go",3},{"menu","MENU","plain",1}}
+  if not view then return play end
+  if view.overlay then return {{"resume","RESUME","go",2},{"help","HELP","plain",1},{"quit","QUIT","stop",1}} end
   local host=view.role=="host"
-  if view.phase=="play" then
-    return {{"left","\27 TURN"},{"fwd","\24 GO"},{"fire","FIRE"},{"back","\25 BACK"},{"right","TURN \26"},{"menu","MENU"}}
+  if view.phase=="play" then return play
   elseif view.phase=="lobby" then
-    return host and {{"start","START"},{"arena","ARENA"},{"help","HELP"},{"quit","QUIT"}} or {{"help","HELP"},{"quit","QUIT"}}
+    return host and {{"start","START","go",2},{"arena","ARENA","plain",1},{"help","HELP","plain",1},{"quit","QUIT","stop",1}} or {{"help","HELP","plain",1},{"quit","QUIT","stop",1}}
   elseif view.phase=="over" then
-    return host and {{"start","NEW MATCH"},{"arena","ARENA"},{"quit","QUIT"}} or {{"quit","QUIT"}}
-  elseif view.phase=="lost" then return {{"retry","RETRY"},{"quit","QUIT"}}
+    return host and {{"start","NEW MATCH","go",2},{"arena","ARENA","plain",1},{"quit","QUIT","stop",1}} or {{"quit","QUIT","stop",1}}
+  elseif view.phase=="lost" then return {{"retry","RETRY","go",2},{"quit","QUIT","stop",1}}
   end
-  return {{"quit","QUIT"}}
+  return {{"quit","QUIT","stop",1}}
 end
 function ui.layout(w,h,view)
   local out={buttons={}}
   if w<39 or h<19 then
-    out.small=true;out.buttons[1]={id="quit",label="QUIT",x=1,y=h,w=w,h=1}
+    out.small=true;out.buttons[1]={id="quit",label="QUIT",x=1,y=h,w=w,h=1,tone="stop"}
     return out
   end
-  local bh=h>=22 and 2 or 1
+  local bh=h>=22 and 3 or 2
   local labels=buttonsFor(view)
-  local cell=math.floor(w/#labels)
-  local short={left="\27",fwd="\24",back="\25",right="\26"}
+  local units=0;for _,b in ipairs(labels) do units=units+b[4] end
+  local free=w-(#labels-1);local x=1;local used=0
   for i,b in ipairs(labels) do
-    local x=(i-1)*cell+1
-    local label=cell<9 and short[b[1]] or b[2]
-    out.buttons[i]={id=b[1],label=label,x=x,y=h-bh+1,w=i==#labels and w-x+1 or cell,h=bh}
+    used=used+b[4]
+    local x2=i==#labels and w or math.floor(free*used/units+.5)+(i-1)
+    out.buttons[i]={id=b[1],label=b[2],tone=b[3],x=x,y=h-bh+1,w=x2-x+1,h=bh}
+    x=x2+2
   end
   local radarW=w>=46 and 12 or 0
   out.scene={x=1,y=3,w=w-radarW,h=h-2-bh}
   if radarW>0 then out.radar={x=w-radarW+1,y=3,w=radarW,h=h-2-bh} end
   out.showScene=view~=nil and view.phase=="play" and not view.overlay and view.state~=nil
+  if out.showScene then
+    -- Move-pad zones over the 3D view; the buttons above stay first for hit tests.
+    local sc=out.scene;local third=math.floor(sc.w/3)
+    local midH=math.max(1,sc.h-math.max(1,math.floor(sc.h/3)))
+    out.pad=sc
+    local z=out.buttons
+    z[#z+1]={id="left",zone=true,x=sc.x,y=sc.y,w=third,h=sc.h}
+    z[#z+1]={id="right",zone=true,x=sc.x+sc.w-third,y=sc.y,w=third,h=sc.h}
+    z[#z+1]={id="fwd",zone=true,x=sc.x+third,y=sc.y,w=sc.w-2*third,h=midH}
+    z[#z+1]={id="back",zone=true,x=sc.x+third,y=sc.y+midH,w=sc.w-2*third,h=sc.h-midH}
+  end
   return out
 end
+local TONES={go={C.black,C.yellow},plain={C.black,C.white},stop={C.white,C.red}}
 local function drawButtons(t,buttons)
   for _,b in ipairs(buttons) do
-    local hot=b.id=="fire" or b.id=="start" or b.id=="resume" or b.id=="retry"
-    local bg=hot and C.orange or C.gray;local fg=hot and C.black or C.white
-    for y=b.y,b.y+b.h-1 do put(t,b.x,y,"",fg,bg,b.w) end
-    put(t,b.x+math.max(0,math.floor((b.w-#b.label)/2)),b.y+math.floor((b.h-1)/2),b.label,fg,bg,math.min(#b.label,b.w))
+    if not b.zone then
+      local tone=TONES[b.tone or "plain"] or TONES.plain
+      local fg,bg=tone[1],tone[2]
+      for y=b.y,b.y+b.h-1 do put(t,b.x,y,"",fg,bg,b.w) end
+      put(t,b.x+math.max(0,math.floor((b.w-#b.label)/2)),b.y+math.floor((b.h-1)/2),b.label,fg,bg,math.min(#b.label,b.w))
+    end
   end
+end
+-- Arrow chips on the move pad so its zones can be seen.
+local function drawPad(t,pad)
+  local function chip(x,y,s) put(t,x,y," "..s.." ",C.black,C.white,3) end
+  local midY=pad.y+math.floor(pad.h/2)
+  chip(pad.x,midY,"<");chip(pad.x+pad.w-3,midY,">")
+  local cx=pad.x+math.floor(pad.w/2)-1
+  chip(cx,pad.y,"^");chip(cx,pad.y+pad.h-1,"v")
 end
 local function name(view,i)
   local n=view.names and view.names[i] or "P"..i
@@ -105,7 +131,9 @@ local function radar(t,view,box)
 end
 local help={
   "PINE FACE - Smiley tag in a maze.",
-  "UP/W go   DOWN/S back",
+  "TAP the view: sides turn, middle goes,",
+  "bottom middle backs up. FIRE shoots.",
+  "Keys: UP/W go   DOWN/S back",
   "LEFT/RIGHT turn  A/D sidestep",
   "SPACE or CTRL fire (one shot out)",
   "3 hits tags a Smiley: +1 for you.",
@@ -129,7 +157,7 @@ local function lobby(t,view,top)
     put(t,8+#who+2,top+1+i,tag,C.lightGray,C.black,w)
   end
   local arena=world.arenas[world.arenaIndex(view.arena)]
-  put(t,2,top+6,"ARENA: "..arena.name..(view.role=="host" and "  (M changes)" or ""),C.white,C.black,w-2)
+  put(t,2,top+6,"ARENA: "..arena.name..(view.role=="host" and "  (tap ARENA)" or ""),C.white,C.black,w-2)
   put(t,2,top+7,view.message or "",C.yellow,C.black,w-2)
   if view.role=="host" and view.online then
     put(t,2,top+8,"Others run: face --join "..(os.getComputerID and os.getComputerID() or ""),C.lightGray,C.black,w-2)
@@ -151,7 +179,7 @@ local function results(t,view,top)
   end
   if view.phase=="over" then
     put(t,2,top+6,"NEXT ARENA: "..world.arenas[world.arenaIndex(view.arena)].name,C.white,C.black,w-2)
-    put(t,2,top+7,view.role=="host" and "ENTER plays again. M: next arena." or "Waiting for the host...",C.yellow,C.black,w-2)
+    put(t,2,top+7,view.role=="host" and "Tap NEW MATCH to play again." or "Waiting for the host...",C.yellow,C.black,w-2)
   end
 end
 function ui.draw(t,view,layout)
@@ -193,6 +221,7 @@ function ui.draw(t,view,layout)
     center(t,sc.y+math.floor(sc.h/2),"  TAGGED  ",C.white,C.red)
   end
   if layout.radar and s and view.phase=="play" and not view.overlay then radar(t,view,layout.radar) end
+  if layout.showScene and layout.pad then drawPad(t,layout.pad) end
   drawButtons(t,layout.buttons)
   t.setCursorPos(1,h)
 end

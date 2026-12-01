@@ -13,6 +13,9 @@ local a = App.new({seed = 7})
 assert(a.phase == "SETUP" and a.mode == "cpu" and a.innings == 3)
 a:action("innings_up"); a:action("innings_down"); a:action("innings_down"); assert(a.innings == 2)
 a:action("mode"); assert(a.mode == "duel"); a:action("mode")
+-- Touch tiles pick a value directly.
+a:action("mode_duel"); assert(a.mode == "duel"); a:action("mode_cpu"); assert(a.mode == "cpu")
+a:action("innings_9"); assert(a.innings == 9); a:action("innings_2")
 a:action("start"); assert(a.phase == "INTRO")
 a:action("swing"); assert(a.phase == "WINDUP" and a.pitch)
 
@@ -65,4 +68,11 @@ end
 assert(full.phase == "FINAL" and full.state.status == "final" and full.state.score.light ~= full.state.score.dark)
 full:action("swing"); assert(full.phase == "INTRO", "play again")
 full:action("pause"); full:action("quit"); assert(not full.running)
+-- A tap on the field swings, aimed by where it landed.
+local tap = App.new({seed = 7}); tap:action("start"); tap:action("tapswing@0.500,0.500"); assert(tap.phase == "WINDUP", "a field tap skips the intro")
+toPitch(tap); tap:action("tapswing@0.100,0.900")
+assert(tap.swing and tap.swing.aim.x == -1 and tap.swing.aim.y == -1, "low left tap: pull left, chop")
+-- A duel pitcher places the pitch by tapping the field.
+local d = App.new({seed = 7, mode = "duel"}); d:action("start"); d:action("swing"); assert(d.phase == "PITCH_SELECT")
+d:action("pitch_3"); d:action("spot@0.900,0.100"); assert(d.draft.type == 3 and d.draft.x > 0 and d.draft.y > 0)
 return true

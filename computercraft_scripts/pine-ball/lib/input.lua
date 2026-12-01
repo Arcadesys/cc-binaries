@@ -14,10 +14,16 @@ local function keyMap()
   bind("backspace", "quit")
   return map
 end
+-- Buttons first; a zone (the field) answers "id@fx,fy" with where in it the tap landed.
 local function hit(buttons, x, y)
   for i = 1, #(buttons or {}) do
     local b = buttons[i]
-    if x >= b.x and y >= b.y and x < b.x + b.w and y < b.y + b.h then return b.id end
+    if x >= b.x and y >= b.y and x < b.x + b.w and y < b.y + b.h then
+      if b.zone then
+        return ("%s@%.3f,%.3f"):format(b.id, (x - b.x + .5) / b.w, (y - b.y + .5) / b.h)
+      end
+      return b.id
+    end
   end
 end
 function input.action(event, buttons, monitorName)

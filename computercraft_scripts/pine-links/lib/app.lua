@@ -49,7 +49,7 @@ function App:restart()
   if not self:payToPlay() then return end
   self:reset()
   self.phase = 'AIM'
-  self.message = 'Par 3, ' .. string.format('%.1f', course.hole.length) .. ' m. Choose club, aim, power; SWING.'
+  self.message = 'Par 3, ' .. string.format('%.1f', course.hole.length) .. ' m. Tap the course to aim, then SWING.'
   self:cue('start')
   self:emit('restart')
 end
@@ -135,7 +135,7 @@ function App:action(action)
   if action == 'help' or action == 'pause' then
     if self.phase == 'HELP' or self.phase == 'PAUSED' then
       self.phase = self.resumePhase or 'AIM'; self.resumePhase = nil
-      self.message = 'Arrows aim/power | Q/E club | A aim at cup | Space swing'
+      self.message = 'Tap the course to aim, set POWER, then SWING.'
     else
       self.resumePhase = self.phase; self.phase = action == 'help' and 'HELP' or 'PAUSED'
     end
@@ -158,6 +158,13 @@ function App:action(action)
     return
   end
   if self.phase ~= 'AIM' then return end
+  -- Touch: "power@fx" sets power along the slider; "aim@fx" turns the aim toward the tap.
+  local touch, fx = action:match('^(%a+)@([%d%.]+)$')
+  if touch == 'power' then
+    self.power = math.max(0.5, math.min(100, math.floor(tonumber(fx) * 100 + .5))); self:updateForecast(); return
+  elseif touch == 'aim' then
+    self.aim = (self.aim + require('lib.ui').aimTurn(tonumber(fx)) + 540) % 360 - 180; self:updateForecast(); return
+  end
   local aimStep = self.fine and 0.5 or 2
   local powerStep = self.fine and 0.5 or 5
   if action == 'aim_left' or action == 'aim_right' then

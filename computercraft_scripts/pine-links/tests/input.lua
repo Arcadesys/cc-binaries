@@ -29,4 +29,15 @@ now=now+0.1
 assert(input.action({"monitor_touch","right_monitor",2,18},buttons,"right_monitor")==nil)
 
 keys,os.clock=oldKeys,oldClock
+-- Touch: the course and the power slider report where they were tapped.
+local ui=require("lib.ui")
+local layout=ui.layout(51,19,"AIM")
+local slider,course
+for _,b in ipairs(layout) do if b.slider then slider=b elseif b.zone then course=b end end
+assert(slider and course and course.id=="aim","AIM has a power slider and a course zone")
+local p=input.action({"monitor_touch","m",slider.x+slider.w-1,slider.y},layout,"m")
+assert(p:match("^power@") and tonumber(p:sub(7))>.95,"right end of the power slider")
+local a=input.action({"monitor_touch","m",course.x,course.y+1},layout,"m")
+assert(a:match("^aim@") and tonumber(a:sub(5))<.05,"left edge of the course")
+assert(ui.aimTurn(0)==-ui.MAX_TURN and ui.aimTurn(.5)==0 and ui.aimTurn(1)==ui.MAX_TURN,"aim turns toward the tap")
 return true
