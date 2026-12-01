@@ -8,7 +8,7 @@ end
 local function install(T)
     T.installRole("THEATER", { { "CONVERTER ADDRESS?", function() T.answer(T.base) end } })
     if not T.saw("Found it.") then
-        T.fail("the installer could not reach the converter stand-in: " .. tostring(T.saw("reach") or T.saw("Check") or T.saw("Saved")))
+        T.fail("the installer could not reach the converter stand-in")
     end
     T.reboot()
 end

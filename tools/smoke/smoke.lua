@@ -51,11 +51,11 @@ local transcript, transcriptSize = {}, 0
 for _, k in ipairs({ "write", "blit" }) do
     local f = screen[k]
     screen[k] = function(text, ...)
-        if type(text) == "string" and text:find("%S") then
+        if type(text) == "string" and text ~= "" then
             transcript[#transcript + 1] = text
             transcriptSize = transcriptSize + #text
             if transcriptSize > 200000 then
-                transcript = { table.concat(transcript, "\n"):sub(-100000) }
+                transcript = { table.concat(transcript):sub(-100000) }
                 transcriptSize = #transcript[1]
             end
         end
@@ -206,12 +206,10 @@ function T.picture(name)
     for y = 1, h do local t, f, b = s.getLine(y); out[y] = t .. f .. b end
     return table.concat(out, "\n")
 end
--- Whether text was ever written to the computer's screen (it may be gone now):
--- returns the piece of writing it was in.
+-- Whether text was ever written to the computer's screen (it may be gone now).
+-- print() writes a word at a time, so this searches all the writing run together.
 function T.saw(text)
-    for i = #transcript, 1, -1 do
-        if transcript[i]:find(text, 1, true) then return transcript[i] end
-    end
+    return table.concat(transcript):find(text, 1, true) ~= nil
 end
 -- Where text is on a screen: x, y of its first letter.
 function T.find(text, name)
