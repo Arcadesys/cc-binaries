@@ -5,6 +5,7 @@ Shows your factory on a monitor: power, item storage, machines, and alerts.
 - The monitor opens on the **Storage Vault**: your Refined Storage as a neon 3D city, in the style of the movie *Hackers*. It is the same show as the standalone [Storage Vault](../storage-vault/README.md) app. Tap the picture for the next camera shot. Tap the gray bottom row for the big-text pages.
 - The **3D** page shows the whole factory: power, storage and machines. Tap it for the big-text pages.
 - **Do you have...?** Tap the yellow **FIND** button (a magnifying glass) at the top of any page. A search bar and an on-screen keyboard open. As you type, it answers in big letters: **YES** with the item's name and how many you have, or **NO**. Tap **SHOW** to fly the vault camera to that item's tower for 30 seconds. **X CLOSE** goes back. You can also press `F` on the computer and type.
+- **The storage genie.** On the search screen, tap the yellow **GET** key. The genie asks **HOW MANY?** with four big buttons: 1, 8, 16 or 64. Tap one and the RS Bridge hands them out into a chest. The screen says **GRANTED** and how many went in the chest, or **NO CAN DO** and why (the chest is full, or there is none). With a speaker attached, the casino host says it out loud ("Your wish is my command!").
 - The computer's own screen lists the keys.
 - Every status is spelled out in words (OK, LOW, FULL, BUSY, IDLE). Nothing depends on color alone.
 
@@ -16,7 +17,7 @@ On the computer, type:
 wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/factory-manager/install.lua
 ```
 
-It downloads 11 files (about 160K) into `/factory-manager` and starts right away. It also starts whenever the computer turns on. No reboot needed.
+It downloads 13 files (about 175K) into `/factory-manager` and starts right away. It also starts whenever the computer turns on. No reboot needed.
 
 If an old ArcadeOS install is on the computer, the installer asks whether to remove it. Type `Y`. Your `/home` folder is kept.
 
@@ -52,6 +53,10 @@ After quitting, type `fm` to start it again.
 - **Restart the computer**: hold `Ctrl` + `R` for one second.
 - **Turn it off**: hold `Ctrl` + `S` for one second.
 - **Remove Factory Manager**: `rm /factory-manager` and `rm /startup.lua`.
+
+## Where the genie puts items
+
+Put a chest on the same wired network as the RS Bridge and it is found on its own (the first chest or barrel by name). To pick one, add `genieOutput = "minecraft:chest_3"` to `/.factory-manager`. A side of the RS Bridge works too: `genieOutput = "up"` for a chest sitting on top of it.
 
 ## Settings
 

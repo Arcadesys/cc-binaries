@@ -15,8 +15,10 @@
 local DEFAULT_BASE = "https://raw.githubusercontent.com/Arcadesys/cc-binaries/main"
 local DIR = "/factory-manager"
 local FILES = {
-    "fm.lua", "data.lua", "view.lua", "view3d.lua", "search.lua",
+    "fm.lua", "data.lua", "view.lua", "view3d.lua", "search.lua", "genie.lua",
     "vendor/Pine3D.lua", "vendor/betterblittle.lua", "vendor/LICENSE",
+    -- The genie talks with the casino host's voice (clips download on first use).
+    "vendor/voice.lua",
     -- The Storage Vault page uses the Storage Vault app's own files, so both
     -- always show the same (latest) vault.
     "vault/vault.lua", "vault/scene.lua", "vault/bigtext.lua",
@@ -26,6 +28,7 @@ local SOURCES = {
     ["vault/vault.lua"] = "storage-vault/vault.lua",
     ["vault/scene.lua"] = "storage-vault/scene.lua",
     ["vault/bigtext.lua"] = "storage-vault/bigtext.lua",
+    ["vendor/voice.lua"] = "cc-arcade/casino/voice.lua",
 }
 local function source(rel) return SOURCES[rel] or ("factory-manager/" .. rel) end
 local STARTUP_LINES = 'shell.setAlias("fm", "/factory-manager/fm.lua")\nshell.run("/factory-manager/fm.lua")\n'
