@@ -375,6 +375,37 @@ function T.tap(text, opts)
 end
 -- Ctrl+T held: a terminate event, which only the program under test receives.
 function T.ctrlT() os.queueEvent("terminate"); T.wait(0.3) end
+-- The games Pine Arcade lists, in its order: { {name=, title=}, ... }.
+function T.arcadeGames()
+    local f = fs.open("/arcade/.get.json", "r")
+    if not f then fail("no /arcade/.get.json: Pine Arcade is not installed") end
+    local state = textutils.unserializeJSON(f.readAll()); f.close()
+    local out = {}
+    for _, n in ipairs(state.programs or {}) do
+        local p = state.catalog and state.catalog[n]
+        if p and p.kind == "game" then out[#out + 1] = { name = n, title = p.title } end
+    end
+    return out
+end
+-- From Pine Arcade's grid: open game number n's attract mode, touch to start the game,
+-- check it runs, then leave by the X (or Ctrl+T with ctrlT = true).
+-- keys = how many times to press Right first (the arrow keys walk the tiles).
+function T.arcadeGame(title, keysRight, ctrlT)
+    for _ = 1, keysRight do T.key("right"); T.wait(0.2) end
+    T.key("enter")
+    T.waitFor("TOUCH TO PLAY", { timeout = 20 })
+    T.alive(title .. "'s attract mode")
+    T.shot(title .. " attract")
+    T.tapAt(math.floor(W / 2), math.floor(H / 2))
+    T.waitGone("TOUCH TO PLAY", { timeout = 10 })
+    T.wait(4)
+    T.alive(title)
+    T.notBlank()
+    T.shot(title)
+    if ctrlT then T.ctrlT() else T.tapX() end
+    T.waitFor("TOUCH A GAME", { timeout = 20 })
+    T.alive("Pine Arcade after " .. title)
+end
 -- The X in the top-right corner of a Pine Arcade game.
 function T.tapX(on)
     local s = surface(on)
