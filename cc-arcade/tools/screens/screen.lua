@@ -6,6 +6,9 @@ local HEX='0123456789abcdef'
 local function code(c) local i=0; while c>1 do c=c/2; i=i+1 end return HEX:sub(i+1,i+1) end
 function M.new(w,h)
  local s={w=w,h=h,x=1,y=1,fg='0',bg='f',text={},fgs={},bgs={},palette={}}
+ -- CC:Tweaked's default palette, until a program changes it.
+ local defaults={0xF0F0F0,0xF2B233,0xE57FD8,0x99B2F2,0xDEDE6C,0x7FCC19,0xF2B2CC,0x4C4C4C,0x999999,0x4C99B2,0xB266E5,0x3366CC,0x7F664C,0x57A64E,0xCC4C4C,0x111111}
+ for i,v in ipairs(defaults) do s.palette[HEX:sub(i,i)]=v end
  for y=1,h do s.text[y]={}; s.fgs[y]={}; s.bgs[y]={}; for x=1,w do s.text[y][x]=' '; s.fgs[y][x]='0'; s.bgs[y][x]='f' end end
  local t={}
  function t.getSize() return s.w,s.h end
