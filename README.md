@@ -10,7 +10,7 @@ On a CC:Tweaked computer with HTTP enabled, run:
 wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/install.lua
 ```
 
-Choose Factory Manager, Pine games and arcade, TurtleOS, cc-factory, or the screensaver by number, or enter `q` to cancel. Each choice runs its existing installer, which controls its own prompts, files, and startup behavior. TurtleOS is intended for turtles and reboots by default. cc-factory installs into `/cc-factory`; after installation, run `cd /cc-factory` and then `turtle_os`. An existing nonempty directory requires confirmation before modules are overwritten. See the [safe mining pilot guide](./cc-factory/SAFE_MINING.md) before mining.
+Choose Factory Manager, Pine games and arcade, TurtleOS, cc-factory, the screensaver, or Pine Wallpapers by number, or enter `q` to cancel. Each choice runs its existing installer, which controls its own prompts, files, and startup behavior. TurtleOS is intended for turtles and reboots by default. cc-factory installs into `/cc-factory`; after installation, run `cd /cc-factory` and then `turtle_os`. An existing nonempty directory requires confirmation before modules are overwritten. See the [safe mining pilot guide](./cc-factory/SAFE_MINING.md) before mining.
 
 You can also select a project directly and pass its installer options, for example:
 
@@ -25,6 +25,10 @@ Use `--base https://raw.githubusercontent.com/<owner>/cc-binaries/<branch>` to f
 ## Storage Vault
 
 [`storage-vault/`](./storage-vault) is a 3D show of your Refined Storage network on a monitor: the disk drive lit by how full it is, a tower for each of your biggest items, and cubes flying in and out as counts change, with broadcast-style camera shots. On a computer, run `wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/storage-vault/install.lua` (add `demo` to try it without a network).
+
+## Pine Wallpapers
+
+[`wallpapers/`](./wallpapers) plays looping 3D scenes on a big monitor, made for the casino's back wall: a synthwave sunset, a neon city flythrough, tumbling dice, a data tunnel, spinning lucky 7s and warp speed. Tap the monitor for the next scene. On a computer, run `wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/wallpapers/install.lua`.
 
 ## Factory Manager
 

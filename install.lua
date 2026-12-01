@@ -24,6 +24,7 @@ local projects = {
     { id = "turtleos", label = "TurtleOS (turtle jobs)", path = "cc-turtleos/install.lua" },
     { id = "factory", label = "cc-factory (turtle automation)", path = "cc-factory/dist/factory.lua", directory = "/cc-factory" },
     { id = "screensaver", label = "Screensaver", path = "cc-screensaver/install.lua", subbase = "/cc-screensaver" },
+    { id = "wallpapers", label = "Pine Wallpapers (3D back-wall scenes)", path = "wallpapers/install.lua" },
 }
 
 local function showMenu()
@@ -43,7 +44,7 @@ if not choice then
 end
 if choice == "--help" or choice == "help" or choice == "list" then
     showMenu()
-    print("Or: install <fm|arcade|turtleos|factory|screensaver> [options]")
+    print("Or: install <fm|arcade|turtleos|factory|screensaver|wallpapers> [options]")
     print("Use --base URL for a fork or branch.")
     return
 end

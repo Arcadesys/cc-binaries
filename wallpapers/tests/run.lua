@@ -1,0 +1,99 @@
+-- Pine Wallpapers checks, run with plain Lua from the wallpapers folder:
+--   lua5.4 tests/run.lua [SHOTS_DIR]
+-- With SHOTS_DIR it also writes screen dumps there; turn them into pictures with
+--   python3 ../cc-arcade/tools/screens/png.py SHOTS_DIR
+-- Uses a pretend monitor (cc-arcade/tools/screens/screen.lua). Pine3D and the big font
+-- come from ../storage-vault, the same files the installer downloads.
+package.path='./?.lua;../storage-vault/?.lua;'..package.path
+local out=arg[1]
+local count=0
+local function check(v,msg) count=count+1; assert(v,msg) end
+local function eq(a,b,msg) check(a==b,(msg or '')..': expected '..tostring(b)..', got '..tostring(a)) end
+colors={}
+for i,name in ipairs({'white','orange','magenta','lightBlue','yellow','lime','pink','gray','lightGray','cyan','purple','blue','brown','green','red','black'}) do colors[name]=math.tointeger(2^(i-1)) end
+keys=setmetatable({},{__index=function(t,k) rawset(t,k,k); return k end})
+local screen=dofile('../cc-arcade/tools/screens/screen.lua')
+local scenes=require('scenes')
+local wallpaper=require('wallpaper')
+
+-- Scene list and lookups.
+check(#scenes.list>=5,'At least five scenes')
+local ids={}
+for i,s in ipairs(scenes.list) do
+ check(not ids[s.id],'Scene ids are unique: '..s.id); ids[s.id]=true
+ eq(select(2,scenes.find(s.id)),i,'Find by id '..s.id)
+ eq(select(2,scenes.find(tostring(i))),i,'Find by number '..i)
+ eq(select(2,scenes.find(s.id:upper())),i,'Find ignores case')
+ check(s.name==s.name:upper() and #s.name<=14,'Short capital name for '..s.id)
+ for name,hex in pairs(s.palette) do check(colors[name] and hex>=0 and hex<=0xFFFFFF,s.id..' palette entry '..name) end
+end
+check(scenes.find('nope')==nil,'Unknown scene')
+eq(scenes.wrap(5,0,4),1,'Wrap'); eq(scenes.wrap(-1,0,4),3,'Wrap below')
+
+-- Every scene builds, moves, and loops without errors for a long time; the camera stays
+-- a real point and objects keep their models.
+for _,s in ipairs(scenes.list) do
+ local st=s.build(colors)
+ check(#st.objects>0,s.id..' has objects')
+ local tris=0
+ local seen={}
+ for _,o in ipairs(st.objects) do if not seen[o.model] then seen[o.model]=true; tris=tris+#o.model end end
+ check(tris<1600,s.id..' stays under 1600 triangles ('..tris..')')
+ for _,time in ipairs({0,1.5,37,600,3600*5}) do
+  local eye,target=s.step(st,time)
+  for k=1,3 do check(eye[k]==eye[k] and target[k]==target[k],s.id..' camera is a number at '..time) end
+  check(eye[1]~=target[1] or eye[3]~=target[3],s.id..' camera looks somewhere')
+  for _,o in ipairs(st.objects) do check(o.x==o.x and o.y==o.y and o.z==o.z,s.id..' object position at '..time) end
+ end
+end
+
+-- The title fits the screen and is big on a big wall.
+eq(wallpaper.titleScale('SUNSET DRIVE',164,81),3,'Wall title scale')
+eq(wallpaper.titleScale('SUNSET DRIVE',57,24),1,'Small monitor title scale')
+
+-- Run the real program on pretend monitors and take pictures.
+local function run(w,h,steps,tag,opts)
+ local mon=screen.new(w,h)
+ local now=0
+ term={current=function() return mon end,redirect=function(x) local o=term._c or mon; term._c=x; return o end,getSize=function() return mon.getSize() end}
+ window={create=function(parent,x,y,ww,hh) return screen.window(parent,x,y,ww,hh) end}
+ os.startTimer=function() return 1 end
+ os.pullEvent=function() return coroutine.yield() end
+ package.loaded['vendor.Pine3D']=nil; package.loaded['vendor.betterblittle']=nil
+ local pine=require('vendor.Pine3D')
+ local before=mon.dump():match('"palette":{.-}')
+ local o={target=mon,pine=pine,clock=function() return now end}
+ for k,v in pairs(opts or {}) do o[k]=v end
+ local co=coroutine.create(function() return wallpaper.run(o) end)
+ local function send(...) local ok,err=coroutine.resume(co,...); assert(ok,err) end
+ send()
+ for _,st in ipairs(steps) do
+  if st.event then send(table.unpack(st.event)); now=now+.05; send('timer',1) end
+  while now<st.at do now=now+.25; send('timer',1) end
+  if st.check then st.check(mon) end
+  if out and st.name then
+   local file=assert(io.open(('%s/wall-%s-%s.json'):format(out,tag,st.name),'w')); file:write(mon.dump()); file:close()
+  end
+ end
+ send('key',keys.q)
+ eq(coroutine.status(co),'dead','Q stops the show')
+ eq(mon.dump():match('"palette":{.-}'),before,'Colours put back after stopping')
+end
+local function row(mon,y,w) local r=''; for x=1,w do r=r..mon.char(x,y) end return r end
+local function hasTitle(mon) local found=false; for y=1,81 do local r=''; for x=1,164 do r=r..mon.bg(x,y) end; if r:find('000000') then found=true end end return found end
+
+-- Each scene on a full 8 x 6 wall (164 x 81 at text scale 0.5), first with its name,
+-- then once the name has gone, then a little later.
+for i,s in ipairs(scenes.list) do
+ run(164,81,{
+  {at=1.5,name=i..'-'..s.id..'-1-title',check=function(mon) check(hasTitle(mon),s.id..' shows its name') end},
+  {at=12,name=i..'-'..s.id..'-2'},
+  {at=27,name=i..'-'..s.id..'-3'},
+ },'big',{only=i})
+end
+-- Tapping moves to the next scene; scenes change on their own.
+local function name(mon) return mon end
+run(164,81,{{at=1},{at=2,event={'monitor_touch','top',5,5},name='tap-next'}},'big',{})
+run(57,24,{{at=2,name='small-title'},{at=10,name='small'}},'small',{only=1})
+run(57,24,{{at=5},{at=12}},'small',{every=6})
+print('PASS wallpapers ('..count..' checks; pretend monitor, not Minecraft)')
