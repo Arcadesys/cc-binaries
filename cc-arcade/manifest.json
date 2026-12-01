@@ -571,7 +571,7 @@
     },
     {
      "path": "derby/director.lua",
-     "size": 4737
+     "size": 7579
     },
     {
      "path": "derby/house.lua",
@@ -599,11 +599,11 @@
     },
     {
      "path": "derby/render.lua",
-     "size": 7891
+     "size": 9618
     },
     {
      "path": "derby/scene.lua",
-     "size": 5380
+     "size": 18186
     },
     {
      "path": "derby/server.lua",
@@ -833,7 +833,7 @@
     },
     {
      "path": "derby/director.lua",
-     "size": 4737
+     "size": 7579
     },
     {
      "path": "derby/house.lua",
@@ -857,11 +857,11 @@
     },
     {
      "path": "derby/render.lua",
-     "size": 7891
+     "size": 9618
     },
     {
      "path": "derby/scene.lua",
-     "size": 5380
+     "size": 18186
     },
     {
      "path": "derby/server.lua",

@@ -109,11 +109,42 @@ eq(shot,'grid','Grid shot while betting'); check(cam.eye and cam.target and cam.
 shot=d:update({phase='RUNNING',positions={.3,.2,.1,.05},lanes={0,1,2,3}},1)
 check(shot~='grid','Leaves the grid when the race starts')
 shot=d:update({phase='RUNNING',positions={.3,.2,.1,.31},lanes={0,1,2,3}},1.1)
+check(shot~='battle','A pass straight after a cut waits (no strobing)')
+d=director.new(); d:update({phase='RUNNING',positions={.3,.2,.1,.05},lanes={0,1,2,3}},1)
+shot=d:update({phase='RUNNING',positions={.3,.2,.1,.31},lanes={0,1,2,3}},3.1)
 eq(shot,'battle','Car 4 takes the lead: battle cam')
 eq(d.focus[1],4,'Battle cam follows the passing car'); eq(d.focus[2],1,'and the car it passed')
-local seen={}
-for t=2,40,.1 do seen[(d:update({phase='RUNNING',positions={.4,.39,.38,.37},lanes={0,1,2,3}},t))]=true end
-for _,name in ipairs({'heli','chase','corner','battle'}) do check(seen[name],'Uses the '..name..' shot') end
+local seen,carsSeen={},{}
+for t=2,60,.1 do
+ local shot,cam,on=d:update({phase='RUNNING',positions={.4,.39,.38,.37},lanes={0,1,2,3}},t)
+ seen[shot]=true
+ check(cam.eye[2]>0,'Camera stays above the ground ('..shot..')')
+ if shot~='battle' then check(on and #on==1,'A single-car shot names its car'); carsSeen[on[1]]=true end
+end
+for _,name in ipairs({'chase','trackside','incar','heli','headon','battle'}) do check(seen[name],'Uses the '..name..' shot') end
+for i=1,4 do check(carsSeen[i],'The cameras visit car '..i) end
+-- No strobing: a second pass right after a battle cut doesn't cut again.
+do
+ local e=director.new()
+ e:update({phase='RUNNING',positions={.3,.2,.1,.05},lanes={0,1,2,3}},1)
+ eq((e:update({phase='RUNNING',positions={.3,.2,.1,.31},lanes={0,1,2,3}},3.1)),'battle','Pass: battle cam')
+ local since=e.since
+ e:update({phase='RUNNING',positions={.3,.32,.1,.31},lanes={0,1,2,3}},4)
+ eq(e.since,since,'A pass a second later holds the shot')
+end
+-- The track: a closed loop with a hill, and lanes side by side.
+do
+ local scene=require('derby.scene')
+ local x0,z0=scene.pose(0,1.5); local x1,z1=scene.pose(1,1.5)
+ check(math.abs(x0-x1)<1e-6 and math.abs(z0-z1)<1e-6,'The circuit closes')
+ local top=0; for k=0,99 do local _,_,_,y=scene.pose(k/100,1.5); top=math.max(top,y) end
+ check(top>2,'The circuit climbs a hill')
+ local ax,az=scene.pose(.3,0); local bx,bz=scene.pose(.3,3)
+ local gap=math.sqrt((ax-bx)^2+(az-bz)^2)
+ check(math.abs(gap-3*scene.laneWidth)<.05,'Lanes sit side by side')
+ local turns=0; for k=0,199 do if math.abs(scene.curve(k/200))>.025 then turns=turns+1 end end
+ check(turns>40,'The circuit is twisty')
+end
 eq((d:update({phase='RUNNING',positions={.95,.9,.9,.9},lanes={0,1,2,3}},41)),'finish','Finish camera for the last stretch')
 eq((d:update({phase='RESULT',positions={1,1,1,1},lanes={0,1,2,3},order={2,1,3,4}},42)),'finish','Finish camera for the result')
 
