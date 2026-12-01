@@ -236,4 +236,34 @@ do
   check(restored(),'Patches removed after leaving by '..how)
  end
 end
+-- 8. Attract mode's idle timeout: nobody touches the game for opts.idle seconds, so it is
+-- left; for the last exit.WARN seconds a countdown bar shows, and the tap that answers it
+-- keeps the game going without reaching the game.
+do
+ local now,timers=0,0
+ os.startTimer=function() timers=timers+1; return 1000+timers end
+ local seen={}
+ local send,done=start(function()
+  while true do local e=os.pullEventRaw(); seen[#seen+1]=e end
+ end,{idle=60,clock=function() return now end})
+ local function second() now=now+1; send('timer',1000+timers) end
+ for _=1,40 do second() end
+ check(not done(),'A game is not left before the idle time')
+ local bottom=function() local t='' for x=1,homeS.w do t=t..homeS.cells[homeS.h][x][1] end return t end
+ check(not bottom():find('STILL PLAYING',1,true),'No countdown while there is plenty of time')
+ for _=1,6 do second() end
+ check(bottom():find('STILL PLAYING',1,true),'The countdown shows in the last seconds')
+ local before=#seen
+ send('mouse_click',1,10,10)
+ check(#seen==before,'The tap that answers the countdown does not reach the game')
+ send('key',30)
+ check(seen[#seen]=='key','Later input reaches the game again')
+ for _=1,59 do second() end
+ check(not done(),'Input starts the idle time again')
+ for _=1,3 do if not done() then second() end end
+ local out=done()
+ check(out and out[1]=='idle','A game nobody touches is left, and says so')
+ check(restored(),'Patches removed after an idle game')
+ os.startTimer=nil
+end
 print(('PASS exit guard (%d checks)'):format(checks))

@@ -7,5 +7,6 @@
   "arcade": ["pinearcade", "pineball", "pinelinks", "pinelanes", "pinedungeon", "pineface", "wordle",
              "pineslots", "pinejack", "pinebox", "race"],
   "start": { "arcade": "pinearcade" },
+  "pickGame": true,
   "done": "Opens the Pine Arcade menu. Every game is free: no card, no credits, no iron."
 }

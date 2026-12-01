@@ -19,6 +19,9 @@ PROGRAMS = {
     # Tools installed with every program.
     'house': ('House setup', 'house.lua', [], 'House host, station, cashier and display roles (house setup ...)'),
     'config': ('Button setup', 'config.lua', [], 'Teach the LEFT / CENTER / RIGHT cabinet buttons'),
+    # Attract mode: each game's demo is required by name at run time, so list them here.
+    'attract': ('Attract mode', 'attract.lua', sorted(f'attract/demos/{p.name}' for p in (root / 'attract' / 'demos').glob('*.lua')) + ['attract/pine.lua'],
+        'One game on a cabinet: a silent demo with TOUCH TO PLAY until someone taps'),
 }
 # Furball's Pine3D ports live in computercraft_scripts/<folder> and install into a folder
 # of the same name. Their vendored Pine3D is the derby's copy byte for byte, so the
@@ -30,7 +33,7 @@ FURBALL = {
     'pinedungeon': ('Pine Dungeon', 'pine-dungeon', 'dungeon.lua', 'First-person dungeon crawler with a map'),
     'pineface': ('Pine Face', 'pine-face', 'face.lua', 'Faceball-style Smiley tag for four players over rednet'),
 }
-TOOLS = ['house', 'config']
+TOOLS = ['house', 'config', 'attract']
 KIOSKS = ['softstore']
 LAUNCHER = 'pinearcade'
 # Games whose entry does not take --monitor NAME.

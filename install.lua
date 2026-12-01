@@ -13,7 +13,10 @@
 --   install <role> [job]  for example: install casino cashier
 --   install arcade <program ...> [options]   one cabinet game (cc-arcade/get.lua)
 --   --base URL            install from a fork or branch (and keep updating from it)
---   --no-run              don't start the program after installing
+--   --no-run              don't start the program after installing (and don't ask
+--                         what an arcade cabinet plays: it keeps the menu)
+--   --game NAME|menu      an arcade or casino cabinet plays only this game, in attract
+--                         mode (a silent demo until someone taps), or the menu
 --
 -- What each role installs is in install/roles/*.json, and install/index.json
 -- lists every file with its size and checksum (built by install/build.py). The
@@ -43,6 +46,10 @@ do
             if not args[i] or args[i]:sub(1, 2) == "--" then error("--base needs a URL", 0) end
             opts.base = args[i]:gsub("/+$", "")
         elseif a == "--no-run" then opts.noRun = true
+        elseif a == "--game" then
+            i = i + 1
+            if not args[i] or args[i]:sub(1, 2) == "--" then error("--game needs a game name, or menu", 0) end
+            opts.game = args[i]:lower()
         else words[#words + 1] = a end
         i = i + 1
     end
@@ -432,6 +439,33 @@ local function askNewPin(prompt)
     return pinHash(pin)
 end
 
+-- A cabinet shows every game (the Pine Arcade menu) or is one game in attract mode: a
+-- silent demo with TOUCH TO PLAY until someone taps. The choice is the boot game in
+-- .get.json, the same one the Pine Arcade menu's START AT BOOT sets.
+local function pickCabinetGame()
+    local saved = readJSON(ARCADE .. "/.get.json")
+    if not saved or not saved.catalog then return end
+    local list = { { key = "menu", title = "EVERY GAME", line = "The Pine Arcade menu: players pick", color = "yellow" } }
+    for _, n in ipairs(saved.programs or {}) do
+        local p = saved.catalog[n]
+        if p and p.kind == "game" then
+            list[#list + 1] = { key = n, title = p.title:upper(), line = "Only this game: a silent demo until someone taps", color = "lime" }
+        end
+    end
+    if #list < 3 then return end
+    local pick = opts.game
+    if pick and pick ~= "menu" and not (saved.catalog[pick] and saved.catalog[pick].kind == "game") then
+        say("No game called " .. pick .. " here. This cabinet keeps the menu.", colors.yellow)
+        pick = "menu"
+    end
+    if not pick and opts.noRun then return end
+    pick = pick or menu("WHAT DOES THIS CABINET PLAY?", list, "Tap a choice. Q keeps the Pine Arcade menu.")
+    if pick == "menu" or not pick then saved.boot = nil else saved.boot = pick end
+    saved.startup = saved.boot ~= nil
+    writeJSON(ARCADE .. "/.get.json", saved)
+    if saved.boot then return "This cabinet plays only " .. saved.catalog[saved.boot].title .. ", in attract mode until someone taps." end
+end
+
 ---------------------------------------------------------------- start
 local function start(state)
     local s = state.start
@@ -442,6 +476,11 @@ local function start(state)
         local pick = saved.boot and catalog[saved.boot] and saved.boot or s.arcade
         local p = catalog[pick] or { entry = pick .. ".lua" }
         shell.setDir(ARCADE)
+        -- A game at boot is a cabinet: attract mode (a silent demo until someone taps).
+        if p.kind == "game" and fs.exists(ARCADE .. "/attract.lua") then
+            if saved.monitor then return run("attract.lua", pick, "--monitor", saved.monitor) end
+            return run("attract.lua", pick)
+        end
         if saved.monitor and p.monitor ~= false then return run(p.entry, "--monitor", saved.monitor) end
         return run(p.entry)
     end
@@ -520,6 +559,7 @@ local function installRole(index, src, roleKey, jobKey, saved)
         os.setComputerLabel((turtle and "Turtle " or "Computer ") .. os.getComputerID())
     end
     if holder.arcade then arcadeState(index, holder, src) end
+    local cabinet = holder.pickGame and pickCabinetGame()
     local note
     if holder.house then
         local was = readJSON("/house-config.json")
@@ -550,7 +590,7 @@ local function installRole(index, src, roleKey, jobKey, saved)
     writeStartup()
     aliases(state)
     title("DONE: " .. state.title, colors.lime)
-    say(holder.done or role.done or "Installed.")
+    say(cabinet or holder.done or role.done or "Installed.")
     if note then say(note, colors.yellow) end
     say("")
     say("It checks for updates each time it starts.", colors.yellow)
