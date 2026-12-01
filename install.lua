@@ -159,7 +159,10 @@ local function writeStartup(lines)
 end
 
 ---------------------------------------------------------------- profiles
-local ARCADE_GAMES = { "pinearcade", "pineball", "pinelinks", "pinelanes", "pinedungeon", "pineface", "wordle" }
+-- Every game, free play. Off the house network Slots, Jack and Box use a free-play meter
+-- that refills itself, and the race runs practice races: no cards, credits or iron.
+local ARCADE_GAMES = { "pinearcade", "pineball", "pinelinks", "pinelanes", "pinedungeon", "pineface", "wordle",
+    "pineslots", "pinejack", "pinebox", "race" }
 
 -- A wired modem on this computer, for the house network.
 local function wiredModem()
@@ -212,7 +215,7 @@ local CASINO_ROLES = {
 
 local PROFILES
 PROFILES = {
-    arcade = { title = "ARCADE", line = "Pine games, free to play. Tiny screens OK", color = colors.yellow,
+    arcade = { title = "ARCADE", line = "Every game, free play. Tiny screens OK", color = colors.yellow,
         install = function()
             run("cc-arcade/get.lua", (function()
                 local l = {}
@@ -220,7 +223,7 @@ PROFILES = {
                 l[#l + 1] = "--startup"; l[#l + 1] = "--base"; l[#l + 1] = base
                 return l
             end)())
-            return { done = "Reboots into the Pine Arcade menu. Free play: no house card needed." }
+            return { done = "Reboots into the Pine Arcade menu. Every game is free: no card, no credits, no iron." }
         end },
     disco = { title = "DISCO", line = "3D wallpapers on every colour monitor", color = colors.magenta,
         install = function()

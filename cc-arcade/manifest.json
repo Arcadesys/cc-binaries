@@ -31,7 +31,7 @@
     },
     {
      "path": "casino/wallet.lua",
-     "size": 5310
+     "size": 5753
     },
     {
      "path": "credits.lua",
@@ -95,7 +95,7 @@
     },
     {
      "path": "pinearcade/app.lua",
-     "size": 9129
+     "size": 9562
     },
     {
      "path": "pinearcade/emblems.lua",
@@ -150,7 +150,7 @@
     },
     {
      "path": "casino/wallet.lua",
-     "size": 5310
+     "size": 5753
     },
     {
      "path": "credits.lua",
@@ -218,7 +218,7 @@
     },
     {
      "path": "pineslots/machine.lua",
-     "size": 8231
+     "size": 8256
     },
     {
      "path": "pineslots/reels.lua",
@@ -281,7 +281,7 @@
     },
     {
      "path": "casino/wallet.lua",
-     "size": 5310
+     "size": 5753
     },
     {
      "path": "credits.lua",
@@ -349,7 +349,7 @@
     },
     {
      "path": "pinejack/game.lua",
-     "size": 14931
+     "size": 14955
     },
     {
      "path": "pinejack/render.lua",
@@ -412,7 +412,7 @@
     },
     {
      "path": "casino/wallet.lua",
-     "size": 5310
+     "size": 5753
     },
     {
      "path": "credits.lua",
@@ -682,6 +682,10 @@
      "size": 2593
     },
     {
+     "path": "casino/voice.lua",
+     "size": 7643
+    },
+    {
      "path": "credits.lua",
      "size": 8592
     },
@@ -731,7 +735,7 @@
     },
     {
      "path": "wordle/app.lua",
-     "size": 11002
+     "size": 11269
     },
     {
      "path": "wordle/guesses.lua",
@@ -1043,7 +1047,7 @@
     },
     {
      "path": "pine-ball/lib/sound.lua",
-     "size": 5452,
+     "size": 5453,
      "src": "computercraft_scripts/pine-ball/lib/sound.lua"
     },
     {
