@@ -9,6 +9,7 @@
 --  headon     on the road ahead of a car, looking back as it bears down on the lens
 --  trackside  a fixed TV camera post beside the track, panning as the car goes by
 --  heli       high above one car, slowly circling
+--  overhead   the whole circuit from high above, like an old top-down arcade racer
 --  battle     side-on, tracking the two cars fighting over a place
 --  finish     low at the finish line for the last stretch and the result
 -- Every few seconds the director cuts to the next camera AND the next car down the
@@ -20,8 +21,9 @@ local M={}
 M.hold=4 -- seconds per shot
 M.settle=2 -- a pass can't cut away from a shot younger than this
 M.rest=10 -- seconds between battle cuts for passes
-M.order={'chase','trackside','incar','heli','trackside','headon','chase','battle'}
+M.order={'chase','trackside','incar','heli','overhead','trackside','headon','chase','battle'}
 M.single={chase=true,incar=true,headon=true,trackside=true,heli=true}
+M.overheadHeight,M.overheadBack,M.overheadFov=98,104,62
 
 -- Places, best first, from race progress.
 function M.ranks(positions)
@@ -50,6 +52,16 @@ function M.post(p)
  for n,post in ipairs(scene.posts) do
   local d=(post[1]-u-.015)%1
   if not gap or d<gap then best,gap=n,d end
+ end
+ -- Never look back across the start line: the gantry would fill the picture. Use the
+ -- post behind the car instead and watch it drive away.
+ if u+.015+gap>=1 then
+  local back,bgap
+  for n,post in ipairs(scene.posts) do
+   local d=(u-post[1])%1
+   if not bgap or d<bgap then back,bgap=n,d end
+  end
+  return back
  end
  return best
 end
@@ -145,6 +157,11 @@ function M.camera(shot,v,ranks,focus,t,post)
   -- Zoom in like a TV camera operator: tighter the further away the car is.
   local dist=math.sqrt((tx-x)^2+(tz-z)^2)
   eye={x,y,z}; target={tx,ty+.5,tz}; fov=math.max(16,math.min(55,700/math.max(dist,1)))
+ elseif shot=='overhead' then
+  -- The whole circuit at once, from high above the near side of the track.
+  local x0,x1,z0,z1=scene.bounds()
+  local cx,cz=(x0+x1)/2,(z0+z1)/2
+  eye={cx,M.overheadHeight,cz+M.overheadBack}; target={cx,0,cz-2}; fov=M.overheadFov
  elseif shot=='heli' then
   local x,z,_,y=world(v,car)
   local a=t*.25

@@ -8,7 +8,7 @@ local director=require('derby.director')
 local bigtext=require('casino.bigtext')
 local M={}
 M.minW,M.minH=39,19
-M.shotNames={grid='STARTING GRID',heli='HELICOPTER',chase='CHASE CAM',battle='BATTLE CAM',incar='IN CAR',headon='HEAD ON',trackside='TRACKSIDE',finish='FINISH LINE'}
+M.shotNames={grid='STARTING GRID',heli='HELICOPTER',overhead='WHOLE TRACK',chase='CHASE CAM',battle='BATTLE CAM',incar='IN CAR',headon='HEAD ON',trackside='TRACKSIDE',finish='FINISH LINE'}
 M.ordinal={'1ST','2ND','3RD','4TH'}
 local function line(t,y,text,fg,bg)
  local w,h=t.getSize(); if y>h or y<1 then return end
@@ -141,7 +141,7 @@ function M.new(t)
    target.lanes[i]=(v.lanes or {})[i] or i-1
   end
   if not shown or target.positions[1]<shown.positions[1]-.2 then
-   shown={positions={table.unpack(target.positions)},lanes={table.unpack(target.lanes)}}
+   shown={positions={table.unpack(target.positions)},lanes={table.unpack(target.lanes)},at={},yaw={}}
   end
   for i=1,sim.count do
    local ease=placed[i] and .08 or .45
@@ -157,8 +157,12 @@ function M.new(t)
   local running=v.phase=='RUNNING'
   for i,o in ipairs(cars) do
    local x,z,a,y,slope=scene.carPose(shown.positions[i],shown.lanes[i])
+   -- Face where the car is really going, turning smoothly (see scene.steer).
+   local last=shown.at[i] or {}
+   shown.yaw[i]=scene.steer(shown.yaw[i],last[1],last[2],x,z,a)
+   shown.at[i]={x,z}
    o:setModel(frames[i][running and math.floor((v.tick or 0)+i)%2+1 or 1][pitchIndex(slope or 0)])
-   o:setPos(x,y or 0,z); o:setRot(0,a,0)
+   o:setPos(x,y or 0,z); o:setRot(0,shown.yaw[i],0)
    objects[#objects+1]=o
   end
   -- Sky, then grass, then road, then everything that stands up: each layer is drawn
