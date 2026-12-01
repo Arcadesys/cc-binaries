@@ -94,13 +94,14 @@ local function denseArray(value,minimum,maximum,check)
 end
 local function ticket(t)
  return type(t)=='table' and horse(t.horse) and stake(t.stake) and credits(t.returns)
+  and (t.second==nil or (credits(t.second) and t.second<=t.stake)) and (t.third==nil or (credits(t.third) and t.third<=(t.second or 0)))
   and isString(t.round) and isString(t.transaction) and (t.paid==nil or credits(t.paid))
 end
 local function snapshot(r)
  if type(r.paused)~='boolean' then return fail('snapshot paused must be boolean') end
  if r.id==nil then
   -- house.snapshot returns ONLY ok/paused before its first race.
-  for _,field in ipairs({'phase','seconds','payouts','positions','lanes','tick','order','ticket','oddsVersion'}) do
+  for _,field in ipairs({'phase','seconds','payouts','places','positions','lanes','tick','order','ticket','oddsVersion'}) do
    if r[field]~=nil then return fail('no-race snapshot cannot contain '..field) end
   end
   return true
@@ -125,6 +126,16 @@ local function snapshot(r)
  if not denseArray(r.payouts,4,4,function(p)
   return type(p)=='table' and credits(p['5']) and credits(p['10']) and credits(p['20'])
  end) then return fail('payouts must contain four stake-keyed schedules') end
+ -- places: money back for 2nd and 3rd, by stake, never more than the stake.
+ if r.places~=nil then
+  if type(r.places)~='table' then return fail('places must be stake-keyed') end
+  for _,k in ipairs({'5','10','20'}) do
+   local b=r.places[k]
+   if type(b)~='table' or not credits(b[1]) or not credits(b[2]) or b[1]>tonumber(k) or b[2]>b[1] then
+    return fail('places must give 2nd and 3rd returns for each stake')
+   end
+  end
+ end
  if r.ticket~=nil and not ticket(r.ticket) then return fail('invalid ticket') end
  return true
 end
@@ -215,8 +226,8 @@ function M.validateResponseEnvelope(e,q,expectedToken,originalRequest)
  return M.validateResponse(q,e.result,originalRequest)
 end
 
-local payouts={{['5']=15,['10']=31,['20']=62},{['5']=22,['10']=44,['20']=88},{['5']=14,['10']=29,['20']=58},{['5']=22,['10']=44,['20']=89}}
-local oddsVersion='sim-3-calibration-100000-v1'
+local payouts={{['5']=11,['10']=24,['20']=48},{['5']=17,['10']=36,['20']=70},{['5']=10,['10']=21,['20']=42},{['5']=19,['10']=38,['20']=76}}
+local oddsVersion='sim-3-calibration-100000-v2'
 local function raceSnapshot()
  return {ok=true,id='race-1',phase='OPEN',waiting=true,paused=false,seconds=240,payouts=M.copy(payouts),positions={0,0,0,0},lanes={0,1,2,3},tick=0,order={},oddsVersion=oddsVersion}
 end
@@ -269,7 +280,7 @@ valid('create default guest',{op='create',id='7:guest'},{ok=true,account='house-
 valid('create coerces numeric name',{op='create',id='7:number',name=123},{ok=true,account='house-3',balance=0},nil,'cashier',7)
 valid('create false name selects Guest',{op='create',id='7:false',name=false},{ok=true,account='house-3',balance=0},nil,'cashier',7)
 valid('create long name is truncated',{op='create',id='7:long',name='ABCDEFGHIJKLMNOPQRSTUVWXYZ'},{ok=true,account='house-3',balance=0},nil,'cashier',7)
-valid('bet creates backed derby ticket',{op='bet',id='42:bet',account='house-1',race='race-1',horse=1,stake=5},{ok=true,ticket={horse=1,stake=5,returns=15,round='race-1:house-1',transaction='42:bet'},balance=95},'race')
+valid('bet creates backed derby ticket',{op='bet',id='42:bet',account='house-1',race='race-1',horse=1,stake=5},{ok=true,ticket={horse=1,stake=5,returns=11,round='race-1:house-1',transaction='42:bet'},balance=95},'race')
 valid('reserve 160-byte transaction ID',{op='reserve',id='42:'..string.rep('x',157),account='house-1',round='boundary',game='test',stake=0,maximum=0},{ok=true,round='boundary',balance=100})
 valid('reserve regular round',{op='reserve',id='42:reserve',account='house-1',round='arcade:42:2',game='pineslots',stake=10,maximum=50},{ok=true,round='arcade:42:2',balance=90})
 valid('reserve zero-cost future reward',{op='reserve',id='42:reward',account='house-1',round='reward',game='rps_rogue',stake=0,maximum=5},{ok=true,round='reward',balance=100})
@@ -381,7 +392,7 @@ for _,phase in ipairs({'LOCKED','RUNNING','RESULT','CANCELLED'}) do
  elseif phase=='RESULT' then r.tick=470; r.positions={1,1,1,1}; r.order={3,1,4,2} end
  response('snapshot '..phase,{op='snapshot'},r)
 end
-local ticketExample={horse=1,stake=5,returns=15,round='race-1:house-1',transaction='42:bet'}
+local ticketExample={horse=1,stake=5,returns=11,round='race-1:house-1',transaction='42:bet'}
 local r=raceSnapshot(); r.waiting=nil; r.ticket=M.copy(ticketExample)
 response('snapshot account ticket',{op='snapshot',account='house-1'},r)
 response('bet original receipt',{op='bet',id='42:bet',account='house-1',race='race-1',horse=1,stake=5},{ok=true,ticket=M.copy(ticketExample),balance=95})

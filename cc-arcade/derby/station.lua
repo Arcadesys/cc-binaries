@@ -39,6 +39,11 @@ function M.pays(snapshot,car,stake)
  local p=snapshot and snapshot.payouts and snapshot.payouts[car]
  return p and p[tostring(stake)]
 end
+-- Money back for 2nd and 3rd at a stake: second, third (nil if this house has none).
+function M.back(snapshot,stake)
+ local b=snapshot and snapshot.places and snapshot.places[tostring(stake)]
+ if b then return b[1],b[2] end
+end
 -- Screen areas for a w x h kiosk.
 function M.layout(w,h)
  local big=h>=24 and w>=50
@@ -193,10 +198,14 @@ function M.new(client,t,options)
   end
   -- Your ticket, over the bottom of the list.
   if ticket then
-   local won=s.phase=='RESULT' and s.order and s.order[1]==ticket.horse
-   local lost=s.phase=='RESULT' and s.order and s.order[1] and not won
-   local text=won and ('YOU WON '..ticket.returns..' CREDITS') or lost and 'NOT THIS TIME' or
+   local done=s.phase=='RESULT' and s.order and s.order[1]
+   local won=done and s.order[1]==ticket.horse
+   local at; if done then for k,i in ipairs(s.order) do if i==ticket.horse then at=k end end end
+   local back=at==2 and ticket.second or at==3 and ticket.third or 0
+   local text=won and ('YOU WON '..ticket.returns..' CREDITS') or
+    (done and back>0) and (M.ordinal[at]..' PLACE: '..back..' BACK') or done and 'NOT THIS TIME' or
     ('CAR '..ticket.horse..' BET '..ticket.stake..' PAYS '..ticket.returns)
+   won=won or (done and back>0)
    local y=h-(L.big and 2 or 1)+1
    fill(t,h-reserve+1,h,won and colors.lime or colors.white)
    centred(t,y,text,colors.black,won and colors.lime or colors.white,L.big)
@@ -214,11 +223,16 @@ function M.new(client,t,options)
     local p=M.pays(s,self.car,stake)
     y=y+centred(t,y,'BET '..stake..' PAYS '..tostring(p or '--'),colors.white,colors.black,L.big)+(L.big and 1 or 0)
    end
+   local second,third=M.back(s,5)
+   if second and y<=L.bottom then y=y+centred(t,y,'2ND: HALF BACK  3RD: QUARTER BACK',colors.yellow,colors.black,false)+1 end
    if y<=L.bottom then centred(t,y,'Pays include your stake.',colors.lightGray,colors.black,false) end
   else
    local p=M.pays(s,self.car,self.stake)
    y=y+centred(t,y,'BET '..self.stake..' ON CAR '..self.car,colors.white,colors.black,L.big)+(L.big and 1 or 0)
    if y<=L.bottom then y=y+centred(t,y,'PAYS '..tostring(p or '--')..' IF IT WINS',colors.yellow,colors.black,L.big)+1 end
+   local second,third=M.back(s,self.stake)
+   if second and y<=L.bottom then y=y+centred(t,y,'2ND GETS '..second..' BACK',colors.yellow,colors.black,L.big)+(L.big and 1 or 0)
+    if y<=L.bottom then y=y+centred(t,y,'3RD GETS '..third..' BACK',colors.yellow,colors.black,L.big)+1 end end
    if y<=L.bottom then centred(t,y,'One ticket per race.',colors.lightGray,colors.black,false) end
   end
   buttons.draw(t,self:options())
