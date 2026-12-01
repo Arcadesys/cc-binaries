@@ -16,7 +16,7 @@ end
 
 function M.setup(T)
     T.attach("back", "modem")
-    T.attach("top", "speaker")
+    T.speaker("speaker_0")
 end
 
 return M

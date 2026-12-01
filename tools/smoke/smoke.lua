@@ -206,12 +206,12 @@ function T.picture(name)
     for y = 1, h do local t, f, b = s.getLine(y); out[y] = t .. f .. b end
     return table.concat(out, "\n")
 end
--- Whether text was ever written to the computer's screen (it may be gone now).
+-- Whether text was ever written to the computer's screen (it may be gone now):
+-- returns the piece of writing it was in.
 function T.saw(text)
     for i = #transcript, 1, -1 do
-        if transcript[i]:find(text, 1, true) then return true end
+        if transcript[i]:find(text, 1, true) then return transcript[i] end
     end
-    return false
 end
 -- Where text is on a screen: x, y of its first letter.
 function T.find(text, name)
@@ -392,6 +392,29 @@ function T.monitor(name, bw, bh, advanced)
     fakeOrder[#fakeOrder + 1] = name
     os.queueEvent("peripheral", name)
 end
+-- A pretend speaker: CraftOS-PC's real ones crash on machines with no sound card.
+-- Counts what it is asked to play (T.sounds()), so a test can check for sound.
+local played = 0
+function T.speaker(name)
+    local sp = {}
+    function sp.playNote(instrument, volume, pitch)
+        if type(instrument) ~= "string" then error("bad argument #1 (string expected)", 2) end
+        played = played + 1; return true
+    end
+    function sp.playSound(sound) if type(sound) ~= "string" then error("bad argument #1 (string expected)", 2) end played = played + 1; return true end
+    function sp.playAudio(samples)
+        if type(samples) ~= "table" then error("bad argument #1 (table expected)", 2) end
+        played = played + 1
+        os.queueEvent("speaker_audio_empty", name)
+        return true
+    end
+    function sp.stop() end
+    setmetatable(sp, { __name = "peripheral", name = name, type = "speaker", types = { "speaker" } })
+    fakes[name] = { type = "speaker", obj = sp }
+    fakeOrder[#fakeOrder + 1] = name
+end
+function T.sounds() return played end
+
 -- A pretend chest (CraftOS-PC has no inventories): items = { [slot] = {name=, count=} }.
 function T.chest(name, items, size)
     items = items or {}

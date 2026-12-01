@@ -12,6 +12,7 @@ local function playEverything(T)
     T.alive("Pine Arcade")
     T.shot("menu")
     T.moving()
+    if T.sounds() == 0 then T.fail("the menu played no sound on the speaker") end
     local seen, n = {}, 0
     for _ = 1, 30 do
         if T.find("CHOOSE WHAT STARTS AT BOOT") then break end
@@ -42,4 +43,4 @@ local function playEverything(T)
     T.noErrors()
 end
 
-return { phases = { install, playEverything }, setup = function(T) T.attach("top", "speaker") end }
+return { phases = { install, playEverything }, setup = function(T) T.speaker("speaker_0") end }

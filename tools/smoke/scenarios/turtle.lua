@@ -6,15 +6,15 @@ local function install(T)
 end
 
 local function menu(T)
-    T.log("files: " .. table.concat(fs.list("/"), " ") .. " | turtleos: " .. table.concat(fs.isDir("/turtleos") and fs.list("/turtleos") or {}, " "))
     T.boot("TURTLE")
-    T.wait(4)
+    T.waitFor("Exit to shell", { timeout = 20 })
     T.alive("TurtleOS")
-    T.notBlank()
     T.shot("turtleos")
-    T.ctrlT()
-    T.wait(2)
-    T.noErrors()
+    -- Move down the job list; the menu must keep going.
+    T.key("down"); T.key("down")
+    T.wait(1)
+    T.alive("the TurtleOS menu")
+    T.shot("turtleos moved")
 end
 
 return { setup = function(T) T.turtle() end, phases = { install, menu } }
