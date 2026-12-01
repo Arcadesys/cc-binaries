@@ -43,6 +43,9 @@
     "face/start": "[shouting] Smileys, get ready! FIGHT!",
     "face/tag": "[excited] TAGGED! Nice shot!",
     "face/tagged": "[laughs] Ooh, you got tagged!",
-    "face/win": "[shouting] Ten tags! You WIN!"
+    "face/win": "[shouting] Ten tags! You WIN!",
+    "genie/wish": "[excited] Your wish is my command! What'll it be?",
+    "genie/granted": "[shouting] WISH GRANTED! Check the chest, champ!",
+    "genie/none": "[laughs] Ooh, no can do! The vault is fresh out of that one!"
   }
 }

@@ -54,6 +54,54 @@ function M.new(game,opts)
   end)
  end
 end
+-- Prizes: coin.prizer(game [, opts]) returns award(value). Call it once when a game
+-- ends, with the number casino/prizes.lua measures for that game. It pays the prize
+-- in credits to the card in the drive (the cashier turns each credit into an iron
+-- ingot) and returns iron, message. Free-play computers pay nothing and say nothing.
+-- Wordle's prize is once a day per card on each computer (the word repeats all day).
+M.paidPath='/casino-prizes-paid.json'
+local function readPaid()
+ local ok,v=pcall(function()
+  if not fs.exists(M.paidPath) then return nil end
+  local f=fs.open(M.paidPath,'r'); local text=f.readAll(); f.close()
+  return textutils.unserializeJSON(text)
+ end)
+ return ok and type(v)=='table' and v or {}
+end
+local function writePaid(v) pcall(function() local f=fs.open(M.paidPath,'w'); f.write(textutils.serializeJSON(v)); f.close() end) end
+local function today() return math.floor(os.epoch('utc')/86400000) end
+function M.prizer(game,opts)
+ opts=opts or {}
+ local prizes=opts.prizes or require('casino.prizes')
+ local test=opts.testmode or require('casino.testmode')
+ local config=opts.config or require('derby.config')
+ local function said(n) return ('YOU WON %d IRON! CASH IT AT THE CASHIER'):format(n) end
+ return function(value)
+  local iron=prizes.amount(game,value)
+  if iron<=0 then return 0 end
+  if test.active() then
+   local v=test.read(); v.balance=v.balance+iron; test.save(v)
+   return iron,'TEST MODE: WON '..iron..' PRETEND IRON'
+  end
+  if not config.read() then return 0 end
+  local credits=opts.credits or require('credits')
+  local card=(opts.card or require('derby.ui').card)()
+  if not (card and card.account) then return 0,'INSERT YOUR HOUSE CARD TO COLLECT '..iron..' IRON' end
+  local paid=readPaid()
+  if prizes.daily(game) then
+   paid[game]=paid[game] or {}
+   if paid[game][card.account]==today() then return 0,'TODAY\'S PRIZE IS ALREADY PAID. COME BACK TOMORROW' end
+  end
+  return M.keepEvents(function()
+   local round,err=credits.beginRound(game..'-prize',0,iron,card.path)
+   if not round then return 0,'PRIZE NOT PAID: '..tostring(err or ''):gsub('^HOUSE: ','') end
+   local ok=pcall(credits.settleRound,round,iron)
+   if prizes.daily(game) then paid[game][card.account]=today(); writePaid(paid) end
+   -- A lost reply is finished by credits.retry before the next game.
+   return iron,said(iron)..(ok and '' or ' (CONFIRMING)')
+  end)
+ end
+end
 -- A full-screen message for a game that can't start: big, yellow on black, on the
 -- first colour monitor (or this computer). Waits for a key or touch, or 10 seconds.
 function M.notice(message)

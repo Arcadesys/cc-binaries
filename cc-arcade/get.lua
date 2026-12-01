@@ -153,9 +153,17 @@ say(('Installing %s into %s (%d files)'):format(table.concat(o.programs,', '),o.
 local _,y=term.getCursorPos()
 for k,path in ipairs(order) do
  local f=wanted[path]
- local data,e=fetch(path,f.src)
- if not data then error('Download failed: '..e,0) end
- if f.size and #data~=f.size then error(('%s: expected %d bytes, got %d. Try again in a minute (GitHub may still be updating).'):format(path,f.size,#data),0) end
+ -- GitHub's file cache can lag a minute behind a new version: wait and try again
+ -- before giving up. (The root installer avoids it by pinning one exact version.)
+ local data,e
+ for try=1,4 do
+  data,e=fetch(path,f.src)
+  if data and f.size and #data~=f.size then e=('%s: expected %d bytes, got %d'):format(path,f.size,#data); data=nil end
+  if data or o.localDir then break end
+  term.setCursorPos(1,y); term.clearLine(); write(('[%d/%d] %s: retrying (%d of 3)'):format(k,total,path,try))
+  if try<4 then sleep(try*5) end
+ end
+ if not data then error('Download failed: '..e..'. GitHub may still be updating: try again in a minute.',0) end
  local dest=fs.combine(o.dir,path)
  local h=fs.open(dest,'wb')
  if not h then error('Cannot write '..dest..(fs.getFreeSpace(o.dir)<#data and ': the disk is full' or ''),0) end

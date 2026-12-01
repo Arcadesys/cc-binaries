@@ -54,13 +54,21 @@ function App:hearEvents()
     if cue then self.sound:play(cue) end
   end
 end
+-- Iron prize when a game ends (options.prize from the entry script; casino/prizes.lua).
+function App:award(value)
+  if not self.options.prize then return end
+  local ok, iron, message = pcall(self.options.prize, value)
+  if ok and message then return message, iron end
+end
 function App:hearPhase()
   local s=self.session
   if s.phase==self.heardPhase then return end
   local was=self.heardPhase;self.heardPhase=s.phase
   if s.phase=="play" then self.heardTick=nil;self.sound:play("start")
   elseif s.phase=="over" and was=="play" then
-    self.sound:play(s.state and s.state.winner==s.mySeat and "win" or "lose")
+    local mine=s.state and s.state.winner==s.mySeat
+    self.sound:play(mine and "win" or "lose")
+    if mine then local won=self:award(1); if won then self.notice=won end end
   end
 end
 function App:emit(kind,data)

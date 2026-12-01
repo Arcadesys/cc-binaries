@@ -49,10 +49,20 @@ local function factory()
                 end
                 return out
             end,
+            -- The genie: hand items out into a chest (AP 0.8 takes a side or a name).
+            exportItem = function(filter, target)
+                _G.__exports = _G.__exports or {}
+                _G.__exports[#_G.__exports + 1] = { name = filter.name, count = filter.count, target = target }
+                if _G.__chestFull then return 0, "Not enough space in target" end
+                return filter.count
+            end,
             getUsedItemStorage = function() return 2900000 end,
             getMaxItemStorage = function() return 4096000 end,
         } },
         monitor_0 = { types = { "monitor" }, obj = mon },
+        ["minecraft:chest_0"] = { types = { "minecraft:chest", "inventory" }, methods = {
+            size = function() return 27 end, list = function() return {} end,
+        } },
     }
     return mon
 end
@@ -168,12 +178,13 @@ return {
         T.eq((Search.press(q, "DEL")), "IR", "delete")
         T.eq((Search.press(q, "CLEAR")), "", "clear")
         T.eq(select(2, Search.press(q, "SHOW")), "show", "show")
+        T.eq(select(2, Search.press(q, "GET")), "get", "get")
         T.eq(select(2, Search.press(q, "CLOSE")), "close", "close")
     end },
     { "keyboard fits and every key can be tapped", function(T)
         for _, size in ipairs({ { 36, 22 }, { 41, 27 }, { 54, 32 }, { 82, 40 } }) do
             local keys = Search.keyLayout(size[1], size[2])
-            T.eq(#keys, 30, "26 letters, DEL, SPACE, CLEAR and SHOW")
+            T.eq(#keys, 31, "26 letters, DEL, SPACE, CLEAR, SHOW and GET")
             for _, k in ipairs(keys) do
                 T.ok(k[1] >= 1 and k[3] <= size[1] and k[2] >= 1 and k[4] <= size[2], "key " .. k[5] .. " on screen")
                 local hit = Search.hit({ keys = keys }, k[1], k[2])
@@ -244,6 +255,64 @@ return {
             assert(find(mon, "FOUND IT"), mon.text())
             shot(mon, "6-vault-found")
         end,
+        { "char", "q" },
+    } },
+    { "GET: the genie hands iron out into the chest", function(T)
+        mon = factory()
+        _G.__exports, _G.__chestFull = {}, false
+        T.ok(shell.run(INSTALLER, "--no-run"), "installer ran")
+        T.ok(shell.run("fm"), "fm ran")
+    end, script = {
+        wait(5),
+        function() tap(mon, "FIND") end,
+        wait(3),
+        { "char", "i" }, { "char", "r" }, { "char", "o" }, { "char", "n" },
+        function() tap(mon, "GET") end,
+        wait(3),
+        function()
+            assert(find(mon, "YOUR WISH?"), mon.text())
+            assert(find(mon, "Iron Ingot"), mon.text())
+            assert(find(mon, "64"), "amount buttons:\n" .. mon.text())
+            shot(mon, "7-genie-ask")
+            tap(mon, "16")
+        end,
+        wait(3),
+        function()
+            local e = __exports[1]
+            assert(e, "nothing exported")
+            assert(e.name == "minecraft:iron_ingot" and e.count == 16, "asked for 16 iron: " .. tostring(e.name) .. " " .. tostring(e.count))
+            assert(e.target == "minecraft:chest_0", "into the chest on the network: " .. tostring(e.target))
+            assert(find(mon, "16 Iron Ingot in the chest"), mon.text())
+            assert(__screen.text():find("GENIE: gave 16 Iron Ingot", 1, true), __screen.text())
+            shot(mon, "8-genie-granted")
+            _G.__chestFull = true
+            tap(mon, "TOUCH TO GO BACK")
+        end,
+        wait(3),
+        function()
+            assert(find(mon, "DO YOU HAVE"), "back on the search:\n" .. mon.text())
+            tap(mon, "GET")
+        end,
+        wait(3),
+        function() tap(mon, "64") end,
+        wait(3),
+        function()
+            assert(find(mon, "The chest is full."), mon.text())
+            shot(mon, "9-genie-full")
+            tap(mon, "TOUCH TO GO BACK")
+        end,
+        wait(2),
+        function() tap(mon, "CLEAR") end,
+        { "char", "z" }, { "char", "z" }, { "char", "z" },
+        function() tap(mon, "GET") end,
+        wait(3),
+        function()
+            assert(find(mon, "Nothing called"), "nothing to give:\n" .. mon.text())
+            tap(mon, "TOUCH TO GO BACK")
+        end,
+        wait(2),
+        function() tap(mon, "X CLOSE") end,
+        wait(2),
         { "char", "q" },
     } },
 }

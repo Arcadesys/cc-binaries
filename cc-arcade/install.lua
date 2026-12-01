@@ -1923,6 +1923,54 @@ function M.new(game,opts)
   end)
  end
 end
+-- Prizes: coin.prizer(game [, opts]) returns award(value). Call it once when a game
+-- ends, with the number casino/prizes.lua measures for that game. It pays the prize
+-- in credits to the card in the drive (the cashier turns each credit into an iron
+-- ingot) and returns iron, message. Free-play computers pay nothing and say nothing.
+-- Wordle's prize is once a day per card on each computer (the word repeats all day).
+M.paidPath='/casino-prizes-paid.json'
+local function readPaid()
+ local ok,v=pcall(function()
+  if not fs.exists(M.paidPath) then return nil end
+  local f=fs.open(M.paidPath,'r'); local text=f.readAll(); f.close()
+  return textutils.unserializeJSON(text)
+ end)
+ return ok and type(v)=='table' and v or {}
+end
+local function writePaid(v) pcall(function() local f=fs.open(M.paidPath,'w'); f.write(textutils.serializeJSON(v)); f.close() end) end
+local function today() return math.floor(os.epoch('utc')/86400000) end
+function M.prizer(game,opts)
+ opts=opts or {}
+ local prizes=opts.prizes or require('casino.prizes')
+ local test=opts.testmode or require('casino.testmode')
+ local config=opts.config or require('derby.config')
+ local function said(n) return ('YOU WON %d IRON! CASH IT AT THE CASHIER'):format(n) end
+ return function(value)
+  local iron=prizes.amount(game,value)
+  if iron<=0 then return 0 end
+  if test.active() then
+   local v=test.read(); v.balance=v.balance+iron; test.save(v)
+   return iron,'TEST MODE: WON '..iron..' PRETEND IRON'
+  end
+  if not config.read() then return 0 end
+  local credits=opts.credits or require('credits')
+  local card=(opts.card or require('derby.ui').card)()
+  if not (card and card.account) then return 0,'INSERT YOUR HOUSE CARD TO COLLECT '..iron..' IRON' end
+  local paid=readPaid()
+  if prizes.daily(game) then
+   paid[game]=paid[game] or {}
+   if paid[game][card.account]==today() then return 0,'TODAY\'S PRIZE IS ALREADY PAID. COME BACK TOMORROW' end
+  end
+  return M.keepEvents(function()
+   local round,err=credits.beginRound(game..'-prize',0,iron,card.path)
+   if not round then return 0,'PRIZE NOT PAID: '..tostring(err or ''):gsub('^HOUSE: ','') end
+   local ok=pcall(credits.settleRound,round,iron)
+   if prizes.daily(game) then paid[game][card.account]=today(); writePaid(paid) end
+   -- A lost reply is finished by credits.retry before the next game.
+   return iron,said(iron)..(ok and '' or ' (CONFIRMING)')
+  end)
+ end
+end
 -- A full-screen message for a game that can't start: big, yellow on black, on the
 -- first colour monitor (or this computer). Waits for a key or touch, or 10 seconds.
 function M.notice(message)
@@ -2092,6 +2140,85 @@ function M.apply(t)
 end
 return M
 ]])
+
+writeFile('casino/prizes.lua', [=[
+-- Arcade prizes: every arcade game costs 1 credit, and a good game pays iron back.
+-- The house pays prizes as credits on the player's card; the cashier hands out
+-- 1 iron ingot for each credit, so the screens say IRON.
+--
+-- Each game reports one number when it ends (its "value"). The prize is the
+-- biggest step that number reaches. Change any game's steps on a game computer
+-- with /casino-prizes.json, for example:
+--   {"pinelanes": [[120,1],[180,3],[250,10]], "wordle": []}
+-- Each step is [value, iron]. An empty list turns that game's prizes off.
+local M={path='/casino-prizes.json'}
+
+-- value: what the game reports. Steps are {at least this value, iron}.
+M.games={
+ -- Runs per inning. You bat for both teams, so it is all your runs.
+ pineball={what='runs per inning',steps={{2,1},{3,2},{5,4}}},
+ -- Strokes under par on the hole: par gets your iron back, birdie 3, ace 10.
+ pinelinks={what='strokes under par',steps={{0,1},{1,3},{2,10}}},
+ -- The best score in the match.
+ pinelanes={what='best score',steps={{120,1},{160,2},{200,4},{250,8},{300,25}}},
+ -- 1 when you reach the End Portal.
+ pinedungeon={what='escaped',steps={{1,3}}},
+ -- 1 when you win the match.
+ pineface={what='won',steps={{1,2}}},
+ -- Guesses left over (solved in 2 = 4 left). Once a day per card on each computer.
+ wordle={what='guesses to spare',steps={{1,1},{2,2},{3,3},{4,5}},daily=true},
+}
+
+local function whole(n) return type(n)=='number' and n==n and n>=0 and n%1==0 and n<=100000 end
+local function valid(steps)
+ if type(steps)~='table' then return false end
+ for _,s in ipairs(steps) do
+  if type(s)~='table' or type(s[1])~='number' or not whole(s[2]) then return false end
+ end
+ return true
+end
+
+-- The steps for one game, with any override from /casino-prizes.json.
+function M.steps(game)
+ local g=M.games[game]
+ local steps=g and g.steps or {}
+ local ok,v=pcall(function()
+  if not (fs and fs.exists(M.path)) then return nil end
+  local f=fs.open(M.path,'r'); local text=f.readAll(); f.close()
+  return textutils.unserializeJSON(text)
+ end)
+ if ok and type(v)=='table' and valid(v[game]) then steps=v[game] end
+ return steps
+end
+
+-- Iron for a game's value: the largest step it reaches, or 0.
+function M.amount(game,value)
+ if type(value)~='number' or value~=value then return 0 end
+ local best=0
+ for _,s in ipairs(M.steps(game)) do
+  if value>=s[1] and s[2]>best then best=s[2] end
+ end
+ return best
+end
+
+-- The most a game can ever pay (the house reserves this much).
+function M.maximum(game)
+ local best=0
+ for _,s in ipairs(M.steps(game)) do if s[2]>best then best=s[2] end end
+ return best
+end
+
+function M.daily(game) local g=M.games[game]; return g and g.daily or false end
+
+-- One line per step, for help screens: "200+ best score: 4 iron".
+function M.describe(game)
+ local g=M.games[game]; local out={}
+ for _,s in ipairs(M.steps(game)) do out[#out+1]=('%s+ %s: %d iron'):format(tostring(s[1]),g and g.what or 'score',s[2]) end
+ return out
+end
+
+return M
+]=])
 
 writeFile('casino/sound.lua', [[
 -- Speaker notes scheduled ahead of time and played from the frame loop, so sound never
@@ -2370,6 +2497,9 @@ return {
  ['face/tag']=1,
  ['face/tagged']=1,
  ['face/win']=3,
+ ['genie/granted']=2,
+ ['genie/none']=2,
+ ['genie/wish']=2,
  ['host/bigwin']=5,
  ['host/lose']=5,
  ['host/welcome']=5,
@@ -16208,6 +16338,8 @@ function M.run(opts)
   local last=rows[#rows]
   if last.word==puzzle.word then
    done='win'; wonAt=clock(); cue('win')
+   -- Iron prize for guesses to spare (opts.prize from wordle.lua).
+   if opts.prize then local ok,_,why=pcall(opts.prize,rules.TRIES-#rows); if ok and why then say(why,8) end end
    local w,h=t.getSize()
    local shades={C.hit,C.hitLight,C.near,C.nearLight,C.grass,C.cursorLight,C.text}
    for _=1,math.floor(w*1.2) do
@@ -16773,7 +16905,7 @@ local pay=coin.new('wordle')
 local paid,why=pay()
 if not paid then coin.notice(why) return end
 local restore=require('derby.palette').save(t)
-local ok,err=pcall(require('wordle.app').run,{target=t,args=args,coin=pay})
+local ok,err=pcall(require('wordle.app').run,{target=t,args=args,coin=pay,prize=coin.prizer('wordle')})
 restore()
 t.setBackgroundColor(colors.black); t.setTextColor(colors.white); t.clear(); t.setCursorPos(1,1)
 if not ok then error(err,0) end

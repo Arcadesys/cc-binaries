@@ -177,6 +177,8 @@ function M.run(opts)
   local last=rows[#rows]
   if last.word==puzzle.word then
    done='win'; wonAt=clock(); cue('win')
+   -- Iron prize for guesses to spare (opts.prize from wordle.lua).
+   if opts.prize then local ok,_,why=pcall(opts.prize,rules.TRIES-#rows); if ok and why then say(why,8) end end
    local w,h=t.getSize()
    local shades={C.hit,C.hitLight,C.near,C.nearLight,C.grass,C.cursorLight,C.text}
    for _=1,math.floor(w*1.2) do

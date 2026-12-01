@@ -82,9 +82,9 @@ function S.answer(res)
 end
 
 ---------------------------------------------------------------- keyboard
--- The Pine Wordle rows, plus a row for space, clear and show.
+-- The Pine Wordle rows, plus a row for space, clear, show and get (the genie).
 S.ROWS = { "QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM<" }
-S.LAST = { { "SPACE", 4 }, { "CLEAR", 3 }, { "SHOW", 3 } }
+S.LAST = { { "SPACE", 3 }, { "CLEAR", 3 }, { "SHOW", 3 }, { "GET", 3 } }
 
 -- Text size for the search screen: the largest that fits the keyboard.
 S.SCALES = { 5, 4.5, 4, 3.5, 3, 2.5, 2, 1.5, 1, 0.5 }
@@ -194,9 +194,9 @@ function S.draw(t, query, res, V3)
             put(t, 2, y, more:sub(1, w - 2), colors.white, colors.black)
         end
     end
-    -- keys: black letters on white, SHOW on yellow
+    -- keys: black letters on white, SHOW and GET on yellow
     for _, k in ipairs(keys) do
-        local bg = k[5] == "SHOW" and colors.yellow or colors.white
+        local bg = (k[5] == "SHOW" or k[5] == "GET") and colors.yellow or colors.white
         fill(t, k[1], k[2], k[3], k[4], bg)
         local label = k[5]
         local kw = k[3] - k[1] + 1
@@ -221,6 +221,7 @@ end
 function S.press(query, value)
     if value == "CLOSE" then return query, "close" end
     if value == "SHOW" then return query, "show" end
+    if value == "GET" then return query, "get" end
     if value == "DEL" then return query:sub(1, -2) end
     if value == "CLEAR" then return "" end
     if value == "SPACE" then
