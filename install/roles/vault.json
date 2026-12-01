@@ -1,0 +1,10 @@
+{
+  "more": true,
+  "title": "STORAGE VAULT",
+  "line": "Just the 3D Refined Storage show",
+  "needs": "computer",
+  "packages": ["vault"],
+  "aliases": { "vault": "/storage-vault/vault.lua" },
+  "start": { "run": "/storage-vault/vault.lua" },
+  "done": "Needs an RS Bridge. Try it without one: vault demo"
+}

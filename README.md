@@ -14,24 +14,41 @@ A big menu asks what the computer is for. Tap a choice or type its number:
 
 | # | Choice | What it installs |
 | --- | --- | --- |
-| 1 | **ARCADE** | Pine Arcade and its games (Ball, Links, Lanes, Dungeon, Face, Wordle). Free to play, no house card. Fits small screens and boots into the game menu. |
-| 2 | **DISCO** | Pine Wallpapers in disco mode: one computer drives every colour monitor attached to it. |
-| 3 | **STORAGE GENIE** | Factory Manager: the *Hackers*-style Refined Storage vault, the FIND search, and the genie, which hands any item out of storage into a chest. |
+| 1 | **FACTORY** | Factory Manager: the *Hackers*-style Refined Storage vault, the FIND search, and the genie, which hands any item out of storage into a chest. |
+| 2 | **TURTLE** | TurtleOS farming, mining and crafting jobs. Turtles only. |
+| 3 | **ARCADE** | Pine Arcade and its games (Ball, Links, Lanes, Dungeon, Face, Wordle). Free to play, no house card. |
 | 4 | **CASINO** | Asks which casino computer this is: game cabinet, race wall, betting kiosk, cashier or house bank. Every game costs credits; every game pays out in iron. |
-| 5 | MORE | Single programs: one arcade game, one wallpaper, TurtleOS, cc-factory, the screensaver. |
+| 5 | **DISCO** | Pine Wallpapers in disco mode: one computer drives every colour monitor attached to it. |
+| 6 | MORE | Single programs: Storage Vault, one wallpaper, one arcade game, cc-factory, the screensaver. |
 
 Or skip the menu with one line per computer:
 
 ```
+wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/install.lua factory
+wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/install.lua turtle
 wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/install.lua arcade
-wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/install.lua disco
-wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/install.lua genie
 wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/install.lua casino
+wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/install.lua disco
 ```
 
-**Updating.** The installer keeps a copy of itself at `/install.lua` and remembers the choice (and the casino role) in `/.install.json`. To bring a computer up to date, type `install update`. A casino computer keeps its `/house-config.json`; nothing is asked again.
+**Updates at every start.** The installer keeps itself at `/cc/install.lua` and `startup.lua` runs it first. It checks one small file on GitHub (`install/version.txt`), waits at most 5 seconds, and downloads only the files that changed. Offline, it starts anyway. A turtle in the middle of a saved job is not updated. Files of the old role are removed when you pick a new one; settings files are kept.
 
-**No half-updated files.** GitHub's file cache can lag a minute behind a new version, which used to stop installs with "expected X bytes, got Y". The installer now asks GitHub for the newest commit first and downloads every file from that exact version. The arcade installer also waits and retries before giving up.
+**Admin menu.** Type `install`, or press **A** on the STARTING screen. It offers:
+
+- **UPDATE NOW**
+- **CHANGE WHAT IT IS** (another role)
+- **CHANGE CASINO JOB** (casino computers): joins the house again in the new job with the same house bank, and says which computer ID to list on the bank
+- **UPDATES ARE ON / OFF**
+- **GO BACK TO LAST VERSION**, after an update: puts the replaced files back, and later updates skip that version
+- **SET ADMIN PIN**: casino setup offers one too. It keeps players out of this menu; it is not a lock on the computer
+- **INFO**: version, source, disk space, computer ID
+- **REMOVE EVERYTHING** (asks first; settings files stay)
+
+**Crash safety.** If the program stops with an error twice in a row, each time within a minute of starting, right after an update, the computer goes back to the version before it and starts that. Ctrl+T doesn't count.
+
+**No half-updated files.** Every file's size and checksum is listed in [`install/index.json`](./install/index.json). The installer downloads everything first, checks every file, checks the disk space, and only then writes. A stale or cut-off file from GitHub's cache means "Nothing was changed", never a broken computer.
+
+**Adding a role.** Each choice is a small file in [`install/roles/`](./install/roles), for example `theater.json` with a title, a line of text, the packages from [`install/packages.json`](./install/packages.json) or `arcade` programs, and what to start. Then run `python3 install/build.py` and commit `install/index.json` and `install/version.txt` (CI checks they are up to date).
 
 **Casino set-up.** A game cabinet, race wall, kiosk or cashier joins the house through its wired modem; the installer finds the modem and asks once for the house bank's computer ID (type `id` on the bank computer to see it). The house bank asks for its chests and the IDs of the other computers. See [the house guide](./cc-arcade/derby/README.md).
 
@@ -48,13 +65,13 @@ wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/install.lu
 
 Change them on a game computer with `/casino-prizes.json`, for example `{"pinelanes": [[150,2],[220,6]]}` (each step is `[score, iron]`; `[]` turns a game's prizes off). The table lives in [`cc-arcade/casino/prizes.lua`](./cc-arcade/casino/prizes.lua).
 
-The older ids still work: `install fm`, `install turtleos`, `install factory`, `install screensaver`, `install wallpapers`, and `install arcade <program> [--startup]` for one cabinet game, for example:
+The older ids still work: `install genie`, `install fm`, `install turtleos`, `install wallpapers`, and `install arcade <program> [--startup]` for one cabinet game, for example:
 
 ```
 wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/install.lua arcade pineslots --startup
 ```
 
-TurtleOS is intended for turtles and reboots by default. cc-factory installs into `/cc-factory`; after installation, run `cd /cc-factory` and then `turtle_os`. See the [safe mining pilot guide](./cc-factory/SAFE_MINING.md) before mining.
+cc-factory (under MORE, or `install cc-factory`) installs into `/cc-factory`; after installation, run `cd /cc-factory` and then `turtle_os`. See the [safe mining pilot guide](./cc-factory/SAFE_MINING.md) before mining.
 
 Use `--base https://raw.githubusercontent.com/<owner>/cc-binaries/<branch>` to install from a fork or branch (the first URL must point to that branch too). Updates stay on that branch.
 

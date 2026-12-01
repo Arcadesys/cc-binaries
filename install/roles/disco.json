@@ -1,0 +1,11 @@
+{
+  "order": 5,
+  "title": "DISCO",
+  "line": "3D wallpapers on every colour monitor",
+  "color": "magenta",
+  "needs": "computer",
+  "packages": ["wallpapers"],
+  "aliases": { "wallpaper": "/wallpapers/wallpaper.lua" },
+  "start": { "run": "/wallpapers/wallpaper.lua", "args": ["disco"] },
+  "done": "Every colour monitor dances. Tap one for the next scene."
+}

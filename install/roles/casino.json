@@ -1,0 +1,27 @@
+{
+  "order": 4,
+  "title": "CASINO",
+  "line": "Every game costs credits, pays out iron",
+  "color": "lime",
+  "needs": "computer",
+  "offerPin": true,
+  "question": "CASINO: WHAT IS THIS COMPUTER?",
+  "jobs": [
+    { "key": "cabinet", "title": "GAME CABINET", "line": "Slots, Jack, Box, race and arcade games", "color": "yellow",
+      "arcade": ["pinearcade", "pineslots", "pinejack", "pinebox", "race", "pineball", "pinelinks", "pinelanes", "pinedungeon", "pineface", "wordle"],
+      "house": "station", "start": { "arcade": "pinearcade" },
+      "done": "Each game costs credits from the house card. Good games pay iron." },
+    { "key": "wall", "title": "RACE WALL", "line": "The big race screen (8 x 6 monitors)", "color": "orange",
+      "arcade": ["race"], "house": "display", "start": { "dir": "/arcade", "run": "race", "args": ["display"] },
+      "done": "Starts the race wall." },
+    { "key": "kiosk", "title": "BETTING KIOSK", "line": "Touch screen under the race wall", "color": "lime",
+      "arcade": ["race"], "house": "station", "start": { "dir": "/arcade", "run": "race", "args": ["station"] },
+      "done": "Starts the betting kiosk." },
+    { "key": "cashier", "title": "CASHIER", "line": "Iron in, credits on a card, iron out", "color": "lightBlue",
+      "arcade": ["house"], "house": "cashier", "start": { "dir": "/arcade", "run": "house", "args": ["cashier"] },
+      "done": "Starts the cashier." },
+    { "key": "host", "title": "HOUSE BANK", "line": "The one computer that keeps the money", "color": "white",
+      "arcade": ["house"], "house": "host", "start": { "dir": "/arcade", "run": "house", "args": ["host"] },
+      "done": "Starts the house bank. Press P on it to open the casino." }
+  ]
+}

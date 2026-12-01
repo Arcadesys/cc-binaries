@@ -1,0 +1,13 @@
+{
+  "order": 2,
+  "title": "TURTLE",
+  "line": "TurtleOS: farming, mining and crafting jobs",
+  "color": "green",
+  "needs": "turtle",
+  "packages": ["turtleos"],
+  "start": { "run": "/boot.lua" },
+  "label": true,
+  "remove": ["/turtleos/strategies/farmer/potato.lua", "/turtleos/roles", "/turtleos/lib/schema.lua", "/turtle_schema.json"],
+  "holdUpdatesWhile": ["/.turtleos/autorun"],
+  "done": "Pick a job from the TurtleOS menu."
+}

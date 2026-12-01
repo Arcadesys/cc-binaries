@@ -1,0 +1,7 @@
+{
+  "more": true,
+  "title": "ONE ARCADE GAME",
+  "line": "Pick a single game for a cabinet (no auto update)",
+  "external": { "run": "cc-arcade/get.lua" },
+  "done": "Game installed."
+}

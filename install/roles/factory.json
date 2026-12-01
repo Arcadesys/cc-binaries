@@ -1,0 +1,10 @@
+{
+  "order": 1,
+  "title": "FACTORY",
+  "line": "Factory dashboard and storage genie",
+  "color": "lightBlue",
+  "packages": ["factory"],
+  "aliases": { "fm": "/factory-manager/fm.lua" },
+  "start": { "run": "/factory-manager/fm.lua" },
+  "done": "FIND, then GET: the genie hands items into a chest."
+}
