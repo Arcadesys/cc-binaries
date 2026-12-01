@@ -72,6 +72,33 @@ local dead = scene(2, 2, "north", {zombie(3, 2)})
 dead.state.player.hp = 1
 dead:action("wait"); assert(dead.state.phase == "lost" and heardCue(dead, "lose"), "no defeat sound")
 
+-- The new dungeon features each have their own sound.
+local function room(monsters)
+  local app = scene(2, 2, "east", monsters)
+  local st = app.state; st.items = {}
+  for z = 2, st.height - 1 do for x = 2, st.width - 1 do st.tiles[z][x] = "." end end
+  return app
+end
+local door = room(); door.state.tiles[2][3] = "+"
+door:action("forward"); assert(heardCue(door, "locked"), "no locked rattle")
+door.state.player.keys = 1; door:action("forward"); assert(heardCue(door, "door"), "no door creak")
+local keyed = room(); keyed.state.items["2:3"] = "="
+keyed:action("forward"); assert(heardCue(keyed, "key"), "no key jingle")
+local chest = room(); chest.state.items["2:3"] = "&"
+chest:action("forward"); assert(heardCue(chest, "chest"), "no chest sound")
+local spiked = room(); spiked.state.tiles[2][3] = "^"
+if not require("lib.world").spikesUp(spiked.state) then spiked:action("wait") end
+spiked:action("forward"); assert(heardCue(spiked, "spike"), "no spike sound")
+local hiss = room({{x = 3, z = 2, kind = "c", hp = 2, maxHp = 2}})
+hiss:action("turn_left"); assert(heardCue(hiss, "hiss"), "no creeper hiss")
+hiss:action("wait"); assert(heardCue(hiss, "explode"), "no explosion")
+local archer = room({{x = 6, z = 2, kind = "k", hp = 3, maxHp = 3}})
+archer:action("wait"); assert(heardCue(archer, "arrow"), "no arrow")
+local weak = room({zombie(2, 3)}); weak.state.player.hp = 4
+weak:action("wait"); assert(heardCue(weak, "heartbeat"), "no low-hearts heartbeat")
+local moss = room(); moss.state.floor = 2
+moss:action("forward"); assert(heardCue(moss, "step_moss"), "no footstep on floor 2")
+
 -- Minecraft's own sounds and the casino host ride along with the notes.
 for name, list in pairs(Sound.samples) do
   assert(Sound.cues[name], "sample for unknown cue " .. name)
@@ -90,13 +117,19 @@ do
     s:play(cue); assert(said[#said] == line, "host should say " .. line)
   end
   for cue in pairs(Sound.samples) do s:play(cue) end
-  s:tick(math.huge)
-  assert(ticks > 0 and #s.samples == 0 and #sounds > 0, "samples and host ticked")
+  local before = #s.samples
+  local soon = os.epoch("utc") + 1300 -- every sample due, none stale yet
+  s:tick(soon); assert(#sounds == 1 and #s.samples == before - 1, "one sample per speaker tick")
+  for _ = 1, 200 do s:tick(soon) end
+  assert(ticks > 0 and #s.samples == 0 and #sounds > 1, "samples and host ticked")
   s:event("speaker_audio_empty"); assert(events == 1, "events reach the host")
   -- An older speaker with no playSound still plays the notes.
   local old = Sound.new({speaker = {playNote = function() return true end}, host = host})
   for cue in pairs(Sound.samples) do old:play(cue) end
   old:tick(math.huge); assert(#old.samples == 0)
+  -- A sample that could not play for a long while is dropped rather than played late.
+  local late = Sound.new({speaker = speaker, host = host})
+  late:play("vault"); late:tick(os.epoch("utc") + 5000); assert(#late.samples == 0, "stale samples dropped")
   -- A host that throws never reaches the game.
   local bad = function() error("host broke") end
   local rough = Sound.new({speaker = speaker, host = {say = bad, tick = bad, event = bad, preload = bad}})

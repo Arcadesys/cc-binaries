@@ -26,9 +26,7 @@ local function flatTile(color)
   local c={.49,-.08,.49};local d={-.49,-.08,.49}
   return {triangle(a,b,c,color),triangle(a,c,d,color)}
 end
-local floorA=flatTile(colors.brown)
-local floorB=flatTile(colors.orange)
-local function wallFace(facing)
+local function wallFace(facing,bands)
   local model={}
   local function point(side,y)
     if facing=="east" then return {-.49,y,side}
@@ -36,8 +34,7 @@ local function wallFace(facing)
     elseif facing=="north" then return {side,y,.49}
     else return {-side,y,-.49} end
   end
-  for _,band in ipairs({{0,.16,colors.gray},{.16,1.02,colors.lightGray},
-    {1.02,1.25,colors.gray}}) do
+  for _,band in ipairs(bands) do
     local a=point(-.49,band[1]);local b=point(.49,band[1])
     local c=point(.49,band[2]);local d=point(-.49,band[2])
     model[#model+1]=triangle(a,b,c,band[3])
@@ -45,9 +42,25 @@ local function wallFace(facing)
   end
   return model
 end
-local wallFaces={north=wallFace("north"),south=wallFace("south"),
-  west=wallFace("west"),east=wallFace("east")}
-local wallPost=box(.14,1.18,.14,colors.gray,colors.lightGray,colors.gray)
+local function faces(bands)
+  return {north=wallFace("north",bands),south=wallFace("south",bands),
+    west=wallFace("west",bands),east=wallFace("east",bands)}
+end
+local C=colors
+-- Each floor has its own stone, so the floor you are on reads at a glance.
+local function theme(base,face,trim,floorA,floorB)
+  return {faces=faces({{0,.16,base},{.16,1.02,face},{1.02,1.25,trim}}),
+    post=box(.14,1.18,.14,base,face,base),floorA=flatTile(floorA),floorB=flatTile(floorB)}
+end
+local themes={
+  theme(C.gray,C.lightGray,C.gray,C.brown,C.orange),     -- stone halls
+  theme(C.green,C.lightGray,C.lime,C.brown,C.green),     -- mossy cells
+  theme(C.brown,C.orange,C.yellow,C.gray,C.brown),       -- spike gallery
+  theme(C.blue,C.cyan,C.lightBlue,C.blue,C.gray),        -- deep dark
+}
+-- A locked door: oak planks with a bright yellow lock plate.
+local doorFaces=faces({{0,.5,C.orange},{.5,.72,C.yellow},{.72,1.25,C.orange}})
+local doorPost=box(.14,1.18,.14,C.orange,C.yellow,C.orange)
 -- Composite Minecraft-style models: each part is a box placed on the ground (y=0).
 local function translate(model,dx,dy,dz)
   for _,p in ipairs(model) do
@@ -68,7 +81,6 @@ end
 local function mirrored(w,h,d,x,y,z,color,top,side)
   return merge(part(w,h,d,-x,y,z,color,top,side),part(w,h,d,x,y,z,color,top,side))
 end
-local C=colors
 local zombie=merge(
   mirrored(.2,.34,.2,.12,0,0,C.blue),
   part(.46,.4,.24,0,.34,0,C.cyan,C.cyan,C.cyan),
@@ -114,7 +126,35 @@ local function portalModel(center,top)
 end
 local portalSealed=portalModel(C.black,C.black)
 local portalOpen=portalModel(C.purple,C.lightBlue)
-local sprites={z=zombie,k=skeleton,["%"]=steak,["$"]=emerald,[">"]=ladder}
+local function creeperModel(body,face)
+  return merge(
+    mirrored(.16,.24,.3,.1,0,0,body),
+    part(.3,.6,.22,0,.24,0,body,body,body),
+    part(.36,.36,.36,0,.84,0,body,body,body),
+    part(.2,.12,.38,0,.9,0,face,body,face))
+end
+local creeper=creeperModel(C.lime,C.black)
+local creeperLit=creeperModel(C.white,C.red)
+local key=merge(
+  part(.3,.08,.3,-.2,.3,0,C.yellow),
+  part(.4,.08,.08,.12,.3,0,C.yellow),
+  part(.08,.08,.14,.28,.3,.08,C.yellow))
+local chest=merge(
+  part(.62,.42,.46,0,0,0,C.orange,C.orange,C.brown),
+  part(.64,.08,.48,0,.42,0,C.brown),
+  part(.12,.16,.5,0,.3,0,C.yellow))
+local apple=merge(
+  part(.34,.32,.34,0,.06,0,C.yellow,C.yellow,C.yellow),
+  part(.06,.12,.06,0,.38,0,C.brown),
+  part(.14,.05,.08,.08,.44,0,C.lime))
+local spikesUp=merge(
+  part(.86,.04,.86,0,0,0,C.gray),
+  part(.08,.42,.08,-.22,0,-.22,C.white),part(.08,.42,.08,.22,0,-.22,C.white),
+  part(.08,.42,.08,-.22,0,.22,C.white),part(.08,.42,.08,.22,0,.22,C.white),
+  part(.08,.42,.08,0,0,0,C.white))
+local spikesDown=part(.86,.04,.86,0,0,0,C.gray)
+local sprites={z=zombie,k=skeleton,["%"]=steak,["$"]=emerald,[">"]=ladder,
+  ["="]=key,["&"]=chest,["*"]=apple,["^"]=spikesUp,["_"]=spikesDown}
 local function savePalette(t)
   local saved={}
   if t.getPaletteColor then for i=0,15 do
@@ -167,17 +207,20 @@ function render.new(target)
           local ahead=(x-p.x)*forward[1]+(z-p.z)*forward[2]
           local lateral=math.abs((x-p.x)*forward[2]-(z-p.z)*forward[1])
           if ahead>0 and lateral<=2 then
-            local m=(x+z)%2==0 and floorA or floorB
+            local th=themes[s.floor] or themes[1]
+            local m=(x+z)%2==0 and th.floorA or th.floorB
             objects[#objects+1]=frame:newObject(m,x,0,z)
-            if world.tile(s,x,z)=="#" then
+            local tile=world.tile(s,x,z)
+            if tile=="#" or tile=="+" then
+              local door=tile=="+"
               if lateral==0 then
-                objects[#objects+1]=frame:newObject(wallFaces[p.facing],x,0,z)
+                objects[#objects+1]=frame:newObject((door and doorFaces or th.faces)[p.facing],x,0,z)
               elseif ahead>=2 then
                 local wx,wz=x,z
                 if p.facing=="east" or p.facing=="west" then
                   wz=z+(p.z>z and .42 or -.42)
                 else wx=x+(p.x>x and .42 or -.42) end
-                objects[#objects+1]=frame:newObject(wallPost,wx,.59,wz)
+                objects[#objects+1]=frame:newObject(door and doorPost or th.post,wx,.59,wz)
               end
             else
               local symbol=world.symbol(s,x,z)
@@ -185,6 +228,9 @@ function render.new(target)
               if symbol=="W" then
                 local boss=world.monsterAt(s,x,z)
                 model=boss and boss.charging and wardenCharging or warden
+              elseif symbol=="c" then
+                local m=world.monsterAt(s,x,z)
+                model=m and m.fuse and creeperLit or creeper
               elseif symbol=="O" then model=world.sealed(s) and portalSealed or portalOpen end
               if model then objects[#objects+1]=frame:newObject(model,x,0,z) end
             end
