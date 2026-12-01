@@ -72,6 +72,25 @@ actual Minecraft inventory counts. Only then use host **P** to start/resume the
 schedule. To launch after reboot, put `shell.run` for the configured role in the
 computer's startup file, using the installed absolute `house.lua` path.
 
+## Card keys
+
+A house card holds its account name and a random 32-character key. The host
+stores only a SHA-256 hash of the key and the floppy's disk ID, and refuses a
+lookup, bet, wager or cashier exchange unless both match. A hand-written card
+naming another account has no key; an exact copy on another floppy has the
+wrong disk ID. Settle, refund and raise act on a round the station already
+owns, so pulling a card mid-round still pays out. Stations keep keys in memory
+only, never in their saved state.
+
+Cards issued before keys exist are refused at games. Insert one at the cashier
+once and it is secured automatically. Until it is, someone holding a forged
+copy of that old card could secure it first, so secure old cards promptly. An
+operator who must keep old cards playing can set `"legacyCards": true` in
+`/house-config.json`; that turns the protection off for unsecured cards.
+
+Not covered: a lost card cannot be replaced yet, and the wired network must
+stay where players can't reach it.
+
 ## Betting and recovery
 
 The schedule opens betting for 60 seconds, locks for 5 seconds, runs the race,

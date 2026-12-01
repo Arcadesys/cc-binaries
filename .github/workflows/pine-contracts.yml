@@ -33,6 +33,8 @@ jobs:
         run: python3 cc-arcade/tools/test_contracts.py --lua lua${{ matrix.lua }} --suite tests/exit_contracts.lua
       - name: Test production module contracts
         run: python3 cc-arcade/tools/test_contracts.py --lua lua${{ matrix.lua }}
+      - name: Test house card keys
+        run: python3 cc-arcade/tools/test_contracts.py --lua lua${{ matrix.lua }} --suite tests/card_security.lua
       - name: Test production currency and migration
         run: |
           python3 cc-arcade/tools/test_contracts.py --lua lua${{ matrix.lua }} --suite tests/currency_runtime.lua

@@ -3,7 +3,12 @@ local ledger=require('derby.ledger')
 local house=require('derby.house')
 local inventory=require('derby.inventory')
 local currency=require('derby.currency')
+local card=require('derby.card')
 local M={}
+-- Requests that spend or reveal an account's credits must carry its card's key and disk ID.
+-- Settle, refund, increase and roundStatus act on a round the requesting computer already
+-- owns, so they keep working after a card is pulled mid-round.
+local CARD_CHECKED={lookup=true,reserve=true,bet=true,exchange=true,deposit=true,withdraw=true,snapshot=true,bindCard=true}
 function M.new(storage,config,wrap)
  local s=storage:get()
  assert(s.version==1 or s.version==2,'Unsupported saved ledger version; restore compatible runtime/state offline')
@@ -39,15 +44,43 @@ function M.new(storage,config,wrap)
   storage:save(nextState); s=nextState
  end
  local function denied(message) return {ok=false,error=message} end
+ local hashes={} -- key -> hash, so a busy host hashes each card once per run
+ local function hashOf(key)
+  if not hashes[key] then hashes[key]=card.hash(key) end
+  return hashes[key]
+ end
+ -- Returns nil when the card may act on the account, or the reason it may not.
+ local function cardProblem(q,role)
+  local a=type(q.account)=='string' and s.accounts[q.account]
+  if not a then return nil end -- the ledger reports unknown accounts itself
+  if not a.cardHash then
+   -- The cashier may read an old card and secure it. Everywhere else an old card is
+   -- refused unless the operator has set legacyCards in the host configuration.
+   if role=='cashier' and (q.op=='lookup' or q.op=='bindCard') then return nil end
+   if config.legacyCards==true then return nil end
+   return 'Old card: visit the cashier once to secure it'
+  end
+  local c=q.card
+  if type(c)~='table' or type(c.key)~='string' or #c.key>128 or c.disk~=a.diskID or hashOf(c.key)~=a.cardHash then
+   return 'Card not recognised. Use the card the cashier issued.'
+  end
+ end
  function api:state() return store.copy(s) end
  function api:request(q,role,owner)
   if type(q)~='table' or type(q.op)~='string' then return denied('Invalid request') end
+  if CARD_CHECKED[q.op] then
+   local problem=cardProblem(q,role)
+   if problem and q.op=='snapshot' then q=store.copy(q); q.account=nil
+   elseif problem then return denied(problem) end
+  end
+  -- The key never reaches the ledger, its transaction log or idempotency fingerprints.
+  if q.card~=nil then q=store.copy(q); q.card=nil end
   if q.op=='currency' then return {ok=true,apiVersion=s.version,policy=s.version==2 and store.copy(s.currency) or nil} end
   if q.op=='snapshot' then return house.snapshot(s,q.account) end
   if q.op=='lookup' or q.op=='status' or q.op=='roundStatus' then return ledger.apply(s,q) end
   if role=='display' then return denied('Display is read only') end
   if type(q.id)~='string' or not q.id:match('^'..tostring(owner)..':') then return denied('Wrong transaction owner') end
-  if q.op=='create' or q.op=='deposit' or q.op=='withdraw' or q.op=='exchange' then
+  if q.op=='create' or q.op=='deposit' or q.op=='withdraw' or q.op=='exchange' or q.op=='bindCard' then
    if role~='cashier' then return denied('Cashier operation') end
   elseif q.op~='bet' and q.op~='reserve' and q.op~='increase' and q.op~='settle' and q.op~='refund' then return denied('Operation not available remotely') end
   local nextState=store.copy(s)
