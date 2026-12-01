@@ -4240,7 +4240,7 @@ function M.run(client,t)
    v.options={'CONFIRM','','CANCEL'}
   else
    v.prompt=(entry and (currency.label(entry.itemId)..'  [Up/Down]  ') or '')..'Amount: '..amounts[index]..'  [Left/Right]'
-   v.hint='[N] New card  [R] Retry  [Q] Exit'
+   v.hint='[N] New card  [H] History  [R] Retry  [Q] Exit'
    v.options={'DEPOSIT',tostring(amounts[index]),'WITHDRAW'}
   end
   cage:draw(v)
@@ -4292,6 +4292,32 @@ function M.run(client,t)
     requestedItems=amounts[index],policyId=policy.policyId,policyRevision=policy.revision}
   else review={op=op,account=card.account,amount=amounts[index]} end
  end
+ -- The player's record: lifetime totals and the last 10 games. Any key or tap goes back.
+ local function history()
+  if not ui.usable(t) then return end
+  refresh()
+  if not (card and card.account) then status='Insert a house card to see its history'; return end
+  local r=client:read({op='history',account=card.account})
+  if not r.ok then status=r.error; return end
+  local w=t.getSize()
+  local function signed(n) return (n>0 and '+' or '')..tostring(n) end
+  ui.clear(t,'HISTORY: '..tostring(r.name or card.account))
+  local tt=r.totals
+  ui.line(t,3,' Balance '..tostring(r.balance)..'   Games '..tt.games)
+  ui.line(t,4,' Bet '..tt.bet..'   Won '..tt.won)
+  ui.line(t,5,' Net '..signed(tt.net)..'   Best win '..signed(tt.biggest),tt.net>=0 and colors.lime or colors.orange)
+  ui.line(t,7,' LAST '..#r.recent..(#r.recent==1 and ' GAME' or ' GAMES'),colors.yellow)
+  for i,g in ipairs(r.recent) do
+   local net=(g.paid or 0)-(g.stake or 0)
+   local what=g.kind=='refund' and 'REFUND' or g.kind=='prize' and 'PRIZE' or (net>0 and 'WON' or net<0 and 'LOST' or 'EVEN')
+   local game=string.upper(tostring(g.game or '?')):sub(1,8)
+   local line=' '..game..string.rep(' ',9-#game)..what..string.rep(' ',7-#what)..signed(net)
+   if g.detail and #line+3+#g.detail<=w then line=line..'  '..g.detail end
+   ui.line(t,7+i,line,net>0 and colors.lime or (net<0 and colors.orange or colors.white))
+  end
+  local _,h=t.getSize(); ui.line(t,h,' Any key or tap: back',colors.black,colors.yellow)
+  repeat local e=os.pullEvent() until e=='key' or e=='monitor_touch' or e=='mouse_click'
+ end
  local function confirm()
   if not ui.usable(t) then return end
   if not review then return end
@@ -4312,11 +4338,12 @@ function M.run(client,t)
    elseif a==keys.r then local r=client:retry(); status=r.ok and 'Request acknowledged; check balance' or r.error; refresh()
    elseif not review then
     if policy and #entries>0 and a==keys.up then selected=(selected-2)%#entries+1 elseif policy and #entries>0 and a==keys.down then selected=selected%#entries+1 elseif a==keys.left then index=(index-2)%#amounts+1 elseif a==keys.right then index=index%#amounts+1
-    elseif a==keys.n then create() elseif a==keys.d then choose('deposit') elseif a==keys.w then choose('withdraw') end
+    elseif a==keys.n then create() elseif a==keys.h then history() elseif a==keys.d then choose('deposit') elseif a==keys.w then choose('withdraw') end
    end
   elseif e=='monitor_touch' or e=='mouse_click' then
    local w,h=t.getSize()
-   if c>=h-1 then
+   if c<=2 and not review then history()
+   elseif c>=h-1 then
     local slot; for i,s in ipairs(slots(w)) do if b>=s.x1 and b<=s.x2 then slot=i end end
     if review then if slot==1 then confirm() elseif slot==3 then review=nil end
     elseif slot==1 then choose('deposit') elseif slot==2 then index=index%#amounts+1 elseif slot==3 then choose('withdraw') end
@@ -5048,6 +5075,8 @@ local function canonical(v)
  local out={}; for _,k in ipairs(keys) do out[#out+1]=canonical(k)..'='..canonical(v[k]) end
  return '{'..table.concat(out,';')..'}'
 end
+-- Finished items for the record files; records.drain() takes them out before a save.
+local function journal(s,rec) s.journal=s.journal or {}; s.journal[#s.journal+1]=rec end
 function M.new() return {version=1,bank=0,accounts={},rounds={},transactions={},nextAccount=0,pending={}} end
 local function integer(n) return type(n)=='number' and n==n and n>=0 and n%1==0 and n<=1000000000 end
 function M.liability(s)
@@ -5127,7 +5156,17 @@ function M.apply(s,q)
   local amount=q.op=='refund' and r.stake or q.amount
   if not integer(amount) or amount>r.maximum then return fail('Return exceeds reservation') end
   if r.status~='open' then return fail('Round already settled') end
+  if q.detail~=nil and (type(q.detail)~='string' or #q.detail>48) then return fail('Detail must be short text') end
   r.status=q.op=='refund' and 'refunded' or 'settled'; r.paid=amount; a.balance=a.balance+amount
+  if q.op=='settle' then
+   local t=a.totals or {games=0,bet=0,won=0,net=0,biggest=0}
+   if r.stake>0 then t.games=t.games+1 end
+   t.bet=t.bet+r.stake; t.won=t.won+amount; t.net=t.won-t.bet
+   if amount-r.stake>t.biggest then t.biggest=amount-r.stake end
+   a.totals=t
+  end
+  journal(s,{kind=q.op=='refund' and 'refund' or (r.stake==0 and 'prize' or 'round'),id=q.id,account=q.account,
+   game=r.game,round=q.round,stake=r.stake,paid=amount,balance=a.balance,detail=q.detail})
   result={ok=true,balance=a.balance,paid=amount}
  elseif q.op=='exchange' then
   if s.version~=2 or q.apiVersion~=2 then return fail('Currency API version 2 required') end
@@ -5172,6 +5211,7 @@ function M.complete(s,id,moved)
    policyId=p.policyId,policyRevision=p.policyRevision,direction=p.kind,requestedItems=p.requestedItems,
    confirmedItems=moved,unitsPerItem=p.entry.unitsPerItem,unitsDelta=sign*units,balance=a.balance,completed=true}
   s.transactions[id].result=result; s.pending[id]=nil
+  journal(s,{kind=p.kind,id=id,account=p.account,item=p.entry.itemId,items=moved,credits=sign*units,balance=a.balance})
   assert(M.available(s)>=0 and s.bank==currency.value(s.currency,s.stock),'Unbacked currency ledger')
   return result
  end
@@ -5181,6 +5221,8 @@ function M.complete(s,id,moved)
  else s.bank=s.bank-moved; a.balance=a.balance+p.amount-moved end
  local result={ok=true,moved=moved,balance=a.balance,id=id}
  s.transactions[id].result=result; s.pending[id]=nil
+ journal(s,{kind=p.kind=='deposit' and 'deposit' or 'redeem',id=id,account=p.account,items=moved,
+  credits=p.kind=='deposit' and moved or -moved,balance=a.balance})
  assert(M.available(s)>=0,'Unbacked ledger')
  return result
 end
@@ -5274,6 +5316,146 @@ function M.save(t)
  local p={}
  for i=0,15 do p[i]={t.getPaletteColor(2^i)} end
  return function() for i=0,15 do t.setPaletteColor(2^i,table.unpack(p[i])) end end
+end
+return M
+]])
+
+writeFile('derby/records.lua', [[
+-- The house bank's records: what each player won and lost.
+--
+-- Two places, so every save stays small:
+--  * Saved state (the balances file): each account's lifetime totals and its last 10
+--    games. This is what the cashier shows, and it is kept forever.
+--  * Daily record files in /house-bank/records: one line per finished game, refund,
+--    deposit or cash-out. Only added to, never rewritten. Old days are deleted after
+--    30 days, or sooner if they would fill the computer's disk.
+--
+-- The ledger adds each finished item to state.journal. The service takes them out
+-- with drain() just before it saves, stamps the time, updates the last-10 lists and
+-- then writes the lines to today's file.
+local M={dir='/house-bank/records',keepDays=30,budget=300000,recent=10,
+ keepClosed=7*86400000,refundAfter=600000}
+
+-- Day number (days since 1970) to YYYY-MM-DD, without os.date.
+function M.date(ms)
+ local z=math.floor(ms/86400000)+719468
+ local era=math.floor(z/146097)
+ local doe=z-era*146097
+ local yoe=math.floor((doe-math.floor(doe/1460)+math.floor(doe/36524)-math.floor(doe/146096))/365)
+ local y=yoe+era*400
+ local doy=doe-(365*yoe+math.floor(yoe/4)-math.floor(yoe/100))
+ local mp=math.floor((5*doy+2)/153)
+ local d=doy-math.floor((153*mp+2)/5)+1
+ local m=mp<10 and mp+3 or mp-9
+ if m<=2 then y=y+1 end
+ return string.format('%04d-%02d-%02d',y,m,d)
+end
+
+-- Takes the journal out of state s (changed in place). Returns the file lines to write.
+function M.drain(s,now)
+ local list=s.journal
+ s.journal=nil
+ if type(list)~='table' or #list==0 then return {} end
+ local lines={}
+ for _,rec in ipairs(list) do
+  rec.at=now
+  local a=rec.account and s.accounts[rec.account]
+  if a then
+   if a.totals then a.totals.last=now end
+   if rec.kind~='deposit' and rec.kind~='redeem' then
+    a.recent=a.recent or {}
+    table.insert(a.recent,1,{at=now,kind=rec.kind,game=rec.game,stake=rec.stake,paid=rec.paid,detail=rec.detail})
+    while #a.recent>M.recent do table.remove(a.recent) end
+   end
+  end
+  lines[#lines+1]=textutils.serializeJSON(rec)
+ end
+ return lines
+end
+
+local function files()
+ if not fs.exists(M.dir) then return {} end
+ local out={}
+ for _,name in ipairs(fs.list(M.dir)) do if name:match('^%d%d%d%d%-%d%d%-%d%d%.log$') then out[#out+1]=name end end
+ table.sort(out); return out
+end
+-- Appends lines to today's file. A full disk loses lines, never balances.
+function M.write(lines,now)
+ if #lines==0 then return true end
+ return pcall(function()
+  fs.makeDir(M.dir)
+  local f=assert(fs.open(M.dir..'/'..M.date(now)..'.log','a'))
+  for _,line in ipairs(lines) do f.write(line..'\n') end
+  f.close()
+ end)
+end
+-- Deletes days older than keepDays, then the oldest days until under budget bytes.
+function M.pruneFiles(now)
+ local oldest=M.date(now-M.keepDays*86400000)
+ local list=files(); local total=0; local sizes={}
+ for i,name in ipairs(list) do sizes[i]=fs.getSize(M.dir..'/'..name); total=total+sizes[i] end
+ for i,name in ipairs(list) do
+  if i<#list and (name<oldest..'.log' or total>M.budget) then
+   fs.delete(M.dir..'/'..name); total=total-sizes[i]
+  end
+ end
+end
+
+-- Housekeeping on state s (changed in place), run every few seconds by the host.
+-- Stamps when each round opened and each closed item finished, forgets closed
+-- rounds and receipts older than keepClosed, and returns the IDs of open arcade
+-- rounds stuck for longer than refundAfter.
+function M.housekeep(s,now)
+ local stuck={}
+ for id,r in pairs(s.rounds or {}) do
+  if r.status=='open' then
+   r.openedAt=r.openedAt or now
+   if r.game~='derby' and now-r.openedAt>M.refundAfter then stuck[#stuck+1]=id end
+  else
+   r.closedAt=r.closedAt or now
+   if now-r.closedAt>M.keepClosed then s.rounds[id]=nil end
+  end
+ end
+ for id,t in pairs(s.transactions or {}) do
+  if not (s.pending and s.pending[id]) then
+   t.at=t.at or now
+   if now-t.at>M.keepClosed then s.transactions[id]=nil end
+  end
+ end
+ for id,t in pairs(s.ticketReceipts or {}) do
+  local round=t.ticket and t.ticket.round
+  if not (round and s.rounds[round]) and not (s.race and s.race.id==t.race) then s.ticketReceipts[id]=nil end
+ end
+ table.sort(stuck)
+ return stuck
+end
+
+-- Once, on a bank that kept rounds before records existed: lifetime totals from
+-- the settled rounds it still has.
+function M.migrate(s)
+ if s.recordsVersion then return false end
+ for _,r in pairs(s.rounds or {}) do
+  local a=r.status=='settled' and s.accounts[r.account]
+  if a then
+   local t=a.totals or {games=0,bet=0,won=0,net=0,biggest=0}
+   if r.stake>0 then t.games=t.games+1 end
+   t.bet=t.bet+r.stake; t.won=t.won+(r.paid or 0); t.net=t.won-t.bet
+   if (r.paid or 0)-r.stake>t.biggest then t.biggest=(r.paid or 0)-r.stake end
+   a.totals=t
+  end
+ end
+ s.recordsVersion=1
+ return true
+end
+
+-- What the cashier shows: lifetime totals and the last 10 games.
+function M.history(s,account)
+ local a=s.accounts[account]
+ if not a then return {ok=false,error='Unknown account'} end
+ local t=a.totals or {}
+ return {ok=true,account=account,name=a.name,balance=a.balance,
+  totals={games=t.games or 0,bet=t.bet or 0,won=t.won or 0,net=t.net or 0,biggest=t.biggest or 0,last=t.last},
+  recent=a.recent or {}}
 end
 return M
 ]])
@@ -6100,11 +6282,12 @@ local inventory=require('derby.inventory')
 local currency=require('derby.currency')
 local card=require('derby.card')
 local sign=require('derby.sign')
+local records=require('derby.records')
 local M={}
 -- Requests that spend or reveal an account's credits must carry its card's key and disk ID.
 -- Settle, refund, increase and roundStatus act on a round the requesting computer already
 -- owns, so they keep working after a card is pulled mid-round.
-local CARD_CHECKED={lookup=true,reserve=true,bet=true,exchange=true,deposit=true,withdraw=true,snapshot=true,bindCard=true}
+local CARD_CHECKED={history=true,lookup=true,reserve=true,bet=true,exchange=true,deposit=true,withdraw=true,snapshot=true,bindCard=true}
 function M.new(storage,config,wrap)
  local s=storage:get()
  assert(s.version==1 or s.version==2,'Unsupported saved ledger version; restore compatible runtime/state offline')
@@ -6138,9 +6321,15 @@ function M.new(storage,config,wrap)
   expected[dest][p.entryId]=(expected[dest][p.entryId] or 0)+moved
   assert(same(now,expected),'Classified inventory deltas differ; isolate inventories and reconcile')
  end
+ -- Finished games leave state.journal; their lines go to today's record file once
+ -- the save holding their totals is safe. A full disk loses lines, never balances.
  local function commit(nextState)
+  local now=os.epoch('utc')
+  local lines=records.drain(nextState,now)
   storage:save(nextState); s=nextState
+  records.write(lines,now)
  end
+
  local function denied(message) return {ok=false,error=message} end
  local hashes={} -- key -> hash, so a busy host hashes each card once per run
  local function hashOf(key)
@@ -6180,6 +6369,7 @@ function M.new(storage,config,wrap)
   if q.op=='currency' then return {ok=true,apiVersion=s.version,policy=s.version==2 and store.copy(s.currency) or nil} end
   if q.op=='snapshot' then return house.snapshot(s,q.account) end
   if q.op=='lookup' or q.op=='status' or q.op=='roundStatus' then return ledger.apply(s,q) end
+  if q.op=='history' then return records.history(s,q.account) end
   if role=='display' then return denied('Display is read only') end
   if type(q.id)~='string' or not q.id:match('^'..tostring(owner)..':') then return denied('Wrong transaction owner') end
   if q.op=='create' or q.op=='deposit' or q.op=='withdraw' or q.op=='exchange' or q.op=='bindCard' then
@@ -6199,6 +6389,8 @@ function M.new(storage,config,wrap)
   end
   local result=request.op=='bet' and house.bet(nextState,request) or ledger.apply(nextState,request)
   if not result.ok then return result end
+  -- Raising a stake counts as activity: the stuck-round clock starts again.
+  if request.op=='increase' and nextState.rounds[request.round] then nextState.rounds[request.round].openedAt=os.epoch('utc') end
   if observed and result.pending then
    local p=nextState.pending[q.id]; p.observed=observed
    p.source=q.direction=='deposit' and config.intake or config.bank
@@ -6232,11 +6424,27 @@ function M.new(storage,config,wrap)
   end
   return result
  end
+ local ticks=0
  function api:tick(seed)
   local n=store.copy(s); house.tick(n,seed)
+  ticks=ticks+1
+  -- Every 10 seconds: stamp times, forget old closed rounds, and hand back the stake
+  -- of an arcade round nobody has finished for 10 minutes. Old record days go hourly.
+  local kept=false
+  if ticks%100==1 then
+   local now=os.epoch('utc')
+   -- A bank from before records: lifetime totals from the rounds it still has.
+   records.migrate(n)
+   for _,id in ipairs(records.housekeep(n,now)) do
+    local r=n.rounds[id]
+    ledger.apply(n,{op='refund',id='auto-refund:'..id,round=id,account=r.account,owner=r.owner,detail='auto: no reply for 10 min'})
+   end
+   if ticks%36000==1 then pcall(records.pruneFiles,now) end
+   kept=true
+  end
   -- Save every second and every phase boundary. Replayed sub-second steps use the saved RNG.
   local boundary=not s.race or (n.race and n.race.phase~=s.race.phase)
-  if boundary or (n.race and n.race.elapsed%10==0) then commit(n) else s=n end
+  if boundary or kept or (n.race and n.race.elapsed%10==0) then commit(n) else s=n end
  end
  function api:operator(op,id,amount)
   local n=store.copy(s)

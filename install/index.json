@@ -420,9 +420,9 @@
    },
    {
     "dest": "/arcade/derby/cashier.lua",
-    "size": 7223,
+    "size": 8892,
     "src": "cc-arcade/derby/cashier.lua",
-    "sum": 4284067242
+    "sum": 2526988317
    },
    {
     "dest": "/arcade/derby/client.lua",
@@ -462,9 +462,9 @@
    },
    {
     "dest": "/arcade/derby/ledger.lua",
-    "size": 10134,
+    "size": 11190,
     "src": "cc-arcade/derby/ledger.lua",
-    "sum": 395968321
+    "sum": 3578752303
    },
    {
     "dest": "/arcade/derby/odds.lua",
@@ -483,6 +483,12 @@
     "size": 432,
     "src": "cc-arcade/derby/palette.lua",
     "sum": 783911058
+   },
+   {
+    "dest": "/arcade/derby/records.lua",
+    "size": 5164,
+    "src": "cc-arcade/derby/records.lua",
+    "sum": 3054552107
    },
    {
     "dest": "/arcade/derby/render.lua",
@@ -504,9 +510,9 @@
    },
    {
     "dest": "/arcade/derby/service.lua",
-    "size": 11392,
+    "size": 12662,
     "src": "cc-arcade/derby/service.lua",
-    "sum": 3544028231
+    "sum": 948455643
    },
    {
     "dest": "/arcade/derby/sfx.lua",
@@ -2240,9 +2246,9 @@
    },
    {
     "dest": "/arcade/derby/cashier.lua",
-    "size": 7223,
+    "size": 8892,
     "src": "cc-arcade/derby/cashier.lua",
-    "sum": 4284067242
+    "sum": 2526988317
    },
    {
     "dest": "/arcade/derby/client.lua",
@@ -2282,9 +2288,9 @@
    },
    {
     "dest": "/arcade/derby/ledger.lua",
-    "size": 10134,
+    "size": 11190,
     "src": "cc-arcade/derby/ledger.lua",
-    "sum": 395968321
+    "sum": 3578752303
    },
    {
     "dest": "/arcade/derby/odds.json",
@@ -2311,6 +2317,12 @@
     "sum": 783911058
    },
    {
+    "dest": "/arcade/derby/records.lua",
+    "size": 5164,
+    "src": "cc-arcade/derby/records.lua",
+    "sum": 3054552107
+   },
+   {
     "dest": "/arcade/derby/render.lua",
     "size": 12349,
     "src": "cc-arcade/derby/render.lua",
@@ -2330,9 +2342,9 @@
    },
    {
     "dest": "/arcade/derby/service.lua",
-    "size": 11392,
+    "size": 12662,
     "src": "cc-arcade/derby/service.lua",
-    "sum": 3544028231
+    "sum": 948455643
    },
    {
     "dest": "/arcade/derby/sfx.lua",
@@ -2644,9 +2656,9 @@
    },
    {
     "dest": "/pinetube/tube.lua",
-    "size": 19334,
+    "size": 26752,
     "src": "pinetube/tube.lua",
-    "sum": 688545020
+    "sum": 1756351272
    },
    {
     "dest": "/pinetube/vendor/LICENSE",
@@ -3136,15 +3148,15 @@
      "check": "/health",
      "example": "http://192.168.1.20:8460",
      "expect": "pinetube",
-     "hint": "The Pine Tube converter prints it when it starts.",
-     "question": "CONVERTER ADDRESS?",
+     "hint": "Only if you run the Pine Tube converter. Without one, videos come as .tube files.",
+     "question": "LIVE CONVERTER ADDRESS? (most people: Enter)",
      "setting": "pinetube.server",
      "title": "CONVERTER ADDRESS"
     }
    ],
    "color": "red",
-   "done": "It asks what to watch and plays it on the monitor.",
-   "line": "YouTube videos as a 3D cinema (needs the converter)",
+   "done": "It lists its videos. Drag .tube files onto the computer to add some.",
+   "line": "YouTube videos as a 3D cinema",
    "needs": "computer",
    "order": 6,
    "packages": [
@@ -3219,5 +3231,5 @@
    "title": "ONE WALLPAPER"
   }
  },
- "version": "780908712436"
+ "version": "68e9adc1dc41"
 }

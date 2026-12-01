@@ -41,6 +41,8 @@ jobs:
         run: python3 cc-arcade/tools/test_contracts.py --lua lua${{ matrix.lua }} --suite tests/card_security.lua
       - name: Test signed house messages (pairing, replays, card proof)
         run: python3 cc-arcade/tools/test_contracts.py --lua lua${{ matrix.lua }} --suite tests/signed_house.lua
+      - name: Test player records (totals, history, stuck-round refunds)
+        run: python3 cc-arcade/tools/test_contracts.py --lua lua${{ matrix.lua }} --suite tests/ledger_records.lua
       - name: Test iron cashier and pay to play
         run: |
           python3 cc-arcade/tools/test_contracts.py --lua lua${{ matrix.lua }} --suite tests/casino_iron.lua
@@ -72,6 +74,7 @@ jobs:
         working-directory: pinetube
         run: |
           sudo apt-get install --yes ffmpeg
+          python3 tests/test_make_tube.py
           python3 tests/make_fixture.py "$RUNNER_TEMP/pinetube"
           lua${{ matrix.lua }} tests/run.lua "$RUNNER_TEMP/pinetube"
       - name: Test production currency and migration
