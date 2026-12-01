@@ -12,6 +12,10 @@ do
     end
 end
 
+-- CC's Lua (Cobalt) still has the Lua 5.2 math.atan2 and math.pow.
+math.atan2 = math.atan2 or function(y, x) return math.atan(y, x) end
+math.pow = math.pow or function(a, b) return a ^ b end
+
 local function s(v) if type(v) == "string" then return v end return tostring(v) end
 
 ------------------------------------------------------------------ fs

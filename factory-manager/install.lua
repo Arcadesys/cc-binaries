@@ -15,9 +15,19 @@
 local DEFAULT_BASE = "https://raw.githubusercontent.com/Arcadesys/cc-binaries/main"
 local DIR = "/factory-manager"
 local FILES = {
-    "fm.lua", "data.lua", "view.lua", "view3d.lua",
+    "fm.lua", "data.lua", "view.lua", "view3d.lua", "search.lua",
     "vendor/Pine3D.lua", "vendor/betterblittle.lua", "vendor/LICENSE",
+    -- The Storage Vault page uses the Storage Vault app's own files, so both
+    -- always show the same (latest) vault.
+    "vault/vault.lua", "vault/scene.lua", "vault/bigtext.lua",
 }
+-- Where a file lives in the repository, if not under factory-manager/.
+local SOURCES = {
+    ["vault/vault.lua"] = "storage-vault/vault.lua",
+    ["vault/scene.lua"] = "storage-vault/scene.lua",
+    ["vault/bigtext.lua"] = "storage-vault/bigtext.lua",
+}
+local function source(rel) return SOURCES[rel] or ("factory-manager/" .. rel) end
 local STARTUP_LINES = 'shell.setAlias("fm", "/factory-manager/fm.lua")\nshell.run("/factory-manager/fm.lua")\n'
 local OLD_STARTUP = 'shell.run("/arcadeos/boot.lua")\n'
 
@@ -97,7 +107,7 @@ end
 
 local function fetch(rel)
     if opts.localDir then
-        local p = fs.combine(opts.localDir, "factory-manager/" .. rel)
+        local p = fs.combine(opts.localDir, source(rel))
         if not fs.exists(p) then return nil, "missing " .. p end
         local h = fs.open(p, "rb")
         local data = h.readAll()
@@ -105,7 +115,7 @@ local function fetch(rel)
         return data
     end
     if not http then return nil, "HTTP is turned off on this server." end
-    local url = opts.base .. "/factory-manager/" .. rel
+    local url = opts.base .. "/" .. source(rel)
     local err
     for try = 1, 3 do
         local h, e = http.get(url, nil, true)
@@ -130,6 +140,11 @@ for n, rel in ipairs(FILES) do
     end
     got[rel] = data
     need = need + #data
+    -- one line that counts up, so earlier messages stay on screen
+    local _, y = term.getCursorPos()
+    if n > 1 then y = y - 1 end
+    term.setCursorPos(1, y)
+    term.clearLine()
     say(("%d of %d  %s"):format(n, #FILES, rel))
 end
 

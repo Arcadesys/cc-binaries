@@ -160,7 +160,8 @@ function M.new(t,pine)
   local a,b=scene.caption(v.shot,v.state)
   caption(t,L.cap1,a,colors.white)
   caption(t,L.cap2,b,colors.yellow)
-  bar(t,L.hint,(' SHOT %d OF %d   TAP FOR THE NEXT ONE'):format(v.shotIndex,v.shotCount),colors.white,colors.gray)
+  -- Programs that show the vault as one of their pages can put their own hint here.
+  bar(t,L.hint,v.hint or (' SHOT %d OF %d   TAP FOR THE NEXT ONE'):format(v.shotIndex,v.shotCount),colors.white,colors.gray)
  end
  return api
 end
