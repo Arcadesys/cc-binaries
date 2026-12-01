@@ -4,7 +4,11 @@ on:
     branches: [smoke-tests]
 jobs:
   probe:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-22.04]
     timeout-minutes: 10
     steps:
       - name: Install CraftOS-PC from the PPA
