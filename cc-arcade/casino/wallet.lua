@@ -116,4 +116,75 @@ function M.live(game,name,credits,card)
  end
  return w
 end
+-- A casino cabinet: live play with a house card, and a PRACTICE button when there is
+-- none (or the house is offline). Practice is the free-play meter: it never talks to
+-- the house and pays no iron. It ends when a card goes in, or after 3 minutes idle.
+-- Each round remembers which side it began on, so a round started in practice always
+-- settles in practice.
+M.IDLE=180000
+function M.house(game,name,credits,card)
+ local live=M.live(game,name,credits,card)
+ local prac=M.exhibition(name)
+ prac.title=(name or 'PINE CASINO')..' | PRACTICE'
+ local w={mode='live',title=live.title,practicing=false}
+ local open,last=0,0
+ local function now() return os.epoch('utc') end
+ local function use(on)
+  w.practicing=on; w.mode=on and 'exhibition' or 'live'; w.title=on and prac.title or live.title
+  if on then prac:cashout() end -- a fresh meter every time
+ end
+ local function explain()
+  local p=live.problem
+  if p and tostring(p):lower():find('offline') then w.problem='HOUSE OFFLINE: TAP PRACTICE TO PLAY FOR FUN'
+  elseif p then w.problem=p
+  elseif not live:session() then w.problem='INSERT YOUR HOUSE CARD, OR TAP PRACTICE'
+  else w.problem=nil end
+ end
+ function w:refresh()
+  local changed=live:refresh()
+  if w.practicing and live:session() and open==0 then use(false); changed=true end
+  explain(); return changed
+ end
+ function w:session()
+  if w.practicing then
+   if open==0 and now()-last>M.IDLE then use(false); explain(); return live:session() end
+   return prac:session()
+  end
+  return live:session()
+ end
+ -- Starts practice. Not while a house card is in and working.
+ function w:practice()
+  if live:session() then return false end
+  use(true); last=now(); return true
+ end
+ function w:begin(stake,maximum)
+  if w.practicing then
+   local r,err=prac:begin(stake,maximum)
+   if r then r.practice=true; open=open+1; last=now() end
+   return r,err
+  end
+  local r,err,context=live:begin(stake,maximum)
+  if not r and tostring(err or ''):lower():find('offline') then live.problem='House offline'; explain() end
+  return r,err,context
+ end
+ function w:increase(round,stake,maximum)
+  if round.practice then last=now(); return prac:increase(round,stake) end
+  return live:increase(round,stake,maximum)
+ end
+ function w:settle(round,amount)
+  if round.practice then open=math.max(0,open-1); last=now(); return prac:settle(round,amount) end
+  return live:settle(round,amount)
+ end
+ function w:refund(round)
+  if round.practice then open=math.max(0,open-1); return prac:refund(round) end
+  return live:refund(round)
+ end
+ function w:retry() return live:retry() end
+ function w:cashout()
+  if w.practicing then return prac:cashout() end
+  return live:cashout()
+ end
+ explain()
+ return w
+end
 return M

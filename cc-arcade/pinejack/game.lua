@@ -234,7 +234,10 @@ function M.run(opts)
    local s=wallet:session()
    local options
    if s then options={{name='bet',label='BET '..bet()},{name='deal',label='DEAL'},{name='cash',label=wallet.mode=='live' and 'CASH OUT' or 'RESET'}}
-   else options={}; if #hands==0 then say(wallet.problem and wallet.problem:upper() or 'INSERT YOUR HOUSE CARD TO PLAY') end end
+   else
+    options=wallet.practice and {{name='practice',label='PRACTICE'}} or {}
+    if #hands==0 then say(wallet.problem and wallet.problem:upper() or 'INSERT YOUR HOUSE CARD TO PLAY') end
+   end
    if s and #hands==0 then say(('%s: CHOOSE A BET, THEN DEAL'):format(s.name:upper())) end
    local a=ask(options,true)
    if a=='bet' then betIndex=betIndex%#bets+1; say(('BET %d'):format(bet())); sound:play(clock(),'pling',.6,6+betIndex*3)
@@ -245,6 +248,9 @@ function M.run(opts)
      if had then say(('CARD RETURNED: %d CREDITS ON YOUR ACCOUNT'):format(had),true) end
     else wallet:cashout(); say('PRACTICE METER RESET TO 100') end
     wait(1.5)
+   elseif a=='practice' then
+    if wallet:practice() then say('PRACTICE: PLAY FOR FUN, NO IRON',true) end
+    wait(1)
    elseif a=='deal' then
     if (balance() or 0)<bet() then say('NOT ENOUGH CREDITS: LOWER THE BET'); wait(1)
     else if #hands>0 then sweep() end; round() end
