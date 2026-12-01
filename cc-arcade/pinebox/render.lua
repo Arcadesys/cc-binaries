@@ -11,16 +11,14 @@ local function line(t,y,text,fg,bg)
  t.setCursorPos(1,y); t.setBackgroundColor(bg or colors.black); t.setTextColor(fg or colors.white)
  t.write((text..string.rep(' ',w)):sub(1,w))
 end
-function M.slots(w)
- local third=math.floor(w/3)
- return {{x1=1,x2=third},{x1=third+1,x2=2*third},{x1=2*third+1,x2=w}}
-end
-M.barColors={{colors.black,colors.white},{colors.black,colors.yellow},{colors.white,colors.red}}
+local buttons=require('casino.buttons')
 M.playerColors={colors.cyan,colors.orange,colors.lime,colors.pink}
 -- Rows under the 3D view for the tile strip: big teletext digits when there is room.
 function M.strip(h) if h>=34 then return 4,2 elseif h>=24 then return 2,1 end return 1,0 end
+-- Rows under the tile strip: the info row, the message row, then the touch buttons.
+function M.below(h) return 2+buttons.rows(h) end
 -- The 3D view sits between the title row and the strip.
-function M.view(w,h) local rows=M.strip(h); return 1,2,w,math.max(1,h-4-rows) end
+function M.view(w,h) local rows=M.strip(h); return 1,2,w,math.max(1,h-1-M.below(h)-rows) end
 -- Nine chips centred across the width, one blank column between them.
 function M.chips(w)
  local cw=math.max(1,math.floor((w+1)/9)-1); local left=math.floor((w-(9*cw+8))/2)+1
@@ -110,21 +108,21 @@ function M.new(t)
   end
   f:drawObjects(objects); f:drawBuffer()
   if v.avatar then avatars.draw(t,v.avatar,2,3,v.avatarReady,v.avatarPhase) end
-  local right=('CREDITS %s  BET %d '):format(tostring(v.credits or '--'),v.bet or 0)
-  line(t,1,' '..(v.title or 'PINE SHUT THE BOX'),colors.yellow,colors.blue)
-  t.setCursorPos(math.max(1,w-#right+1),1); t.setTextColor(colors.white); t.setBackgroundColor(colors.blue); t.write(right)
+  buttons.title(t,v.title or 'PINE SHUT THE BOX',('CREDITS %s  BET %d'):format(tostring(v.credits or '--'),v.bet or 0))
+  local below=M.below(h)
+  local info,msgRow=h-below+1,h-below+2
   -- Tile strip: standing tiles white, the chosen tiles gold, shut tiles dark.
   local rows,scale=M.strip(h)
   t.setBackgroundColor(colors.black)
-  for y=h-2-rows,h-3 do t.setCursorPos(1,y); t.clearLine() end
+  for y=info-rows,info-1 do t.setCursorPos(1,y); t.clearLine() end
   for n,c in ipairs(M.chips(w)) do
    local s=v.tiles and v.tiles[n] or {}
    local fg,bg=colors.red,colors.white
    if s.lit then fg,bg=colors.black,colors.yellow elseif (s.down or 0)>.5 then fg,bg=colors.gray,colors.black end
-   chip(t,c.x1,h-2-rows,c.x2-c.x1+1,rows,scale,tostring(n),fg,bg)
+   chip(t,c.x1,info-rows,c.x2-c.x1+1,rows,scale,tostring(n),fg,bg)
   end
   -- Info row: the players' scores, the one to play lit in their colour, then the info.
-  line(t,h-2,'',colors.white,colors.gray); t.setCursorPos(1,h-2)
+  line(t,info,'',colors.white,colors.gray); t.setCursorPos(1,info)
   local players=v.players
   if players and #players.list>1 then
    for i,score in ipairs(players.list) do
@@ -136,15 +134,8 @@ function M.new(t)
   end
   t.setTextColor(colors.white); t.setBackgroundColor(colors.gray); t.write(' '..(v.info or ''))
   local msg=v.message or ''; local pad=math.max(0,math.floor((w-#msg)/2))
-  line(t,h-1,string.rep(' ',pad)..msg,v.highlight and colors.black or colors.yellow,v.highlight and colors.yellow or colors.black)
-  for i,s in ipairs(M.slots(w)) do
-   local label=v.options and v.options[i] and v.options[i].label or ''
-   local width=s.x2-s.x1+1; local lp=math.max(0,math.floor((width-#label)/2))
-   local fg,bg=M.barColors[i][1],M.barColors[i][2]
-   if label=='' then fg,bg=colors.gray,colors.black end
-   t.setCursorPos(s.x1,h); t.setTextColor(fg); t.setBackgroundColor(bg)
-   t.write((string.rep(' ',lp)..label..string.rep(' ',width)):sub(1,width))
-  end
+  line(t,msgRow,string.rep(' ',pad)..msg,v.highlight and colors.black or colors.yellow,v.highlight and colors.yellow or colors.black)
+  buttons.draw(t,v.options or {})
   term.redirect(previous)
  end
  return api

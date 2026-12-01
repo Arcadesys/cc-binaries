@@ -43,7 +43,7 @@ function M.run(opts)
  local function balance() local s=wallet:session(); return s and s.balance end
  local function welcome()
   local s=wallet:session()
-  if s then say(('%s: PULL THE ARM TO SPIN'):format(s.name:upper()))
+  if s then say(('%s: PULL THE ARM OR PRESS SPIN'):format(s.name:upper()))
   elseif wallet.problem then say(wallet.problem:upper())
   else say('INSERT YOUR HOUSE CARD TO PLAY') end
  end
@@ -170,8 +170,10 @@ function M.run(opts)
    act(input:key(a))
   elseif e=='monitor_touch' or e=='mouse_click' then
    local w,h=t.getSize()
-   if c==h then for _,btn in ipairs(renderer.buttons(w)) do if b>=btn.x1 and b<=btn.x2 then act(btn.name) end end
-   elseif c>1 and c<h-1 then act('arm') end
+   -- A button does its job; a tap on the reels pulls the arm.
+   local i=require('casino.buttons').hit(w,h,renderer.options,b,c)
+   if i then act(renderer.options[i].name)
+   elseif c>1 and c<h-require('casino.buttons').rows(h) then act('arm') end
   elseif e=='disk' or e=='disk_eject' then nextCard=0
   elseif e=='term_resize' or e=='monitor_resize' then draw(clock()) end
  end

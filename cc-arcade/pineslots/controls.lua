@@ -21,8 +21,9 @@ function M.read(spec)
  local ok,on=pcall(redstone.getInput,spec)
  return ok and on==true
 end
--- Keyboard and touch stand in for the cabinet on a desk or a bare monitor.
-local KEYS={[keys.space]='arm',[keys.enter]='arm',[keys.one]='bet',[keys.b]='bet',[keys.two]='max',[keys.m]='max',[keys.three]='cash',[keys.c]='cash'}
+-- Keyboard keys match the numbers on the touch buttons: 1 BET ONE, 2 MAX BET, 3 SPIN,
+-- 4 CASH OUT. Space and Enter spin too.
+local KEYS={[keys.space]='arm',[keys.enter]='arm',[keys.one]='bet',[keys.b]='bet',[keys.two]='max',[keys.m]='max',[keys.three]='arm',[keys.four]='cash',[keys.c]='cash'}
 function M.new(config,read)
  read=read or M.read
  local api={config=config,last={}}

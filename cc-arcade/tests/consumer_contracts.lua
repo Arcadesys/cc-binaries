@@ -272,8 +272,7 @@ return function(check,eq)
   local rt=f:play('pinejack.game',{newShoe=stacked(deck)}); rt:tick(1)
   if raise=='double' then rt:key('one',1) end
   rt:key('two',5)
-  if raise=='split' then rt:key('three',1) end
-  f:lose('increase',loss); rt:key(raise=='double' and 'three' or 'two')
+  f:lose('increase',loss); rt:key(raise=='double' and 'three' or 'four')
   local framesBefore=#rt.frames; rt:key('q'); rt:tick(.5)
   check(coroutine.status(rt.co)~='dead','Q cannot exit while raise transport is awaiting an event')
   check(#rt.frames>framesBefore,'Rendering continues while raw transport is waiting')
@@ -544,7 +543,7 @@ return function(check,eq)
  do
   local f=liveFixture('pinejack'); local rt=f.runtime
   rt:run('pinejack.game',f.wallet,{newShoe=stacked({'8','6','8','10','3','K','10','9'})}); rt:tick()
-  for _,key in ipairs({'two','three','two','three','two'}) do rt:key(key,5) end
+  for _,key in ipairs({'two','four','three','two'}) do rt:key(key,5) end
   local calls=f:money(); eq(#calls,4,'Split then double settles the combined round once')
   eq(calls[2].maximum,8,'Split reserves both hands'); eq(calls[3].maximum,12,'Double after split raises combined maximum')
   eq(calls[4].amount,12,'Both winning hands paid together'); eq(f.balances.ann,106,'Split and double balance')

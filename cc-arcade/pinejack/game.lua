@@ -1,6 +1,6 @@
 -- Pine Jack: the table loop. The round is a script (a coroutine) that deals, asks for
--- decisions and waits on animations; the event loop animates, reads the three cabinet
--- buttons and resumes the script. The house reserves the stake plus the largest possible
+-- decisions and waits on animations; the event loop animates, reads the touch buttons
+-- (casino/buttons.lua) and resumes the script. The house reserves the stake plus the largest possible
 -- return on DEAL, is raised on double or split, and settles once when the hand ends.
 local rules=require('pinejack.rules')
 local scene=require('pinejack.scene')
@@ -39,7 +39,8 @@ local function actors(clock)
  return api
 end
 local sounds=require('casino.sound')
-local KEYS={[keys.one]=1,[keys.two]=2,[keys.three]=3,[keys.left]=1,[keys.up]=2,[keys.right]=3,[keys.space]=2,[keys.enter]=2}
+local buttons=require('casino.buttons')
+local ARROWS={[keys.left]=1,[keys.up]=2,[keys.right]=3}
 local HOTKEYS={[keys.h]='hit',[keys.s]='stand',[keys.d]='double',[keys.p]='split',[keys.b]='bet',[keys.c]='cash'}
 -- opts: target, wallet, clock(), random(lo,hi), button(event,p1)->'LEFT'|'CENTER'|'RIGHT',
 -- sound, newShoe() (tests stack the deck)
@@ -120,7 +121,7 @@ function M.run(opts)
   local ok,err=wallet:settle(round,amount)
   while not ok do
    say('HOUSE OFFLINE: PAYOUT PENDING')
-   local a=ask({{name='retry',label='RETRY'},{name='retry',label='RETRY'},{name='retry',label='RETRY'}})
+   local a=ask({{name='retry',label='RETRY'}})
    if a=='retry' then ok,err=wallet:retry() end
   end
  end
@@ -130,7 +131,7 @@ function M.run(opts)
   local ok,err,context=wallet:increase(round,stake,maximum)
   while not ok and context and context.pending do
    say('HOUSE OFFLINE: RAISE PENDING')
-   local a=ask({{name='retry',label='RETRY'},{name='retry',label='RETRY'},{name='retry',label='RETRY'}})
+   local a=ask({{name='retry',label='RETRY'}})
    if a=='retry' then
     ok,err,context=wallet:retry()
     if context and context.matches==false then context.pending=true end
@@ -142,15 +143,11 @@ function M.run(opts)
   local hand=hands[h]
   while rules.total(hand.cards)<21 and not hand.done do
    local options={{name='hit',label='HIT'},{name='stand',label='STAND'}}
-   local extra={}
-   if rules.canDouble(hand) and (balance() or 0)>=hand.stake then extra[#extra+1]={name='double',label='DOUBLE'} end
-   if rules.canSplit(hands,hand) and (balance() or 0)>=hand.stake then extra[#extra+1]={name='split',label='SPLIT'} end
-   if #extra==1 then options[3]=extra[1] elseif #extra==2 then options[3]={name='more',label='MORE...'} end
+   -- Like a video blackjack machine, DOUBLE and SPLIT appear only when they're allowed.
+   if rules.canDouble(hand) and (balance() or 0)>=hand.stake then options[#options+1]={name='double',label='DOUBLE'} end
+   if rules.canSplit(hands,hand) and (balance() or 0)>=hand.stake then options[#options+1]={name='split',label='SPLIT'} end
    say(#hands>1 and ('HAND %d: %s'):format(h,totalText(hand.cards)) or totalText(hand.cards))
    local a=ask(options)
-   if a=='more' then
-    a=ask({extra[1],extra[2],{name='back',label='BACK'}})
-   end
    if a=='hit' then dealPlayer(h)
    elseif a=='stand' then hand.done=true
    elseif a=='double' and rules.canDouble(hand) then
@@ -301,10 +298,14 @@ function M.run(opts)
    if a==keys.q or a==keys.backspace then
     if #hands==0 or (request and request.ask and request.card) then return end
    elseif HOTKEYS[a] then choose(nil,HOTKEYS[a])
-   elseif KEYS[a] then choose(KEYS[a]) end
+   elseif request and request.ask then
+    local i=buttons.key(a,request.ask) or ARROWS[a]
+    if i then choose(i) end
+   end
   elseif e=='monitor_touch' or e=='mouse_click' then
    local w,h=t.getSize()
-   if c==h then for i,s in ipairs(renderer.slots(w)) do if b>=s.x1 and b<=s.x2 then choose(i) end end end
+   local i=request and request.ask and buttons.hit(w,h,request.ask,b,c)
+   if i then choose(i) end
   elseif e=='disk' or e=='disk_eject' then nextCard=0
   elseif e=='term_resize' or e=='monitor_resize' then draw(clock())
   else
