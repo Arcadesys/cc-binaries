@@ -8,7 +8,7 @@ local director=require('derby.director')
 local bigtext=require('casino.bigtext')
 local M={}
 M.minW,M.minH=39,19
-M.shotNames={grid='STARTING GRID',heli='HELICOPTER',chase='CHASE CAM',battle='BATTLE CAM',corner='CORNER CAM',finish='FINISH LINE'}
+M.shotNames={grid='STARTING GRID',heli='HELICOPTER',chase='CHASE CAM',battle='BATTLE CAM',incar='IN CAR',headon='HEAD ON',trackside='TRACKSIDE',finish='FINISH LINE'}
 M.ordinal={'1ST','2ND','3RD','4TH'}
 local function line(t,y,text,fg,bg)
  local w,h=t.getSize(); if y>h or y<1 then return end
@@ -27,6 +27,9 @@ local function say(t,x,y,text,fg,bg,width,big)
  if bw and bw<=width then bigtext.draw(t,x,y,text,fg,bg); return 2 end
  put(t,x,y,text:sub(1,width),fg,bg); return 1
 end
+-- Nose up or down a little on the hill, picked from the road's slope.
+M.pitches={-.07,0,.07}
+local function pitchIndex(slope) return slope>.025 and 3 or slope<-.025 and 1 or 2 end
 -- Screen rows: title, the 3D view, then the leaderboard (big letters on a big wall).
 function M.layout(w,h)
  local big=h>=40 and w>=100
@@ -69,18 +72,46 @@ function M.rows(v)
  end
  return out
 end
+-- The TV caption in the top corner of the picture: LIVE, the camera, and the car it's
+-- on (number and name on the car's colour). Big letters on a big wall.
+function M.caption(t,L,w,shot,onCars)
+ local y=L.viewTop+1
+ local x=2
+ local function chip(text,fg,bg)
+  text=' '..clean(text)..' '
+  local bw=L.big and bigtext.width(text)
+  if bw and x+bw<=w then
+   for dy=0,1 do put(t,x,y+dy,string.rep(' ',bw),fg,bg) end
+   bigtext.draw(t,x,y,text,fg,bg); x=x+bw+1
+  elseif x+#text<=w then put(t,x,y,text,fg,bg); x=x+#text+1 end
+ end
+ chip('LIVE',colors.white,colors.red)
+ chip(M.shotNames[shot] or shot,colors.black,colors.white)
+ for _,i in ipairs(onCars or {}) do
+  chip(i..' '..sim.cars[i].name,M.carText[i],M.carColors[i])
+ end
+end
 function M.new(t)
  assert(t.isColor(),'The race needs an advanced colour computer or monitor')
- require('derby.palette').apply(t)
+ scene.applyPalette(t)
  local old=term.redirect(t)
  local w,h=t.getSize()
  local L=M.layout(w,h)
- local f=pine.newFrame(1,L.viewTop,w,L.viewH); f:setBackgroundColor(colors.lightBlue); f:setFoV(60)
- local track=f:newObject(scene.track(),0,0,0)
+ local f=pine.newFrame(1,L.viewTop,w,L.viewH); f:setBackgroundColor(colors.blue); f:setFoV(60)
+ -- The world in layers, drawn back to front (see scene.world).
+ local W=scene.world()
+ local sky=f:newObject(W.sky,0,0,0)
+ local layers={{sky},{f:newObject(W.far,0,0,0)},{},{}}
+ for _,p in ipairs(W.ground) do table.insert(layers[2],f:newObject(p.model,p.x,p.y,p.z)) end
+ for _,p in ipairs(W.road) do table.insert(layers[3],f:newObject(p.model,p.x,p.y,p.z)) end
+ local fixed={}
+ for _,p in ipairs(W.solid) do fixed[#fixed+1]=f:newObject(p.model,p.x,p.y,p.z) end
+ -- Each car: two wheel frames by three nose angles.
  local frames,cars={},{}
  for i=1,sim.count do
-  frames[i]={}; for k=1,4 do frames[i][k]=scene.car(i,(k-1)*math.pi/2) end
-  cars[i]=f:newObject(frames[i][1],0,0,0)
+  frames[i]={}
+  for k=1,2 do frames[i][k]={}; for n,pitch in ipairs(M.pitches) do frames[i][k][n]=scene.car(i,(k-1)*math.pi/2,pitch) end end
+  cars[i]=f:newObject(frames[i][1][2],0,0,0)
  end
  term.redirect(old)
  local direct=director.new()
@@ -118,24 +149,29 @@ function M.new(t)
    shown.lanes[i]=shown.lanes[i]+(target.lanes[i]-shown.lanes[i])*.3
   end
   local view={phase=v.phase,positions=shown.positions,lanes=shown.lanes,order=v.order}
-  local shot,camera=direct:update(view,now or 0)
+  local shot,camera,onCars=direct:update(view,now or 0)
   look(camera)
-  local objects={track}
+  sky:setPos(camera.eye[1],camera.eye[2],camera.eye[3])
+  local objects={}
+  for n,o in ipairs(fixed) do objects[n]=o end
   local running=v.phase=='RUNNING'
   for i,o in ipairs(cars) do
-   local x,z,a=scene.carPose(shown.positions[i],shown.lanes[i])
-   o:setModel(frames[i][running and math.floor((v.tick or 0)+i)%4+1 or 1])
-   o:setPos(x,0,z); o:setRot(0,a,0)
+   local x,z,a,y,slope=scene.carPose(shown.positions[i],shown.lanes[i])
+   o:setModel(frames[i][running and math.floor((v.tick or 0)+i)%2+1 or 1][pitchIndex(slope or 0)])
+   o:setPos(x,y or 0,z); o:setRot(0,a,0)
    objects[#objects+1]=o
   end
-  f:drawObjects(objects); f:drawBuffer()
+  -- Sky, then grass, then road, then everything that stands up: each layer is drawn
+  -- over the last (drawObjects starts a fresh depth buffer).
+  f:drawObjects(layers[1]); f:drawObjects(layers[2]); f:drawObjects(layers[3]); f:drawObjects(objects)
+  f:drawBuffer()
   -- Title bar: race and status on the left, the countdown on the right.
   local status=v.paused and 'PAUSED' or v.phase=='OPEN' and 'BETTING OPEN' or v.phase=='LOCKED' and 'BETS CLOSED' or v.phase=='RUNNING' and 'RACING'
    or v.phase=='RESULT' and 'RESULT' or v.phase=='CANCELLED' and 'CANCELLED: BETS REFUNDED' or (v.phase or 'CONNECTING')
   line(t,1,' PINE GRAND PRIX'..(exhibition and ' (PRACTICE)' or (v.id and ' | '..tostring(v.id):upper() or ''))..' | '..status,colors.yellow,colors.blue)
   if (v.seconds or 0)>0 then local s=v.seconds..'s '; put(t,w-#s-5,1,s,colors.white,colors.blue) end
   -- Shot name in the corner of the picture, like a TV caption.
-  put(t,2,L.viewTop+1,' LIVE ',colors.white,colors.red); put(t,8,L.viewTop+1,' '..(M.shotNames[shot] or shot)..' ',colors.black,colors.white)
+  M.caption(t,L,w,shot,onCars)
   -- Winner banner.
   if v.phase=='RESULT' and v.order and v.order[1] then
    local win=v.order[1]

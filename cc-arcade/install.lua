@@ -3664,22 +3664,30 @@ return M
 ]])
 
 writeFile('derby/director.lua', [=[
--- The race wall's camera director: picks shots like a TV race broadcast. Pure (no CC
--- calls), so tests can run it anywhere.
+-- The race wall's camera director: cuts between cameras like a TV race broadcast,
+-- snapping from car to car as they drive. Pure (no CC calls), so tests can run it
+-- anywhere.
 --
 -- Shots:
---  grid     low at the start line, looking along the cars (betting and countdown)
---  heli     high and wide, following the pack
---  chase    behind and above the leader
---  battle   side-on, tracking the two cars fighting over a place
---  corner   a fixed camera on the next bend, panning as the pack goes by
---  finish   low at the finish line for the last stretch and the result
--- A new pass cuts straight to the battle. Otherwise the director changes shot every
--- few seconds, and holds the finish camera once the leader is on the last stretch.
+--  grid       low on the track ahead of the grid, looking back at the cars (betting)
+--  chase      behind and above one car, swinging round the bends with it
+--  incar      from the driver's seat: the car's own nose and wheels, the road ahead
+--  headon     on the road ahead of a car, looking back as it bears down on the lens
+--  trackside  a fixed TV camera post beside the track, panning as the car goes by
+--  heli       high above one car, slowly circling
+--  battle     side-on, tracking the two cars fighting over a place
+--  finish     low at the finish line for the last stretch and the result
+-- Every few seconds the director cuts to the next camera AND the next car down the
+-- order (leader, 2nd, 3rd, 4th, leader...), so every car gets screen time. A pass cuts
+-- straight to the battle cam on the two cars involved. Once the leader is on the last
+-- stretch it holds the finish camera.
 local scene=require('derby.scene')
 local M={}
-M.hold=5 -- seconds per shot
-M.order={'heli','chase','corner','battle'}
+M.hold=4 -- seconds per shot
+M.settle=2 -- a pass can't cut away from a shot younger than this
+M.rest=10 -- seconds between battle cuts for passes
+M.order={'chase','trackside','incar','heli','trackside','headon','chase','battle'}
+M.single={chase=true,incar=true,headon=true,trackside=true,heli=true}
 
 -- Places, best first, from race progress.
 function M.ranks(positions)
@@ -3688,20 +3696,34 @@ function M.ranks(positions)
  table.sort(r,function(a,b) if positions[a]~=positions[b] then return positions[a]>positions[b] end return a<b end)
  return r
 end
+local function lane(v,i) return (v.lanes or {})[i] or (i-1) end
+-- A car's place on the map: x, z, heading, height, and its lap fraction.
 local function world(v,i)
- local x,z,a=scene.carPose(v.positions[i] or 0,(v.lanes or {})[i] or (i-1))
- return x,z,a
+ local p=math.min(v.positions[i] or 0,1.05)*scene.laps
+ local x,z,a,y=scene.pose(p,lane(v,i))
+ return x,z,a,y,p
 end
 local function mid(v,list)
- local sx,sz=0,0
- for _,i in ipairs(list) do local x,z=world(v,i); sx,sz=sx+x,sz+z end
- return sx/#list,sz/#list
+ local sx,sy,sz=0,0,0
+ for _,i in ipairs(list) do local x,z,_,y=world(v,i); sx,sy,sz=sx+x,sy+y,sz+z end
+ return sx/#list,sy/#list,sz/#list
+end
+-- Lap fraction for a distance along the road.
+local function ahead(p,d) return p+d/scene.length end
+-- The fixed camera post just ahead of lap fraction p.
+function M.post(p)
+ local u=p%1; local best,gap
+ for n,post in ipairs(scene.posts) do
+  local d=(post[1]-u-.015)%1
+  if not gap or d<gap then best,gap=n,d end
+ end
+ return best
 end
 
 function M.new()
- local d={shot='grid',since=0,focus=nil,ranks=nil,cut=0}
- -- v: snapshot {phase, positions, lanes, order}. now: seconds. Returns the shot name
- -- and the camera {eye={x,y,z}, target={x,y,z}, fov}.
+ local d={shot='grid',since=0,focus=nil,ranks=nil,cut=0,next=0,car=nil,step=0}
+ -- v: snapshot {phase, positions, lanes, order}. now: seconds. Returns the shot name,
+ -- the camera {eye={x,y,z}, target={x,y,z}, fov}, and the car(s) it is on.
  function d:update(v,now)
   local positions=v.positions or {0,0,0,0}
   local ranks=M.ranks(positions)
@@ -3711,69 +3733,98 @@ function M.new()
   elseif v.phase=='RESULT' or v.phase=='CANCELLED' then want='finish'
   elseif leader>.93 then want='finish'
   else
-   -- A pass since the last frame: cut to those two cars.
-   if self.ranks then
+   -- A pass since the last frame: cut to those two cars, unless the picture only just
+   -- cut or the last battle was very recent (no strobing when cars swap back and forth).
+   if self.ranks and self.shot~='battle' and (self.shot=='grid' or now-self.since>=M.settle) and now-(self.battleAt or -math.huge)>=M.rest then
     for place,i in ipairs(ranks) do
      local before; for k,j in ipairs(self.ranks) do if j==i then before=k end end
-     if before and place<before and place<#ranks then self.focus={i,ranks[place+1]}; want='battle'; self.cut=self.cut+1 end
+     if before and place<before and place<#ranks and not want then self.focus={i,ranks[place+1]}; want='battle'; self.cut=self.cut+1; self.battleAt=now end
     end
    end
    if not want then
     if self.shot=='grid' or self.shot=='finish' or now-self.since>=M.hold then
-     local k=1; for n,s in ipairs(M.order) do if s==self.shot then k=n%#M.order+1 end end
-     want=M.order[k]
+     self.step=self.step+1
+     want=M.order[(self.step-1)%#M.order+1]
+     -- Next car down the order each cut, so the picture snaps from car to car.
+     self.next=self.next%#ranks+1
+     self.car=ranks[self.next]
      if want=='battle' then
       -- The closest pair on track.
       local best,pair=math.huge
       for n=1,#ranks-1 do local gap=positions[ranks[n]]-positions[ranks[n+1]]; if gap<best then best,pair=gap,{ranks[n],ranks[n+1]} end end
       self.focus=pair
+     elseif want=='trackside' then
+      local _,_,_,_,p=world({positions=positions,lanes=v.lanes},self.car)
+      self.post=M.post(p)
      end
+     self.cut=self.cut+1
     else want=self.shot end
    end
   end
-  if want~=self.shot or (want=='battle' and self.cut~=self.lastCut) then self.shot=want; self.since=now; self.lastCut=self.cut end
+  if want~=self.shot or self.cut~=self.lastCut then self.shot=want; self.since=now; self.lastCut=self.cut end
   self.ranks=ranks
-  return self.shot,M.camera(self.shot,v,ranks,self.focus,now-self.since)
+  local cars
+  if self.shot=='battle' then cars=self.focus elseif M.single[self.shot] then cars={self.car or ranks[1]} end
+  return self.shot,M.camera(self.shot,v,ranks,self.shot=='battle' and self.focus or self.car,now-self.since,self.post),cars
  end
  return d
 end
 
--- Camera for a shot, t seconds into it.
-function M.camera(shot,v,ranks,focus,t)
+-- Camera for a shot, t seconds into it. focus is a car number (or a pair for battle).
+function M.camera(shot,v,ranks,focus,t,post)
  local eye,target,fov
+ local car=type(focus)=='number' and focus or ranks[1]
  if shot=='grid' then
-  -- In front of the grid, looking back at the cars' noses with the gantry behind.
-  local x,z=scene.pose(0,1.5)
-  eye={x+11,2.6,z+2+math.sin(t*.3)*2}; target={x-1,.7,z}; fov=58
+  -- On the track ahead of the grid, looking back at the cars' noses and the gantry.
+  local x,z,_,y=scene.pose(ahead(0,20),1.5+math.sin(t*.3)*1.2)
+  local tx,tz,_,ty=scene.pose(ahead(0,-1),1.5)
+  eye={x,y+2.2,z}; target={tx,ty+2.2,tz}; fov=56
  elseif shot=='finish' then
-  -- From outside the track just past the line, looking back across it at the cars
-  -- crossing, with both gantry legs out of the way.
-  local x,z=scene.pose(0,1.5)
-  eye={x+4,3,z+13}; target={x+2,.6,z}; fov=58
+  -- Outside the track just past the line, looking back across it.
+  local x,y,z=scene.beside(ahead(0,5),13,3.2)
+  local tx,tz,_,ty=scene.pose(ahead(0,-3),1.5)
+  eye={x,y,z}; target={tx,ty+.5,tz}; fov=58
   -- Once there's a winner, pan with it as it rolls on down the straight.
   local win=v.order and v.order[1]
-  if win then local wx,wz=world(v,win); target={wx,.6,wz} end
- elseif shot=='heli' then
-  local x,z=mid(v,ranks)
-  local a=t*.12
-  eye={x-math.cos(a)*24,22,z+18+math.sin(a)*6}; target={x,0,z}; fov=60
+  if win then local wx,wz,_,wy=world(v,win); target={wx,wy+.5,wz} end
  elseif shot=='chase' then
-  local x,z,a=world(v,ranks[1])
-  eye={x-math.cos(a)*7,3.2,z-math.sin(a)*7}; target={x+math.cos(a)*4,.6,z+math.sin(a)*4}; fov=70
- elseif shot=='battle' then
-  local pair=focus or {ranks[1],ranks[2]}
-  local x,z=mid(v,pair)
-  local _,_,a=world(v,pair[1])
-  -- Side-on from outside the track, slightly ahead, so the overtake reads left to right.
-  local ox,oz=-math.sin(a),math.cos(a)
-  local out=(x*ox+z*oz)>=0 and 1 or -1
-  eye={x+ox*out*9+math.cos(a)*3,2.6,z+oz*out*9+math.sin(a)*3}; target={x,.6,z}; fov=58
- else -- corner: the bend ahead of the pack
-  local p=(v.positions[ranks[1]] or 0)*scene.laps%1
-  local bendCentre=(p<.25 or p>.85) and 20 or -20
-  local side=bendCentre>0 and 1 or -1
-  eye={bendCentre+side*(scene.radius(5)+4),5,(p<.25 or p>.85) and 6 or -6}
-  local x,z=mid(v,ranks); target={x,.5,z}; fov=55
+  local _,_,_,_,p=world(v,car)
+  local x,z,_,y=scene.pose(ahead(p,-7),lane(v,car))
+  local tx,tz,_,ty=scene.pose(ahead(p,6),lane(v,car))
+  eye={x,y+2.6,z}; target={tx,ty+.4,tz}; fov=66
+ elseif shot=='incar' then
+  -- Just behind the driver's helmet, looking down the road: the car's own nose and
+  -- front wheels fill the bottom of the picture.
+  local x,z,a,y,p=world(v,car)
+  local fx,fz=math.cos(a),-math.sin(a)
+  local tx,tz,_,ty=scene.pose(ahead(p,16),lane(v,car))
+  eye={x-fx*.7,y+1.2,z-fz*.7}; target={tx,ty-.2,tz}; fov=72
+ elseif shot=='headon' then
+  local _,_,_,_,p=world(v,car)
+  local x,z,_,y=scene.pose(ahead(p,9-math.min(t,4)*.8),lane(v,car)+.4)
+  local tx,tz,_,ty=world(v,car)
+  eye={x,y+1.1,z}; target={tx,ty+.5,tz}; fov=56
+ elseif shot=='trackside' then
+  local spot=scene.posts[post or 1]
+  local x,y,z=scene.beside(spot[1],spot[2],spot[3])
+  local tx,tz,_,ty=world(v,car)
+  -- Zoom in like a TV camera operator: tighter the further away the car is.
+  local dist=math.sqrt((tx-x)^2+(tz-z)^2)
+  eye={x,y,z}; target={tx,ty+.5,tz}; fov=math.max(16,math.min(55,700/math.max(dist,1)))
+ elseif shot=='heli' then
+  local x,z,_,y=world(v,car)
+  local a=t*.25
+  eye={x+math.cos(a)*16,y+15,z+math.sin(a)*16}; target={x,y,z}; fov=60
+ else -- battle
+  local pair=type(focus)=='table' and focus or {ranks[1],ranks[2]}
+  local x,y,z=mid(v,pair)
+  local ax,az,a=world(v,pair[1]); local bx,bz=world(v,pair[2])
+  local back=7+math.sqrt((ax-bx)^2+(az-bz)^2)*.9
+  -- Side-on from the infield (the outside has walls and billboards in the way),
+  -- slightly ahead, so the overtake reads across the screen.
+  local fx,fz=math.cos(a),-math.sin(a)
+  local ox,oz=fz,-fx
+  eye={x+ox*back+fx*3,y+2.4,z+oz*back+fz*3}; target={x,y+.5,z}; fov=58
  end
  return {eye=eye,target=target,fov=fov}
 end
@@ -4179,7 +4230,7 @@ local director=require('derby.director')
 local bigtext=require('casino.bigtext')
 local M={}
 M.minW,M.minH=39,19
-M.shotNames={grid='STARTING GRID',heli='HELICOPTER',chase='CHASE CAM',battle='BATTLE CAM',corner='CORNER CAM',finish='FINISH LINE'}
+M.shotNames={grid='STARTING GRID',heli='HELICOPTER',chase='CHASE CAM',battle='BATTLE CAM',incar='IN CAR',headon='HEAD ON',trackside='TRACKSIDE',finish='FINISH LINE'}
 M.ordinal={'1ST','2ND','3RD','4TH'}
 local function line(t,y,text,fg,bg)
  local w,h=t.getSize(); if y>h or y<1 then return end
@@ -4198,6 +4249,9 @@ local function say(t,x,y,text,fg,bg,width,big)
  if bw and bw<=width then bigtext.draw(t,x,y,text,fg,bg); return 2 end
  put(t,x,y,text:sub(1,width),fg,bg); return 1
 end
+-- Nose up or down a little on the hill, picked from the road's slope.
+M.pitches={-.07,0,.07}
+local function pitchIndex(slope) return slope>.025 and 3 or slope<-.025 and 1 or 2 end
 -- Screen rows: title, the 3D view, then the leaderboard (big letters on a big wall).
 function M.layout(w,h)
  local big=h>=40 and w>=100
@@ -4240,18 +4294,46 @@ function M.rows(v)
  end
  return out
 end
+-- The TV caption in the top corner of the picture: LIVE, the camera, and the car it's
+-- on (number and name on the car's colour). Big letters on a big wall.
+function M.caption(t,L,w,shot,onCars)
+ local y=L.viewTop+1
+ local x=2
+ local function chip(text,fg,bg)
+  text=' '..clean(text)..' '
+  local bw=L.big and bigtext.width(text)
+  if bw and x+bw<=w then
+   for dy=0,1 do put(t,x,y+dy,string.rep(' ',bw),fg,bg) end
+   bigtext.draw(t,x,y,text,fg,bg); x=x+bw+1
+  elseif x+#text<=w then put(t,x,y,text,fg,bg); x=x+#text+1 end
+ end
+ chip('LIVE',colors.white,colors.red)
+ chip(M.shotNames[shot] or shot,colors.black,colors.white)
+ for _,i in ipairs(onCars or {}) do
+  chip(i..' '..sim.cars[i].name,M.carText[i],M.carColors[i])
+ end
+end
 function M.new(t)
  assert(t.isColor(),'The race needs an advanced colour computer or monitor')
- require('derby.palette').apply(t)
+ scene.applyPalette(t)
  local old=term.redirect(t)
  local w,h=t.getSize()
  local L=M.layout(w,h)
- local f=pine.newFrame(1,L.viewTop,w,L.viewH); f:setBackgroundColor(colors.lightBlue); f:setFoV(60)
- local track=f:newObject(scene.track(),0,0,0)
+ local f=pine.newFrame(1,L.viewTop,w,L.viewH); f:setBackgroundColor(colors.blue); f:setFoV(60)
+ -- The world in layers, drawn back to front (see scene.world).
+ local W=scene.world()
+ local sky=f:newObject(W.sky,0,0,0)
+ local layers={{sky},{f:newObject(W.far,0,0,0)},{},{}}
+ for _,p in ipairs(W.ground) do table.insert(layers[2],f:newObject(p.model,p.x,p.y,p.z)) end
+ for _,p in ipairs(W.road) do table.insert(layers[3],f:newObject(p.model,p.x,p.y,p.z)) end
+ local fixed={}
+ for _,p in ipairs(W.solid) do fixed[#fixed+1]=f:newObject(p.model,p.x,p.y,p.z) end
+ -- Each car: two wheel frames by three nose angles.
  local frames,cars={},{}
  for i=1,sim.count do
-  frames[i]={}; for k=1,4 do frames[i][k]=scene.car(i,(k-1)*math.pi/2) end
-  cars[i]=f:newObject(frames[i][1],0,0,0)
+  frames[i]={}
+  for k=1,2 do frames[i][k]={}; for n,pitch in ipairs(M.pitches) do frames[i][k][n]=scene.car(i,(k-1)*math.pi/2,pitch) end end
+  cars[i]=f:newObject(frames[i][1][2],0,0,0)
  end
  term.redirect(old)
  local direct=director.new()
@@ -4289,24 +4371,29 @@ function M.new(t)
    shown.lanes[i]=shown.lanes[i]+(target.lanes[i]-shown.lanes[i])*.3
   end
   local view={phase=v.phase,positions=shown.positions,lanes=shown.lanes,order=v.order}
-  local shot,camera=direct:update(view,now or 0)
+  local shot,camera,onCars=direct:update(view,now or 0)
   look(camera)
-  local objects={track}
+  sky:setPos(camera.eye[1],camera.eye[2],camera.eye[3])
+  local objects={}
+  for n,o in ipairs(fixed) do objects[n]=o end
   local running=v.phase=='RUNNING'
   for i,o in ipairs(cars) do
-   local x,z,a=scene.carPose(shown.positions[i],shown.lanes[i])
-   o:setModel(frames[i][running and math.floor((v.tick or 0)+i)%4+1 or 1])
-   o:setPos(x,0,z); o:setRot(0,a,0)
+   local x,z,a,y,slope=scene.carPose(shown.positions[i],shown.lanes[i])
+   o:setModel(frames[i][running and math.floor((v.tick or 0)+i)%2+1 or 1][pitchIndex(slope or 0)])
+   o:setPos(x,y or 0,z); o:setRot(0,a,0)
    objects[#objects+1]=o
   end
-  f:drawObjects(objects); f:drawBuffer()
+  -- Sky, then grass, then road, then everything that stands up: each layer is drawn
+  -- over the last (drawObjects starts a fresh depth buffer).
+  f:drawObjects(layers[1]); f:drawObjects(layers[2]); f:drawObjects(layers[3]); f:drawObjects(objects)
+  f:drawBuffer()
   -- Title bar: race and status on the left, the countdown on the right.
   local status=v.paused and 'PAUSED' or v.phase=='OPEN' and 'BETTING OPEN' or v.phase=='LOCKED' and 'BETS CLOSED' or v.phase=='RUNNING' and 'RACING'
    or v.phase=='RESULT' and 'RESULT' or v.phase=='CANCELLED' and 'CANCELLED: BETS REFUNDED' or (v.phase or 'CONNECTING')
   line(t,1,' PINE GRAND PRIX'..(exhibition and ' (PRACTICE)' or (v.id and ' | '..tostring(v.id):upper() or ''))..' | '..status,colors.yellow,colors.blue)
   if (v.seconds or 0)>0 then local s=v.seconds..'s '; put(t,w-#s-5,1,s,colors.white,colors.blue) end
   -- Shot name in the corner of the picture, like a TV caption.
-  put(t,2,L.viewTop+1,' LIVE ',colors.white,colors.red); put(t,8,L.viewTop+1,' '..(M.shotNames[shot] or shot)..' ',colors.black,colors.white)
+  M.caption(t,L,w,shot,onCars)
   -- Winner banner.
   if v.phase=='RESULT' and v.order and v.order[1] then
    local win=v.order[1]
@@ -4337,117 +4424,412 @@ end
 return M
 ]=])
 
-writeFile('derby/scene.lua', [[
--- Pine3D meshes for the four-car race: a stadium oval with four lanes, kerbs, a
--- start/finish line, grandstand and a big infield screen, plus the cars.
--- y is up. The near straight runs along +x at z = +radius; cars drive anticlockwise
--- seen from above.
+writeFile('derby/scene.lua', [=[
+-- Pine3D world for the four-car race: a twisty road circuit with a hill, chicanes and a
+-- hairpin, drawn in the flat-shaded style of early-90s PC racing games. Every polygon
+-- is one solid colour; tops are bright and sides a darker shade of the same colour.
+--
+-- y is up. The circuit is a closed spline. Track position is a fraction of one lap
+-- (0 = the start/finish line) and a lane (0 = inside line .. 3 = outside, fractions
+-- allowed). The race itself is simulated in derby/sim.lua and knows nothing about the
+-- shape; this file only turns its numbers into places on the map.
+local mesh=require('casino.mesh')
+local font=require('casino.font')
+local bigtext=require('casino.bigtext')
 local M={}
-local pi=math.pi
-M.inner=14   -- radius of the inside edge of the road
+local pi,sin,cos,atan2,sqrt,floor=math.pi,math.sin,math.cos,math.atan,math.sqrt,math.floor
 M.laneWidth=1.7
 M.lanes=4
-M.laps=3     -- the race is three laps; it starts and finishes on the near straight
-M.length=80+2*pi*(M.inner+M.laneWidth*2)
--- Lane centre radius for a lane number 0 (inside) .. 3 (outside); fractions allowed.
-function M.radius(lane) return M.inner+M.laneWidth*(lane+.5) end
--- Track position for a fraction of one lap and a lane: x, z, heading (radians).
+M.laps=3     -- the race is three laps; it starts and finishes on the front straight
+M.half=M.laneWidth*2 -- half the road width
+
+-- The circuit: control points (x, z, height), driven in this order. An original layout:
+-- a long front straight, a fast sweeper, a chicane, a climb over the back hill, a
+-- hairpin and a twisty run back to the line.
+local S=1.3
+local points={
+ {-20,0,0},{20,0,0},{42,0,0},{58,-8,0},{64,-26,0},{54,-42,0},{34,-44,0},{22,-36,.4},
+ {10,-46,1},{-4,-38,1.8},{-20,-48,3},{-40,-60,4},{-62,-58,3.4},{-76,-42,2},{-70,-26,.8},
+ {-54,-28,.2},{-44,-16,0},{-50,-4,0},{-40,0,0},
+}
+for _,p in ipairs(points) do p[1],p[2]=p[1]*S,p[2]*S end
+
+-- Sample the spline finely, then resample at equal distances so a lap fraction maps
+-- straight to a place on the road.
+local N=480
+local px,py,pz={},{},{}
+do
+ local fine={}
+ local n=#points
+ local function cr(a,b,c,d,t)
+  local t2,t3=t*t,t*t*t
+  return .5*(2*b+(-a+c)*t+(2*a-5*b+4*c-d)*t2+(-a+3*b-3*c+d)*t3)
+ end
+ for k=1,n do
+  local a,b,c,d=points[(k-2)%n+1],points[k],points[k%n+1],points[(k+1)%n+1]
+  for j=0,23 do
+   local t=j/24
+   fine[#fine+1]={cr(a[1],b[1],c[1],d[1],t),cr(a[2],b[2],c[2],d[2],t),cr(a[3],b[3],c[3],d[3],t)}
+  end
+ end
+ local cum={0}
+ for i=2,#fine+1 do
+  local p,q=fine[i-1],fine[(i-1)%#fine+1]
+  cum[i]=cum[i-1]+sqrt((q[1]-p[1])^2+(q[2]-p[2])^2)
+ end
+ M.length=cum[#cum]
+ local j=1
+ for i=0,N-1 do
+  local s=i/N*M.length
+  while cum[j+1]<s do j=j+1 end
+  local p,q=fine[j],fine[j%#fine+1]
+  local f=(s-cum[j])/(cum[j+1]-cum[j])
+  px[i],pz[i],py[i]=p[1]+(q[1]-p[1])*f,p[2]+(q[2]-p[2])*f,math.max(0,p[3]+(q[3]-p[3])*f)
+ end
+end
+local function sample(i) i=i%N; return px[i],py[i],pz[i] end
+-- Direction of travel at sample i, as a unit vector (x, z).
+local function tangent(i)
+ local x1,_,z1=sample(i-1); local x2,_,z2=sample(i+1)
+ local dx,dz=x2-x1,z2-z1; local l=sqrt(dx*dx+dz*dz)
+ return dx/l,dz/l
+end
+
+-- Track position for a fraction of one lap and a lane: x, z, heading, height, slope.
+-- Heading a means the car faces (cos a, -sin a), which is how Pine3D turns a model
+-- that points along +x. Lane 0 is on the inside of the circuit.
 function M.pose(progress,lane)
- local u=progress%1
- local r=M.radius(lane or 1.5)
- local bend=pi*r
- local d=u*(80+2*bend)
- if d<40 then return -20+d,r,0
- elseif d<40+bend then local a=(d-40)/r; return 20+math.sin(a)*r,math.cos(a)*r,a
- elseif d<80+bend then return 20-(d-40-bend),-r,pi
- else local a=(d-80-bend)/r; return -20-math.sin(a)*r,-math.cos(a)*r,pi+a end
+ local u=(progress%1)*N
+ local i=floor(u); local f=u-i
+ local x1,y1,z1=sample(i); local x2,y2,z2=sample(i+1)
+ local tx1,tz1=tangent(i); local tx2,tz2=tangent(i+1)
+ local tx,tz=tx1+(tx2-tx1)*f,tz1+(tz2-tz1)*f
+ local l=sqrt(tx*tx+tz*tz); tx,tz=tx/l,tz/l
+ -- The inside of this clockwise circuit is to the right of travel: (tz, -tx).
+ local off=(1.5-(lane or 1.5))*M.laneWidth
+ local x,z=x1+(x2-x1)*f+tz*off,z1+(z2-z1)*f-tx*off
+ local slope=(y2-y1)/(M.length/N)
+ return x,z,atan2(-tz,tx),y1+(y2-y1)*f,slope
 end
 -- Where a car is for its share of the race (0..1) and lane.
 -- A little past 1 lets finished cars roll on down the straight.
 function M.carPose(raceProgress,lane)
  return M.pose(math.min(raceProgress,1.05)*M.laps,lane)
 end
+-- A point to the side of the track: offset > 0 is outside the circuit.
+function M.beside(progress,offset,height)
+ local x,z,a,y=M.pose(progress,1.5)
+ local tx,tz=cos(a),-sin(a)
+ return x-tz*offset,y+(height or 0),z+tx*offset
+end
+-- How hard the road turns at a lap fraction (radians per unit of road).
+function M.curve(progress)
+ local i=floor((progress%1)*N)
+ local ax,az=tangent(i-2); local bx,bz=tangent(i+2)
+ return atan2(ax*bz-az*bx,ax*bx+az*bz)/(4*M.length/N)
+end
 
-local function tri(m,a,b,c,color)
- m[#m+1]={x1=a[1],y1=a[2],z1=a[3],x2=b[1],y2=b[2],z2=b[3],x3=c[1],y3=c[2],z3=c[3],c=color,forceRender=true}
+-- The palette: deep sky blue to pale horizon, two greens, asphalt, concrete, and a
+-- bright and a dark shade of each car colour for flat shading. Colours keep their
+-- usual meaning where it matters (red, yellow, white, black) so the leaderboard and
+-- title bar read the same as before.
+M.palette={
+ white=0xf4f4f4,orange=0x9a1c1c,magenta=0x1d4c9c,lightBlue=0x4a98ff,yellow=0xffd21f,lime=0x6ee64a,
+ pink=0xa8840c,gray=0x55555f,lightGray=0xaeb0b8,cyan=0xa8d8ff,purple=0x6a78a8,blue=0x2a4cb8,
+ brown=0x2c6a26,green=0x3f9a32,red=0xe42828,black=0x101014,
+}
+function M.applyPalette(t)
+ for name,hex in pairs(M.palette) do t.setPaletteColor(colors[name],hex) end
 end
-local function quad(m,a,b,c,d,color) tri(m,a,b,c,color); tri(m,a,c,d,color) end
-M.quad=quad
-function M.box(m,x,y,z,sx,sy,sz,c,top)
- local a={x,y,z}; local b={x+sx,y,z}; local d={x,y,z+sz}; local e={x,y+sy,z}; local f={x+sx,y+sy,z}; local g={x+sx,y+sy,z+sz}; local h={x,y+sy,z+sz}; local j={x+sx,y,z+sz}
- quad(m,a,b,f,e,c); quad(m,d,h,g,j,c); quad(m,a,e,h,d,c); quad(m,b,j,g,f,c); quad(m,e,f,g,h,top or c)
+-- The darker shade of each colour, for faces that point sideways.
+local function shade(c)
+ local d={[colors.red]=colors.orange,[colors.lightBlue]=colors.magenta,[colors.lime]=colors.green,
+  [colors.yellow]=colors.pink,[colors.white]=colors.lightGray,[colors.lightGray]=colors.gray,
+  [colors.gray]=colors.black,[colors.green]=colors.brown,[colors.blue]=colors.magenta,[colors.cyan]=colors.purple}
+ return d[c] or c
 end
--- A strip along the track between two lane offsets (lane units), at height y.
-local function band(m,steps,from,to,y,color,every)
+M.shade=shade
+
+-- A box with flat shading: bright top, darker sides, culled faces.
+local function box(m,x,y,z,sx,sy,sz,c,top)
+ local x2,y2,z2=x+sx,y+sy,z+sz
+ local q,s=mesh.quad,shade(c)
+ q(m,{x,y,z},{x,y2,z},{x,y2,z2},{x,y,z2},s,{-1,0,0})
+ q(m,{x2,y,z},{x2,y2,z},{x2,y2,z2},{x2,y,z2},s,{1,0,0})
+ q(m,{x,y2,z},{x2,y2,z},{x2,y2,z2},{x,y2,z2},top or c,{0,1,0})
+ q(m,{x,y,z},{x2,y,z},{x2,y2,z},{x,y2,z},c,{0,0,-1})
+ q(m,{x,y,z2},{x2,y,z2},{x2,y2,z2},{x,y2,z2},c,{0,0,1})
+end
+M.box=box
+-- Recentre a list of triangles on its middle so Pine3D can skip it when off screen.
+local function piece(m)
+ if #m==0 then return nil end
+ local lo,hi={math.huge,math.huge,math.huge},{-math.huge,-math.huge,-math.huge}
+ for _,t in ipairs(m) do
+  for _,k in ipairs({{'x1','y1','z1'},{'x2','y2','z2'},{'x3','y3','z3'}}) do
+   for n=1,3 do local v=t[k[n]]; if v<lo[n] then lo[n]=v end; if v>hi[n] then hi[n]=v end end
+  end
+ end
+ local c={(lo[1]+hi[1])/2,(lo[2]+hi[2])/2,(lo[3]+hi[3])/2}
+ for _,t in ipairs(m) do
+  t.x1,t.y1,t.z1=t.x1-c[1],t.y1-c[2],t.z1-c[3]
+  t.x2,t.y2,t.z2=t.x2-c[1],t.y2-c[2],t.z2-c[3]
+  t.x3,t.y3,t.z3=t.x3-c[1],t.y3-c[2],t.z3-c[3]
+ end
+ return {model=m,x=c[1],y=c[2],z=c[3]}
+end
+local function add(list,m) local p=piece(m); if p then list[#list+1]=p end end
+
+-- Block letters (the big-screen font) on a plane: point(u,v) maps the text plane to 3D.
+local function letters(m,text,u0,v0,cell,color,point,facing)
+ local u=u0
+ for ch in text:gmatch('.') do
+  local g=bigtext.glyphs[ch] or bigtext.glyphs[' ']
+  for row,line in ipairs(g) do
+   local v=v0-(row-1)*cell; local c=1
+   while c<=#line do
+    if line:sub(c,c)=='#' then
+     local e=c; while e<#line and line:sub(e+1,e+1)=='#' do e=e+1 end
+     local a,b=u+(c-1)*cell,u+e*cell
+     mesh.quad(m,point(a,v),point(b,v),point(b,v-cell),point(a,v-cell),color,facing)
+     c=e+1
+    else c=c+1 end
+   end
+  end
+  u=u+(#g[1]+1)*cell
+ end
+end
+local function textWidth(text,cell) return (#text*4-1)*cell end
+
+-- Trackside billboards: lap fraction, words, board and letter colours. Original
+-- made-up sponsors in the spirit of the era.
+M.signs={
+ {.07,'PINE GP',colors.yellow,colors.red},{.19,'TURBO',colors.blue,colors.white},
+ {.37,'IRON OIL',colors.red,colors.white},{.55,'GO GO',colors.white,colors.blue},
+ {.73,'FAST',colors.yellow,colors.black},{.88,'PINE GP',colors.blue,colors.yellow},
+}
+-- Fixed TV camera posts beside the track (lap fraction, side, height): the director
+-- cuts to the post just ahead of the car it is following.
+M.posts={}
+for k=0,13 do M.posts[#M.posts+1]={(k+.5)/14,k%2==0 and 10 or -9,k%2==0 and 6.5 or 2.5+k%3} end
+
+-- The world, in layers that render.lua draws in order, each over the last:
+--  sky    the horizon ring and distant hills (follows the camera)
+--  ground grass and the banks under the hill
+--  road   the road, kerbs and start line (flat, so it never hides anything upright)
+--  solid  walls, signs, stands, trees, the gantry: everything that stands up
+-- Pine3D sorts by whole triangles, so drawing flat layers first keeps the road from
+-- poking through cars and walls.
+function M.world()
+ local W={sky={},ground={},road={},solid={}}
+ -- Sky: pale at the horizon, darker above (the frame's background is the deep blue),
+ -- with a ring of blue-grey hills.
+ do
+  local m={}; local R,n=480,24
+  for k=0,n-1 do
+   local a1,a2=k/n*2*pi,(k+1)/n*2*pi
+   local x1,z1,x2,z2=cos(a1)*R,sin(a1)*R,cos(a2)*R,sin(a2)*R
+   mesh.quad(m,{x1,-90,z1},{x2,-90,z2},{x2,40,z2},{x1,40,z1},colors.cyan)
+   mesh.quad(m,{x1,40,z1},{x2,40,z2},{x2,110,z2},{x1,110,z1},colors.lightBlue)
+   local r=R*.94; local h1,h2=14+12*sin(k*2.3),14+12*sin((k+1)*2.3)
+   local mx,mz=cos((a1+a2)/2)*r,sin((a1+a2)/2)*r
+   mesh.tri(m,{cos(a1)*r,-40,sin(a1)*r},{cos(a2)*r,-40,sin(a2)*r},{mx,math.max(h1,h2)+10*cos(k*1.7),mz},colors.purple)
+   mesh.tri(m,{cos(a1)*r,-40,sin(a1)*r},{cos(a1)*r,h1,sin(a1)*r},{mx,math.max(h1,h2)+10*cos(k*1.7),mz},colors.purple)
+  end
+  W.sky=m
+ end
+ -- Grass in big tiles (so each tile is sorted on its own), light and dark like a mown
+ -- lawn, out to the hills.
+ do
+  local size=40
+  for gx=-5,4 do for gz=-5,3 do
+   local m={}
+   local x,z=gx*size,gz*size
+   mesh.quad(m,{x,0,z},{x+size,0,z},{x+size,0,z+size},{x,0,z+size},(gx+gz)%2==0 and colors.green or colors.brown,{0,1,0})
+   add(W.ground,m)
+  end end
+  local m={}; local F=900
+  mesh.quad(m,{-F,-.05,-F},{F,-.05,-F},{F,-.05,-200},{-F,-.05,-200},colors.green,{0,1,0})
+  mesh.quad(m,{-F,-.05,160},{F,-.05,160},{F,-.05,F},{-F,-.05,F},colors.green,{0,1,0})
+  mesh.quad(m,{-F,-.05,-200},{-200,-.05,-200},{-200,-.05,160},{-F,-.05,160},colors.green,{0,1,0})
+  mesh.quad(m,{160,-.05,-200},{F,-.05,-200},{F,-.05,160},{160,-.05,160},colors.green,{0,1,0})
+  W.far=m
+ end
+ -- Road, kerbs on the bends, and banks where the road climbs.
+ local steps=144
+ local kerb=.7
+ local function edge(u,off,h)
+  local x,z,a,y=M.pose(u,1.5)
+  local tx,tz=cos(a),-sin(a)
+  -- off > 0 is outside (left of travel).
+  return {x-tz*off,y+(h or 0),z+tx*off}
+ end
+ local roadChunk,bankChunk,solidChunk={}, {}, {}
+ local per=12
  for n=0,steps-1 do
-  if not every or every(n) then
-   local a,b=n/steps,(n+1)/steps
-   local x1,z1=M.pose(a,from); local x2,z2=M.pose(a,to)
-   local x3,z3=M.pose(b,to); local x4,z4=M.pose(b,from)
-   quad(m,{x1,y,z1},{x2,y,z2},{x3,y,z3},{x4,y,z4},type(color)=='function' and color(n) or color)
+  local a,b=n/steps,(n+1)/steps
+  local turn=math.abs(M.curve((a+b)/2))>.025
+  local half=M.half
+  mesh.quad(roadChunk,edge(a,-half),edge(b,-half),edge(b,half),edge(a,half),colors.gray,{0,1,0})
+  local kc=n%2==0 and colors.red or colors.white
+  -- Kerbs on the bends, a white edge line on the straights.
+  mesh.quad(roadChunk,edge(a,half),edge(b,half),edge(b,half+kerb),edge(a,half+kerb),turn and kc or colors.white,{0,1,0})
+  mesh.quad(roadChunk,edge(a,-half-kerb),edge(b,-half-kerb),edge(b,-half),edge(a,-half),turn and kc or colors.white,{0,1,0})
+  -- A low concrete wall on the outside, both faces drawn.
+  local wo=half+kerb+.4
+  mesh.quad(solidChunk,edge(a,wo),edge(b,wo),edge(b,wo,1),edge(a,wo,1),n%8<4 and colors.lightGray or colors.white)
+  -- Banks down to the grass where the road is up on the hill.
+  local _,_,_,ya=M.pose(a,1.5); local _,_,_,yb=M.pose(b,1.5)
+  if ya>.05 or yb>.05 then
+   local function foot(u,off,y) local p=edge(u,off); local s=off>0 and 1 or -1; local q=edge(u,off+s*y*1.6); q[2]=0; return p,q end
+   local p1,q1=foot(a,half+kerb,ya); local p2,q2=foot(b,half+kerb,yb)
+   mesh.quad(bankChunk,p1,p2,q2,q1,colors.brown)
+   p1,q1=foot(a,-half-kerb,ya); p2,q2=foot(b,-half-kerb,yb)
+   mesh.quad(bankChunk,p1,p2,q2,q1,colors.brown)
   end
+  if (n+1)%per==0 then add(W.road,roadChunk); add(W.ground,bankChunk); add(W.solid,solidChunk); roadChunk,bankChunk,solidChunk={},{},{} end
  end
+ add(W.road,roadChunk); add(W.ground,bankChunk); add(W.solid,solidChunk)
+ -- Start/finish: a chequered stripe across the road and a gantry over it.
+ do
+  local m={}
+  local cells=8
+  for k=0,cells-1 do
+   for row=0,1 do
+    local off1,off2=-M.half+2*M.half*k/cells,-M.half+2*M.half*(k+1)/cells
+    local u1,u2=(row*.5)/M.length,(row*.5+.5)/M.length
+    mesh.quad(m,edge(u1,off1,.03),edge(u2,off1,.03),edge(u2,off2,.03),edge(u1,off2,.03),(k+row)%2==0 and colors.white or colors.black,{0,1,0})
+   end
+  end
+  add(W.solid,m)
+  local g={}
+  local x,_,z=edge(0,0)[1],0,edge(0,0)[3]
+  local zl,zr=edge(0,M.half+1.6)[3],edge(0,-M.half-1.6)[3]
+  box(g,x-.3,0,zl,.6,6,.6,colors.lightGray); box(g,x-.3,0,zr-.6,.6,6,.6,colors.lightGray)
+  box(g,x-.4,5,zr-.6,.8,1.6,zl-zr+1.2,colors.black)
+  -- "PINE GP" on the side that faces the cars coming to the line.
+  letters(g,'PINE GP',-textWidth('PINE GP',.24)/2,1.3,.24,colors.yellow,function(u,v) return {x-.45,5.2+v,z+u} end,{-1,0,0})
+  letters(g,'FINISH',-textWidth('FINISH',.24)/2,1.3,.24,colors.yellow,function(u,v) return {x+.45,5.2+v,z-u} end,{1,0,0})
+  add(W.solid,g)
+ end
+ -- Grandstand outside the front straight, and a TV tower.
+ do
+  local g={}
+  local z0=edge(0,M.half+kerb+3)[3]
+  for row=0,4 do box(g,-34,0,z0+row*2.2,58,1+row*1.3,2.2,row%2==0 and colors.lightGray or colors.white) end
+  -- The crowd: blocks of colour along each step.
+  local crowd={colors.red,colors.yellow,colors.lightBlue,colors.white,colors.lime,colors.orange}
+  for row=0,4 do for k=0,13 do
+   mesh.quad(g,{-33+k*4,1+row*1.3+.01,z0+row*2.2+.4},{-30.4+k*4,1+row*1.3+.01,z0+row*2.2+.4},{-30.4+k*4,1+row*1.3+.01,z0+row*2.2+1.8},{-33+k*4,1+row*1.3+.01,z0+row*2.2+1.8},crowd[(k*3+row)%#crowd+1],{0,1,0})
+  end end
+  -- A red banner along the back of the top step.
+  box(g,-34,6.2,z0+10.6,58,1.4,.4,colors.red)
+  add(W.solid,g)
+  local t={}
+  local tx,_,tz=table.unpack(edge(.2,14))
+  box(t,tx-1,0,tz-1,2,12,2,colors.lightGray); box(t,tx-2.2,12,tz-2.2,4.4,2,4.4,colors.blue,colors.white)
+  add(W.solid,t)
+ end
+ -- Billboards on posts behind the outside wall, letters facing the road.
+ for _,s in ipairs(M.signs) do
+  local g={}
+  local u,text,board,ink=s[1],s[2],s[3],s[4]
+  local cell=.3
+  local w=textWidth(text,cell)+1.2
+  local x,y,z=M.beside(u,M.half+3,0)
+  local _,_,a=M.pose(u,1.5)
+  local tx,tz=cos(a),-sin(a)       -- along the road
+  local nx,nz=tz,-tx                -- toward the road
+  local function at(along,up,out) return {x+tx*along+nx*out,y+up,z+tz*along+nz*out} end
+  for _,e in ipairs({-w/2,w/2-.3}) do mesh.quad(g,at(e,0,0),at(e+.3,0,0),at(e+.3,2,0),at(e,2,0),colors.gray) end
+  mesh.quad(g,at(-w/2,2,0),at(w/2,2,0),at(w/2,4,0),at(-w/2,4,0),board)
+  letters(g,text,-textWidth(text,cell)/2,3.75,cell,ink,function(uu,vv) return at(-uu,vv,.05) end,{nx,0,nz})
+  add(W.solid,g)
+ end
+ -- Trees: chunky four-sided cones, kept clear of the road.
+ do
+  local seed=7
+  local function rnd() seed=(seed*1103515245+12345)%2147483648; return seed/2147483648 end
+  local groups={{},{},{},{}}
+  local placed=0
+  while placed<44 do
+   local x,z=-120+rnd()*200,-110+rnd()*125
+   local near=math.huge
+   for i=0,N-1,4 do local d=(px[i]-x)^2+(pz[i]-z)^2; if d<near then near=d end end
+   if near>14*14 and not (z>4 and z<26 and x>-40 and x<30) then
+    local g=groups[(x<-20 and 1 or 2)+(z<-40 and 2 or 0)]
+    local h,r=4+rnd()*3,1.4+rnd()*.8
+    local top={x,h,z}
+    local base={{x-r,1,z-r},{x+r,1,z-r},{x+r,1,z+r},{x-r,1,z+r}}
+    for k=1,4 do
+     local p,q=base[k],base[k%4+1]
+     mesh.tri(g,p,q,top,k%2==0 and colors.green or colors.brown,{(p[1]+q[1])/2-x,.5,(p[3]+q[3])/2-z})
+    end
+    box(g,x-.25,0,z-.25,.5,1,.5,colors.pink)
+    placed=placed+1
+   end
+  end
+  for _,g in ipairs(groups) do add(W.solid,g) end
+ end
+ return W
 end
+-- Older callers: the road layer as one model.
 function M.track()
- local m={}; local steps=64
- -- Grass, then the road and its edges.
- quad(m,{-70,-.1,-55},{70,-.1,-55},{70,-.1,55},{-70,-.1,55},colors.green)
- band(m,steps,-.5,3.5,0,colors.gray)
- -- Kerbs on the bends: red and white blocks, so the corners read at a glance.
- local function onBend(n) local u=(n+.5)/steps; local bend=pi*M.radius(1.5); local d=u*(80+2*bend); return (d>40 and d<40+bend) or d>80+bend end
- band(m,steps,-.75,-.5,.02,function(n) return n%2==0 and colors.red or colors.white end,onBend)
- band(m,steps,3.5,3.75,.02,function(n) return n%2==0 and colors.red or colors.white end,onBend)
- -- Dashed lane lines.
- for _,l in ipairs({.5,1.5,2.5}) do band(m,steps*2,l-.04,l+.04,.03,colors.lightGray,function(n) return n%2==0 end) end
- -- Outer wall, low, with white top.
- band(m,steps,3.9,4.1,.9,colors.white)
- -- Start/finish line: a chequered strip across the near straight at x = -20.
- local z0,z1=M.radius(-.5),M.radius(3.5)
- local cells=8
- for k=0,cells-1 do
-  for row=0,1 do
-   local za=z0+(z1-z0)*k/cells; local zb=z0+(z1-z0)*(k+1)/cells
-   quad(m,{-20+row*.5,.04,za},{-19.5+row*.5,.04,za},{-19.5+row*.5,.04,zb},{-20+row*.5,.04,zb},(k+row)%2==0 and colors.white or colors.black)
-  end
- end
- -- Gantry over the line.
- for _,z in ipairs({z0-.8,z1+.8}) do M.box(m,-20,0,z,.5,5,.5,colors.lightGray) end
- M.box(m,-20.2,4.6,z0-.8,.9,1,z1-z0+2.1,colors.black,colors.yellow)
- -- Grandstand outside the far straight; the big screen in the infield.
- for n=0,3 do M.box(m,-18,0,-M.radius(4)-2-n*2,36,1.2+n*1.2,2,n%2==0 and colors.lightGray or colors.gray) end
- M.box(m,-19,6.2,-M.radius(4)-10.5,38,.25,4,colors.red)
- M.box(m,-8,0,-2,.6,5,.6,colors.gray); M.box(m,8,0,-2,.6,5,.6,colors.gray)
- M.box(m,-9,4,-2.3,18,6,.4,colors.black,colors.gray)
- for i=1,4 do M.box(m,-8+(i-1)*4.1,5,-1.85,3.6,4,.1,({colors.red,colors.lightBlue,colors.lime,colors.yellow})[i]) end
+ local W=M.world(); local m={}
+ for _,p in ipairs(W.road) do for _,t in ipairs(p.model) do
+  m[#m+1]={x1=t.x1+p.x,y1=t.y1+p.y,z1=t.z1+p.z,x2=t.x2+p.x,y2=t.y2+p.y,z2=t.z2+p.z,x3=t.x3+p.x,y3=t.y3+p.y,z3=t.z3+p.z,c=t.c,forceRender=t.forceRender}
+ end end
  return m
 end
--- Car colours (body, trim). Numbers on the roof and doors say which car is which,
--- so colour is never the only cue.
+
+-- Car colours (body, trim). Numbers on the engine cover and nose say which car is
+-- which, so colour is never the only cue.
+M.carScale=.82
 M.bodies={{colors.red,colors.white},{colors.lightBlue,colors.white},{colors.lime,colors.black},{colors.yellow,colors.black}}
-local font=require('casino.font')
--- A car facing +x, wheels on y=0. spin turns the wheels' tread marks.
-function M.car(i,spin)
+-- A chunky open-wheel racer facing +x, wheels on y=0. Flat shaded: bright tops, dark
+-- sides. pitch tips the nose up (+) or down (-) for hills; spin turns the wheel marks.
+function M.car(i,spin,pitch)
  local m={}; local body,trim=M.bodies[i][1],M.bodies[i][2]
- -- Floor pan, body, nose and cabin.
- M.box(m,-1.5,.25,-.75,3,.45,1.5,body)
- M.box(m,1.5,.25,-.6,.5,.3,1.2,body)
- M.box(m,-.7,.7,-.55,1.3,.45,1.1,colors.black,body)
- -- Rear wing.
- M.box(m,-1.55,.95,-.8,.3,.08,1.6,trim)
- M.box(m,-1.45,.7,-.1,.12,.25,.2,trim)
- -- Stripe and the race number on the roof, big and in the trim colour.
- M.box(m,-1.5,.705,-.12,3.5,.01,.24,trim)
- font.flat(m,1.17,tostring(i),-.25,.45,.22,trim)
- -- Wheels, with a lighter mark that moves as they turn.
- for _,w in ipairs({{-1,-.8},{-1,.62},{1,-.8},{1,.62}}) do
-  M.box(m,w[1]-.3,0,w[2],.6,.55,.18,colors.black)
+ local dark=shade(body)
+ local q=mesh.quad
+ -- Tub and sidepods.
+ box(m,-1.2,.18,-.36,2.3,.42,.72,body)
+ box(m,-1.0,.18,-.78,1.45,.34,.42,body); box(m,-1.0,.18,.36,1.45,.34,.42,body)
+ -- Nose: a wedge from the tub down to the front wing.
+ local function v(x,y,z) return {x,y,z} end
+ q(m,v(1.1,.6,-.3),v(2.1,.32,-.16),v(2.1,.32,.16),v(1.1,.6,.3),body,{.3,1,0})
+ q(m,v(1.1,.18,-.36),v(2.1,.18,-.16),v(2.1,.32,-.16),v(1.1,.6,-.36),dark,{0,0,-1})
+ q(m,v(1.1,.18,.36),v(2.1,.18,.16),v(2.1,.32,.16),v(1.1,.6,.36),dark,{0,0,1})
+ q(m,v(2.1,.18,-.16),v(2.1,.18,.16),v(2.1,.32,.16),v(2.1,.32,-.16),dark,{1,0,0})
+ -- Wings.
+ box(m,1.75,.08,-.95,.45,.1,1.9,trim)
+ box(m,-2.05,.95,-.85,.5,.1,1.7,trim)
+ box(m,-1.95,.45,-.85,.35,.5,.08,dark); box(m,-1.95,.45,.77,.35,.5,.08,dark)
+ -- Engine cover with the race number, cockpit and helmet.
+ box(m,-1.55,.6,-.26,1.0,.28,.52,body)
+ font.flat(m,.9,tostring(i),-.2,-.6,.16,trim)
+ box(m,-.5,.6,-.24,.7,.05,.48,colors.black)
+ box(m,-.42,.62,-.16,.32,.32,.32,trim,colors.yellow)
+ font.flat(m,.61,tostring(i),-.08,1.0,.08,trim)
+ -- Big exposed wheels.
+ for _,w in ipairs({{1.1,-.95,.32},{1.1,.63,.32},{-1.25,-1.05,.42},{-1.25,.63,.42}}) do
+  box(m,w[1]-.34,0,w[2],.68,.68,w[3],colors.black,colors.gray)
   local a=spin or 0
-  M.box(m,w[1]-.1+math.cos(a)*.18,.22+math.sin(a)*.18,w[2]+(w[2]<0 and -.01 or .01),.12,.12,.2,colors.gray)
+  local side=w[2]<0 and w[2]-.01 or w[2]+w[3]+.01
+  q(m,{w[1]-.08+cos(a)*.2,.26+sin(a)*.2,side},{w[1]+.08+cos(a)*.2,.26+sin(a)*.2,side},{w[1]+.08+cos(a)*.2,.42+sin(a)*.2,side},{w[1]-.08+cos(a)*.2,.42+sin(a)*.2,side},colors.lightGray)
+ end
+ -- Scale to fit the lanes, then tip the nose for hills.
+ local c,s=cos(pitch or 0),sin(pitch or 0)
+ for _,t in ipairs(m) do
+  for _,k in ipairs({{'x1','y1','z1'},{'x2','y2','z2'},{'x3','y3','z3'}}) do
+   local x,y=t[k[1]]*M.carScale,t[k[2]]*M.carScale
+   t[k[1]],t[k[2]],t[k[3]]=x*c-y*s,x*s+y*c,t[k[3]]*M.carScale
+  end
  end
  return m
 end
 return M
-]])
+]=])
 
 writeFile('derby/server.lua', [[
 local config=require('derby.config')
