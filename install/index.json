@@ -710,9 +710,9 @@
    },
    {
     "dest": "/arcade/pinearcade/app.lua",
-    "size": 15925,
+    "size": 15922,
     "src": "cc-arcade/pinearcade/app.lua",
-    "sum": 3800606031
+    "sum": 574268619
    },
    {
     "dest": "/arcade/pinearcade/clips.lua",
@@ -3135,5 +3135,5 @@
    "title": "ONE WALLPAPER"
   }
  },
- "version": "a37845e6c7c9"
+ "version": "6afd82a6363d"
 }

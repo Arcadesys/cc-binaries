@@ -72,8 +72,8 @@ check(screenHas('PAGE 1 OF'),'the grid opens on page 1')
 local bigBand=grid.bandRows(W,H)>=3 -- big letters, which this can't read back
 check(bigBand or screenHas('TOUCH A GAME'),'the band asks for a touch')
 check(screenHas('PINE BALL'),'the first game has a tile')
-run(9)
-check(screenHas('PAGE 2 OF'),'the page turns by itself after 10 seconds')
+run(3)
+check(screenHas('PAGE 2 OF'),'the page turns by itself after 5 seconds')
 shot('2-page-2')
 check(heard==0,'silent until someone touches it (heard '..heard..')')
 check(s.sounds==0,'no speaker used until someone touches it')
@@ -105,7 +105,7 @@ check(screenHas('PAGE '),'an untouched attract mode goes back to the grid')
 check(#launched==1,'and plays nothing')
 -- The STARTUP tile, on the last page, opens the carousel; quiet brings the grid back.
 local pages=math.ceil(11/L.perPage)
-for _=1,pages-1 do touch(W-1,math.floor(H/2)); run(.3) end
+for _=1,pages do if screenHas('PAGE '..pages..' OF') then break end touch(W-1,math.floor(H/2)); run(.3) end
 check(screenHas('PAGE '..pages..' OF'),'the right arrow reaches the last page')
 shot('6-last-page')
 local last=(11-1)%L.perPage+1

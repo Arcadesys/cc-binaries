@@ -1,6 +1,6 @@
 -- Pine Arcade: the menu of the games get.lua installed beside it.
 -- It opens on a grid of game tiles, 4 or 6 to a page, each looping a short clip of the game
--- being played (attract/clips). The page turns by itself every 10 seconds; the tall < and >
+-- being played (attract/clips). The page turns by itself every 5 seconds; the tall < and >
 -- buttons turn it by hand. Touching a tile opens that game's attract mode (its title card
 -- and a demo of it playing itself); touching again starts the game. Everything is silent
 -- until someone touches the screen (Austen). The STARTUP tile opens the carousel, where a
@@ -53,7 +53,7 @@ end
 -- ok, sound (casino.sound's play(at,instrument,volume,pitch) and tick(now), timed by
 -- clock()), attract(item, ctx) -> 'play'|'done'|'stop' (a game's attract mode; default
 -- attract.reel), idle (seconds without input before a game, the carousel or a page of the
--- grid gives up: pinearcade.idle, 60), page (seconds a page shows: pinearcade.page, 10)
+-- grid gives up: pinearcade.idle, 60), page (seconds a page shows: pinearcade.page, 5)
 local function setup(opts)
  local c={opts=opts}
  c.dir=opts.dir
@@ -69,7 +69,7 @@ local function setup(opts)
  if not c.monitorName and peripheral.getName then local ok,name=pcall(peripheral.getName,c.t); if ok then c.monitorName=name end end
  c.idle=opts.idle or setting('pinearcade.idle',60)
  c.gameIdle=opts.gameIdle or setting('attract.idle',90)
- c.page=opts.page or setting('pinearcade.page',10)
+ c.page=opts.page or setting('pinearcade.page',5)
  c.launch=opts.launch or function(item,gameArgs)
   local path='/'..fs.combine(c.dir,item.entry)
   if not fs.exists(path) then return false,'NOT INSTALLED, RUN GET UPDATE' end
