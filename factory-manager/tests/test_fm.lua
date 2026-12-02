@@ -7,6 +7,7 @@ end
 local data = loadApp("data")
 local V = loadApp("view")
 local V3 = loadApp("view3d")
+local Genie = loadApp("genie")
 V.init(data)
 
 -- A fake `peripheral` API: devices = { name = { types = {...}, methods = { m = fn } } }
@@ -24,6 +25,7 @@ local function fakePeripheral(devices)
         return out
     end
     function P.call(n, m, ...) return devices[n].methods[m](...) end
+    function P.isPresent(n) return devices[n] ~= nil end
     return P
 end
 
@@ -144,6 +146,31 @@ return {
         }), {})
         T.eq(s.storage.name, "right", "working bridge chosen")
         T.eq(s.storage.total, 7, "its items")
+    end },
+    { "genie: a chest right beside the computer, AP 0.8 argument order", function(T)
+        local calls = {}
+        local devs = {
+            right = { types = { "rs_bridge" }, methods = {
+                exportItem = function(target, filter)
+                    if type(target) ~= "string" then error("bad argument #1 (string expected, got table)") end
+                    calls[#calls + 1] = { target = target, name = filter.name, count = filter.count }
+                    if target ~= "left" and target ~= "@up" then return nil, "INVENTORY_NOT_FOUND" end
+                    return filter.count
+                end } },
+            left = { types = { "minecraft:chest", "inventory" }, methods = { size = function() return 27 end } },
+            ["minecraft:barrel_0"] = { types = { "minecraft:barrel", "inventory" }, methods = {} },
+            monitor_0 = { types = { "monitor" }, methods = {} },
+        }
+        local P = fakePeripheral(devs)
+        T.eq(Genie.target(P, "right", {}), "left", "side chest beats a network barrel")
+        T.eq(Genie.give(P, "right", "minecraft:iron_ingot", 16, "left"), 16, "16 moved")
+        T.eq(calls[1].target, "left", "chest asked for by name")
+        T.eq(Genie.give(P, "right", "minecraft:iron_ingot", 8, "up"), 8, "bridge side works")
+        T.eq(calls[#calls].target, "@up", "bridge side as @up")
+        local n, why = Genie.give(P, "right", "minecraft:iron_ingot", 8, "back")
+        T.eq(n, nil, "no chest there"); T.eq(why, "No chest at back.", "says where")
+        devs.left = nil
+        T.eq(Genie.target(P, "right", {}), "minecraft:barrel_0", "else a network barrel")
     end },
     { "older bridges report amount from listItems", function(T)
         local P = fakePeripheral({ rsBridge_0 = { types = { "rsBridge" }, methods = {

@@ -2608,9 +2608,9 @@
    },
    {
     "dest": "/factory-manager/genie.lua",
-    "size": 8623,
+    "size": 9806,
     "src": "factory-manager/genie.lua",
-    "sum": 1201813288
+    "sum": 2818088635
    },
    {
     "dest": "/factory-manager/search.lua",
@@ -3286,5 +3286,5 @@
    "title": "ONE WALLPAPER"
   }
  },
- "version": "249865048b80"
+ "version": "51e6ffcaee89"
 }

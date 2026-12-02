@@ -49,8 +49,11 @@ local function factory()
                 end
                 return out
             end,
-            -- The genie: hand items out into a chest (AP 0.8 takes a side or a name).
-            exportItem = function(filter, target)
+            -- The genie: hand items out into a chest. AP 0.8 (ATM10) is
+            -- exportItem(target, filter): a peripheral name or "@side".
+            exportItem = function(target, filter)
+                if type(target) ~= "string" then error("bad argument #1 (string expected, got " .. type(target) .. ")") end
+                if type(filter) ~= "table" then error("bad argument #2 (table expected)") end
                 _G.__exports = _G.__exports or {}
                 _G.__exports[#_G.__exports + 1] = { name = filter.name, count = filter.count, target = target }
                 if _G.__chestFull then return 0, "Not enough space in target" end

@@ -2,10 +2,14 @@
 -- Bridge hands it out into a chest.
 --
 -- Where items go: `genieOutput` in /.factory-manager, either a side of the RS
--- Bridge ("up", "north", ...) or the name of a chest on the wired network
--- ("minecraft:chest_3"). With no setting, the genie uses the first chest,
--- barrel or other plain inventory on the network, else the block above the
--- bridge ("up").
+-- Bridge ("up", "north", ...) or the name of a chest the computer can see
+-- ("left", "minecraft:chest_3"). With no setting, the genie uses the first
+-- chest, barrel or other plain inventory touching the computer (checked
+-- first) or on its wired network, else the block above the bridge ("up").
+--
+-- Advanced Peripherals 0.8 (ATM10): exportItem(target, filter). target is the
+-- name of any peripheral the computer sees (a side like "left" works), or "@"
+-- plus a side of the bridge ("@up"). 0.7 was exportItem(filter, side).
 --
 -- Built for low vision: big black-on-white and black-on-yellow buttons, and
 -- every answer spelled out in words.
@@ -14,6 +18,9 @@ local G = {}
 G.AMOUNTS = { 1, 8, 16, 64 }
 G.SIDES = { up = true, down = true, north = true, south = true, east = true, west = true,
     top = true, bottom = true, left = true, right = true, front = true, back = true }
+-- The computer's own sides: a chest there is a peripheral the bridge reaches by name.
+G.COMPUTER_SIDES = { top = true, bottom = true, left = true, right = true, front = true, back = true }
+local COMPASS = { up = true, down = true, north = true, south = true, east = true, west = true }
 
 -- Inventories worth handing items to: chests, barrels, crates, shulker boxes.
 local OUTPUT_HINTS = { "chest", "barrel", "crate", "shulker", "drawer", "hopper" }
@@ -27,19 +34,20 @@ local function isOutput(P, name, bridge)
     return false
 end
 
--- Where to send items: the setting, a chest on the network, or "up".
+-- Where to send items: the setting, a chest by the computer or on the network, or "up".
 function G.target(P, bridge, cfg)
     if cfg and type(cfg.genieOutput) == "string" and cfg.genieOutput ~= "" then return cfg.genieOutput end
-    local names = {}
+    local sides, network = {}, {}
     local ok, list = pcall(P.getNames)
     if ok and type(list) == "table" then
         for _, n in ipairs(list) do
-            -- A side name is next to the computer, not the network, so the bridge can't reach it.
-            if not G.SIDES[n] and isOutput(P, n, bridge) then names[#names + 1] = n end
+            if isOutput(P, n, bridge) then
+                if G.COMPUTER_SIDES[n] then sides[#sides + 1] = n else network[#network + 1] = n end
+            end
         end
     end
-    table.sort(names)
-    return names[1] or "up"
+    table.sort(sides); table.sort(network)
+    return sides[1] or network[1] or "up"
 end
 
 -- Ask the bridge for count of item (by registry name) into target.
@@ -47,34 +55,49 @@ end
 function G.give(P, bridge, item, count, target)
     if not bridge then return nil, "No RS Bridge found." end
     local filter = { name = item, count = count }
-    local tries = {}
     local okMethods, methods = pcall(P.getMethods, bridge)
     local has = {}
     if okMethods and type(methods) == "table" then for _, m in ipairs(methods) do has[m] = true end end
-    -- Advanced Peripherals 0.8 takes a side or a peripheral name in exportItem;
-    -- 0.7 had a separate exportItemToPeripheral for names.
-    if not G.SIDES[target] and has.exportItemToPeripheral then tries[#tries + 1] = "exportItemToPeripheral" end
-    if has.exportItem or not okMethods then tries[#tries + 1] = "exportItem" end
-    if G.SIDES[target] and has.exportItemToPeripheral then tries[#tries + 1] = "exportItemToPeripheral" end
+    -- A peripheral the computer sees goes by its name; a compass side that
+    -- isn't one means a side of the bridge ("@up" in 0.8).
+    local present = false
+    if P.isPresent then
+        local okP, r = pcall(P.isPresent, target)
+        present = okP and r == true
+    end
+    local name08 = target
+    if not present and COMPASS[target] then name08 = "@" .. target end
+    -- 0.8 argument order first, then 0.7's.
+    local tries = {}
+    if has.exportItem or not okMethods then
+        tries[#tries + 1] = { "exportItem", name08, filter }
+        tries[#tries + 1] = { "exportItem", filter, target }
+    end
+    if has.exportItemToPeripheral then tries[#tries + 1] = { "exportItemToPeripheral", filter, target } end
     if #tries == 0 then return nil, "This RS Bridge can't hand out items." end
     local why
-    for _, method in ipairs(tries) do
-        local ok, moved, err = pcall(P.call, bridge, method, filter, target)
+    for _, try in ipairs(tries) do
+        local ok, moved, err = pcall(P.call, bridge, try[1], try[2], try[3])
         if ok and type(moved) == "number" then
             if moved > 0 then return moved end
-            why = err
+            -- The bridge understood and moved nothing: asking the old way won't help.
+            return nil, (err and tostring(err):lower():find("space")) and "The chest is full."
+                or "None handed out. Is the chest full?"
         elseif ok and type(moved) == "table" then
             -- Some versions answer with a table of the moved stack.
             local n = tonumber(moved.count or moved.amount) or 0
             if n > 0 then return n end
+        elseif ok then
+            why = err or why
         else
-            why = ok and err or moved
+            why = why or moved
         end
     end
     if why then
         why = tostring(why)
         if why:lower():find("space") or why:lower():find("full") then return nil, "The chest is full." end
-        if why:lower():find("target") or why:lower():find("direction") or why:lower():find("peripheral") then
+        if why:find("INVENTORY_NOT_FOUND") or why:lower():find("target") or why:lower():find("direction")
+            or why:lower():find("peripheral") then
             return nil, "No chest at " .. tostring(target) .. "."
         end
     end

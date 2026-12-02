@@ -56,7 +56,7 @@ After quitting, type `fm` to start it again.
 
 ## Where the genie puts items
 
-Put a chest on the same wired network as the RS Bridge and it is found on its own (the first chest or barrel by name). To pick one, add `genieOutput = "minecraft:chest_3"` to `/.factory-manager`. A side of the RS Bridge works too: `genieOutput = "up"` for a chest sitting on top of it.
+Put a chest right against the computer (any side) and the genie uses it, no setup. A chest on the same wired network as the RS Bridge is found too (the first chest or barrel by name). To pick one, add `genieOutput = "minecraft:chest_3"` (or `"left"`) to `/.factory-manager`. A side of the RS Bridge works too: `genieOutput = "up"` for a chest sitting on top of it.
 
 ## Settings
 
