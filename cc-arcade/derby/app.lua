@@ -59,7 +59,7 @@ local function run(args)
   error('Use: house test on [credits] | house test off',0)
  end
  local c=config.read()
- if not c then print('House is not configured. Free race demo: race'); print('Configure: house setup station <wired-modem> <host-id>'); return end
+ if not c then print('House is not configured. Free race demo: race'); print('Configure: house setup station <wired-modem>, then house pair'); return end
  if command=='host' then assert(c.role=='host','Configure this computer as the host'); return require('derby.server').run(c) end
  if command=='pair' then return require('derby.pair').run(c) end
  local client=require('derby.client').new(c)

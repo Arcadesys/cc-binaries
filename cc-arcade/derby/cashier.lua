@@ -3,14 +3,21 @@ local currency=require('derby.currency')
 local cards=require('derby.card')
 local M={}
 local slots=require('derby.cage').slots
-function M.run(client,t)
+function M.run(client,t,till)
+ -- The cashier moves the items itself; the house bank only keeps the numbers.
+ local c=client.config
+ if c and not c.storage and not till then
+  print('This cashier needs its own storage now (the house bank has no chests).')
+  require('derby.config').askCashier(c); require('derby.config').write(c)
+ end
+ till=till or require('derby.till').new(client,c)
  local amounts={5,10,20,64}; local index=1; local status=''; local review
  local card,balance,anim
  local cage
  local policy,entries,selected=nil,{},1
  local apiVersion
  local reviewItem,reviewUnits,reviewBalance
- local secure
+ local secure,count
  local function refresh()
   local info=client:read({op='currency'})
   apiVersion=info.ok and info.apiVersion or nil
@@ -46,7 +53,7 @@ function M.run(client,t)
    v.options={'CONFIRM','','CANCEL'}
   else
    v.prompt=(entry and (currency.label(entry.itemId)..'  [Up/Down]  ') or '')..'Amount: '..amounts[index]..'  [Left/Right]'
-   v.hint='[N] New card  [H] History  [R] Retry  [Q] Exit'
+   v.hint='[N] New card  [H] History  [R] Retry  [F] Count  [Q] Exit'
    v.options={'DEPOSIT',tostring(amounts[index]),'WITHDRAW'}
   end
   cage:draw(v)
@@ -93,6 +100,15 @@ function M.run(client,t)
    if not e or not e[direction=='deposit' and 'depositEnabled' or 'redeemEnabled'] then status='This item is disabled for '..direction; return end
    local ok,units=pcall(currency.quote,e,amounts[index],policy)
    if not ok then status='Choose fewer items; configured transfer limit exceeded'; return end
+   -- Check the items are really there before asking the bank.
+   local name=currency.label(e.itemId)
+   local okCount,have=pcall(direction=='deposit' and till.intakeCount or till.storageCount,till,e)
+   if not okCount then status=tostring(have); return end
+   if have<amounts[index] then
+    status=direction=='deposit' and ('Put '..amounts[index]..' '..name..' in the intake chest first ('..have..' there)')
+     or ('House storage has only '..have..' '..name..'. Ask the operator.')
+    return
+   end
    reviewItem=e.itemId; reviewUnits=units; reviewBalance=balance+(direction=='deposit' and reviewUnits or -reviewUnits)
    review={op='exchange',apiVersion=2,account=card.account,direction=direction,entryId=id,
     requestedItems=amounts[index],policyId=policy.policyId,policyRevision=policy.revision}
@@ -124,24 +140,38 @@ function M.run(client,t)
   local _,h=t.getSize(); ui.line(t,h,' Any key or tap: back',colors.black,colors.yellow)
   repeat local e=os.pullEvent() until e=='key' or e=='monitor_touch' or e=='mouse_click'
  end
+ -- F: count the iron in house storage and tell the bank (it backs the credits).
+ function count()
+  local ok,r,stock=pcall(till.count,till,policy)
+  if not ok then status=tostring(r); return end
+  if r.ok then
+   local parts={}; for id,n in pairs(stock) do parts[#parts+1]=n..' '..id end
+   status='Counted '..table.concat(parts,', ')..'. Bank backing: '..tostring(r.bank)
+  else status=r.error end
+ end
  local function confirm()
   if not ui.usable(t) then return end
   if not review then return end
   local current=ui.card()
   if not current or current.account~=review.account then status='Card changed. Transfer not sent.'; review=nil; return end
-  local r=client:mutate(review)
+  local r=till:cash(review)
   status=r.ok and ('Transferred '..tostring(r.confirmedItems or r.moved or 0)..' items; balance '..tostring(r.balance)) or r.error
   if r.ok and (r.confirmedItems or r.moved or 1)>0 then anim={op=(review.op=='exchange' and review.direction=='redeem') and 'withdraw' or (review.op=='exchange' and 'deposit' or review.op),t0=os.epoch('utc')/1000,dur=.9} end
   review=nil; refresh()
  end
- refresh(); draw(); local timer=os.startTimer(.1); local ticks=0
+ refresh()
+ -- A transfer left over from before a restart is finished first.
+ if till:waiting() then local r=till:retry(); status=r.ok and 'Finished the last transfer' or r.error; refresh()
+ elseif policy then count() end
+ draw(); local timer=os.startTimer(.1); local ticks=0
  while true do
   local e,a,b,c=os.pullEvent()
   if e=='timer' and a==timer then ticks=ticks+1; if ticks%10==0 then refresh() end; timer=os.startTimer(.1)
   elseif e=='key' then
    if a==keys.q then return elseif a==keys.backspace then review=nil
    elseif a==keys.enter then confirm()
-   elseif a==keys.r then local r=client:retry(); status=r.ok and 'Request acknowledged; check balance' or r.error; refresh()
+   elseif a==keys.r then local r=till:retry(); status=r.ok and 'Request acknowledged; check balance' or r.error; refresh()
+   elseif a==keys.f and not review then count()
    elseif not review then
     if policy and #entries>0 and a==keys.up then selected=(selected-2)%#entries+1 elseif policy and #entries>0 and a==keys.down then selected=selected%#entries+1 elseif a==keys.left then index=(index-2)%#amounts+1 elseif a==keys.right then index=index%#amounts+1
     elseif a==keys.n then create() elseif a==keys.h then history() elseif a==keys.d then choose('deposit') elseif a==keys.w then choose('withdraw') end

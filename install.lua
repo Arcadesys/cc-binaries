@@ -397,20 +397,15 @@ local function houseSetup(role, saved)
     local modem = wiredModem()
     if not modem then
         say("No wired modem found.", colors.yellow)
-        say("Attach one, then type:  cd /arcade  house setup " .. role .. " <modem> <host-id>")
+        say("Attach one, then type:  cd /arcade  house setup " .. role .. " <modem>")
         return false
     end
-    local host
-    if role ~= "host" then
-        host = saved and saved.host
-        for _ = 1, 3 do
-            if host then break end
-            host = tonumber(ask("HOUSE BANK COMPUTER ID? (type id on the bank computer to see it)"))
-        end
-        if not host then
-            say("No house bank ID given. Later, type:  cd /arcade  house setup " .. role .. " " .. modem .. " <host-id>", colors.yellow)
-            return false
-        end
+    -- The house bank advertises itself on the wired network, so nobody types its ID.
+    -- Setup finds it now if it is running, or the computer finds it at first use.
+    local host = role ~= "host" and saved and saved.host or nil
+    if role == "cashier" then
+        say("The cashier moves the iron itself. Next it asks for its storage", colors.yellow)
+        say("(RS Bridge, ME Bridge or chest), the intake chest and the payout chest.", colors.yellow)
     end
     local old = shell.dir(); shell.setDir(ARCADE)
     local ok, err = run("house", "setup", role, modem, host and tostring(host) or nil)

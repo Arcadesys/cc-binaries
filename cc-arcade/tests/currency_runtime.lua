@@ -35,27 +35,32 @@ local bank=inv('bank',{[1]={name='minecraft:diamond',count=100}})
 local intake=inv('intake',{[1]={name='minecraft:diamond',count=50},[2]={name='minecraft:gold_ingot',count=40},[3]={name='minecraft:ender_eye',count=5}})
 local output=inv('output')
 -- Fixture account house-1 predates card keys (see tests/card_security.lua for keyed cards).
-local cfg={bank='bank',intake='intake',payout='output',legacyCards=true}
+local cfg={legacyCards=true}
 local initial=ledger.new(); initial.paused=true; initial.bank=100
 initial.accounts['house-1']={name='Guest',balance=20}; initial.nextAccount=1
 initial.rounds.old={status='open',account='house-1',stake=5,maximum=15,owner='3',game='slots'}
 initial.transactions.old={fingerprint='unchanged',result={ok=true,moved=20,balance=20}}
 local db=store.open('/bank',initial); db:save(initial); db:save(initial)
 local legacy0=platform.files['/bank.0']; local legacy1=platform.files['/bank.1']
-local function host(storage) return service.new(storage or db,cfg,function(name) return inventories[name] end) end
+local function host(storage) return service.new(storage or db,cfg) end
 local api=host()
+-- The bank keeps numbers only. The cashier's till moves the items: 'bank' here is the
+-- cashier's storage chest. Its client talks straight to whichever bank is running.
+local seq=0
+local client={localState=function() return {} end,retry=function() return {ok=false,error='nothing'} end,
+ mutate=function(_,q) if not q.id then seq=seq+1; q.id='2:'..seq end; return api:request(q,'cashier',2) end,
+ read=function(_,q) return api:request(q,'cashier',2) end}
+local till=require('derby.till').new(client,{storage='bank',intake='intake',payout='output'},function(name) return inventories[name] end,'/till')
 check(api:operator('currency').ok,'migrate default policy')
 local state=api:state(); eq(state.version,2); eq(state.bank,100); eq(state.accounts['house-1'].balance,20)
 eq(state.rounds.old.maximum,15); eq(state.transactions.old.result.moved,20)
 eq(platform.files['/bank.backup-v1.0'],legacy0,'exact first backup'); eq(platform.files['/bank.backup-v1.1'],legacy1,'exact second backup')
 local policy=state.currency; check(not policy.entries.gold.depositEnabled,'gold disabled until configured')
-local seq=0
 local function req(direction,id,count,extra)
- seq=seq+1
- local q={op='exchange',apiVersion=2,id='2:'..seq,account='house-1',direction=direction,entryId=id,
+ local q={op='exchange',apiVersion=2,account='house-1',direction=direction,entryId=id,
   requestedItems=count,policyId=policy.policyId,policyRevision=policy.revision}
  for k,v in pairs(extra or {}) do q[k]=v end
- return api:request(q,'cashier',2),q
+ return till:cash(q),q
 end
 check(not api:request({op='deposit',id='2:old',account='house-1',amount=1},'cashier',2).ok,'old cashier rejected')
 check(not req('deposit','gold',1).ok,'unconfigured rate rejects')
@@ -91,48 +96,47 @@ eq(conserved.bank,107+3+14,'independent weighted bank sum')
 eq(ledger.liability(conserved),44+15,'independent account and open-round liability')
 local before=api:state(); eq(before.bank,currency.value(policy,before.stock),'weighted backing exact')
 check(ledger.available(before)>=0,'balances and open liabilities backed')
--- Pending intent before movement and reboot never replays a physical transfer.
+-- The bank answers with what to move and moves nothing itself.
+seq=seq+1
+local ask={op='exchange',apiVersion=2,id='2:'..seq,account='house-1',direction='deposit',entryId='gold',requestedItems=1,policyId=policy.policyId,policyRevision=policy.revision}
+local calls=intake.moves
+local t=api:request(ask,'cashier',2); check(t.ok and t.transfer,'transfer instruction'); eq(t.transfer.kind,'deposit'); eq(t.transfer.items,1); eq(intake.moves,calls,'bank moved nothing')
+eq(api:request(ask,'cashier',2).transfer.id,ask.id,'repeat gives the same instruction')
+check(not api:request({op='complete',id='3:x',transfer=ask.id,moved=1},'station',3).ok,'station cannot complete')
+check(not api:request({op='complete',id='2:x1',transfer=ask.id,moved=2},'cashier',2).ok,'more than asked refused')
+r=api:request({op='complete',id='2:x2',transfer=ask.id,moved=0},'cashier',2); check(r.ok,'zero completes'); eq(r.confirmedItems,0)
+-- A move cut off part way is never repeated: the operator types the count at the bank.
 intake.beforeError=true; r,q=req('deposit','gold',2); check(r.pending,'uncertainty explicit')
 local pending=api:state().pending[q.id]; eq(pending.entry.unitsPerItem,3); eq(pending.policyRevision,2); eq(pending.requestedUnits,6)
 api=host(); intake.beforeError=false; calls=intake.moves
-check(api:request(q,'cashier',2).pending,'restart pending'); eq(intake.moves,calls,'no push replay')
+check(till:retry().pending,'restart pending'); eq(intake.moves,calls,'no push replay')
 check(not api:operator('currency').ok,'pending blocks policy edits')
-check(api:operator('reconcile',q.id,0).ok,'verified zero reconcile')
--- Lost push return after real movement requires original inventory evidence.
+check(not api:operator('reconcile',q.id,3).ok,'count above request rejected')
+check(api:operator('reconcile',q.id,0).ok,'operator zero reconcile')
+check(till:retry().ok,'till sees it reconciled'); check(not till:waiting(),'till clear')
 intake.afterError=true; r,q=req('deposit','gold',2); check(r.pending,'lost return pending')
 intake.afterError=false; api=host(); calls=intake.moves
-check(api:request(q,'cashier',2).pending); eq(intake.moves,calls)
-check(not api:operator('reconcile',q.id,0).ok,'wrong reconciliation rejected')
+check(till:retry().pending); eq(intake.moves,calls)
 check(api:operator('reconcile',q.id,2).ok,'actual moved reconcile')
-r=api:request(q,'cashier',2); eq(r.confirmedItems,2); eq(r.unitsDelta,6)
--- Receipt save failure leaves old intent and holds; no repeated debit or movement.
+r=api:request(q,'cashier',2); eq(r.confirmedItems,2); eq(r.unitsDelta,6); check(till:retry().ok); check(not till:waiting())
+-- Receipt save failure leaves old intent and holds; the till resends its count, no second move.
 local crashDB={get=function() return db:get() end,save=function(_,value)
  if not next(value.pending) and next(db:get().pending) then error('Receipt write failed') end
  db:save(value)
 end}
 api=host(crashDB)
-seq=seq+1; q={op='exchange',apiVersion=2,id='2:'..seq,account='house-1',direction='redeem',entryId='gold',requestedItems=1,policyId=policy.policyId,policyRevision=policy.revision}
 local bal=db:get().accounts['house-1'].balance
-check(not pcall(function() api:request(q,'cashier',2) end),'receipt crash propagates')
-api=host(); calls=bank.moves; check(api:request(q,'cashier',2).pending); eq(bank.moves,calls)
-eq(api:state().accounts['house-1'].balance,bal-3,'durable redemption hold')
-check(api:operator('reconcile',q.id,1).ok); eq(api:request(q,'cashier',2).balance,bal-3)
--- Unexpected extra delivery fails closed instead of crediting a dupe.
-intake.dupe=true; r,q=req('deposit','diamond',1); check(r.pending,'dupe detected'); intake.dupe=false
-check(not api:operator('reconcile',q.id,1).ok,'extra inventory blocks reconciliation')
-bank.items[99]=nil
-check(api:operator('reconcile',q.id,1).ok,'restore exact evidence then reconcile')
--- Missing delivered items cannot produce a completed credit receipt.
-intake.lose=true; local lost,lostq=req('deposit','gold',1); intake.lose=false
-check(lost.pending,'lost item detected')
-check(not api:operator('reconcile',lostq.id,1).ok,'loss cannot be reconciled as delivery')
-bank.items[intake.lastTargetSlot]={name='minecraft:gold_ingot',count=1}
-check(api:operator('reconcile',lostq.id,1).ok,'restore verified delivered item before completion')
+calls=bank.moves
+check(not pcall(req,'redeem','gold',1),'receipt crash propagates')
+eq(bank.moves,calls+1,'moved once'); check(till:waiting().moved==1,'till wrote the count down')
+eq(db:get().accounts['house-1'].balance,bal-3,'durable redemption hold')
+api=host(); r=till:retry(); check(r.ok,'count resent'); eq(bank.moves,calls+1,'no second move'); eq(r.balance,bal-3)
+q=r
 -- Policy edits never reprice receipts; insufficient backing rate reduction rejected.
-local receipt=api:request(q,'cashier',2)
+local receipt=api:request({op='status',id=q.id},'cashier',2)
 cfg.currency=store.copy(policy); cfg.currency.revision=3; cfg.currency.entries.diamond.unitsPerItem=2
 check(api:operator('currency').ok); policy=api:state().currency
-eq(api:request(q,'cashier',2).unitsDelta,receipt.unitsDelta,'old receipt pinned')
+eq(api:request({op='status',id=q.id},'cashier',2).unitsDelta,receipt.unitsDelta,'old receipt pinned')
 check(not req('deposit','diamond',1,{policyRevision=2}).ok,'stale quote rejected')
 cfg.currency=store.copy(policy); cfg.currency.revision=4; cfg.currency.entries.diamond.unitsPerItem=1
 cfg.currency.entries.gold.unitsPerItem=1; cfg.currency.entries.ender_eye.unitsPerItem=1
@@ -164,7 +168,7 @@ check(not pcall(currency.quote,policy.entries.diamond,1000000000,policy),'transf
 -- Future/missing versions must never be interpreted as legacy diamond state.
 for _,version in ipairs({99,0,false}) do
  local unknown=store.copy(initial); unknown.version=version or nil
- check(not pcall(service.new,{get=function() return store.copy(unknown) end},cfg,function(n) return inventories[n] end),'unsupported saved version refuses host startup')
+ check(not pcall(service.new,{get=function() return store.copy(unknown) end},cfg),'unsupported saved version refuses host startup')
  check(not pcall(ledger.changeCurrency,unknown,currency.default(),{diamond=100}),'unsupported migration source rejected')
  check(not ledger.apply(unknown,{op='create',id='x'}).ok,'unsupported ledger mutation rejected')
 end

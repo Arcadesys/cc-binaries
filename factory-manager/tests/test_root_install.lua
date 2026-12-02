@@ -263,15 +263,21 @@ return {
     { "install casino, cashier: joins the house; job typed by number", function(T)
         computer()
         __devices.modem_0 = { types = { "modem" }, methods = { isWireless = function() return false end } }
-        _G.__answers = { "7" }
+        for i = 0, 2 do
+            __devices["chest_" .. i] = { types = { "minecraft:chest", "inventory" }, methods = {
+                list = function() return {} end, pushItems = function() return 0 end, getItemDetail = function() return nil end } }
+        end
+        -- No bank ID question (the bank advertises itself); the cashier's own storage instead.
+        _G.__answers = { "chest_0", "chest_1", "chest_2" }
         T.ok(shell.run(ROOT, "casino", "--no-run"), "installer ran")
     end, script = {
         { "char", "4" },
         function()
             local c = readJSON("/house-config.json")
-            assert(c and c.role == "cashier" and c.host == 7 and c.modem == "modem_0", textutils.serializeJSON(c or {}))
+            assert(c and c.role == "cashier" and c.host == nil and c.modem == "modem_0", textutils.serializeJSON(c or {}))
+            assert(c.storage == "chest_0" and c.intake == "chest_1" and c.payout == "chest_2", textutils.serializeJSON(c))
             local state = readJSON("/.install.json")
-            assert(state.role_key == "casino" and state.job == "cashier" and state.host == 7, textutils.serializeJSON(state))
+            assert(state.role_key == "casino" and state.job == "cashier", textutils.serializeJSON(state))
             assert(state.start.run == "house" and state.start.args[1] == "cashier", "starts the cashier")
             assert(fs.exists("/arcade/house.lua"), "house installed")
             assert(not fs.exists("/arcade/pineslots.lua"), "only what the cashier needs")
@@ -429,7 +435,11 @@ return {
     { "casino offers a PIN; the admin menu and a new role need it", function(T)
         computer()
         __devices.modem_0 = { types = { "modem" }, methods = { isWireless = function() return false end } }
-        _G.__answers = { "7", "1234", "1234" }
+        _G.__answers = { "chest_0", "chest_1", "chest_2", "1234", "1234" }
+        for i = 0, 2 do
+            __devices["chest_" .. i] = { types = { "minecraft:chest", "inventory" }, methods = {
+                list = function() return {} end, pushItems = function() return 0 end, getItemDetail = function() return nil end } }
+        end
         T.ok(shell.run(ROOT, "casino", "cashier", "--no-run"), "installed")
         T.ok(readJSON("/.install.json").pin, "PIN saved")
         -- No value anywhere in the file is the PIN as typed. (A plain text search
@@ -457,12 +467,16 @@ return {
     { "admin: change casino job from cashier to kiosk, same house bank", function(T)
         computer()
         __devices.modem_0 = { types = { "modem" }, methods = { isWireless = function() return false end } }
-        _G.__answers = { "7", "" }
+        _G.__answers = { "chest_0", "chest_1", "chest_2", "" }
+        for i = 0, 2 do
+            __devices["chest_" .. i] = { types = { "minecraft:chest", "inventory" }, methods = {
+                list = function() return {} end, pushItems = function() return 0 end, getItemDetail = function() return nil end } }
+        end
         T.ok(shell.run(ROOT, "casino", "cashier", "--no-run"), "installed")
         T.ok(shell.run(HOME, "--no-run"), "admin ran")
         local c = readJSON("/house-config.json")
         T.ok(c, "house config:\n" .. __screen.text())
-        T.ok(c.role == "station" and c.host == 7, textutils.serializeJSON(c))
+        T.ok(c.role == "station" and c.host == nil, textutils.serializeJSON(c))
         T.eq(readJSON("/house-config.json.old").role, "cashier", "old settings kept")
         local state = readJSON("/.install.json")
         T.eq(state.job, "kiosk", "kiosk now")

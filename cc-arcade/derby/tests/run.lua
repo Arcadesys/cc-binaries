@@ -49,18 +49,30 @@ for _,v in pairs(inventories) do v.connect(inventories) end
 local initial=house.new(odds); house.nextRace(initial,743)
 local db=store.open('/results/bank',initial)
 -- Accounts here are issued without card keys (tests/card_security.lua covers keyed cards).
-local cfg={bank='bank',intake='intake',payout='output',legacyCards=true}
-local function host() return service.new(db,cfg,function(name) return inventories[name] end) end
-local server=host(); check(server:operator('fund').ok,'fund bank')
+-- The bank keeps numbers only; the cashier's till moves items ('bank' is its storage).
+local cfg={legacyCards=true}
+local function host() return service.new(db,cfg) end
+local server=host()
 local n=0
+local client={localState=function() return {} end,retry=function() return {ok=false,error='nothing'} end,
+ mutate=function(_,q) if not q.id then n=n+1; q.id='2:'..n end; return server:request(q,'cashier',2) end,
+ read=function(_,q) return server:request(q,'cashier',2) end}
+local till=require('derby.till').new(client,{storage='bank',intake='intake',payout='output'},function(name) return inventories[name] end,'/results/till')
+check(server:operator('fund').ok==false,'The bank itself has no chests to count')
+check(till:count(nil).ok,'fund bank from the cashier count')
 local function request(op,fields,role,owner)
  n=n+1; local q=fields or {}; q.op=op; q.id=tostring(owner or 2)..':'..n
  return server:request(q,role or 'cashier',owner or 2),q
 end
+-- Cash in and out go through the till: ask the bank, move the items, report the count.
+local function cash(op,fields)
+ n=n+1; local q=fields or {}; q.op=op; q.id='2:'..n
+ return till:cash(q),q
+end
 local a=request('create',{name='A'}); local b=request('create',{name='B'})
 check(a.ok and b.ok,'Issue zero-balance accounts')
 eq(server:state().accounts[a.account].balance,0,'Zero opening balance')
-local deposit,q=request('deposit',{account=a.account,amount=20})
+local deposit,q=cash('deposit',{account=a.account,amount=20})
 eq(deposit.moved,20,'Deposit confirmed amount')
 eq(intake.items[3].count,64,'Wrong item untouched')
 local calls=intake.moves
@@ -81,7 +93,7 @@ check(server:request(ticket,'station',3).ok,'Lost betting reply retried after lo
 for _=1,650 do server:tick(800); if server:state().race.phase=='RESULT' then break end end
 local state=server:state(); eq(state.race.sim.order[1],winner,'Shared winner')
 local returns=odds.payouts[winner]['5']; eq(state.accounts[a.account].balance,15+returns,'Settled winnings')
-local withdraw,wq=request('withdraw',{account=a.account,amount=15+returns})
+local withdraw,wq=cash('withdraw',{account=a.account,amount=15+returns})
 eq(withdraw.moved,15+returns,'Diamond withdrawal')
 eq(server:state().accounts[a.account].balance,0,'Round trip leaves zero balance')
 local before=output.items[1].count; server:request(wq,'cashier',2); eq(output.items[1].count,before,'Withdrawal retry moves nothing')
@@ -90,34 +102,35 @@ check(ledger.available(server:state())>=0,'All liabilities covered')
 check(not request('create',{},'station',3).ok,'Stations cannot mint accounts')
 check(not request('reserve',{account=a.account,stake=0,maximum=999999,round='bad',game='slots'},'station',3).ok,'Unfunded reservation rejected')
 -- Partial and full-output transfers refund the untransferred part.
-request('deposit',{account=a.account,amount=20}); output.capacity=3
-local partial=request('withdraw',{account=a.account,amount=10}); eq(partial.moved,3,'Partial withdrawal'); eq(partial.balance,17,'Unmoved credit returned')
-output.capacity=0; local full=request('withdraw',{account=a.account,amount=10}); eq(full.moved,0,'Full output'); eq(full.balance,17,'Full output debits nothing')
+cash('deposit',{account=a.account,amount=20}); output.capacity=3
+local partial=cash('withdraw',{account=a.account,amount=10}); eq(partial.moved,3,'Partial withdrawal'); eq(partial.balance,17,'Unmoved credit returned')
+output.capacity=0; local full=cash('withdraw',{account=a.account,amount=10}); eq(full.moved,0,'Full output'); eq(full.balance,17,'Full output debits nothing')
 output.capacity=nil
 -- Interrupted physical operation is not repeated, including after restart.
 intake.breakTransfer=true
-local uncertain,uq=request('deposit',{account=a.account,amount=5}); check(not uncertain.ok,'Disconnected transfer')
+local uncertain,uq=cash('deposit',{account=a.account,amount=5}); check(not uncertain.ok and uncertain.pending,'Disconnected transfer')
 server=host(); check(server:state().pending[uq.id]~=nil,'Transfer intent persisted')
 intake.breakTransfer=false; local moves=intake.moves
-local pending=server:request(uq,'cashier',2); check(pending.pending,'Retry remains pending'); eq(intake.moves,moves,'No automatic physical retry')
+local pending=server:request(uq,'cashier',2); check(pending.transfer,'Bank still waits on the cashier')
+check(till:retry().pending,'Till never repeats a cut-off move'); eq(intake.moves,moves,'No automatic physical retry')
 check(not request('reserve',{account=a.account,stake=5,maximum=5,game='track',round='pending'},'station',3).ok,'Financial actions freeze')
 check(server:operator('reconcile',uq.id,0).ok,'Operator reconciles zero moved')
+check(till:retry().ok,'Till sees the reconcile')
 -- Crash after physical transfer but before receipt commit: durable intent survives.
 local crashDB={get=function() return db:get() end,save=function(_,value)
  if not next(value.pending) and value.bank>db:get().bank then error('Injected receipt write failure') end
  db:save(value)
 end}
-server=service.new(crashDB,cfg,function(name) return inventories[name] end)
+server=service.new(crashDB,cfg)
 local crashRequest={op='deposit',id='2:crash-after-transfer',account=a.account,amount=5}
 local previousBank=bank.items[1].count
-check(not pcall(function() server:request(crashRequest,'cashier',2) end),'Receipt persistence failure stops response')
+check(not pcall(function() till:cash(crashRequest) end),'Receipt persistence failure stops response')
 eq(bank.items[1].count,previousBank+5,'Physical transfer really occurred')
 server=host(); check(server:state().pending[crashRequest.id]~=nil,'Restart retains uncertain intent')
-check(server:request(crashRequest,'cashier',2).pending,'Crash retry does not transfer again')
-check(server:operator('reconcile',crashRequest.id,5).ok,'Reconcile actual moved count')
-local corrected=server:request(crashRequest,'cashier',2); eq(corrected.moved,5,'Reconciled receipt returned')
+local corrected=till:retry(); eq(corrected.moved,5,'Till resends its written-down count')
+eq(bank.items[1].count,previousBank+5,'Crash retry does not transfer again')
 -- Restore original test balance after the extra crash-test deposit.
-request('withdraw',{account=a.account,amount=5})
+cash('withdraw',{account=a.account,amount=5})
 -- Settlement duplicate, concurrent spend and reserved liabilities for each migrated game.
 for _,game in ipairs({'slots','blackjack','rps_rogue','track'}) do
  local max=game=='slots' and 100 or 15

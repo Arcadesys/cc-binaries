@@ -58,32 +58,43 @@ must be at least 39 × 19 characters; the big-letter leaderboard turns on from
 ## Set up a house
 
 Use house-owned advanced computers and colour monitors, a private wired modem
-network, disk drives at betting kiosks and the cashier, and three separate
-cashier inventories: intake, bank and output. Bearer cards identify accounts;
-they do not authenticate Minecraft players. This is scoped to a private friends'
-server, not a hostile public network.
+network, and disk drives at betting kiosks and the cashier. Bearer cards identify
+accounts; they do not authenticate Minecraft players. This is scoped to a private
+friends' server, not a hostile public network.
+
+**The house bank keeps data only.** It holds balances, rounds, records and the
+count of items backing the credits. It has no chests and moves no items. It
+advertises itself on the wired network as `house-bank` (rednet protocol
+`pine-casino-v2`), so nobody types its computer ID.
+
+**The cashier moves the items.** It has its own storage connection: an RS Bridge,
+an ME Bridge or a plain chest, plus an intake chest (players put iron in) and a
+payout chest (players take iron out). For a cash in or out it asks the bank what
+to do; the bank answers with a transfer (take or give N items); the cashier moves
+them and reports the count it really moved. The bank only credits that count.
 
 Run setup on each computer from its installed arcade directory:
 
 | Computer | Setup | Run |
 | --- | --- | --- |
-| House host | `house setup host <wired-modem>` | `house host` |
-| Overhead display | `house setup display <wired-modem> <host-id>` | `house display` |
-| Betting kiosk (one or more) | `house setup station <wired-modem> <host-id>` | `house station` or `race` |
-| Cashier | `house setup cashier <wired-modem> <host-id>` | `house cashier` |
+| House bank | `house setup host <wired-modem>` | `house host` |
+| Overhead display | `house setup display <wired-modem>` | `house display` |
+| Betting kiosk (one or more) | `house setup station <wired-modem>` | `house station` or `race` |
+| Cashier | `house setup cashier <wired-modem>` | `house cashier` |
 
-Host setup asks for the intake, bank and output peripheral names and the allowed
-client computer IDs, grouped by role. Configuration is stored at
-`/house-config.json`. The bank and client journals live at `/house-bank/state.*`
-and `/house-client/state.*`; retain those files and the config when updating.
-Reconfiguration requires backing up and removing the config explicitly.
+Bank setup asks for nothing but the modem. Cashier setup lists the storage on the
+network and asks for the storage, intake and payout names. Then pair each
+computer: `house pair` (or admin menu, PAIR WITH HOUSE BANK) finds the bank by
+name, shows a 6-digit code, and you press **K** on the bank and type it. Pairing
+saves the bank's ID; an unpaired computer sends nothing. Configuration is stored
+at `/house-config.json`. The bank and client journals live at `/house-bank/state.*`
+and `/house-client/state.*`, the cashier's transfer note at `/house-cashier/till.*`;
+retain those files and the config when updating.
 
-The host alone owns balances, race state and item transfers. Its **F** command
-recognises house diamonds placed into the bank; ordinary players deposit through
-the cashier intake instead. Issue an account on an inserted disk using cashier
-**N**. Fresh balances are zero. Old `credits.json` files remain intact but their
-balances are neither imported nor redeemable. Exchange is diamonds only at
-**1 diamond = 1 credit**. Obsidian, eye and pearl exchanges are retired.
+Press **F** at the cashier to count its storage: that count backs the credits (the
+cashier also counts once when it starts). A count below what players are owed is
+refused. Issue an account on an inserted disk using cashier **N**. Fresh balances
+are zero.
 
 Before unattended operation, verify one host, the display, concurrent wagers at
 two or more stations, and a cashier deposit → winning race → withdrawal against
@@ -172,8 +183,8 @@ The iron stays in the bank chest and backs every credit in play.
 Arcade games (Pine Ball, Links, Lanes, Dungeon, Face and Wordle) charge 1
 credit from the house card each time a new game starts, through
 `casino/coin.lua`. The house keeps the credit. Set up each arcade computer as a
-house station (`house setup station <wired-modem> <host-id>`) and add its ID to
-the host's station list; a computer that is not a house station plays free.
+house station (`house setup station <wired-modem>`) and paired with the bank
+(pairing adds it to the bank's list); a computer that is not a house station plays free.
 
 A good game pays iron back: the prize lands on the card as credits, which the
 cashier turns into iron. The steps per game live in `casino/prizes.lua`; change
@@ -260,12 +271,13 @@ card after a wager does not redirect winnings.
 
 Network timeouts retain the request ID for **R** retry at a station or cashier.
 An interrupted arcade round is shown on the host; review it and use **U** to
-refund by round ID. A cashier transfer writes its intent before moving items and
-credits only the returned transfer count. An uncertain result pauses financial
-actions. Inspect intake, bank and output before using host **R** to reconcile the
-transaction ID and actual moved count. Retries never repeat an uncertain physical
-transfer. Keep the bank inaccessible to players and other automation while it
-backs balances.
+refund by round ID. The cashier writes each transfer down before moving items and
+writes the moved count down before reporting it, so **R** at the cashier finishes
+a transfer without moving items twice. A move cut off part way (power, unplugged
+peripheral) is never repeated: look in the cashier's chests, then press **R** at
+the house bank and type the transaction ID and the count that really moved.
+Financial actions wait until then. Keep the cashier's storage out of players'
+reach while it backs balances.
 
 ## Reproduce checks and packaging
 

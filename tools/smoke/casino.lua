@@ -1,11 +1,11 @@
 -- Shared by the casino-* scenarios: install one CASINO job from the menus, with a
--- wired modem on the back and the house bank as computer 5.
+-- wired modem on the back. No house bank runs, so nothing finds one (that's fine:
+-- computers look the bank up by name when they need it).
 local M = {}
 
 function M.install(T, job, extra)
     local answers = {
         { "CASINO: WHAT IS THIS COMPUTER?", function() T.tap(job) end },
-        { "HOUSE BANK COMPUTER ID?", function() T.answer("5") end },
         { "ADMIN PIN?", function() T.enter() end },
         { "WHAT DOES THIS CABINET PLAY?", function() T.tap("EVERY GAME") end },
     }

@@ -198,5 +198,5 @@ say('Done.',colors.lime)
 say(('Play:   cd %s  then  %s'):format(o.dir,o.programs[1]))
 say('Update: '..fs.combine(o.dir,'get')..' update')
 if #o.programs>1 then say('Boot:   '..fs.combine(o.dir,'get')..' boot <program|off>, or from the Pine Arcade menu') end
-say('Cabinet buttons: config   House station: house setup station <modem> <host-id>')
+say('Cabinet buttons: config   House station: house setup station <modem>, then house pair')
 for _,n in ipairs(o.programs) do if n=='pineslots' then say('Arm and buttons: pineslots setup') end end

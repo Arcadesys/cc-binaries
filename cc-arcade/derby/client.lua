@@ -2,8 +2,20 @@ local config=require('derby.config')
 local store=require('derby.store')
 local card=require('derby.card')
 local M={protocol='pine-derby-house-v1'}
+-- Finds the house bank by the name it advertises. Returns its computer ID or nil.
+-- A failed lookup waits 10 seconds before the next try (each lookup takes 2 seconds).
+local lastMiss
+function M.find(c)
+ if c.host then return c.host end
+ if not rednet.lookup then return nil end
+ local now=os.epoch('utc')
+ if lastMiss and now-lastMiss<10000 then return nil end
+ local ok,id=pcall(rednet.lookup,require('derby.sign').protocol,c.bankName or 'house-bank')
+ if ok and type(id)=='number' then c.host=id; lastMiss=nil; return id end
+ lastMiss=now
+end
 function M.new(c)
- c=c or config.read(); config.network(c); assert(c.host,'Host ID missing')
+ c=c or config.read(); config.network(c)
  local db=store.open('/house-client/state',{counter=0,bindings={},rounds={}})
  local state=db:get(); local api={config=c}
  function api:localState() return store.copy(state) end
@@ -37,6 +49,9 @@ function M.new(c)
    token=tostring(me)..':'..tostring(os.epoch('utc'))..':'..tostring(math.random(1,999999))
    message={token=token,request=q}
   end
+  -- The bank's ID is saved when this computer pairs (pairing finds the bank by name).
+  -- Until then nothing is sent, so a computer pretending to be the bank learns nothing.
+  if not c.host then return {ok=false,error='Not paired: admin menu, PAIR WITH HOUSE BANK',offline=true} end
   rednet.send(c.host,message,protocol)
   local timer=os.startTimer(2)
   while true do
@@ -54,7 +69,8 @@ function M.new(c)
  function api:read(q) return transport(q) end
  local function deliver(q)
   local r=transport(q)
-  if not r.offline and not r.pending then state.pending=nil; state.last={request=q,result=r}; db:save(state) end
+  -- A transfer reply is an answer too: the cashier now moves the items.
+  if not r.offline and (not r.pending or r.transfer) then state.pending=nil; state.last={request=q,result=r}; db:save(state) end
   if r.pending then return {ok=false,error='Cashier transfer pending reconciliation',pending=true} end
   return r
  end

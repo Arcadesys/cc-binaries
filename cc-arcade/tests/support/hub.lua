@@ -58,7 +58,10 @@ function M.new()
    if name=='wired' then return {isWireless=function() return false end} end
    return hub.inventories[name]
   end}
-  env.rednet={open=noop,send=function(to,message,protocol)
+  env.rednet={open=noop,
+   host=function(protocol,name) hub.names=hub.names or {}; hub.names[protocol..'/'..name]=id end,
+   lookup=function(protocol,name) return (hub.names or {})[protocol..'/'..name] end,
+   send=function(to,message,protocol)
    -- Serialization round trip prevents sender and recipient sharing table references.
    local packet={from=id,to=to,message=p.textutils.unserializeJSON(p.textutils.serializeJSON(message)),protocol=protocol}
    hub.trace[#hub.trace+1]=copy(packet)
@@ -84,7 +87,7 @@ function M.new()
   self.roles=self.roles or {['2']='cashier',['3']='station',['4']='station',['5']='display'}
   -- The v1 suites use fixture cards from before card keys; hub.strictCards turns the
   -- production default (old cards refused outside the cashier) back on.
-  local config={modem='wired',clients=self.roles,bank='bank',intake='intake',payout='output',legacyCards=not self.strictCards}
+  local config={modem='wired',clients=self.roles,legacyCards=not self.strictCards}
   if not files then
    local state=node.require('derby.house').new(node.require('derby.odds'))
    state.bank=1000; state.accounts['house-1']={name='Fixture Guest',balance=100}; state.nextAccount=1
@@ -102,8 +105,14 @@ function M.new()
   node.finished=false; node.result=nil; node.co=coroutine.create(fn)
   resume(node); return node
  end
+ -- 'cash' and 'tillRetry' go to the cashier's till (it moves the items), the rest to the client.
  function hub:start(node,method,q)
-  return self:task(node,function() return node.client[method](node.client,q) end)
+  local obj=node.client
+  if method=='cash' or method=='tillRetry' then
+   node.till=node.till or node.require('derby.till').new(node.client,{storage='bank',intake='intake',payout='output'},function(n) return hub.inventories[n] end)
+   obj=node.till; method=method=='tillRetry' and 'retry' or method
+  end
+  return self:task(node,function() return obj[method](obj,q) end)
  end
  function hub:deliver(packet)
   local node=self.nodes[packet.to]
@@ -133,6 +142,11 @@ function M.new()
  end
  function hub:restartHost() return self:startHost(self.host.files) end
  function hub:restartClient(node) return self:client(node.id,node.files) end
+ -- Drops the n-th reply from the house bank (1 = the next one).
+ function hub:dropReply(n)
+  local seen=0
+  self.hook=function(p) if p.from==1 then seen=seen+1; if seen==n then return false end end end
+ end
  function hub:operator(key)
   resume(self.host,'key',self.host.env.keys[key])
  end
