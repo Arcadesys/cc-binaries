@@ -2,8 +2,13 @@
 -- confirm. Everything is big: car tiles fill the screen, each with its number, name and
 -- what it pays, so colour is never the only cue. Number keys work too.
 --
+-- Who is betting comes from the player card in the drive: the kiosk shows that player's
+-- name in big letters, every ticket is placed on their account, and a winning ticket is
+-- paid to their balance by the house. A new card mid-bet starts over for the new player.
+--
 -- options (all optional, for tests and screenshots): card() -> {account=} or nil,
--- clock() -> seconds, sfx.
+-- clock() -> seconds, sfx, practice (a derby/practice.lua card slot: adds a NEXT
+-- PLAYER button that swaps pretend cards), ignoreMonitor (only the terminal is ours).
 local ui=require('derby.ui')
 local sim=require('derby.sim')
 local buttons=require('casino.buttons')
@@ -48,8 +53,11 @@ end
 function M.layout(w,h)
  local big=h>=24 and w>=50
  local panel=buttons.rows(h)
- local top=big and 5 or 3 -- title bar, then the status line
- return {big=big,panel=panel,top=top,bottom=h-panel-1,w=w,h=h}
+ -- Title bar, the player's name, then the status line.
+ local nameY=2
+ local headY=big and 5 or 3
+ local top=big and 8 or 4
+ return {big=big,panel=panel,top=top,nameY=nameY,headY=headY,bottom=h-panel-1,w=w,h=h}
 end
 -- The four car tiles while picking: y ranges, top to bottom.
 function M.tiles(w,h,reserve)
@@ -82,7 +90,7 @@ end
 
 function M.new(client,t,options)
  options=options or {}
- local self={step='pick',car=nil,stake=nil,status='',snapshot={},account=nil,balance=nil}
+ local self={step='pick',car=nil,stake=nil,status='',snapshot={},account=nil,balance=nil,name=nil,practice=options.practice}
  local readCard=options.card or ui.card
  -- Bottom buttons for the current step.
  function self:options()
@@ -93,6 +101,7 @@ function M.new(client,t,options)
   elseif self.step=='review' then
    return {{name='back',label='BACK'},{name='deal',label='CONFIRM',icon='OK'}}
   end
+  if self.practice then return {{name='swap',label='NEXT PLAYER',icon='SWAP CARD',tone='special'}} end
   return {}
  end
  -- Is a new ticket possible right now? Returns true or a reason.
@@ -105,14 +114,25 @@ function M.new(client,t,options)
   return true
  end
  function self:refresh()
-  local card=readCard(); self.account=card and card.account
+  local card=readCard()
+  local account=card and card.account
+  -- A different card (or none): whatever the last player was doing is theirs, not this one's.
+  if account~=self.account then self.step='pick'; self.car=nil; self.stake=nil; self.status='' end
+  self.account=account
   self.snapshot=client:read({op='snapshot',account=self.account}) or {}
   if self.account then
    local a=client:read({op='lookup',account=self.account}) or {}
    self.balance=a.ok and a.balance or nil
-  else self.balance=nil end
+   self.name=a.ok and a.name or nil
+  else self.balance=nil; self.name=nil end
   -- Betting closed or the card came out halfway through: start again.
   if self.step~='pick' and self:canBet()~=true then self.step='pick'; self.car=nil; self.stake=nil end
+ end
+ -- Rows kept at the bottom of the pick screen: the practice buttons, then your ticket.
+ function self:panel(h) return (self.step=='pick' and #self:options()>0) and buttons.rows(h) or 0 end
+ function self:reserve(h)
+  local big=M.layout(t.getSize()).big
+  return self:panel(h)+(self.snapshot.ticket and (big and 3 or 1) or 0)
  end
  function self:pick(car)
   local ok=self:canBet()
@@ -121,6 +141,7 @@ function M.new(client,t,options)
  end
  function self:choose(index) -- an index into options()
   local o=self:options()[index]; if not o then return end
+  if o.name=='swap' then self.practice.next(); self:refresh(); return end
   if o.name=='back' then
    if self.step=='review' then self.step='stake' else self.step='pick'; self.car=nil end
   elseif self.step=='stake' then
@@ -140,8 +161,9 @@ function M.new(client,t,options)
  function self:touch(x,y)
   local w,h=t.getSize()
   if self.step=='pick' then
+   local i=#self:options()>0 and buttons.hit(w,h,self:options(),x,y); if i then return self:choose(i) end
    if self.snapshot.ticket or self:canBet()~=true then return end
-   for _,r in ipairs(M.tiles(w,h)) do if y>=r.y1 and y<=r.y2 then return self:pick(r.car) end end
+   for _,r in ipairs(M.tiles(w,h,self:reserve(h))) do if y>=r.y1 and y<=r.y2 then return self:pick(r.car) end end
   else
    local i=buttons.hit(w,h,self:options(),x,y); if i then self:choose(i) end
   end
@@ -153,6 +175,7 @@ function M.new(client,t,options)
   end
   if self.step=='pick' then
    for i,name in ipairs({'one','two','three','four'}) do if code==keys[name] then return self:pick(i) end end
+   if self.practice and code==keys.n then return self:choose(1) end
   else
    local i=buttons.key(code,self:options()); if i then self:choose(i) end
   end
@@ -162,7 +185,11 @@ function M.new(client,t,options)
   require('derby.palette').apply(t)
   local w,h=t.getSize(); local L=M.layout(w,h); local s=self.snapshot
   t.setBackgroundColor(colors.black); t.clear()
-  buttons.title(t,'PINE GRAND PRIX BETTING',self.account and ('CREDITS '..tostring(self.balance or '--')) or 'NO CARD')
+  buttons.title(t,'PINE GRAND PRIX BETTING'..(self.practice and ' | PRACTICE' or ''),self.account and ('CREDITS '..tostring(self.balance or '--')) or 'NO CARD')
+  -- Whose card is in: white on blue, the biggest letters that fit.
+  local who=self.account and ('PLAYER: '..tostring(self.name or self.account)) or 'NO CARD IN THE DRIVE'
+  fill(t,L.nameY,L.headY-1,colors.blue)
+  centred(t,L.nameY+(L.big and 1 or 0),who,colors.white,colors.blue,L.big)
   -- Status: what you can do now, in the biggest letters that fit.
   local headline
   local can=self:canBet()
@@ -171,8 +198,8 @@ function M.new(client,t,options)
   elseif can==true then headline=(self.step=='pick' and 'PICK A CAR' or self.step=='stake' and 'HOW MUCH?' or 'CHECK YOUR BET')..'  '..timeLeft(s.seconds,s.waiting)
   elseif can=='BETS CLOSED' then headline=s.phase=='RUNNING' and 'RACING: WATCH THE WALL' or s.phase=='RESULT' and 'RESULT' or 'BETS CLOSED'
   else headline=can end
-  fill(t,2,L.top-1,colors.black)
-  centred(t,L.big and 2 or 2,headline,colors.yellow,colors.black,L.big)
+  fill(t,L.headY,L.top-1,colors.black)
+  centred(t,L.headY,headline,colors.yellow,colors.black,L.big)
   if self.step=='pick' then self:drawPick(w,h,L) else self:drawBet(w,h,L) end
  end
  function self:drawPick(w,h,L)
@@ -187,7 +214,8 @@ function M.new(client,t,options)
   end
   local place={}; if ranks then for k,i in ipairs(ranks) do place[i]=k end end
   local ticket=s.ticket
-  local reserve=ticket and (L.big and 3 or 1) or 0
+  local panel=self:panel(h)
+  local reserve=self:reserve(h)
   for k,r in ipairs(M.tiles(w,h,reserve)) do
    local car=ranks and ranks[k] or r.car
    local right
@@ -206,10 +234,11 @@ function M.new(client,t,options)
     (done and back>0) and (M.ordinal[at]..' PLACE: '..back..' BACK') or done and 'NOT THIS TIME' or
     ('CAR '..ticket.horse..' BET '..ticket.stake..' PAYS '..ticket.returns)
    won=won or (done and back>0)
-   local y=h-(L.big and 2 or 1)+1
-   fill(t,h-reserve+1,h,won and colors.lime or colors.white)
+   local y=h-panel-(L.big and 2 or 1)+1
+   fill(t,h-reserve+1,h-panel,won and colors.lime or colors.white)
    centred(t,y,text,colors.black,won and colors.lime or colors.white,L.big)
   end
+  if panel>0 then buttons.draw(t,self:options()) end
  end
  function self:drawBet(w,h,L)
   local s=self.snapshot
@@ -258,7 +287,7 @@ function M.run(client,t,options)
    if a==keys.q then return
    elseif a==keys.r then local r=client:retry(); k.status=r.ok and 'REQUEST ACKNOWLEDGED' or clean(r.error or ''); k:refresh()
    else k:key(a); options.sfx:move(os.epoch('utc')) end
-  elseif e=='monitor_touch' or e=='mouse_click' then k:touch(b,c); options.sfx:move(os.epoch('utc')) end
+  elseif e=='mouse_click' or (e=='monitor_touch' and not options.ignoreMonitor) then k:touch(b,c); options.sfx:move(os.epoch('utc')) end
   k:draw()
  end
 end

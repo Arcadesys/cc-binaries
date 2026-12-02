@@ -746,7 +746,7 @@
     },
     {
      "path": "derby/app.lua",
-     "size": 4568
+     "size": 5086
     },
     {
      "path": "derby/cage.lua",
@@ -778,7 +778,7 @@
     },
     {
      "path": "derby/house.lua",
-     "size": 6313
+     "size": 6464
     },
     {
      "path": "derby/inventory.lua",
@@ -803,6 +803,10 @@
     {
      "path": "derby/palette.lua",
      "size": 432
+    },
+    {
+     "path": "derby/practice.lua",
+     "size": 3616
     },
     {
      "path": "derby/records.lua",
@@ -842,7 +846,7 @@
     },
     {
      "path": "derby/station.lua",
-     "size": 12420
+     "size": 14355
     },
     {
      "path": "derby/store.lua",
@@ -1044,7 +1048,7 @@
     },
     {
      "path": "derby/app.lua",
-     "size": 4568
+     "size": 5086
     },
     {
      "path": "derby/cage.lua",
@@ -1076,7 +1080,7 @@
     },
     {
      "path": "derby/house.lua",
-     "size": 6313
+     "size": 6464
     },
     {
      "path": "derby/inventory.lua",
@@ -1097,6 +1101,10 @@
     {
      "path": "derby/palette.lua",
      "size": 432
+    },
+    {
+     "path": "derby/practice.lua",
+     "size": 3616
     },
     {
      "path": "derby/records.lua",
@@ -1136,7 +1144,7 @@
     },
     {
      "path": "derby/station.lua",
-     "size": 12420
+     "size": 14355
     },
     {
      "path": "derby/store.lua",

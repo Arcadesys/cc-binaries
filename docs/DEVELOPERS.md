@@ -91,7 +91,7 @@ wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/cc-arcade/
 | `pinejack` | [Pine Jack](../cc-arcade/pinejack/README.md): blackjack |
 | `pinebox` | [Pine Shut the Box](../cc-arcade/pinebox/README.md): High Rollers–style grand prize round with thrown dice |
 | `pineroulette` | [Pine Roulette](../cc-arcade/pineroulette/README.md): touchscreen roulette, wheel 0 to 15 |
-| `race` | Pine Grand Prix: four-car race wall, touch betting kiosk or exhibition |
+| `race` | Pine Grand Prix: four-car race wall, touch betting kiosk or exhibition. `race practice` runs the kiosk with pretend player cards and a pretend house (derby/practice.lua) |
 | `pineball` | [Pine Ball](../computercraft_scripts/pine-ball/README.md): baseball |
 | `pinelinks` | [Pine Links](../computercraft_scripts/pine-links/README.md): mini golf |
 | `pinelanes` | [Pine Lanes](../computercraft_scripts/pine-lanes/README.md): bowling |

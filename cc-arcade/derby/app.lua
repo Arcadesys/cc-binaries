@@ -1,6 +1,9 @@
 local M={}
 -- The race wall. With demo, it runs practice races on its own (no host, no money).
-function M.display(client,t,demo,verify)
+-- options.keepKeys: Q and Backspace don't close it (the practice table shares the keyboard
+-- with the kiosk).
+function M.display(client,t,demo,verify,options)
+ options=options or {}
  -- The race wall uses the finest text scale: an 8 x 6 wall is then 164 x 81.
  if t.setTextScale then t.setTextScale(.5) end
  local sim=require('derby.sim'); local render=require('derby.render').new(t)
@@ -35,7 +38,7 @@ function M.display(client,t,demo,verify)
    end
    sfx:hear(snapshot,now); announcer:hear(snapshot,now); host:tick()
    render:draw(snapshot,now/1000,demo); frames=frames+1; timer=os.startTimer(.05)
-  elseif e=='key' and (a==keys.q or a==keys.backspace) then return
+  elseif e=='key' and not options.keepKeys and (a==keys.q or a==keys.backspace) then return
   elseif e=='term_resize' or e=='monitor_resize' then render:draw(snapshot,os.epoch('utc')/1000,demo) end
  end
 end
@@ -46,6 +49,12 @@ local function run(args)
  -- With no house set up (no wired modem yet, or no bank), the race wall and kiosk show
  -- practice races instead of stopping: the title bar says PRACTICE and no money moves.
  if command=='--demo' or command=='demo' or ((command=='station' or command=='display') and not config.read()) then return M.display(nil,ui.target(),true,args[2]=='--verify') end
+ -- The practice table: the kiosk with pretend player cards and a house on this computer,
+ -- and the race on an attached monitor if there is one. No bank, cashier or floppy.
+ if command=='practice' then
+  local monitor=peripheral.find('monitor')
+  return require('derby.practice').run(monitor and term.native() or ui.target(),monitor)
+ end
  if command=='setup' then return config.setup(args[2],args[3],args[4]) end
  if command=='test' then
   -- Test mode: every game uses a pretend house card. house test on [credits] | off
@@ -66,7 +75,7 @@ local function run(args)
  if command=='display' then return M.display(client,ui.target(),false)
  elseif command=='cashier' then assert(c.role=='cashier','Configure this computer as cashier'); return require('derby.cashier').run(client,ui.target())
  elseif command=='station' then return require('derby.station').run(client,ui.target()) end
- error('Use: house host|display|station|cashier|pair|setup|test or race --demo',0)
+ error('Use: house host|display|station|cashier|pair|setup|test|practice or race --demo',0)
 end
 function M.run(args)
  local t=require('derby.ui').target()

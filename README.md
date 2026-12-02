@@ -253,7 +253,9 @@ Four cars race on the race wall. Players bet at the kiosk.
 
 ![Race wall result: WINNER: BLUE COMET in giant letters, with the finishing order](docs/img/race-result.png)
 
-**At the kiosk**, pick a car, then pick a stake.
+**At the kiosk**, put in your player card. The kiosk shows your name in big letters at the top, so you know the bet is yours. Pick a car, then pick a stake. The ticket goes on your card's account, and a win is paid to your balance. If someone else puts in their card halfway through, the kiosk starts over for them.
+
+**Try it without a card.** Type `race practice` on any computer. The kiosk runs with three pretend cards (GUEST 1, 2 and 3) and a pretend house on that one computer. Tap NEXT PLAYER to swap cards. If a monitor is attached, the race shows on it. Nothing is real money and nothing is saved.
 
 ![Kiosk: four big car buttons, RED BLAZE, BLUE COMET, GREEN GHOST and GOLD STORM, each with what it pays](docs/img/kiosk-pick.png)
 
