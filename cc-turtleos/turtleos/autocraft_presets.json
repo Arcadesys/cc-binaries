@@ -17,6 +17,7 @@
   "essence": {
     "about": "Mystical Agriculture essence into items. Name essences to load only those: load essence coal iron",
     "patterns": [
+      {"name":"Clay ball","pattern":"EF |FE ","key":{"E":"mysticalagriculture:water_essence","F":"mysticalagriculture:dirt_essence"},"for":"clay"},
       {"name":"Aluminum","pattern":"EEE|E E|EEE","key":{"E":"mysticalagriculture:aluminum_essence"},"for":"aluminum"},
       {"name":"Amethyst shard","pattern":"EEE|E E|EEE","key":{"E":"mysticalagriculture:amethyst_essence"},"for":"amethyst"},
       {"name":"Amethyst bronze ingot","pattern":"EEE|E E|EEE","key":{"E":"mysticalagriculture:amethyst_bronze_essence"},"for":"amethyst_bronze"},

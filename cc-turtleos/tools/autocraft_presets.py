@@ -37,7 +37,14 @@ def essence_sets():
     by_essence = {}
     for e, _, _, _ in rows:
         by_essence[e] = by_essence.get(e, 0) + 1
-    out, seen = [], set()
+    # Recipes that mix two essences (essence.lua only knows one-essence ones).
+    # From the Mystical Agriculture 1.21 recipe/essence files. First, so
+    # they get their essence before the one-essence recipes do.
+    out = [
+        {"name": "Clay ball", "pattern": "EF |FE ", "key": {"E": MA + "water_essence", "F": MA + "dirt_essence"},
+         "for": "clay"},  # 24 clay balls
+    ]
+    seen = {p["name"] for p in out}
     for e, pattern, _, makes in rows:
         word = re.split(r"[:/]", makes)[-1]
         name = label(word)
