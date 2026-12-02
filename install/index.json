@@ -276,9 +276,9 @@
    },
    {
     "dest": "/arcade/derby/announcer.lua",
-    "size": 2797,
+    "size": 2580,
     "src": "cc-arcade/derby/announcer.lua",
-    "sum": 878878547
+    "sum": 3670563115
    },
    {
     "dest": "/arcade/derby/app.lua",
@@ -2210,9 +2210,9 @@
    },
    {
     "dest": "/arcade/derby/announcer.lua",
-    "size": 2797,
+    "size": 2580,
     "src": "cc-arcade/derby/announcer.lua",
-    "sum": 878878547
+    "sum": 3670563115
    },
    {
     "dest": "/arcade/derby/app.lua",
@@ -3274,5 +3274,5 @@
    "title": "ONE WALLPAPER"
   }
  },
- "version": "c5b88273abaa"
+ "version": "510e6700d021"
 }

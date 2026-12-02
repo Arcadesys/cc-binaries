@@ -106,6 +106,7 @@ files={}
 -- The announcer calls a whole demo race.
 local sim=require('derby.sim')
 local announcer=require('derby.announcer')
+local totalLeads=0
 for seed=1,40 do
  local said={}
  local fake={busyUntil=0,t=0}
@@ -121,17 +122,20 @@ for seed=1,40 do
  for _=1,20 do t=t+100; hear('RESULT') end
  eq(said[1],'race/open','Seed '..seed..' opens betting')
  eq(said[2],'race/closed','Closes betting'); eq(said[3],'race/go','Starts')
- local finals,wins,leads=0,0,0
- for _,n in ipairs(said) do
-  if n=='race/final' then finals=finals+1 end
+ local wins,leads=0,0
+ for i,n in ipairs(said) do
   if n:match('^race/win') then wins=wins+1 end
-  if n:match('^race/lead') then leads=leads+1 end
+  if n:match('^race/lead') then leads=leads+1; check(said[i-1]~=n,'Never calls the same leader twice in a row') end
   check(n:match('^race/%a+%d?$'),'Known line '..n)
+  -- In the race, only lead changes: no final-lap or photo-finish calls.
+  if i>3 and i<#said then check(n:match('^race/lead%d$'),'Only lead changes mid-race: '..n) end
  end
- eq(finals,1,'One final-lap call'); eq(wins,1,'One winner call')
+ totalLeads=totalLeads+leads
+ eq(wins,1,'One winner call')
  eq(said[#said],'race/win'..race.order[1],'Calls the right winner last')
  check(leads<=12,'Lead calls stay spaced out: '..leads)
 end
+check(totalLeads>=40,'Lead changes still get called: '..totalLeads..' over 40 races')
 -- Every line the announcer uses is in the script.
 local script=io.open('voice/lines.json'):read('a')
 for _,n in ipairs(announcer.LINES) do check(script:find('"'..n..'"',1,true),'Scripted: '..n) end
