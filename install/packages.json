@@ -52,6 +52,12 @@
     }
   },
   "turtleos": {
-    "folder": { "from": "cc-turtleos", "to": "/", "include": ["boot.lua", "turtleos/**/*.lua"] }
+    "folder": { "from": "cc-turtleos", "to": "/", "include": ["boot.lua", "turtleos/**/*.lua", "turtleos/autocraft_presets.json"] }
+  },
+  "autocraft": {
+    "files": {
+      "/turtleos/strategies/crafter/autocraft.lua": "cc-turtleos/turtleos/strategies/crafter/autocraft.lua",
+      "/turtleos/autocraft_presets.json": "cc-turtleos/turtleos/autocraft_presets.json"
+    }
   }
 }

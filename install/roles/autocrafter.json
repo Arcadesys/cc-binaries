@@ -1,0 +1,12 @@
+{
+  "order": 7,
+  "title": "AUTOCRAFTER",
+  "line": "Crafting Turtle: crafts saved JSON patterns",
+  "color": "orange",
+  "needs": "turtle",
+  "packages": ["autocraft"],
+  "aliases": { "autocraft": "/turtleos/strategies/crafter/autocraft.lua" },
+  "start": { "run": "/turtleos/strategies/crafter/autocraft.lua" },
+  "label": true,
+  "done": "Input chest in front, empty chest on top, output below. Add patterns: autocraft load, autocraft add (paste JSON) or autocraft learn."
+}
