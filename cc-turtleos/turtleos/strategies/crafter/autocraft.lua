@@ -671,6 +671,15 @@ end
 local function runProgram()
     local made, total, now, last = {}, 0, "Starting", "-"
     local stopping = false
+    -- Sleep, but Ctrl+T stops cleanly (the turtle puts items back first).
+    local function pause(seconds)
+        local timer = os.startTimer(seconds)
+        while true do
+            local ev = { os.pullEventRaw() }
+            if ev[1] == "terminate" then stopping = true return end
+            if ev[1] == "timer" and ev[2] == timer then return end
+        end
+    end
     local function draw()
         local cfg = loadConfig()
         show("AUTOCRAFTER", {
@@ -696,12 +705,7 @@ local function runProgram()
         wait = function(seconds, label)
             now = label
             draw()
-            local timer = os.startTimer(seconds)
-            while true do
-                local ev = { os.pullEventRaw() }
-                if ev[1] == "terminate" then stopping = true return end
-                if ev[1] == "timer" and ev[2] == timer then return end
-            end
+            pause(seconds)
         end,
     }
     -- Not set up yet: say what's missing, look again every 5 seconds.
@@ -717,7 +721,7 @@ local function runProgram()
             { "Patterns: autocraft list", colors.lightGray },
             { "Hold Ctrl+T to stop.", colors.lightGray },
         })
-        ctx.wait(5, now)
+        pause(5)
         if stopping then return end
     end
     draw()
