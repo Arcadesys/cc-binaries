@@ -72,10 +72,11 @@ local function run(args)
  if command=='host' then assert(c.role=='host','Configure this computer as the host'); return require('derby.server').run(c) end
  if command=='pair' then return require('derby.pair').run(c) end
  local client=require('derby.client').new(c)
+ if command=='podium' then return require('derby.podium').run(client,ui.target()) end
  if command=='display' then return M.display(client,ui.target(),false)
  elseif command=='cashier' then assert(c.role=='cashier','Configure this computer as cashier'); return require('derby.cashier').run(client,ui.target())
  elseif command=='station' then return require('derby.station').run(client,ui.target()) end
- error('Use: house host|display|station|cashier|pair|setup|test|practice or race --demo',0)
+ error('Use: house host|display|podium|station|cashier|pair|setup|test|practice or race --demo',0)
 end
 function M.run(args)
  local t=require('derby.ui').target()

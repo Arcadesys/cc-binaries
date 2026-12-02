@@ -100,8 +100,35 @@ eq(k.snapshot.ticket.horse,2,'Player 1 sees their own ticket')
 local won=order[1]==2
 check(t.text():find(won and 'YOU WON' or (order[2]==2 or order[3]==2) and 'PLACE' or 'NOT THIS TIME',1,true),'Result line for player 1')
 
+-- The podium: placings and who bet on whom, by name, with what they won or lost.
+local snap=tbl:read({op='snapshot'})
+local p=snap.podium
+check(p and p.id==race.id,'The snapshot carries this race\'s podium')
+eq(#p.bets,2,'Two players bet'); eq(p.order[1],order[1],'Podium has the finishing order')
+local byName={}; for _,b in ipairs(p.bets) do byName[b.name]=b end
+eq(byName['GUEST 1'].horse,2,'GUEST 1 backed car 2'); eq(byName['GUEST 3'].stake,20,'GUEST 3 bet 20')
+check(byName['GUEST 2']==nil,'GUEST 2 placed no bet')
+check(p.bets[1].paid-p.bets[1].stake>=p.bets[2].paid-p.bets[2].stake,'Biggest winner first')
+local podium=require('derby.podium')
+for _,l in ipairs(podium.lines(p)) do
+ local b=byName[l.name]; local net=b.paid-b.stake
+ eq(l.result,net>0 and ('WON '..net) or net<0 and ('LOST '..-net) or 'EVEN','Result words for '..l.name)
+end
+local small=screen(51,19); podium.draw(small,p,2)
+check(small.text():find('GUEST 1',1,true) and small.text():find('GUEST 3',1,true),'Small podium names both players')
+check(small.text():find('WHO BET ON WHOM',1,true),'Small podium has the bets heading')
+local wall=screen(164,81); podium.draw(wall,p,2)
+check(not wall.text():find('GUEST 1',1,true),'Big wall draws names in big letters')
+local empty=screen(51,19); podium.draw(empty,{id='x',order={1,2,3,4},bets={}},2)
+check(empty.text():find('NO BETS THIS RACE',1,true),'A race with no bets says so')
+-- Many players: the podium keeps the snapshot small.
+local many={accounts={}}; local tickets={}
+for i=1,20 do many.accounts['a'..i]={name='P'..i}; tickets['a'..i]={horse=1,stake=5,paid=0} end
+local mp=house.podium(many,{id='r',tickets=tickets,sim={order={1,2,3,4}}})
+eq(#mp.bets,house.podiumSize,'At most podiumSize players'); eq(mp.more,20-house.podiumSize,'Says how many more')
+
 -- Next race: the clock waits for the first bet and pretend players are topped up.
-run(20)
+run(house.resultTime/10+5)
 eq(tbl.state.race.phase,'OPEN','Next race is open'); check(tbl.state.race.id~=race.id,'A new race')
 tbl.state.accounts['practice-1'].balance=3; run(1)
 eq(balance('practice-1'),practice.STARTING,'A pretend player who runs low is topped up')

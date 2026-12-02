@@ -224,3 +224,19 @@ if want('kiosk-cards') then
  for _=1,400 do if tbl.state.race.phase=='RESULT' then break end; clock=clock+5000; tbl.advance() end
  slot.index=1; k:refresh(); save('6-player1-result')
 end
+-- The podium on the race wall after the finish: placings and who bet on whom.
+if want('podium') then
+ local monitor=screen.new(W,H)
+ local env=computer(monitor)
+ env.os.epoch=function() return 0 end
+ local sim=env.require('derby.sim')
+ local view=env.require('derby.render').new(monitor)
+ local race=sim.run(31)
+ local podium={id='race-12',order=race.order,bets={
+  {name='AUSTEN',horse=race.order[1],stake=20,paid=env.require('derby.odds').payouts[race.order[1]]['20']},{name='GUEST 2',horse=race.order[2],stake=10,paid=5},
+  {name='GUEST 3',horse=race.order[4],stake=5,paid=0}}}
+ local v={phase='RESULT',id='race-12',positions={1,1,1,1},lanes=sim.lanesOf(race),order=race.order,tick=race.tick,podium=podium}
+ view:draw(v,0,false); view:draw(v,10,false)
+ local path=('%s/podium.json'):format(out)
+ local f=assert(io.open(path,'w')); f:write(monitor.dump()); f:close(); print('wrote '..path)
+end

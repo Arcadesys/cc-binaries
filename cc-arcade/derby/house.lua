@@ -60,7 +60,30 @@ local function settle(s,cancel)
   t.paid=r.paid
  end
  race.phase=cancel and 'CANCELLED' or 'RESULT'; race.elapsed=0
+ if not cancel then s.podium=M.podium(s,race) end
 end
+-- The podium: how the last race finished and who bet on whom, by the name on each
+-- player's account, with what each got back (paid) against their stake. Biggest
+-- winners first; at most M.podiumSize players so the snapshot stays small.
+M.podiumSize=12
+function M.podium(s,race)
+ local bets={}
+ for account,t in pairs(race.tickets) do
+  local a=s.accounts[account]
+  bets[#bets+1]={name=a and a.name or 'PLAYER',horse=t.horse,stake=t.stake,paid=t.paid or 0}
+ end
+ table.sort(bets,function(x,y)
+  local nx,ny=x.paid-x.stake,y.paid-y.stake
+  if nx~=ny then return nx>ny end
+  return tostring(x.name)<tostring(y.name)
+ end)
+ local more=math.max(0,#bets-M.podiumSize)
+ for i=#bets,M.podiumSize+1,-1 do bets[i]=nil end
+ local order={}; for k,i in ipairs(race.sim and race.sim.order or {}) do order[k]=i end
+ return {id=race.id,order=order,bets=bets,more=more>0 and more or nil}
+end
+-- How long the result (and the podium) stays up before the next race opens, in tenths.
+M.resultTime=300
 function M.cancel(s)
  if not s.race or (s.race.phase~='OPEN' and s.race.phase~='LOCKED') then return {ok=false,error='Only unstarted races can be cancelled'} end
  if next(s.pending) then return {ok=false,error='Reconcile cashier first'} end
@@ -77,7 +100,7 @@ function M.tick(s,seed)
  if r.phase=='OPEN' and r.elapsed>=window(s) then r.phase='LOCKED'; r.elapsed=0; r.sim=sim.new(r.seed)
  elseif r.phase=='LOCKED' and r.elapsed>=50 then r.phase='RUNNING'; r.elapsed=0
  elseif r.phase=='RUNNING' then sim.step(r.sim); if #r.sim.order==sim.count then settle(s,false) end
- elseif (r.phase=='RESULT' or r.phase=='CANCELLED') and r.elapsed>=150 then M.nextRace(s,seed) end
+ elseif (r.phase=='RESULT' or r.phase=='CANCELLED') and r.elapsed>=(r.phase=='RESULT' and M.resultTime or 150) then M.nextRace(s,seed) end
 end
 -- Every car at the start line, each in its own lane.
 function M.zeros() local t={}; for i=1,sim.count do t[i]=0 end return t end
@@ -108,6 +131,6 @@ function M.snapshot(s,account)
  local waiting=(r.phase=='OPEN' and not next(r.tickets)) or nil
  return {ok=true,id=r.id,phase=r.phase,waiting=waiting,paused=s.paused or next(s.pending)~=nil,seconds=seconds,payouts=r.payouts,places=r.places,
   positions=r.sim and sim.positions(r.sim) or M.zeros(),lanes=r.sim and sim.lanesOf(r.sim) or M.grid(),tick=r.sim and r.sim.tick or 0,
-  order=r.sim and r.sim.order or {},ticket=account and r.tickets[account] or nil,oddsVersion=r.oddsVersion}
+  order=r.sim and r.sim.order or {},ticket=account and r.tickets[account] or nil,oddsVersion=r.oddsVersion,podium=s.podium}
 end
 return M

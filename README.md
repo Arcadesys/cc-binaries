@@ -261,6 +261,8 @@ Four cars race on the race wall. Players bet at the kiosk.
 
 ![Kiosk stake screen: BET 5, BET 10 or BET 20, with what each pays, and 2ND: HALF BACK, 3RD: QUARTER BACK](docs/img/kiosk-stake.png)
 
+**The podium.** After the finish, the race wall shows the podium: 1st, 2nd and 3rd, then who bet on which car and how much each player won or lost, by the name on their card. It stays up until the next race opens. To show it on a screen of its own, set up a computer like the race wall and run `race podium`.
+
 **Payouts.** A winning car pays its odds. Second place gets about half the stake back. Third gets about a quarter back. Fourth gets nothing.
 
 ---
