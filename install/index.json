@@ -2580,9 +2580,9 @@
    },
    {
     "dest": "/turtleos/strategies/crafter/autocraft.lua",
-    "size": 36933,
+    "size": 40618,
     "src": "cc-turtleos/turtleos/strategies/crafter/autocraft.lua",
-    "sum": 882179007
+    "sum": 3877773118
    }
   ],
   "core": [
@@ -2786,9 +2786,9 @@
    },
    {
     "dest": "/turtleos/strategies/crafter/autocraft.lua",
-    "size": 36933,
+    "size": 40618,
     "src": "cc-turtleos/turtleos/strategies/crafter/autocraft.lua",
-    "sum": 882179007
+    "sum": 3877773118
    },
    {
     "dest": "/turtleos/strategies/crafter/compress.lua",
@@ -3286,5 +3286,5 @@
    "title": "ONE WALLPAPER"
   }
  },
- "version": "3aae2f1d5910"
+ "version": "0689bcfc63cd"
 }

@@ -224,7 +224,9 @@ local function expand(p)
         for i, c in ipairs(out) do
             local cells = {}
             for _, s in ipairs(GRID) do cells[#cells + 1] = { slot = s, key = "X" } end
-            out[i] = { name = c.name, cells = cells, key = { X = c.compress }, makes = c.into }
+            -- The first step eats the plain item: with an RS Bridge, `keep`
+            -- of it stay in the network (Austen's rule).
+            out[i] = { name = c.name, cells = cells, key = { X = c.compress }, makes = c.into, keepIn = i == 1 }
         end
         return out
     end
@@ -283,9 +285,27 @@ end
 --            with big chests that don't keep their slot order.
 --   output : a chest below, then beside, behind or on top. With none,
 --            results go back into the input chest.
+local function isBridge(side)
+    local t = { peripheral.getType(side) }
+    for _, v in ipairs(t) do
+        if type(v) == "string" and v:find("rs_bridge", 1, true) then return true end
+    end
+    return false
+end
+
 local function layout(cfg)
     if type(turtle) ~= "table" or type(turtle.craft) ~= "function" then
         return nil, "This turtle has no crafting table. Craft a turtle with a crafting table."
+    end
+    -- An RS Bridge right above or below: the whole network is the input
+    -- and the output, no chests needed. ("up" is the way from a bridge
+    -- below to the turtle.)
+    if not cfg.fixed then
+        for _, side in ipairs({ "bottom", "top" }) do
+            if isBridge(side) then
+                return { bridge = side, dir = side == "bottom" and "up" or "down", input = side, output = side }
+            end
+        end
     end
     if cfg.fixed then
         if not isInv(cfg.input) then return nil, "No INPUT chest (" .. cfg.input .. "). Or: autocraft sides auto" end
@@ -321,6 +341,7 @@ local function layout(cfg)
 end
 
 local function describe(L)
+    if L.bridge then return "RS Bridge " .. (L.bridge == "bottom" and "below" or "above") .. ": in and out" end
     local out = L.output == L.input and "same chest" or L.output
     return ("In %s, out %s%s"):format(L.input, out, L.buffer and (", buffer " .. L.buffer) or "")
 end
@@ -331,11 +352,66 @@ end
 local function newCrafter(L, cfg, recipes, ctx)
     local input = peripheral.wrap(L.input)
     local buffer = L.buffer and peripheral.wrap(L.buffer)
+    local bridge = L.bridge and input
+    local keep = math.max(0, tonumber(cfg.keep) or 64)
     local batch = math.max(1, math.min(64, tonumber(cfg.batch) or 8))
     local wait = math.max(1, tonumber(cfg.wait) or 10)
     local self = {}
 
     local function act(verb, side) return turtle[verb .. NEAR[side]] end
+
+    -- Advanced Peripherals changed exportItem/importItem between versions:
+    --   0.8 (ATM10): exportItem("@up", {name=, count=, toSlot=}), slots from 1
+    --   0.7:         exportItem({name=, count=, toSlot=}, "up"), slots from 0
+    -- Try 0.8 first; on "bad argument" use 0.7, and remember which worked.
+    local apiNew
+    local function bmove(method, name, count, slot)
+        local key = method == "exportItem" and "toSlot" or "fromSlot"
+        local function try(new)
+            local f = { name = name, count = count }
+            f[key] = new and slot or slot - 1
+            if new then return pcall(bridge[method], "@" .. L.dir, f) end
+            return pcall(bridge[method], f, L.dir)
+        end
+        local ok, moved
+        if apiNew == nil then
+            ok, moved = try(true)
+            if not ok and tostring(moved):find("bad argument", 1, true) then
+                ok, moved = try(false)
+                if ok then apiNew = false end
+            elseif ok then
+                apiNew = true
+            end
+        else
+            ok, moved = try(apiNew)
+        end
+        if not ok then ctx.log("RS Bridge: " .. tostring(moved)) end
+        return ok and tonumber(moved) or 0
+    end
+
+    -- The network as a list like a chest's: { {name, count, tags} }.
+    local function bridgeItems()
+        local ok, all = pcall(bridge.getItems)
+        local out = {}
+        if ok and type(all) == "table" then
+            for _, it in pairs(all) do
+                local n = type(it) == "table" and tonumber(it.count or it.amount)
+                if n and n > 0 and type(it.name) == "string" then
+                    local tags = {}
+                    for k, v in pairs(type(it.tags) == "table" and it.tags or {}) do
+                        if type(k) == "string" then tags[k] = v and true or nil
+                        elseif type(v) == "string" then tags[(v:gsub("^#", ""))] = true end
+                    end
+                    out[#out + 1] = { name = it.name, count = n, tags = tags }
+                end
+            end
+        end
+        return out
+    end
+    local function list()
+        if bridge then return bridgeItems() end
+        return input.list()
+    end
 
     -- Empty the buffer chest into `dest`. True if it ended up empty.
     local function flush(dest)
@@ -349,6 +425,11 @@ local function newCrafter(L, cfg, recipes, ctx)
     -- True if it all went.
     local function put(slot, dest)
         turtle.select(slot)
+        if bridge then
+            local d = turtle.getItemDetail(slot)
+            if d then bmove("importItem", d.name, d.count, slot) end
+            return turtle.getItemCount(slot) == 0
+        end
         if NEAR[dest] and dest ~= L.buffer then
             act("drop", dest)()
             return turtle.getItemCount(slot) == 0
@@ -364,17 +445,20 @@ local function newCrafter(L, cfg, recipes, ctx)
     end
 
     -- Take up to `n` from input `slot` into turtle `cell`. Returns how many.
-    local function take(slot, n, cell)
+    local function take(slot, n, cell, items)
         local before = turtle.getItemCount(cell)
         turtle.select(cell)
-        if buffer then
+        if bridge then
+            local want = items[slot]
+            if want then bmove("exportItem", want.name, n, cell) end
+        elseif buffer then
             local moved = input.pushItems(L.buffer, slot, n) or 0
             if moved > 0 then act("suck", L.buffer)(moved) end
         else
             -- No buffer: bring the stack to the chest's first slot, where
             -- suck() takes from, moving whatever was there out of the way.
             if slot ~= 1 then
-                local items = input.list()
+                items = input.list()
                 local first, want = items[1], items[slot]
                 if not want then return 0 end
                 if first and first.name ~= want.name then
@@ -417,7 +501,7 @@ local function newCrafter(L, cfg, recipes, ctx)
         for slot, item in pairs(items) do
             local tags = function()
                 if not tagCache[slot] then
-                    local d = input.getItemDetail(slot)
+                    local d = item.tags and item or input.getItemDetail(slot)
                     tagCache[slot] = d and d.tags or {}
                 end
                 return tagCache[slot]
@@ -438,6 +522,7 @@ local function newCrafter(L, cfg, recipes, ctx)
         local n = math.huge
         for letter, count in pairs(uses) do
             local _, total = slotsFor(r.key[letter], items, tagCache)
+            if bridge and r.keepIn then total = math.max(0, total - keep) end
             if kept(r, letter) then
                 if total < count then return 0 end
             else
@@ -454,9 +539,10 @@ local function newCrafter(L, cfg, recipes, ctx)
         for _, c in ipairs(r.cells) do
             local tool = kept(r, c.key)
             local need = tool and 1 or n
-            for _, slot in ipairs((slotsFor(r.key[c.key], input.list(), tagCache))) do
+            local items = list()
+            for _, slot in ipairs((slotsFor(r.key[c.key], items, tagCache))) do
                 if need <= 0 then break end
-                need = need - take(slot, need, c.slot)
+                need = need - take(slot, need, c.slot, items)
             end
             local have = turtle.getItemCount(c.slot)
             if have == 0 then return nil, "couldn't get the items for it" end
@@ -509,7 +595,7 @@ local function newCrafter(L, cfg, recipes, ctx)
             if ctx.stopping() then break end
             if not r.broken then
                 working = working + 1
-                if try(r, input.list()) then crafted = true end
+                if try(r, list()) then crafted = true end
             end
         end
         return crafted, working

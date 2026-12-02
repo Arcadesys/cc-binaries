@@ -165,7 +165,52 @@ local function wrapChest(side)
     end
     return p
 end
-peripheral = { wrap = function(side) if chests[side] then return wrapChest(side) end end }
+-- A mock RS Bridge (Advanced Peripherals 0.8, as in ATM10): network = { name = count }.
+local network, bridgeSide = nil, nil
+local function wrapBridge()
+    local b = {}
+    function b.getItems()
+        local out = {}
+        for name, n in pairs(network) do
+            if n > 0 then out[#out + 1] = { name = name, count = n, tags = (name == CRYSTAL) and { "#mysticalagriculture:infusion_crystals" } or {} } end
+        end
+        return out
+    end
+    local function check(target, f)
+        if type(target) ~= "string" or type(f) ~= "table" then error("bad argument #1 (string expected, got table)", 0) end
+        assert(target == "@up", "bridge below the turtle reaches it with @up, got " .. target)
+    end
+    function b.exportItem(target, f)
+        check(target, f)
+        local have = network[f.name] or 0
+        local n = math.min(f.count or 64, have, 64)
+        assert(f.toSlot and f.toSlot >= 1 and f.toSlot <= 16, "toSlot from 1")
+        local left = addTo(tslots, 16, f.name, n, f.toSlot)
+        local moved = n - left
+        network[f.name] = have - moved
+        return moved
+    end
+    function b.importItem(target, f)
+        check(target, f)
+        local s = tslots[f.fromSlot]
+        if not s or s.name ~= f.name then return 0 end
+        local n = math.min(f.count or s.count, s.count)
+        s.count = s.count - n if s.count == 0 then tslots[f.fromSlot] = nil end
+        network[f.name] = (network[f.name] or 0) + n
+        return n
+    end
+    return b
+end
+peripheral = {
+    wrap = function(side)
+        if side == bridgeSide then return wrapBridge() end
+        if chests[side] then return wrapChest(side) end
+    end,
+    getType = function(side)
+        if side == bridgeSide then return "rs_bridge" end
+        if chests[side] then return "minecraft:chest", "inventory" end
+    end,
+}
 local function firstItem(c) for i = 1, c.size do if c.items[i] then return i end end end
 local function suck(side, n)
     local c = chests[side] local i = firstItem(c) if not i then return false end
@@ -452,6 +497,31 @@ chests = { front = newChest(), bottom = newChest() } tslots = {}
 put("front", MA .. "obsidian_essence", 8)
 ok, err = runJob(1)
 check(ok and total("bottom", "minecraft:obsidian") == 8, "front in, bottom out, no buffer " .. tostring(err))
+
+-- 16. Austen's turtle: an RS Bridge right below it (and a chest beside,
+-- which it leaves alone). Ingredients come out of the network, results
+-- go back in. Compress chains keep 64 of the plain item in the network.
+files = {} tslots = {}
+chests = { left = newChest() }
+put("left", MA .. "obsidian_essence", 8)
+bridgeSide = "bottom"
+network = { [MA .. "obsidian_essence"] = 16, [MA .. "inferium_essence"] = 4, [CRYSTAL] = 1,
+    ["minecraft:cobblestone"] = 64 + 81 + 5 }
+files["/autocraft.json"] = '{"patterns":[' ..
+    '{"name":"Obsidian","pattern":"EEE|E E|EEE","key":{"E":"mysticalagriculture:obsidian_essence"}},' ..
+    '{"name":"Prudentium","pattern":" E |EXE| E ","key":{"E":"mysticalagriculture:inferium_essence","X":"#mysticalagriculture:infusion_crystals"},"keep":"X"},' ..
+    '{"name":"Cobble","compress":"minecraft:cobblestone","into":"allthecompressed:cobblestone","tiers":2}]}'
+ok, err, logs = runJob(3)
+check(ok, "bridge below: runs " .. tostring(err))
+check(logs[1] == "RS Bridge below: in and out", "says it uses the bridge: " .. tostring(logs[1]))
+check(not chests.front and chests.left, "didn't turn to the chest")
+check(network["minecraft:obsidian"] == 16 and network[MA .. "obsidian_essence"] == 0, "obsidian made from the network, back in it")
+check(network[MA .. "prudentium_essence"] == 1 and network[CRYSTAL] == 1, "tier-up via the crystal tag; crystal back in the network")
+check(network[ATC .. "cobblestone_2x"] == 1 and network["minecraft:cobblestone"] == 64 + 5,
+    "compressed 81 cobblestone to 2x, kept 64 singles: " .. tostring(network["minecraft:cobblestone"]))
+check(turtleEmpty(), "turtle empty after")
+check(total("left", MA .. "obsidian_essence") == 8, "the chest beside wasn't touched")
+bridgeSide, network = nil, nil
 
 -- 14. No chest at all: a plain message.
 chests = {} tslots = {}
