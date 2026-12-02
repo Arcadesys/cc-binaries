@@ -19,8 +19,14 @@ end
 function M.run(c,t)
  c=c or config.read(); t=t or term.current()
  assert(c and c.role and c.role~='host','Set this computer up as a house cabinet, kiosk, wall or cashier first')
- assert(c.host,'House bank ID missing')
  config.network(c)
+ -- Find the bank by the name it advertises (a saved ID is the fallback). Pairing saves
+ -- its ID, so later a computer pretending to be the bank gets nothing sent to it. A fake
+ -- that answers the lookup now can't finish pairing: it doesn't know the code.
+ t.setBackgroundColor(colors.black); t.clear(); t.setCursorPos(2,2); t.setTextColor(colors.white); t.write('Looking for the house bank...')
+ local saved=c.host; c.host=nil
+ if not require('derby.client').find(c) then c.host=saved end
+ assert(c.host,'No house bank found on the network. Start the house bank first.')
  local key,code=sign.newKey(),sign.newCode()
  local nonce=tostring(os.epoch('utc'))..':'..tostring(math.random(1,999999))
  local me=os.getComputerID()

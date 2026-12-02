@@ -3998,7 +3998,7 @@ local function run(args)
   error('Use: house test on [credits] | house test off',0)
  end
  local c=config.read()
- if not c then print('House is not configured. Free race demo: race'); print('Configure: house setup station <wired-modem> <host-id>'); return end
+ if not c then print('House is not configured. Free race demo: race'); print('Configure: house setup station <wired-modem>, then house pair'); return end
  if command=='host' then assert(c.role=='host','Configure this computer as the host'); return require('derby.server').run(c) end
  if command=='pair' then return require('derby.pair').run(c) end
  local client=require('derby.client').new(c)
@@ -4262,14 +4262,21 @@ local currency=require('derby.currency')
 local cards=require('derby.card')
 local M={}
 local slots=require('derby.cage').slots
-function M.run(client,t)
+function M.run(client,t,till)
+ -- The cashier moves the items itself; the house bank only keeps the numbers.
+ local c=client.config
+ if c and not c.storage and not till then
+  print('This cashier needs its own storage now (the house bank has no chests).')
+  require('derby.config').askCashier(c); require('derby.config').write(c)
+ end
+ till=till or require('derby.till').new(client,c)
  local amounts={5,10,20,64}; local index=1; local status=''; local review
  local card,balance,anim
  local cage
  local policy,entries,selected=nil,{},1
  local apiVersion
  local reviewItem,reviewUnits,reviewBalance
- local secure
+ local secure,count
  local function refresh()
   local info=client:read({op='currency'})
   apiVersion=info.ok and info.apiVersion or nil
@@ -4305,7 +4312,7 @@ function M.run(client,t)
    v.options={'CONFIRM','','CANCEL'}
   else
    v.prompt=(entry and (currency.label(entry.itemId)..'  [Up/Down]  ') or '')..'Amount: '..amounts[index]..'  [Left/Right]'
-   v.hint='[N] New card  [H] History  [R] Retry  [Q] Exit'
+   v.hint='[N] New card  [H] History  [R] Retry  [F] Count  [Q] Exit'
    v.options={'DEPOSIT',tostring(amounts[index]),'WITHDRAW'}
   end
   cage:draw(v)
@@ -4352,6 +4359,15 @@ function M.run(client,t)
    if not e or not e[direction=='deposit' and 'depositEnabled' or 'redeemEnabled'] then status='This item is disabled for '..direction; return end
    local ok,units=pcall(currency.quote,e,amounts[index],policy)
    if not ok then status='Choose fewer items; configured transfer limit exceeded'; return end
+   -- Check the items are really there before asking the bank.
+   local name=currency.label(e.itemId)
+   local okCount,have=pcall(direction=='deposit' and till.intakeCount or till.storageCount,till,e)
+   if not okCount then status=tostring(have); return end
+   if have<amounts[index] then
+    status=direction=='deposit' and ('Put '..amounts[index]..' '..name..' in the intake chest first ('..have..' there)')
+     or ('House storage has only '..have..' '..name..'. Ask the operator.')
+    return
+   end
    reviewItem=e.itemId; reviewUnits=units; reviewBalance=balance+(direction=='deposit' and reviewUnits or -reviewUnits)
    review={op='exchange',apiVersion=2,account=card.account,direction=direction,entryId=id,
     requestedItems=amounts[index],policyId=policy.policyId,policyRevision=policy.revision}
@@ -4383,24 +4399,38 @@ function M.run(client,t)
   local _,h=t.getSize(); ui.line(t,h,' Any key or tap: back',colors.black,colors.yellow)
   repeat local e=os.pullEvent() until e=='key' or e=='monitor_touch' or e=='mouse_click'
  end
+ -- F: count the iron in house storage and tell the bank (it backs the credits).
+ function count()
+  local ok,r,stock=pcall(till.count,till,policy)
+  if not ok then status=tostring(r); return end
+  if r.ok then
+   local parts={}; for id,n in pairs(stock) do parts[#parts+1]=n..' '..id end
+   status='Counted '..table.concat(parts,', ')..'. Bank backing: '..tostring(r.bank)
+  else status=r.error end
+ end
  local function confirm()
   if not ui.usable(t) then return end
   if not review then return end
   local current=ui.card()
   if not current or current.account~=review.account then status='Card changed. Transfer not sent.'; review=nil; return end
-  local r=client:mutate(review)
+  local r=till:cash(review)
   status=r.ok and ('Transferred '..tostring(r.confirmedItems or r.moved or 0)..' items; balance '..tostring(r.balance)) or r.error
   if r.ok and (r.confirmedItems or r.moved or 1)>0 then anim={op=(review.op=='exchange' and review.direction=='redeem') and 'withdraw' or (review.op=='exchange' and 'deposit' or review.op),t0=os.epoch('utc')/1000,dur=.9} end
   review=nil; refresh()
  end
- refresh(); draw(); local timer=os.startTimer(.1); local ticks=0
+ refresh()
+ -- A transfer left over from before a restart is finished first.
+ if till:waiting() then local r=till:retry(); status=r.ok and 'Finished the last transfer' or r.error; refresh()
+ elseif policy then count() end
+ draw(); local timer=os.startTimer(.1); local ticks=0
  while true do
   local e,a,b,c=os.pullEvent()
   if e=='timer' and a==timer then ticks=ticks+1; if ticks%10==0 then refresh() end; timer=os.startTimer(.1)
   elseif e=='key' then
    if a==keys.q then return elseif a==keys.backspace then review=nil
    elseif a==keys.enter then confirm()
-   elseif a==keys.r then local r=client:retry(); status=r.ok and 'Request acknowledged; check balance' or r.error; refresh()
+   elseif a==keys.r then local r=till:retry(); status=r.ok and 'Request acknowledged; check balance' or r.error; refresh()
+   elseif a==keys.f and not review then count()
    elseif not review then
     if policy and #entries>0 and a==keys.up then selected=(selected-2)%#entries+1 elseif policy and #entries>0 and a==keys.down then selected=selected%#entries+1 elseif a==keys.left then index=(index-2)%#amounts+1 elseif a==keys.right then index=index%#amounts+1
     elseif a==keys.n then create() elseif a==keys.h then history() elseif a==keys.d then choose('deposit') elseif a==keys.w then choose('withdraw') end
@@ -4425,8 +4455,20 @@ local config=require('derby.config')
 local store=require('derby.store')
 local card=require('derby.card')
 local M={protocol='pine-derby-house-v1'}
+-- Finds the house bank by the name it advertises. Returns its computer ID or nil.
+-- A failed lookup waits 10 seconds before the next try (each lookup takes 2 seconds).
+local lastMiss
+function M.find(c)
+ if c.host then return c.host end
+ if not rednet.lookup then return nil end
+ local now=os.epoch('utc')
+ if lastMiss and now-lastMiss<10000 then return nil end
+ local ok,id=pcall(rednet.lookup,require('derby.sign').protocol,c.bankName or 'house-bank')
+ if ok and type(id)=='number' then c.host=id; lastMiss=nil; return id end
+ lastMiss=now
+end
 function M.new(c)
- c=c or config.read(); config.network(c); assert(c.host,'Host ID missing')
+ c=c or config.read(); config.network(c)
  local db=store.open('/house-client/state',{counter=0,bindings={},rounds={}})
  local state=db:get(); local api={config=c}
  function api:localState() return store.copy(state) end
@@ -4460,6 +4502,9 @@ function M.new(c)
    token=tostring(me)..':'..tostring(os.epoch('utc'))..':'..tostring(math.random(1,999999))
    message={token=token,request=q}
   end
+  -- The bank's ID is saved when this computer pairs (pairing finds the bank by name).
+  -- Until then nothing is sent, so a computer pretending to be the bank learns nothing.
+  if not c.host then return {ok=false,error='Not paired: admin menu, PAIR WITH HOUSE BANK',offline=true} end
   rednet.send(c.host,message,protocol)
   local timer=os.startTimer(2)
   while true do
@@ -4477,7 +4522,8 @@ function M.new(c)
  function api:read(q) return transport(q) end
  local function deliver(q)
   local r=transport(q)
-  if not r.offline and not r.pending then state.pending=nil; state.last={request=q,result=r}; db:save(state) end
+  -- A transfer reply is an answer too: the cashier now moves the items.
+  if not r.offline and (not r.pending or r.transfer) then state.pending=nil; state.last={request=q,result=r}; db:save(state) end
   if r.pending then return {ok=false,error='Cashier transfer pending reconciliation',pending=true} end
   return r
  end
@@ -4511,26 +4557,52 @@ function M.network(c)
  assert(modem.isWireless and not modem.isWireless(),'Use the house wired modem')
  rednet.open(c.modem)
 end
+-- The cashier's own items: a storage connection (RS Bridge, ME Bridge or a chest) and
+-- the two chests players use. The house bank never touches items.
+function M.askCashier(c,ask)
+ -- Shows what is on the network, numbered: type a number or a name.
+ local found={}
+ for _,n in ipairs(peripheral.getNames()) do
+  local p=peripheral.wrap(n)
+  if p and (type(p.pushItems)=='function' or type(p.exportItem)=='function' or type(p.exportItemToPeripheral)=='function') then found[#found+1]=n end
+ end
+ table.sort(found)
+ if #found>0 then
+  print('Storage on the network:')
+  for i,n in ipairs(found) do print(' '..i..'  '..n) end
+ end
+ ask=ask or function(label)
+  write(label..': '); local a=read() or ''
+  return found[tonumber(a)] or a
+ end
+ c.storage=ask('House storage (RS Bridge, ME Bridge or chest name)')
+ c.intake=ask('Intake chest (players put iron in)')
+ c.payout=ask('Payout chest (players take iron out)')
+ assert(c.storage~=c.intake and c.storage~=c.payout and c.intake~=c.payout,'Storage, intake and payout must be different')
+ local function has(p,m) return type(p[m])=='function' end
+ local st=assert(peripheral.wrap(c.storage),'Not found: '..c.storage)
+ assert((has(st,'list') and has(st,'pushItems')) or has(st,'exportItem') or has(st,'exportItemToPeripheral'),'Not storage: '..c.storage)
+ for _,name in ipairs({c.intake,c.payout}) do
+  local p=assert(peripheral.wrap(name),'Not found: '..name); assert(has(p,'list') and has(p,'pushItems'),'Not a chest: '..name)
+ end
+ return c
+end
 function M.setup(role,modem,host)
  assert(role=='host' or role=='station' or role=='display' or role=='cashier','Role: host, station, display or cashier')
  assert(not M.read(),'Configuration exists; back up and remove /house-config.json to reconfigure')
- local function ask(label) write(label..': '); return read() end
- local c={role=role,modem=modem or ask('Wired modem name')}
+ local c={role=role,modem=modem or (write('Wired modem name: ') and read())}
  M.network(c)
  if role=='host' then
-  c.bank=ask('Bank inventory peripheral'); c.intake=ask('Cashier intake inventory'); c.payout=ask('Cashier output inventory')
-  assert(c.bank~=c.intake and c.bank~=c.payout and c.intake~=c.payout,'Inventories must be separate')
-  for _,name in ipairs({c.bank,c.intake,c.payout}) do
-   local p=assert(peripheral.wrap(name),'Inventory unavailable: '..name); assert(p.list and p.pushItems,'Not an inventory: '..name)
-  end
-  c.clients={}
-  for _,r in ipairs({'station','display','cashier'}) do
-   local ids=ask(r..' computer IDs (comma separated)')
-   for id in ids:gmatch('%d+') do assert(not c.clients[id],'Duplicate client ID'); c.clients[id]=r end
-  end
-  c.enabled=false
+  -- The bank keeps data only. Computers join it by pairing (K on the bank).
+  c.clients={}; c.keys={}
+  c.enabled=false; c.acceptV1=false
   c.currency=require('derby.currency').iron()
- else c.host=assert(tonumber(host or ask('House host computer ID')),'Host ID required') end
+ else
+  -- The bank advertises itself: pairing finds it by name and saves its ID, so the ID
+  -- here is optional.
+  c.host=tonumber(host)
+  if role=='cashier' then M.askCashier(c) end
+ end
  M.write(c); print('Saved '..M.path..'. Run house '..role)
 end
 return M
@@ -5284,7 +5356,7 @@ function M.complete(s,id,moved)
  local a=s.accounts[p.account]
  if p.kind=='deposit' then s.bank=s.bank+moved; a.balance=a.balance+moved
  else s.bank=s.bank-moved; a.balance=a.balance+p.amount-moved end
- local result={ok=true,moved=moved,balance=a.balance,id=id}
+ local result={ok=true,moved=moved,balance=a.balance,id=id,completed=true}
  s.transactions[id].result=result; s.pending[id]=nil
  journal(s,{kind=p.kind=='deposit' and 'deposit' or 'redeem',id=id,account=p.account,items=moved,
   credits=p.kind=='deposit' and moved or -moved,balance=a.balance})
@@ -5345,8 +5417,14 @@ end
 function M.run(c,t)
  c=c or config.read(); t=t or term.current()
  assert(c and c.role and c.role~='host','Set this computer up as a house cabinet, kiosk, wall or cashier first')
- assert(c.host,'House bank ID missing')
  config.network(c)
+ -- Find the bank by the name it advertises (a saved ID is the fallback). Pairing saves
+ -- its ID, so later a computer pretending to be the bank gets nothing sent to it. A fake
+ -- that answers the lookup now can't finish pairing: it doesn't know the code.
+ t.setBackgroundColor(colors.black); t.clear(); t.setCursorPos(2,2); t.setTextColor(colors.white); t.write('Looking for the house bank...')
+ local saved=c.host; c.host=nil
+ if not require('derby.client').find(c) then c.host=saved end
+ assert(c.host,'No house bank found on the network. Start the house bank first.')
  local key,code=sign.newKey(),sign.newCode()
  local nonce=tostring(os.epoch('utc'))..':'..tostring(math.random(1,999999))
  local me=os.getComputerID()
@@ -6221,20 +6299,31 @@ local service=require('derby.service')
 local ledger=require('derby.ledger')
 local ui=require('derby.ui')
 local sign=require('derby.sign')
-local M={}
+local M={name='house-bank'}
+-- Returns the name the bank answers to, or nil and why not.
+function M.advertise(c)
+ if not rednet.host then return nil,'rednet.host unavailable' end
+ local name=c.bankName or M.name
+ local ok,err=pcall(rednet.host,sign.protocol,name)
+ if ok then return name end
+ return nil,tostring(err)
+end
 function M.run(c)
  config.network(c)
  local initial=house.new(require('derby.odds')); initial.paused=true
  local fresh=not fs.exists('/house-bank/state.0') and not fs.exists('/house-bank/state.1')
  local db=store.open('/house-bank/state',initial)
- -- A brand-new bank starts on the configured currency (iron for the casino). An
- -- existing bank keeps its saved state; apply a new policy to it with M.
+ -- A brand-new bank starts on the configured currency (iron for the casino) with no
+ -- items counted yet: the cashier's F counts its storage. An existing bank keeps its
+ -- saved state; apply a new policy to it with M.
  if fresh and c.currency then
-  local bank=c.bank and peripheral.wrap(c.bank)
-  local ok,stock=pcall(function() return require('derby.inventory').stock(assert(bank,'Bank unavailable'),c.currency) end)
-  if ok then db:changeCurrency(ledger.changeCurrency(db:get(),c.currency,stock)) end
+  local ok,migrated=pcall(ledger.changeCurrency,db:get(),c.currency,{})
+  if ok then db:changeCurrency(migrated) end
  end
- local host=service.new(db,c,peripheral.wrap)
+ local host=service.new(db,c)
+ -- Advertise on the wired network so cabinets, kiosks and the cashier find the bank
+ -- by name instead of by computer ID. Paired computers keep the ID they paired with.
+ local advertised,whyNot=M.advertise(c)
  -- Signed protocol state. Station keys live in this computer's /house-config.json.
  c.keys=c.keys or {}; c.clients=c.clients or {}
  local lastSeq,offers,refused={}, {}, 0
@@ -6282,13 +6371,13 @@ function M.run(c)
   end
   return {ok=false,error='No computer is showing that code. Start pairing on it first.'}
  end
- local t=term.current(); local message='P: start after live acceptance. F: recognise funded bank.'
+ local t=term.current(); local message=advertised and 'P: open the casino. Count iron with F at the cashier.' or ('Not on the network: '..tostring(whyNot))
  local function draw()
-  local s=host:state(); ui.clear(t,'HOUSE HOST | ID '..os.getComputerID())
-  ui.line(t,3,' Bank: '..s.bank..' credits backing | Available: '..ledger.available(s))
+  local s=host:state(); ui.clear(t,'HOUSE BANK | ID '..os.getComputerID()..' | '..(advertised and ('ON NETWORK AS '..advertised) or 'NOT ADVERTISED'))
+  ui.line(t,3,' Backing: '..s.bank..' credits (counted at cashier) | Free: '..ledger.available(s))
   ui.line(t,5,' '..(s.paused and 'PAUSED' or 'RUNNING')..' | '..(s.race and s.race.id..' '..s.race.phase or 'Awaiting first race'))
   ui.line(t,7,' [P] Pause/start  [C] Cancel race  [K] Pair')
-  ui.line(t,9,' [F] Recognise added stock  [M] Apply currency config')
+  ui.line(t,9,' Data only: the cashier moves items  [M] Currency config')
   ui.line(t,11,' [R] Reconcile transfer  [U] Refund interrupted game')
   local paired,total=pairedCounts()
   ui.line(t,12,' Paired '..paired..' of '..total..' | Old protocol '..(c.acceptV1==false and 'OFF' or 'ON')..' [O]'..(refused>0 and (' | '..refused..' refused') or ''))
@@ -6343,12 +6432,15 @@ writeFile('derby/service.lua', [[
 local store=require('derby.store')
 local ledger=require('derby.ledger')
 local house=require('derby.house')
-local inventory=require('derby.inventory')
 local currency=require('derby.currency')
 local card=require('derby.card')
 local sign=require('derby.sign')
 local records=require('derby.records')
 local M={}
+-- The house bank keeps numbers only: balances, rounds, records and how many items
+-- back the credits. It has no chests. For a cash in or out it answers with a
+-- transfer (what to take or give); the cashier moves the items with its own storage
+-- connection and reports the count with op 'complete'.
 -- Requests that spend or reveal an account's credits must carry its card's key and disk ID.
 -- Settle, refund, increase and roundStatus act on a round the requesting computer already
 -- owns, so they keep working after a card is pulled mid-round.
@@ -6367,25 +6459,20 @@ function M.new(storage,config,wrap)
   s.race.sim=restored
  end
  if s.version==2 then
-  assert(config.bank~=config.intake and config.bank~=config.payout and config.intake~=config.payout,'Currency inventories must be distinct')
   currency.validate(s.currency)
   assert(s.bank==currency.value(s.currency,s.stock),'Saved currency stock/value mismatch')
   assert(ledger.available(s)>=0,'Saved currency ledger is unbacked')
  end
  local api={}
- local function stock(name) return inventory.stock(assert(wrap(name),'Inventory unavailable: '..tostring(name)),s.currency) end
- local function same(a,b) return currency.canonical(a)==currency.canonical(b) end
- local function observations()
-  return {bank=stock(config.bank),intake=stock(config.intake),payout=stock(config.payout)}
+ -- The old diamond-only ledger (version 1) moves plain diamonds.
+ local DIAMOND={itemId='minecraft:diamond',depositEnabled=true,redeemEnabled=true,unitsPerItem=1,identity={allowNoNbt=true,nbtHashes={},metadata={}}}
+ -- What the cashier must do for a pending transfer: take items in or give them out.
+ local function transferFor(id)
+  local p=s.pending[id]
+  return {ok=true,transfer={id=id,kind=(p.kind=='deposit' and 'deposit' or 'redeem'),items=p.requestedItems or p.amount,
+   entryId=p.entryId,entry=store.copy(p.entry or DIAMOND),account=p.account}}
  end
- local function verifiedMovement(p,moved)
-  local now=observations(); local expected=store.copy(p.observed)
-  local source=p.kind=='deposit' and 'intake' or 'bank'
-  local dest=p.kind=='deposit' and 'bank' or 'payout'
-  expected[source][p.entryId]=(expected[source][p.entryId] or 0)-moved
-  expected[dest][p.entryId]=(expected[dest][p.entryId] or 0)+moved
-  assert(same(now,expected),'Classified inventory deltas differ; isolate inventories and reconcile')
- end
+ local function whole(n,max) return type(n)=='number' and n==n and n>=0 and n%1==0 and n<=(max or 1000000000) end
  -- Finished games leave state.journal; their lines go to today's record file once
  -- the save holding their totals is safe. A full disk loses lines, never balances.
  local function commit(nextState)
@@ -6437,56 +6524,59 @@ function M.new(storage,config,wrap)
   if q.op=='history' then return records.history(s,q.account) end
   if role=='display' then return denied('Display is read only') end
   if type(q.id)~='string' or not q.id:match('^'..tostring(owner)..':') then return denied('Wrong transaction owner') end
-  if q.op=='create' or q.op=='deposit' or q.op=='withdraw' or q.op=='exchange' or q.op=='bindCard' then
+  if q.op=='create' or q.op=='deposit' or q.op=='withdraw' or q.op=='exchange' or q.op=='bindCard' or q.op=='complete' or q.op=='fund' then
    if role~='cashier' then return denied('Cashier operation') end
   elseif q.op~='bet' and q.op~='reserve' and q.op~='increase' and q.op~='settle' and q.op~='refund' then return denied('Operation not available remotely') end
+  if q.op=='complete' then
+   -- The cashier moved the items: q.transfer is the cash in/out it was told to do and
+   -- q.moved how many items really moved. Only the cashier that asked may finish it.
+   local id=q.transfer
+   if type(id)~='string' or not id:match('^'..tostring(owner)..':') then return denied('Wrong transfer owner') end
+   local p=s.pending[id]
+   if not p then
+    local done=s.transactions[id]
+    if done and done.result and done.result.completed then return done.result end
+    return denied('No such transfer waiting')
+   end
+   if not whole(q.moved,p.requestedItems or p.amount) then return denied('Moved count must be 0 to '..tostring(p.requestedItems or p.amount)) end
+   local n=store.copy(s)
+   local ok,receipt=pcall(ledger.complete,n,id,q.moved)
+   if not ok then return denied(tostring(receipt)) end
+   commit(n); return receipt
+  elseif q.op=='fund' then
+   -- The cashier counted its storage: those items back the credits from now on.
+   if next(s.pending) then return denied('Finish the waiting transfer first') end
+   if type(q.stock)~='table' then return denied('Stock counts required') end
+   if s.version==1 then
+    -- The old diamond ledger: its bank is the diamond count.
+    if not whole(q.stock.diamond or 0) then return denied('Invalid stock count') end
+    local n=store.copy(s); local r=ledger.apply(n,{op='fund',id=q.id,amount=q.stock.diamond or 0})
+    if not r.ok then return denied('Storage holds less than the credits owed. Add items, then count again.') end
+    commit(n); return {ok=true,bank=n.bank,stock={diamond=n.bank}}
+   end
+   local counted={}
+   for id,e in pairs(s.currency.entries) do
+    if e.unitsPerItem then
+     local v=q.stock[id] or 0
+     if not whole(v) then return denied('Invalid stock count') end
+     counted[id]=v
+    end
+   end
+   local n=store.copy(s); n.stock=counted; n.bank=currency.value(s.currency,counted)
+   if n.bank>1000000000 then return denied('Bank value exceeds supported credit limit') end
+   if ledger.available(n)<0 then return denied('Storage holds less than the credits owed. Add items, then count again.') end
+   commit(n); return {ok=true,bank=n.bank,stock=store.copy(counted)}
+  end
+  if q.op=='exchange' and s.version~=2 then return denied('Migrate host currency before using API 2') end
   local nextState=store.copy(s)
   local request=store.copy(q); request.owner=tostring(owner)
-  -- A repeated transfer must return its receipt without touching inventories again.
-  local existed=nextState.transactions[request.id]~=nil
-  local observed
-  if request.op=='exchange' and not existed then
-   if s.version~=2 then return denied('Migrate host currency before using API 2') end
-   local ok,value=pcall(observations)
-   if not ok then return denied('Cannot classify inventories: '..tostring(value)) end
-   observed=value
-   if not same(observed.bank,s.stock) then return denied('Classified bank stock differs; reconcile before transfer') end
-  end
   local result=request.op=='bet' and house.bet(nextState,request) or ledger.apply(nextState,request)
   if not result.ok then return result end
   -- Raising a stake counts as activity: the stuck-round clock starts again.
   if request.op=='increase' and nextState.rounds[request.round] then nextState.rounds[request.round].openedAt=os.epoch('utc') end
-  if observed and result.pending then
-   local p=nextState.pending[q.id]; p.observed=observed
-   p.source=q.direction=='deposit' and config.intake or config.bank
-   p.destination=q.direction=='deposit' and config.bank or config.payout
-  end
   commit(nextState)
-  if q.op=='exchange' and not existed then
-   local p=s.pending[q.id]
-   local ok,moved=pcall(function()
-    assert(same(observations(),p.observed),'Inventories changed since durable intent')
-    local count=inventory.move(assert(wrap(p.source)),p.destination,p.requestedItems,p.entry)
-    verifiedMovement(p,count)
-    return count
-   end)
-   if not ok then return {ok=false,pending=true,error='Transfer uncertain; operator reconciliation required: '..tostring(moved)} end
-   nextState=store.copy(s); local receipt=ledger.complete(nextState,q.id,moved); commit(nextState); return receipt
-  end
-  if (q.op=='deposit' or q.op=='withdraw') and not existed then
-   -- Intent is durable before either physical side effect.
-   local ok,moved=pcall(function()
-    local bank=assert(wrap(config.bank),'Bank unavailable')
-    assert(inventory.count(bank)==s.bank,'Bank count differs from ledger; reconcile before transfer')
-    if q.op=='deposit' then return inventory.move(assert(wrap(config.intake)),config.bank,q.amount) end
-    return inventory.move(bank,config.payout,q.amount)
-   end)
-   if not ok then return denied('Transfer uncertain; operator reconciliation required: '..tostring(moved)) end
-   nextState=store.copy(s)
-   local receipt=ledger.complete(nextState,q.id,moved)
-   commit(nextState)
-   return receipt
-  end
+  -- A cash in or out, new or repeated, waits for the cashier to move the items.
+  if result.pending and s.pending[q.id] then return transferFor(q.id) end
   return result
  end
  local ticks=0
@@ -6514,44 +6604,33 @@ function M.new(storage,config,wrap)
  function api:operator(op,id,amount)
   local n=store.copy(s)
   if op=='currency' then
-   if config.bank==config.intake or config.bank==config.payout or config.intake==config.payout then return denied('Currency inventories must be distinct') end
    if not s.paused or next(s.pending) then return denied('Pause host and reconcile pending transfers first') end
    local policy=config.currency or currency.default()
    local ok,value=pcall(function()
     currency.validate(policy)
-    local bank=assert(wrap(config.bank))
-    if s.version==1 then assert(inventory.count(bank)==s.bank,'Legacy bank count differs; reconcile before migration') end
-    return ledger.changeCurrency(s,policy,inventory.stock(bank,policy))
+    -- The bank has no chests: it keeps the stock it already recorded. Press F at the
+    -- cashier afterwards to count its storage again.
+    local stock={}
+    for key,e in pairs(policy.entries) do
+     if e.unitsPerItem then
+      stock[key]=s.version==2 and s.stock[key] or 0
+      -- The old ledger's bank was a count of plain diamonds.
+      if s.version==1 and e.itemId=='minecraft:diamond' then stock[key]=s.bank end
+     end
+    end
+    return ledger.changeCurrency(s,policy,stock)
    end)
    if not ok then return denied(tostring(value)) end
    storage:changeCurrency(value); s=value; return {ok=true}
   elseif op=='pause' then n.paused=not n.paused
   elseif op=='cancel' then local r=house.cancel(n); if not r.ok then return r end
   elseif op=='fund' then
-   if next(n.pending) then return denied('Reconcile pending transfer first') end
-   if s.version==2 then
-    local classified=stock(config.bank)
-    for key,count in pairs(s.stock) do if (classified[key] or 0)<count then return denied('Bank item shortage; restore missing stock') end end
-    n.stock=classified; n.bank=currency.value(s.currency,classified)
-    if n.bank>1000000000 then return denied('Bank value exceeds supported credit limit') end
-    if ledger.available(n)<0 then return denied('Bank cannot cover liabilities') end
-    commit(n); return {ok=true}
-   end
-   local count=inventory.count(assert(wrap(config.bank)))
-   if count<n.bank then return denied('Bank shortage: restore missing diamonds before continuing') end
-   local r=ledger.apply(n,{op='fund',id='fund:'..tostring(os.epoch('utc')),amount=count}); if not r.ok then return r end
+   return denied('The bank has no chests. Press F at the cashier to count its storage.')
   elseif op=='reconcile' then
+   -- A cashier was cut off mid-move: the operator looked in the chests and typed the count.
    local p=n.pending[id]; if not p then return denied('No such pending transfer') end
-   if s.version==2 then
-    if type(amount)~='number' or amount%1~=0 or amount<0 or amount>p.requestedItems then return denied('Invalid moved item count') end
-    if p.source~=(p.kind=='deposit' and config.intake or config.bank) or p.destination~=(p.kind=='deposit' and config.bank or config.payout) then return denied('Restore original inventory configuration before reconciliation') end
-    local ok,err=pcall(verifiedMovement,p,amount); if not ok then return denied(tostring(err)) end
-    ledger.complete(n,id,amount); commit(n); return {ok=true}
-   end
-   if type(amount)~='number' or amount%1~=0 or amount<0 or amount>p.amount then return denied('Invalid moved amount') end
-   local expected=p.beforeBank+(p.kind=='deposit' and amount or -amount)
-   if inventory.count(assert(wrap(config.bank)))~=expected then return denied('Count does not match bank; inspect intake/output and restore consistency') end
-   ledger.complete(n,id,amount)
+   if not whole(amount,p.requestedItems or p.amount) then return denied('Invalid moved item count') end
+   local ok,err=pcall(ledger.complete,n,id,amount); if not ok then return denied(tostring(err)) end
   elseif op=='refund' then
    local r=n.rounds[id]
    if not r or r.status~='open' or r.game=='derby' then return denied('No interrupted arcade round with this ID') end
@@ -6563,6 +6642,7 @@ function M.new(storage,config,wrap)
  return api
 end
 return M
+
 ]])
 
 writeFile('derby/sfx.lua', [[
@@ -7393,6 +7473,162 @@ function M.open(base, initial)
   f=assert(fs.open(marker,'r')); local verified=f.readAll(); f.close(); assert(verified==boundary,'Version marker readback failed')
   -- Both generations must use the new interpretation before restart fallback is safe.
   self:save(value); self:save(value)
+ end
+ return api
+end
+return M
+]])
+
+writeFile('derby/till.lua', [[
+-- The cashier's till. The house bank only keeps numbers: for a cash in or out it says
+-- what to take or give, the till moves the items with the cashier's own storage
+-- connection, then tells the bank how many really moved.
+--
+-- storage: an RS Bridge or ME Bridge (Advanced Peripherals), or a plain chest.
+-- intake:  the chest players put items in.   payout: the chest players take items from.
+--
+-- A transfer is written down before any item moves and again once the count is known,
+-- so a restart never moves items twice. A move cut off half way is left for the
+-- operator: look in the chests, then press R at the house bank and type the count.
+local store=require('derby.store')
+local inventory=require('derby.inventory')
+local currency=require('derby.currency')
+local M={}
+local SIDES={up=true,down=true,north=true,south=true,east=true,west=true,top=true,bottom=true,left=true,right=true,front=true,back=true}
+local function has(p,m) return type(p)=='table' and type(p[m])=='function' end
+function M.isBridge(p) return has(p,'exportItem') or has(p,'exportItemToPeripheral') or has(p,'importItem') end
+-- Calls the first bridge method that exists. Advanced Peripherals 0.8 takes a side or a
+-- peripheral name in exportItem/importItem; 0.7 had *ToPeripheral/*FromPeripheral.
+local function bridgeMove(p,names,filter,target)
+ for _,m in ipairs(names) do
+  if has(p,m) then
+   local ok,moved=pcall(p[m],filter,target)
+   if ok and type(moved)=='number' then return moved end
+   if ok and type(moved)=='table' then return tonumber(moved.count or moved.amount) or 0 end
+   if not ok then error(moved,0) end
+  end
+ end
+ return 0
+end
+-- Items in a plain chest that match a currency entry.
+local function chestCount(inv,entry)
+ local n=0
+ for slot,item in pairs(inv.list()) do
+  if item.name==entry.itemId then
+   local d=inv.getItemDetail(slot)
+   if d and currency.match(entry,d) then n=n+d.count end
+  end
+ end
+ return n
+end
+function M.new(client,cfg,wrap,path)
+ wrap=wrap or peripheral.wrap
+ local db=store.open(path or '/house-cashier/till',{})
+ local api={}
+ local function need(name,what)
+  assert(type(name)=='string' and name~='','Cashier '..what..' not set: run house setup cashier again')
+  return assert(wrap(name),'Cashier '..what..' not found: '..name)
+ end
+ -- How many of entry the house storage holds.
+ function api:storageCount(entry)
+  local st=need(cfg.storage,'storage')
+  if M.isBridge(st) then
+   -- A bridge looks items up by name only: plain items (like iron) are what it can check.
+   local ok,item=pcall(st.getItem,{name=entry.itemId})
+   if not ok or type(item)~='table' then return 0 end
+   return tonumber(item.amount or item.count) or 0
+  end
+  return chestCount(st,entry)
+ end
+ function api:intakeCount(entry) return chestCount(need(cfg.intake,'intake'),entry) end
+ -- Intake -> storage. Returns the count the mod reports as moved.
+ local function takeIn(entry,n)
+  local st,intake=need(cfg.storage,'storage'),need(cfg.intake,'intake')
+  if M.isBridge(st) then
+   local names=SIDES[cfg.intake] and {'importItem','importItemFromPeripheral'} or {'importItemFromPeripheral','importItem'}
+   return bridgeMove(st,names,{name=entry.itemId,count=n},cfg.intake)
+  end
+  return inventory.move(intake,cfg.storage,n,entry)
+ end
+ -- Storage -> payout.
+ local function giveOut(entry,n)
+  local st=need(cfg.storage,'storage'); need(cfg.payout,'payout')
+  if M.isBridge(st) then
+   local names=SIDES[cfg.payout] and {'exportItem','exportItemToPeripheral'} or {'exportItemToPeripheral','exportItem'}
+   return bridgeMove(st,names,{name=entry.itemId,count=n},cfg.payout)
+  end
+  return inventory.move(st,cfg.payout,n,entry)
+ end
+ function api:waiting() return store.copy(db:get().transfer) end
+ local function clear(id)
+  local s=db:get(); if s.transfer and (id==nil or s.transfer.id==id) then s.transfer=nil; db:save(s) end
+ end
+ local CUT='Last transfer was cut off. Check the chests, then at the house bank press R and type how many moved.'
+ -- Moves the items for transfer t (from the bank) once, then reports the count.
+ function api:carry(t)
+  local s=db:get()
+  if s.transfer and s.transfer.id~=t.id then return {ok=false,pending=true,error='Another transfer is waiting: press R'} end
+  if not s.transfer then
+   s.transfer={id=t.id,kind=t.kind,items=t.items,entry=t.entry}; db:save(s)
+  end
+  local w=s.transfer
+  if w.moved==nil then
+   if w.started then return {ok=false,pending=true,error=CUT} end
+   -- Everything must be reachable before anything moves; then the move is uncertain.
+   local ready,why=pcall(function()
+    need(cfg.storage,'storage'); need(w.kind=='deposit' and cfg.intake or cfg.payout,w.kind=='deposit' and 'intake' or 'payout')
+   end)
+   if not ready then
+    -- Nothing moved: tell the bank so the credits come straight back.
+    w.moved=0; db:save(s)
+    local r=client:mutate({op='complete',transfer=w.id,moved=0})
+    if r.ok then clear(w.id) end
+    return {ok=false,error=tostring(why)}
+   end
+   w.started=true; db:save(s)
+   local ok,moved=pcall(w.kind=='deposit' and takeIn or giveOut,w.entry,w.items)
+   if not ok then return {ok=false,pending=true,error=CUT} end
+   w.moved=math.max(0,math.min(w.items,math.floor(tonumber(moved) or 0))); db:save(s)
+  end
+  local r=client:mutate({op='complete',transfer=w.id,moved=w.moved})
+  if r.ok then clear(w.id) end
+  return r
+ end
+ -- A whole cash in or out: ask the bank, move the items, report the count.
+ function api:cash(q)
+  if db:get().transfer then return {ok=false,pending=true,error='Last transfer not finished: press R'} end
+  local r=client:mutate(q)
+  if r.ok and r.transfer then return api:carry(r.transfer) end
+  return r
+ end
+ -- R: finish whatever is waiting, in order.
+ function api:retry()
+  local s=db:get()
+  if client:localState().pending then
+   local r=client:retry()
+   if r.ok and r.transfer then return api:carry(r.transfer) end
+   if r.ok and r.completed and s.transfer and r.id==s.transfer.id then clear(r.id) end
+   return r
+  end
+  local w=s.transfer
+  if w then
+   if w.moved~=nil or not w.started then return api:carry(w) end
+   -- Cut off mid-move: done once the operator has reconciled it at the bank.
+   local st=client:read({op='status',id=w.id})
+   if st.ok and st.completed then clear(w.id); return st end
+   return {ok=false,pending=true,error=CUT}
+  end
+  return client:retry()
+ end
+ -- F: count the storage and tell the bank. Those items back the credits.
+ function api:count(policy)
+  local stock={}
+  if not policy then
+   stock.diamond=api:storageCount({itemId='minecraft:diamond',identity={allowNoNbt=true,nbtHashes={},metadata={}}})
+  else
+   for id,e in pairs(policy.entries) do if e.unitsPerItem then stock[id]=api:storageCount(e) end end
+  end
+  return client:mutate({op='fund',stock=stock}),stock
  end
  return api
 end

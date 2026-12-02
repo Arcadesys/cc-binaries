@@ -226,9 +226,9 @@
   "arcade/get": [
    {
     "dest": "/arcade/get.lua",
-    "size": 11132,
+    "size": 11139,
     "src": "cc-arcade/get.lua",
-    "sum": 30261031
+    "sum": 1775550944
    }
   ],
   "arcade/house": [
@@ -282,9 +282,9 @@
    },
    {
     "dest": "/arcade/derby/app.lua",
-    "size": 4561,
+    "size": 4568,
     "src": "cc-arcade/derby/app.lua",
-    "sum": 1866796133
+    "sum": 3431468830
    },
    {
     "dest": "/arcade/derby/cage.lua",
@@ -300,21 +300,21 @@
    },
    {
     "dest": "/arcade/derby/cashier.lua",
-    "size": 8892,
+    "size": 10431,
     "src": "cc-arcade/derby/cashier.lua",
-    "sum": 2526988317
+    "sum": 423874436
    },
    {
     "dest": "/arcade/derby/client.lua",
-    "size": 3329,
+    "size": 4216,
     "src": "cc-arcade/derby/client.lua",
-    "sum": 1717928111
+    "sum": 3338908224
    },
    {
     "dest": "/arcade/derby/config.lua",
-    "size": 1866,
+    "size": 2879,
     "src": "cc-arcade/derby/config.lua",
-    "sum": 1262452585
+    "sum": 3805925613
    },
    {
     "dest": "/arcade/derby/currency.lua",
@@ -342,9 +342,9 @@
    },
    {
     "dest": "/arcade/derby/ledger.lua",
-    "size": 11190,
+    "size": 11205,
     "src": "cc-arcade/derby/ledger.lua",
-    "sum": 3578752303
+    "sum": 3703599893
    },
    {
     "dest": "/arcade/derby/odds.lua",
@@ -354,9 +354,9 @@
    },
    {
     "dest": "/arcade/derby/pair.lua",
-    "size": 2219,
+    "size": 2753,
     "src": "cc-arcade/derby/pair.lua",
-    "sum": 1929113705
+    "sum": 1668130861
    },
    {
     "dest": "/arcade/derby/palette.lua",
@@ -384,15 +384,15 @@
    },
    {
     "dest": "/arcade/derby/server.lua",
-    "size": 6753,
+    "size": 7333,
     "src": "cc-arcade/derby/server.lua",
-    "sum": 1787420505
+    "sum": 1041802337
    },
    {
     "dest": "/arcade/derby/service.lua",
-    "size": 12662,
+    "size": 11698,
     "src": "cc-arcade/derby/service.lua",
-    "sum": 948455643
+    "sum": 3818308074
    },
    {
     "dest": "/arcade/derby/sfx.lua",
@@ -429,6 +429,12 @@
     "size": 4531,
     "src": "cc-arcade/derby/store.lua",
     "sum": 3264221523
+   },
+   {
+    "dest": "/arcade/derby/till.lua",
+    "size": 6780,
+    "src": "cc-arcade/derby/till.lua",
+    "sum": 1672160309
    },
    {
     "dest": "/arcade/derby/ui.lua",
@@ -530,15 +536,15 @@
    },
    {
     "dest": "/arcade/derby/client.lua",
-    "size": 3329,
+    "size": 4216,
     "src": "cc-arcade/derby/client.lua",
-    "sum": 1717928111
+    "sum": 3338908224
    },
    {
     "dest": "/arcade/derby/config.lua",
-    "size": 1866,
+    "size": 2879,
     "src": "cc-arcade/derby/config.lua",
-    "sum": 1262452585
+    "sum": 3805925613
    },
    {
     "dest": "/arcade/derby/currency.lua",
@@ -694,15 +700,15 @@
    },
    {
     "dest": "/arcade/derby/client.lua",
-    "size": 3329,
+    "size": 4216,
     "src": "cc-arcade/derby/client.lua",
-    "sum": 1717928111
+    "sum": 3338908224
    },
    {
     "dest": "/arcade/derby/config.lua",
-    "size": 1866,
+    "size": 2879,
     "src": "cc-arcade/derby/config.lua",
-    "sum": 1262452585
+    "sum": 3805925613
    },
    {
     "dest": "/arcade/derby/currency.lua",
@@ -924,15 +930,15 @@
    },
    {
     "dest": "/arcade/derby/client.lua",
-    "size": 3329,
+    "size": 4216,
     "src": "cc-arcade/derby/client.lua",
-    "sum": 1717928111
+    "sum": 3338908224
    },
    {
     "dest": "/arcade/derby/config.lua",
-    "size": 1866,
+    "size": 2879,
     "src": "cc-arcade/derby/config.lua",
-    "sum": 1262452585
+    "sum": 3805925613
    },
    {
     "dest": "/arcade/derby/currency.lua",
@@ -1094,15 +1100,15 @@
    },
    {
     "dest": "/arcade/derby/client.lua",
-    "size": 3329,
+    "size": 4216,
     "src": "cc-arcade/derby/client.lua",
-    "sum": 1717928111
+    "sum": 3338908224
    },
    {
     "dest": "/arcade/derby/config.lua",
-    "size": 1866,
+    "size": 2879,
     "src": "cc-arcade/derby/config.lua",
-    "sum": 1262452585
+    "sum": 3805925613
    },
    {
     "dest": "/arcade/derby/currency.lua",
@@ -1252,15 +1258,15 @@
    },
    {
     "dest": "/arcade/derby/client.lua",
-    "size": 3329,
+    "size": 4216,
     "src": "cc-arcade/derby/client.lua",
-    "sum": 1717928111
+    "sum": 3338908224
    },
    {
     "dest": "/arcade/derby/config.lua",
-    "size": 1866,
+    "size": 2879,
     "src": "cc-arcade/derby/config.lua",
-    "sum": 1262452585
+    "sum": 3805925613
    },
    {
     "dest": "/arcade/derby/currency.lua",
@@ -1470,15 +1476,15 @@
    },
    {
     "dest": "/arcade/derby/client.lua",
-    "size": 3329,
+    "size": 4216,
     "src": "cc-arcade/derby/client.lua",
-    "sum": 1717928111
+    "sum": 3338908224
    },
    {
     "dest": "/arcade/derby/config.lua",
-    "size": 1866,
+    "size": 2879,
     "src": "cc-arcade/derby/config.lua",
-    "sum": 1262452585
+    "sum": 3805925613
    },
    {
     "dest": "/arcade/derby/currency.lua",
@@ -1628,15 +1634,15 @@
    },
    {
     "dest": "/arcade/derby/client.lua",
-    "size": 3329,
+    "size": 4216,
     "src": "cc-arcade/derby/client.lua",
-    "sum": 1717928111
+    "sum": 3338908224
    },
    {
     "dest": "/arcade/derby/config.lua",
-    "size": 1866,
+    "size": 2879,
     "src": "cc-arcade/derby/config.lua",
-    "sum": 1262452585
+    "sum": 3805925613
    },
    {
     "dest": "/arcade/derby/currency.lua",
@@ -1822,15 +1828,15 @@
    },
    {
     "dest": "/arcade/derby/client.lua",
-    "size": 3329,
+    "size": 4216,
     "src": "cc-arcade/derby/client.lua",
-    "sum": 1717928111
+    "sum": 3338908224
    },
    {
     "dest": "/arcade/derby/config.lua",
-    "size": 1866,
+    "size": 2879,
     "src": "cc-arcade/derby/config.lua",
-    "sum": 1262452585
+    "sum": 3805925613
    },
    {
     "dest": "/arcade/derby/currency.lua",
@@ -2040,15 +2046,15 @@
    },
    {
     "dest": "/arcade/derby/client.lua",
-    "size": 3329,
+    "size": 4216,
     "src": "cc-arcade/derby/client.lua",
-    "sum": 1717928111
+    "sum": 3338908224
    },
    {
     "dest": "/arcade/derby/config.lua",
-    "size": 1866,
+    "size": 2879,
     "src": "cc-arcade/derby/config.lua",
-    "sum": 1262452585
+    "sum": 3805925613
    },
    {
     "dest": "/arcade/derby/currency.lua",
@@ -2216,9 +2222,9 @@
    },
    {
     "dest": "/arcade/derby/app.lua",
-    "size": 4561,
+    "size": 4568,
     "src": "cc-arcade/derby/app.lua",
-    "sum": 1866796133
+    "sum": 3431468830
    },
    {
     "dest": "/arcade/derby/cage.lua",
@@ -2234,21 +2240,21 @@
    },
    {
     "dest": "/arcade/derby/cashier.lua",
-    "size": 8892,
+    "size": 10431,
     "src": "cc-arcade/derby/cashier.lua",
-    "sum": 2526988317
+    "sum": 423874436
    },
    {
     "dest": "/arcade/derby/client.lua",
-    "size": 3329,
+    "size": 4216,
     "src": "cc-arcade/derby/client.lua",
-    "sum": 1717928111
+    "sum": 3338908224
    },
    {
     "dest": "/arcade/derby/config.lua",
-    "size": 1866,
+    "size": 2879,
     "src": "cc-arcade/derby/config.lua",
-    "sum": 1262452585
+    "sum": 3805925613
    },
    {
     "dest": "/arcade/derby/currency.lua",
@@ -2276,9 +2282,9 @@
    },
    {
     "dest": "/arcade/derby/ledger.lua",
-    "size": 11190,
+    "size": 11205,
     "src": "cc-arcade/derby/ledger.lua",
-    "sum": 3578752303
+    "sum": 3703599893
    },
    {
     "dest": "/arcade/derby/odds.json",
@@ -2294,9 +2300,9 @@
    },
    {
     "dest": "/arcade/derby/pair.lua",
-    "size": 2219,
+    "size": 2753,
     "src": "cc-arcade/derby/pair.lua",
-    "sum": 1929113705
+    "sum": 1668130861
    },
    {
     "dest": "/arcade/derby/palette.lua",
@@ -2324,15 +2330,15 @@
    },
    {
     "dest": "/arcade/derby/server.lua",
-    "size": 6753,
+    "size": 7333,
     "src": "cc-arcade/derby/server.lua",
-    "sum": 1787420505
+    "sum": 1041802337
    },
    {
     "dest": "/arcade/derby/service.lua",
-    "size": 12662,
+    "size": 11698,
     "src": "cc-arcade/derby/service.lua",
-    "sum": 948455643
+    "sum": 3818308074
    },
    {
     "dest": "/arcade/derby/sfx.lua",
@@ -2369,6 +2375,12 @@
     "size": 4531,
     "src": "cc-arcade/derby/store.lua",
     "sum": 3264221523
+   },
+   {
+    "dest": "/arcade/derby/till.lua",
+    "size": 6780,
+    "src": "cc-arcade/derby/till.lua",
+    "sum": 1672160309
    },
    {
     "dest": "/arcade/derby/ui.lua",
@@ -2464,15 +2476,15 @@
    },
    {
     "dest": "/arcade/derby/client.lua",
-    "size": 3329,
+    "size": 4216,
     "src": "cc-arcade/derby/client.lua",
-    "sum": 1717928111
+    "sum": 3338908224
    },
    {
     "dest": "/arcade/derby/config.lua",
-    "size": 1866,
+    "size": 2879,
     "src": "cc-arcade/derby/config.lua",
-    "sum": 1262452585
+    "sum": 3805925613
    },
    {
     "dest": "/arcade/derby/currency.lua",
@@ -2578,7 +2590,7 @@
     "dest": "/cc/install.lua",
     "size": 43669,
     "src": "install.lua",
-    "sum": 2436108310
+    "sum": 2351048435
    }
   ],
   "factory": [
@@ -3274,5 +3286,5 @@
    "title": "ONE WALLPAPER"
   }
  },
- "version": "510e6700d021"
+ "version": "3aae2f1d5910"
 }

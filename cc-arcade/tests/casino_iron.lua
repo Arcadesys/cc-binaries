@@ -31,30 +31,47 @@ do
    return n
   end
  end
- inv('bank'); inv('intake',{[1]={name='minecraft:iron_ingot',count=40},[2]={name='minecraft:diamond',count=3}}); inv('output')
+ inv('intake',{[1]={name='minecraft:iron_ingot',count=40},[2]={name='minecraft:diamond',count=3}}); inv('output')
 -- What server.run does for a brand-new bank with a configured currency.
  local fresh=house.new(require('derby.odds')); fresh.paused=true
  local db=store.open('/bank',fresh)
- db:changeCurrency(ledger.changeCurrency(db:get(),policy,require('derby.inventory').stock(inventories.bank,policy)))
+ db:changeCurrency(ledger.changeCurrency(db:get(),policy,{}))
  local initial=db:get()
  eq(initial.version,2,'Fresh bank starts on currency version 2'); eq(initial.bank,0,'Fresh bank is empty')
  initial.paused=false
  initial.accounts['house-1']={name='Iron Guest',balance=0}; initial.nextAccount=1
  db:save(initial)
- local host=service.new(db,{bank='bank',intake='intake',payout='output',legacyCards=true},function(n) return inventories[n] end)
+ local host=service.new(db,{legacyCards=true})
+ -- The cashier's side: a till over fake chests, talking straight to the bank.
+ local n=0
+ local client={localState=function() return {} end,
+  mutate=function(_,q) n=n+1; q.id='2:t'..n; return host:request(q,'cashier',2) end,
+  read=function(_,q) return host:request(q,'cashier',2) end}
+ inv('storage')
+ local till=require('derby.till').new(client,{storage='storage',intake='intake',payout='output'},function(name) return inventories[name] end,'/till')
  local function exchange(direction,entry,items,id)
   return host:request({op='exchange',apiVersion=2,id='2:'..id,account='house-1',direction=direction,entryId=entry,
    requestedItems=items,policyId=policy.policyId,policyRevision=policy.revision},'cashier',2)
  end
  local r=exchange('deposit','iron',32,1)
- check(r.ok,"Iron deposit accepted: "..tostring(r.error)); eq(r.balance,32,'32 iron = 32 credits')
- eq(host:state().stock.iron,32,'Iron sits in the bank')
+ check(r.ok and r.transfer,'Bank answers with what to take: '..tostring(r.error))
+ eq(r.transfer.kind,'deposit','Take items in'); eq(r.transfer.items,32,'32 of them'); eq(r.transfer.entry.itemId,'minecraft:iron_ingot','Iron')
+ eq(next(inventories.storage.items),nil,'The bank moved nothing itself')
+ r=till:carry(r.transfer)
+ check(r.ok,'Till reports the move: '..tostring(r.error)); eq(r.balance,32,'32 iron = 32 credits')
+ eq(host:state().stock.iron,32,'Bank records the iron backing the credits')
+ eq(till:storageCount(policy.entries.iron),32,'Iron sits in the cashier storage')
  r=exchange('deposit','diamond',1,2); check(not r.ok,'Diamond deposit refused')
- r=exchange('redeem','iron',10,3)
+ r=till:cash({op='exchange',apiVersion=2,account='house-1',direction='redeem',entryId='iron',requestedItems=10,policyId=policy.policyId,policyRevision=policy.revision})
  check(r.ok,'Credits turn back into iron'); eq(r.balance,22,'Balance after cashing out 10')
- eq(host:state().stock.iron,22,'Bank keeps the iron backing the credits')
+ eq(host:state().stock.iron,22,'Bank keeps the iron count backing the credits')
  local paid=0; for _,item in pairs(inventories.output.items) do if item.name=='minecraft:iron_ingot' then paid=paid+item.count end end
  eq(paid,10,'10 iron in the output chest')
+ -- F at the cashier: count the storage; the bank takes that as its backing.
+ inventories.storage.items[9]={name='minecraft:iron_ingot',count=50}
+ r=till:count(policy); check(r.ok,'Count accepted'); eq(host:state().stock.iron,72,'Counted 72 iron'); eq(host:state().bank,72,'Backing follows the count')
+ inventories.storage.items={}
+ r=till:count(policy); check(not r.ok,'A count below what players are owed is refused')
  fs,textutils,os.epoch=saved.fs,saved.textutils,saved.epoch
 end
 

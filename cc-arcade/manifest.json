@@ -47,11 +47,11 @@
     },
     {
      "path": "derby/client.lua",
-     "size": 3329
+     "size": 4216
     },
     {
      "path": "derby/config.lua",
-     "size": 1866
+     "size": 2879
     },
     {
      "path": "derby/currency.lua",
@@ -186,11 +186,11 @@
     },
     {
      "path": "derby/client.lua",
-     "size": 3329
+     "size": 4216
     },
     {
      "path": "derby/config.lua",
-     "size": 1866
+     "size": 2879
     },
     {
      "path": "derby/currency.lua",
@@ -329,11 +329,11 @@
     },
     {
      "path": "derby/client.lua",
-     "size": 3329
+     "size": 4216
     },
     {
      "path": "derby/config.lua",
-     "size": 1866
+     "size": 2879
     },
     {
      "path": "derby/currency.lua",
@@ -472,11 +472,11 @@
     },
     {
      "path": "derby/client.lua",
-     "size": 3329
+     "size": 4216
     },
     {
      "path": "derby/config.lua",
-     "size": 1866
+     "size": 2879
     },
     {
      "path": "derby/currency.lua",
@@ -603,7 +603,7 @@
     },
     {
      "path": "derby/app.lua",
-     "size": 4561
+     "size": 4568
     },
     {
      "path": "derby/cage.lua",
@@ -615,15 +615,15 @@
     },
     {
      "path": "derby/cashier.lua",
-     "size": 8892
+     "size": 10431
     },
     {
      "path": "derby/client.lua",
-     "size": 3329
+     "size": 4216
     },
     {
      "path": "derby/config.lua",
-     "size": 1866
+     "size": 2879
     },
     {
      "path": "derby/currency.lua",
@@ -643,7 +643,7 @@
     },
     {
      "path": "derby/ledger.lua",
-     "size": 11190
+     "size": 11205
     },
     {
      "path": "derby/odds.json",
@@ -655,7 +655,7 @@
     },
     {
      "path": "derby/pair.lua",
-     "size": 2219
+     "size": 2753
     },
     {
      "path": "derby/palette.lua",
@@ -675,11 +675,11 @@
     },
     {
      "path": "derby/server.lua",
-     "size": 6753
+     "size": 7333
     },
     {
      "path": "derby/service.lua",
-     "size": 12662
+     "size": 11698
     },
     {
      "path": "derby/sfx.lua",
@@ -704,6 +704,10 @@
     {
      "path": "derby/store.lua",
      "size": 4531
+    },
+    {
+     "path": "derby/till.lua",
+     "size": 6780
     },
     {
      "path": "derby/ui.lua",
@@ -775,11 +779,11 @@
     },
     {
      "path": "derby/client.lua",
-     "size": 3329
+     "size": 4216
     },
     {
      "path": "derby/config.lua",
-     "size": 1866
+     "size": 2879
     },
     {
      "path": "derby/currency.lua",
@@ -897,7 +901,7 @@
     },
     {
      "path": "derby/app.lua",
-     "size": 4561
+     "size": 4568
     },
     {
      "path": "derby/cage.lua",
@@ -909,15 +913,15 @@
     },
     {
      "path": "derby/cashier.lua",
-     "size": 8892
+     "size": 10431
     },
     {
      "path": "derby/client.lua",
-     "size": 3329
+     "size": 4216
     },
     {
      "path": "derby/config.lua",
-     "size": 1866
+     "size": 2879
     },
     {
      "path": "derby/currency.lua",
@@ -937,7 +941,7 @@
     },
     {
      "path": "derby/ledger.lua",
-     "size": 11190
+     "size": 11205
     },
     {
      "path": "derby/odds.lua",
@@ -945,7 +949,7 @@
     },
     {
      "path": "derby/pair.lua",
-     "size": 2219
+     "size": 2753
     },
     {
      "path": "derby/palette.lua",
@@ -965,11 +969,11 @@
     },
     {
      "path": "derby/server.lua",
-     "size": 6753
+     "size": 7333
     },
     {
      "path": "derby/service.lua",
-     "size": 12662
+     "size": 11698
     },
     {
      "path": "derby/sfx.lua",
@@ -994,6 +998,10 @@
     {
      "path": "derby/store.lua",
      "size": 4531
+    },
+    {
+     "path": "derby/till.lua",
+     "size": 6780
     },
     {
      "path": "derby/ui.lua",
@@ -1154,11 +1162,11 @@
     },
     {
      "path": "derby/client.lua",
-     "size": 3329
+     "size": 4216
     },
     {
      "path": "derby/config.lua",
-     "size": 1866
+     "size": 2879
     },
     {
      "path": "derby/currency.lua",
@@ -1292,11 +1300,11 @@
     },
     {
      "path": "derby/client.lua",
-     "size": 3329
+     "size": 4216
     },
     {
      "path": "derby/config.lua",
-     "size": 1866
+     "size": 2879
     },
     {
      "path": "derby/currency.lua",
@@ -1430,11 +1438,11 @@
     },
     {
      "path": "derby/client.lua",
-     "size": 3329
+     "size": 4216
     },
     {
      "path": "derby/config.lua",
-     "size": 1866
+     "size": 2879
     },
     {
      "path": "derby/currency.lua",
@@ -1578,11 +1586,11 @@
     },
     {
      "path": "derby/client.lua",
-     "size": 3329
+     "size": 4216
     },
     {
      "path": "derby/config.lua",
-     "size": 1866
+     "size": 2879
     },
     {
      "path": "derby/currency.lua",
@@ -1696,11 +1704,11 @@
     },
     {
      "path": "derby/client.lua",
-     "size": 3329
+     "size": 4216
     },
     {
      "path": "derby/config.lua",
-     "size": 1866
+     "size": 2879
     },
     {
      "path": "derby/currency.lua",

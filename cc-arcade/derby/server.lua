@@ -5,20 +5,31 @@ local service=require('derby.service')
 local ledger=require('derby.ledger')
 local ui=require('derby.ui')
 local sign=require('derby.sign')
-local M={}
+local M={name='house-bank'}
+-- Returns the name the bank answers to, or nil and why not.
+function M.advertise(c)
+ if not rednet.host then return nil,'rednet.host unavailable' end
+ local name=c.bankName or M.name
+ local ok,err=pcall(rednet.host,sign.protocol,name)
+ if ok then return name end
+ return nil,tostring(err)
+end
 function M.run(c)
  config.network(c)
  local initial=house.new(require('derby.odds')); initial.paused=true
  local fresh=not fs.exists('/house-bank/state.0') and not fs.exists('/house-bank/state.1')
  local db=store.open('/house-bank/state',initial)
- -- A brand-new bank starts on the configured currency (iron for the casino). An
- -- existing bank keeps its saved state; apply a new policy to it with M.
+ -- A brand-new bank starts on the configured currency (iron for the casino) with no
+ -- items counted yet: the cashier's F counts its storage. An existing bank keeps its
+ -- saved state; apply a new policy to it with M.
  if fresh and c.currency then
-  local bank=c.bank and peripheral.wrap(c.bank)
-  local ok,stock=pcall(function() return require('derby.inventory').stock(assert(bank,'Bank unavailable'),c.currency) end)
-  if ok then db:changeCurrency(ledger.changeCurrency(db:get(),c.currency,stock)) end
+  local ok,migrated=pcall(ledger.changeCurrency,db:get(),c.currency,{})
+  if ok then db:changeCurrency(migrated) end
  end
- local host=service.new(db,c,peripheral.wrap)
+ local host=service.new(db,c)
+ -- Advertise on the wired network so cabinets, kiosks and the cashier find the bank
+ -- by name instead of by computer ID. Paired computers keep the ID they paired with.
+ local advertised,whyNot=M.advertise(c)
  -- Signed protocol state. Station keys live in this computer's /house-config.json.
  c.keys=c.keys or {}; c.clients=c.clients or {}
  local lastSeq,offers,refused={}, {}, 0
@@ -66,13 +77,13 @@ function M.run(c)
   end
   return {ok=false,error='No computer is showing that code. Start pairing on it first.'}
  end
- local t=term.current(); local message='P: start after live acceptance. F: recognise funded bank.'
+ local t=term.current(); local message=advertised and 'P: open the casino. Count iron with F at the cashier.' or ('Not on the network: '..tostring(whyNot))
  local function draw()
-  local s=host:state(); ui.clear(t,'HOUSE HOST | ID '..os.getComputerID())
-  ui.line(t,3,' Bank: '..s.bank..' credits backing | Available: '..ledger.available(s))
+  local s=host:state(); ui.clear(t,'HOUSE BANK | ID '..os.getComputerID()..' | '..(advertised and ('ON NETWORK AS '..advertised) or 'NOT ADVERTISED'))
+  ui.line(t,3,' Backing: '..s.bank..' credits (counted at cashier) | Free: '..ledger.available(s))
   ui.line(t,5,' '..(s.paused and 'PAUSED' or 'RUNNING')..' | '..(s.race and s.race.id..' '..s.race.phase or 'Awaiting first race'))
   ui.line(t,7,' [P] Pause/start  [C] Cancel race  [K] Pair')
-  ui.line(t,9,' [F] Recognise added stock  [M] Apply currency config')
+  ui.line(t,9,' Data only: the cashier moves items  [M] Currency config')
   ui.line(t,11,' [R] Reconcile transfer  [U] Refund interrupted game')
   local paired,total=pairedCounts()
   ui.line(t,12,' Paired '..paired..' of '..total..' | Old protocol '..(c.acceptV1==false and 'OFF' or 'ON')..' [O]'..(refused>0 and (' | '..refused..' refused') or ''))

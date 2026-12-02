@@ -154,7 +154,7 @@ function M.complete(s,id,moved)
  local a=s.accounts[p.account]
  if p.kind=='deposit' then s.bank=s.bank+moved; a.balance=a.balance+moved
  else s.bank=s.bank-moved; a.balance=a.balance+p.amount-moved end
- local result={ok=true,moved=moved,balance=a.balance,id=id}
+ local result={ok=true,moved=moved,balance=a.balance,id=id,completed=true}
  s.transactions[id].result=result; s.pending[id]=nil
  journal(s,{kind=p.kind=='deposit' and 'deposit' or 'redeem',id=id,account=p.account,items=moved,
   credits=p.kind=='deposit' and moved or -moved,balance=a.balance})

@@ -198,48 +198,59 @@ test('lost settlement reply recovers without second payout',function()
  eq(balance(h),115,'Paid once'); h:restartHost(); h.hook=nil
  check(h:call(c,'retry').ok,'Receipt replay'); eq(balance(h),115,'Still paid once'); sane(h)
 end)
+-- Cash in and out: the bank says what to move, the cashier's till moves it and reports.
 test('cashier deposit lost reply never transfers twice',function()
  local h,c=setup(2); h.hook=function(p) if p.from==1 then return false end end
- check(h:call(c,'mutate',{op='deposit',account='house-1',amount=10}).offline,'Lost deposit receipt')
- eq(h.inventories.intake.moves,1,'One virtual transfer'); h:restartHost(); h.hook=nil; check(h:call(c,'retry').ok,'Retry receipt')
- eq(h.inventories.intake.moves,1,'No duplicate transfer'); eq(balance(h),110,'Deposit counted once'); sane(h)
+ check(h:call(c,'cash',{op='deposit',account='house-1',amount=10}).offline,'Lost transfer instruction')
+ eq(h.inventories.intake.moves,0,'Nothing moves before the bank answers'); h:restartHost(); h.hook=nil
+ check(h:call(c,'tillRetry').ok,'Retry receipt')
+ eq(h.inventories.intake.moves,1,'One virtual transfer'); eq(balance(h),110,'Deposit counted once'); sane(h)
+ h:dropReply(2)
+ check(h:call(c,'cash',{op='deposit',account='house-1',amount=5}).offline,'Lost completion receipt')
+ eq(h.inventories.intake.moves,2,'Moved once'); eq(balance(h),115,'Bank counted it'); h.hook=nil
+ check(h:call(c,'tillRetry').ok,'Receipt recovered'); eq(h.inventories.intake.moves,2,'No duplicate transfer'); eq(balance(h),115,'Still once'); sane(h)
+ check(not c.till:waiting(),'Till is clear')
 end)
 test('uncertain transfer remains pending and is not replayed',function()
  local h,c=setup(2); h.inventories.intake.failAfterMove=true
- local r=h:call(c,'mutate',{op='deposit',account='house-1',amount=10})
- check(not r.ok,'Uncertain transfer fails safely'); check(next(h:state().pending),'Durable reconciliation marker')
- local id=c.client:localState().last.request.id
- h:restartHost(); h.inventories.intake.failAfterMove=false
- local replay=h:call(c,'read',{op='deposit',id=id,account='house-1',amount=10})
- check(replay.pending,'Receipt requires reconciliation'); eq(h.inventories.intake.moves,1,'No second physical attempt')
+ local r=h:call(c,'cash',{op='deposit',account='house-1',amount=10})
+ check(not r.ok and r.pending,'Uncertain transfer fails safely'); check(next(h:state().pending),'Durable reconciliation marker')
+ local id=c.till:waiting().id
+ h:restartHost(); h.inventories.intake.failAfterMove=false; c=h:restartClient(c)
+ check(h:call(c,'tillRetry').pending,'Still needs the operator'); eq(h.inventories.intake.moves,1,'No second physical attempt')
  check(not h:call(h:client(3),'mutate',reserve()).ok,'Other rounds blocked until reconciliation')
+ local db=h.host.require('derby.store').open('/house-bank/state',{})
+ check(h.host.require('derby.service').new(db,{}):operator('reconcile',id,10).ok,'Operator typed the count'); h:restartHost()
+ check(h:call(c,'tillRetry').ok,'Till sees it reconciled'); check(not c.till:waiting(),'Till clear')
+ eq(balance(h),110,'Credited once'); sane(h)
 end)
 test('partial deposit credits actual moved items only',function()
  local h,c=setup(2); h.inventories.bank.capacity=3
- local r=h:call(c,'mutate',{op='deposit',account='house-1',amount=10})
+ local r=h:call(c,'cash',{op='deposit',account='house-1',amount=10})
  check(r.ok,'Partial deposit completes'); eq(r.moved,3,'Actual item receipt'); eq(balance(h),103,'Only actual items credited'); sane(h)
 end)
 test('full redemption output restores all unmoved credits',function()
  local h,c=setup(2); h.inventories.output.capacity=0
- local r=h:call(c,'mutate',{op='withdraw',account='house-1',amount=10})
+ local r=h:call(c,'cash',{op='withdraw',account='house-1',amount=10})
  check(r.ok,'Zero-movement receipt completes'); eq(r.moved,0,'No items moved'); eq(balance(h),100,'Held debit fully restored'); sane(h)
 end)
 test('lost withdrawal reply cannot dispense twice',function()
- local h,c=setup(2); h.hook=function(p) if p.from==1 then return false end end
- check(h:call(c,'mutate',{op='withdraw',account='house-1',amount=10}).offline,'Withdrawal reply lost')
- eq(h.inventories.output.count,10,'One dispensation'); h:restartHost(); h.hook=nil
- check(h:call(c,'retry').ok,'Withdrawal receipt recovered'); eq(h.inventories.output.count,10,'No duplicate dispensation'); eq(balance(h),90,'One debit'); sane(h)
+ local h,c=setup(2); h:dropReply(2)
+ check(h:call(c,'cash',{op='withdraw',account='house-1',amount=10}).offline,'Completion reply lost')
+ eq(h.inventories.output.count,10,'One dispensation'); h:restartHost(); h.hook=nil; c=h:restartClient(c)
+ check(h:call(c,'tillRetry').ok,'Withdrawal receipt recovered'); eq(h.inventories.output.count,10,'No duplicate dispensation'); eq(balance(h),90,'One debit'); sane(h)
 end)
-test('uncertain withdrawal reconciles verified movement once',function()
+test('uncertain withdrawal reconciles the counted movement once',function()
  local h,c=setup(2); h.inventories.bank.failAfterMove=true
- local r=h:call(c,'mutate',{op='withdraw',account='house-1',amount=10})
- check(not r.ok,'Uncertain withdrawal requires operator'); local id=c.client:localState().last.request.id
+ local r=h:call(c,'cash',{op='withdraw',account='house-1',amount=10})
+ check(not r.ok,'Uncertain withdrawal requires operator'); local id=c.till:waiting().id
  eq(h.inventories.output.count,10,'Movement occurred before error'); check(h:state().pending[id],'Intent durable')
  h:restartHost(); h.inventories.bank.failAfterMove=false
  local db=h.host.require('derby.store').open('/house-bank/state',{})
- local service=h.host.require('derby.service').new(db,{bank='bank'},function(name) return h.inventories[name] end)
- check(service:operator('reconcile',id,10).ok,'Operator verified actual count'); h:restartHost()
- eq(balance(h),90,'Verified debit retained'); check(not h:state().pending[id],'Reconciled once'); sane(h)
+ local service=h.host.require('derby.service').new(db,{})
+ check(not service:operator('reconcile',id,11).ok,'Count above the request refused')
+ check(service:operator('reconcile',id,10).ok,'Operator typed actual count'); h:restartHost()
+ eq(balance(h),90,'Debit retained'); check(not h:state().pending[id],'Reconciled once'); sane(h)
  local receipt=h:call(c,'read',{op='status',id=id}); eq(receipt.moved,10,'Durable final movement receipt')
 end)
 test('current v1 ignores non-diamond deposits',function()
@@ -247,8 +258,36 @@ test('current v1 ignores non-diamond deposits',function()
  h.inventories.intake.list=function() return {[1]={name='minecraft:gold_ingot',count=10},[2]={name='minecraft:ender_eye',count=10}} end
  h.inventories.intake.getItemDetail=function(slot) return h.inventories.intake.list()[slot] end
  h.inventories.intake.pushItems=function() error('Current v1 must not move unsupported items') end
- local r=h:call(c,'mutate',{op='deposit',account='house-1',amount=10})
+ local r=h:call(c,'cash',{op='deposit',account='house-1',amount=10})
  check(r.ok,'Current fixed-currency behavior recorded'); eq(r.moved,0,'No unsupported items accepted'); eq(balance(h),100,'No fabricated credits'); sane(h)
+end)
+test('only the cashier that asked can finish a transfer, and only with a sane count',function()
+ local h,c=setup(2); h.inventories.intake.failAfterMove=true
+ h:call(c,'cash',{op='deposit',account='house-1',amount=10}); local id=c.till:waiting().id
+ local station=h:client(3)
+ check(not h:call(station,'mutate',{op='complete',transfer=id,moved=10}).ok,'A station cannot complete')
+ h.roles['6']='cashier'; h:restartHost()
+ check(not h:call(h:client(6),'mutate',{op='complete',transfer=id,moved=10}).ok,'Another cashier cannot complete')
+ check(not h:call(c,'mutate',{op='complete',transfer=id,moved=11}).ok,'Too many refused')
+ local done=h:call(c,'mutate',{op='complete',transfer=id,moved=10}); check(done.ok,'Asking cashier completes: '..tostring(done.error)); eq(balance(h),110,'Credited')
+end)
+test('house bank advertises itself; only pairing looks it up',function()
+ local h=Hub.new()
+ eq(h.names and h.names['pine-casino-v2/house-bank'],1,'Bank answers to house-bank')
+ local node=h:computer(7); local cfg={modem='wired'}
+ local client=node.require('derby.client')
+ eq(client.find(cfg),1,'Lookup finds the bank'); eq(cfg.host,1,'and remembers its ID')
+ local unpaired=client.new({modem='wired'})
+ local sent=#h.trace
+ local r=unpaired:read({op='lookup',account='house-1'})
+ check(r.offline and r.error:find('PAIR',1,true),'An unpaired computer with no bank ID sends nothing')
+ eq(#h.trace,sent,'Nothing on the cable')
+end)
+test('cashier count sets the backing and must cover what is owed',function()
+ local h,c=setup(2)
+ check(not h:call(c,'mutate',{op='fund',stock={diamond=50}}).ok,'Less than owed refused')
+ local r=h:call(c,'mutate',{op='fund',stock={diamond=1200}}); check(r.ok,'Count accepted'); eq(h:state().bank,1200,'Backing set')
+ check(not h:call(h:client(3),'mutate',{op='fund',stock={diamond=5000}}).ok,'Only the cashier counts')
 end)
 test('single damaged save generation falls back; two fail closed',function()
  local h,c=setup(); h:call(c,'mutate',reserve())
