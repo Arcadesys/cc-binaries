@@ -109,10 +109,10 @@ if want('pinejack') then
  })
 end
 if want('pineroulette') then
- -- Chips on RED, 11-15 and 0, then a spin that lands on 13 (RED, 11-15).
+ -- Chips on ODD, 11-15 and 0, then a spin that lands on 13 (ODD, 11-15).
  shoot('pineroulette','pineroulette.game',{random=function(lo,hi) if lo==0 and hi==15 then return 13 end return lo end},{
   {name='1-empty',steps={}},
-  {name='2-bets',steps={'r','r','c','g','one','e'}},
+  {name='2-bets',steps={'o','o','c','g','one','e'}},
   {name='3-spinning',steps={'s',1.5}},
   {name='4-result',steps={4}},
  })

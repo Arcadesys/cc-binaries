@@ -1,6 +1,6 @@
 -- Pine Roulette screen: the Pine3D wheel on the left with what happened written under
--- it, the eight-tile betting board on the right, then the shared touch buttons.
--- Everything a colour says is also said in words: the result reads "13 RED ODD", tiles
+-- it, the six-tile betting board on the right, then the shared touch buttons.
+-- Everything a colour says is also said in words: the result reads "13 ODD", tiles
 -- with chips say BET 10, and after a spin WON 12 or LOST 5.
 local pine=require('derby.vendor.Pine3D')
 local scene=require('pineroulette.scene')
@@ -14,8 +14,8 @@ M.minW,M.minH=39,19
 M.tileTones={
  low={colors.black,colors.white},mid={colors.black,colors.white},high={colors.black,colors.white},
  zero={colors.white,colors.green},
- even={colors.black,colors.lightBlue},odd={colors.black,colors.lightBlue},
- red={colors.white,colors.red},black={colors.white,colors.gray},
+ -- EVEN and ODD wear the wheel's colours: even numbers are black, odd ones red.
+ even={colors.white,colors.gray},odd={colors.white,colors.red},
 }
 local function big(h) return h>=30 end
 -- Where everything goes on a w x h screen.
@@ -27,15 +27,15 @@ function M.layout(w,h)
  L.messageRows=big(h) and 8 or 4
  L.frameH=L.bottom-L.top+1-L.messageRows
  L.message=L.top+L.frameH
- -- Board: two columns, four rows. Gaps between rows 1-2, 2-3 and 3-4, as room allows.
+ -- Board: two columns, three rows, with a gap between rows.
  local x1=L.left+2
  local rows=L.bottom-L.top+1
- local th=math.max(2,math.floor((rows-2)/4))
- local gaps=math.min(3,rows-4*th)
+ local th=math.max(2,math.floor((rows-2)/3))
+ local gaps=math.min(2,rows-3*th)
  local tw=math.floor((w-x1+1-1)/2)
  L.tiles={}
  local y=L.top
- for row=0,3 do
+ for row=0,2 do
   for col=0,1 do
    local i=row*2+col+1
    local a=x1+col*(tw+1)

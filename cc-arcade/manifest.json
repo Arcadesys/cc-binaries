@@ -563,11 +563,11 @@
    "files": [
     {
      "path": "attract/clips/pineroulette.txt",
-     "size": 1685
+     "size": 1674
     },
     {
      "path": "attract/demos/pineroulette.lua",
-     "size": 871
+     "size": 877
     },
     {
      "path": "casino/app.lua",
@@ -683,15 +683,15 @@
     },
     {
      "path": "pineroulette/game.lua",
-     "size": 10014
+     "size": 9996
     },
     {
      "path": "pineroulette/render.lua",
-     "size": 7263
+     "size": 7236
     },
     {
      "path": "pineroulette/rules.lua",
-     "size": 3506
+     "size": 3364
     },
     {
      "path": "pineroulette/scene.lua",

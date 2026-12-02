@@ -17,7 +17,7 @@ M.ballLaps=4    -- extra turns the ball runs the other way round the track
 M.drop=.75      -- fraction of the spin after which the ball has dropped into its pocket
 -- Keyboard: a letter for each tile (read from char events), S or Space to spin, and the
 -- number keys for the buttons.
-M.boardChars={z='low',x='mid',c='high',g='zero',e='even',o='odd',r='red',b='black'}
+M.boardChars={z='low',x='mid',c='high',g='zero',e='even',o='odd'}
 -- opts: target, wallet, clock(), random(lo,hi), button(event,p1)->'LEFT'|'CENTER'|'RIGHT',
 -- sound, voice
 function M.run(opts)

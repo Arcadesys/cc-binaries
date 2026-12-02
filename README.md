@@ -169,7 +169,7 @@ Roll two dice and shut the tiles that add up.
 
 A small wheel, 0 to 15. Tap the board to put chips on bets, then SPIN.
 
-![Pine Roulette: the 3D wheel stopped on 13 RED ODD, YOU WIN 7, with RED and 11-15 marked WON](docs/img/game-roulette.png)
+![Pine Roulette: the 3D wheel stopped on 13 ODD, YOU WIN 3, with ODD and 11-15 marked WON](docs/img/game-roulette.png)
 
 ### Pine Grand Prix
 

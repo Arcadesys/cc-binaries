@@ -322,7 +322,7 @@ function M.run(ctx)
  require('pineroulette.game').run({target=ctx.target,wallet=require('casino.wallet').exhibition('PINE ROULETTE'),
   sound=ctx.silent,voice=ctx.quiet,button=function() end})
 end
-local LETTERS={'z','x','c','g','e','o','r','b'}
+local LETTERS={'z','x','c','g','e','o'}
 -- Every 1 to 1.5 seconds: CLEAR and a chip on a random bet, another chip, then SPIN.
 function M.bot(ctx,now)
  ctx.next=ctx.next or now+1
@@ -330,8 +330,8 @@ function M.bot(ctx,now)
  ctx.moves=(ctx.moves or 0)+1
  if ctx.moves%3==0 then ctx.next=now+7; return {{'key',keys.space,false}} end
  ctx.next=now+1+math.random()*.5
- if ctx.moves%3==1 then return {{'key',keys.two,false},{'char',LETTERS[math.random(1,8)]}} end
- return {{'char',LETTERS[math.random(1,8)]}}
+ if ctx.moves%3==1 then return {{'key',keys.two,false},{'char',LETTERS[math.random(1,#LETTERS)]}} end
+ return {{'char',LETTERS[math.random(1,#LETTERS)]}}
 end
 return M
 ]])
@@ -14942,7 +14942,7 @@ M.ballLaps=4    -- extra turns the ball runs the other way round the track
 M.drop=.75      -- fraction of the spin after which the ball has dropped into its pocket
 -- Keyboard: a letter for each tile (read from char events), S or Space to spin, and the
 -- number keys for the buttons.
-M.boardChars={z='low',x='mid',c='high',g='zero',e='even',o='odd',r='red',b='black'}
+M.boardChars={z='low',x='mid',c='high',g='zero',e='even',o='odd'}
 -- opts: target, wallet, clock(), random(lo,hi), button(event,p1)->'LEFT'|'CENTER'|'RIGHT',
 -- sound, voice
 function M.run(opts)
@@ -15153,8 +15153,8 @@ return M
 
 writeFile('pineroulette/render.lua', [[
 -- Pine Roulette screen: the Pine3D wheel on the left with what happened written under
--- it, the eight-tile betting board on the right, then the shared touch buttons.
--- Everything a colour says is also said in words: the result reads "13 RED ODD", tiles
+-- it, the six-tile betting board on the right, then the shared touch buttons.
+-- Everything a colour says is also said in words: the result reads "13 ODD", tiles
 -- with chips say BET 10, and after a spin WON 12 or LOST 5.
 local pine=require('derby.vendor.Pine3D')
 local scene=require('pineroulette.scene')
@@ -15168,8 +15168,8 @@ M.minW,M.minH=39,19
 M.tileTones={
  low={colors.black,colors.white},mid={colors.black,colors.white},high={colors.black,colors.white},
  zero={colors.white,colors.green},
- even={colors.black,colors.lightBlue},odd={colors.black,colors.lightBlue},
- red={colors.white,colors.red},black={colors.white,colors.gray},
+ -- EVEN and ODD wear the wheel's colours: even numbers are black, odd ones red.
+ even={colors.white,colors.gray},odd={colors.white,colors.red},
 }
 local function big(h) return h>=30 end
 -- Where everything goes on a w x h screen.
@@ -15181,15 +15181,15 @@ function M.layout(w,h)
  L.messageRows=big(h) and 8 or 4
  L.frameH=L.bottom-L.top+1-L.messageRows
  L.message=L.top+L.frameH
- -- Board: two columns, four rows. Gaps between rows 1-2, 2-3 and 3-4, as room allows.
+ -- Board: two columns, three rows, with a gap between rows.
  local x1=L.left+2
  local rows=L.bottom-L.top+1
- local th=math.max(2,math.floor((rows-2)/4))
- local gaps=math.min(3,rows-4*th)
+ local th=math.max(2,math.floor((rows-2)/3))
+ local gaps=math.min(2,rows-3*th)
  local tw=math.floor((w-x1+1-1)/2)
  L.tiles={}
  local y=L.top
- for row=0,3 do
+ for row=0,2 do
   for col=0,1 do
    local i=row*2+col+1
    local a=x1+col*(tw+1)
@@ -15328,22 +15328,23 @@ return M
 ]])
 
 writeFile('pineroulette/rules.lua', [[
--- Pine Roulette rules: a small wheel of 16 pockets, 0 to 15, and eight places to bet.
--- 0 is GREEN. Of 1 to 15, seven are RED and eight are BLACK, alternating round the wheel.
--- 0 loses every bet except a bet on 0.
+-- Pine Roulette rules: a small wheel of 16 pockets, 0 to 15, and six places to bet.
+-- 0 is GREEN. Odd numbers are RED and even numbers BLACK, so colour and EVEN/ODD are one
+-- bet (Austen); they alternate round the wheel. 0 loses every bet except a bet on 0.
 --
 -- Payouts give the house a small edge on every bet. Odds are "win X for every Y bet":
 --   0 ................. 1 number   14 to 1   (house edge 6.25%)
 --   1-5, 6-10, 11-15 .. 5 numbers   2 to 1   (6.25%)
---   EVEN, RED ......... 7 numbers   6 to 5   (3.75%)
---   ODD, BLACK ........ 8 numbers   4 to 5   (10%)
--- EVEN and RED cover seven numbers and ODD and BLACK eight, because 1 to 15 has seven
--- even numbers and eight odd ones. Chips come in fives so every win is whole credits.
+--   EVEN (black) ...... 7 numbers   6 to 5   (3.75%)
+--   ODD (red) ......... 8 numbers   4 to 5   (10%)
+-- EVEN covers seven numbers and ODD eight, because 1 to 15 has seven even numbers and
+-- eight odd ones. Chips come in fives so every win is whole credits.
 -- To change a payout, edit `pays` below; tests/run.lua checks the edge stays positive.
 local M={}
 -- Pockets in wheel order, starting at 0.
-M.wheel={0,11,3,14,6,9,13,2,8,5,10,12,1,7,15,4}
-M.red={[1]=true,[3]=true,[6]=true,[8]=true,[10]=true,[13]=true,[15]=true}
+M.wheel={0,11,4,13,2,9,14,5,8,1,12,7,10,3,6,15}
+M.red={}
+for n=1,15,2 do M.red[n]=true end
 M.chips={5,10,20,25,50}
 -- Bets in board order. covers(n) says whether pocket n wins the bet.
 M.bets={
@@ -15353,8 +15354,6 @@ M.bets={
  {name='zero',label='0',covers=function(n) return n==0 end,pays={14,1}},
  {name='even',label='EVEN',covers=function(n) return n>0 and n%2==0 end,pays={6,5}},
  {name='odd',label='ODD',covers=function(n) return n%2==1 end,pays={4,5}},
- {name='red',label='RED',covers=function(n) return M.red[n]==true end,pays={6,5}},
- {name='black',label='BLACK',covers=function(n) return n>0 and not M.red[n] end,pays={4,5}},
 }
 M.byName={}
 for i,b in ipairs(M.bets) do b.index=i; M.byName[b.name]=b end
@@ -15363,10 +15362,10 @@ function M.colour(n)
  if n==0 then return 'GREEN' end
  return M.red[n] and 'RED' or 'BLACK'
 end
--- "7 RED ODD", "0 GREEN".
+-- "7 ODD", "0 GREEN". The colour goes with odd and even, so the word says both.
 function M.describe(n)
  if n==0 then return '0 GREEN' end
- return ('%d %s %s'):format(n,M.colour(n),n%2==0 and 'EVEN' or 'ODD')
+ return ('%d %s'):format(n,n%2==0 and 'EVEN' or 'ODD')
 end
 -- "2 TO 1".
 function M.odds(bet) return ('%d TO %d'):format(bet.pays[1],bet.pays[2]) end

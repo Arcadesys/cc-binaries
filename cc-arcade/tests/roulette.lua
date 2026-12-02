@@ -26,20 +26,21 @@ term=term or {current=function() return current end,redirect=function(t) local o
  getSize=function() return current.getSize() end}
 local rules=require('pineroulette.rules')
 
--- The wheel: 16 pockets 0 to 15, each once; 0 green, seven red, eight black, and the
+-- The wheel: 16 pockets 0 to 15, each once; 0 green, odd numbers red, even black, and the
 -- colours alternate all the way round.
 eq(#rules.wheel,16,'Sixteen pockets')
 local seen={}; for _,n in ipairs(rules.wheel) do check(n>=0 and n<=15 and not seen[n],'Pocket '..n..' once'); seen[n]=true end
 eq(rules.wheel[1],0,'Wheel starts at 0'); eq(rules.colour(0),'GREEN','0 is green')
 local reds,blacks=0,0
-for n=1,15 do if rules.colour(n)=='RED' then reds=reds+1 else eq(rules.colour(n),'BLACK','Not red is black'); blacks=blacks+1 end end
-eq(reds,7,'Seven red'); eq(blacks,8,'Eight black')
+for n=1,15 do if rules.colour(n)=='RED' then reds=reds+1; eq(n%2,1,'Red is odd') else eq(rules.colour(n),'BLACK','Not red is black'); eq(n%2,0,'Black is even'); blacks=blacks+1 end end
+eq(reds,8,'Eight red (odd)'); eq(blacks,7,'Seven black (even)')
 for i=2,15 do check(rules.colour(rules.wheel[i])~=rules.colour(rules.wheel[i+1]),'Colours alternate at slot '..i) end
-eq(rules.describe(13),'13 RED ODD','Result in words'); eq(rules.describe(0),'0 GREEN','Zero in words'); eq(rules.describe(4),'4 BLACK EVEN','Black even')
+eq(rules.describe(13),'13 ODD','Result in words'); eq(rules.describe(0),'0 GREEN','Zero in words'); eq(rules.describe(4),'4 EVEN','Even')
 
 -- The eight bets Austen asked for, and how many pockets each covers.
-local covers={low=5,mid=5,high=5,zero=1,even=7,odd=8,red=7,black=8}
-eq(#rules.bets,8,'Eight bets')
+-- No RED or BLACK bet: colour goes with odd and even, so it would be the same bet (Austen).
+local covers={low=5,mid=5,high=5,zero=1,even=7,odd=8}
+eq(#rules.bets,6,'Six bets')
 for _,bet in ipairs(rules.bets) do
  local c=0; for n=0,15 do if bet.covers(n) then c=c+1 end end
  eq(c,covers[bet.name],bet.label..' covers')
@@ -53,16 +54,16 @@ end
 eq(rules.odds(rules.byName.zero),'14 TO 1','Zero odds text')
 eq(rules.back(rules.byName.zero,5,0),75,'0 pays 14 to 1'); eq(rules.back(rules.byName.zero,5,1),0,'0 loses on 1')
 eq(rules.back(rules.byName.mid,10,7),30,'6-10 pays 2 to 1'); eq(rules.back(rules.byName.mid,10,11),0,'6-10 loses on 11')
-eq(rules.back(rules.byName.red,10,13),22,'RED pays 6 to 5'); eq(rules.back(rules.byName.red,10,0),0,'RED loses on 0')
-eq(rules.back(rules.byName.black,25,2),45,'BLACK pays 4 to 5'); eq(rules.back(rules.byName.even,5,14),11,'EVEN pays 6 to 5')
+eq(rules.back(rules.byName.odd,10,13),18,'ODD pays 4 to 5'); eq(rules.back(rules.byName.odd,10,0),0,'ODD loses on 0')
+eq(rules.back(rules.byName.even,25,2),55,'EVEN pays 6 to 5'); eq(rules.back(rules.byName.even,5,14),11,'EVEN pays 6 to 5 on 5')
 eq(rules.back(rules.byName.odd,10,15),18,'ODD pays 4 to 5'); eq(rules.back(rules.byName.even,10,0),0,'0 is not even')
 
 -- The reservation is the best pocket for the board.
-local stakes={red=10,high=5,zero=5}
+local stakes={odd=10,high=5,zero=5}
 eq(rules.staked(stakes),20,'Staked')
 eq(rules.maximum(stakes),75,'0 is the best pocket here')
-eq((rules.payout(stakes,13)),37,'13 pays RED and 11-15')
-eq(rules.maximum({red=10,black=10}),22,'Red and black: the red side')
+eq((rules.payout(stakes,13)),33,'13 pays ODD and 11-15')
+eq(rules.maximum({even=10,odd=10}),22,'Even and odd: the even side')
 
 -- Whole spins through the real event loop.
 local game=require('pineroulette.game')
@@ -111,37 +112,37 @@ local function table_(w,results,W,H)
  send(); api.wait(.5)
  return api
 end
--- Chips on RED twice, 11-15 and 0, then 13 comes up: RED and 11-15 win, 0 loses.
+-- Chips on ODD twice, 11-15 and 0, then 13 comes up: ODD and 11-15 win, 0 loses.
 local w,calls=spy()
 local g=table_(w,{13,0,0})
 check(g.screen():find('INSERT',1,true)==nil,'Practice meter needs no card')
-g.tap('red'); g.tap('red'); g.tap('high'); g.tap('zero')
-check(g.screen():find('BET 10',1,true),'RED tile shows BET 10')
+g.tap('odd'); g.tap('odd'); g.tap('high'); g.tap('zero')
+check(g.screen():find('BET 10',1,true),'ODD tile shows BET 10')
 g.button('SPIN'); g.wait(6.5)
 eq(calls[1].op,'begin','SPIN begins a round'); eq(calls[1].stake,20,'Stake is the whole board'); eq(calls[1].max,75,'Reserves the best pocket')
-eq(calls[2].amount,37,'Settles RED 22 + 11-15 15'); eq(w:session().balance,117,'Balance after the spin')
+eq(calls[2].amount,33,'Settles ODD 18 + 11-15 15'); eq(w:session().balance,113,'Balance after the spin')
 local s=g.screen()
-check(s:find('13 RED ODD',1,true),'Result in words'); check(s:find('YOU WIN 17',1,true),'Net win shown')
-check(s:find('WON 12',1,true) and s:find('WON 10',1,true) and s:find('LOST 5',1,true),'Tiles say WON and LOST')
+check(s:find('13 ODD',1,true),'Result in words'); check(s:find('YOU WIN 13',1,true),'Net win shown')
+check(s:find('WON 8',1,true) and s:find('WON 10',1,true) and s:find('LOST 5',1,true),'Tiles say WON and LOST')
 -- Bets stay for the next spin; 0 hits: only the 0 bet pays.
 g.button('SPIN'); g.wait(6.5)
-eq(calls[3].stake,20,'Same bets again'); eq(calls[4].amount,75,'0 pays 14 to 1'); eq(w:session().balance,172,'Zero balance')
+eq(calls[3].stake,20,'Same bets again'); eq(calls[4].amount,75,'0 pays 14 to 1'); eq(w:session().balance,168,'Zero balance')
 check(g.screen():find('0 GREEN',1,true),'Zero result')
 -- CLEAR takes the chips back; SPIN is not offered on an empty board.
 g.button('CLEAR')
 check(not g.screen():find('SPIN',1,true),'No SPIN with no bets')
 -- The chip button steps 5, 10, 20...
-g.button('CHIP 5'); g.tap('black'); check(g.screen():find('BET 10',1,true),'10 chip')
--- A losing spin: 0 against BLACK.
+g.button('CHIP 5'); g.tap('even'); check(g.screen():find('BET 10',1,true),'10 chip')
+-- A losing spin: 0 against EVEN.
 g.button('SPIN'); g.wait(6.5)
-eq(calls[#calls].amount,0,'0 loses BLACK'); eq(w:session().balance,162,'Lost 10')
+eq(calls[#calls].amount,0,'0 loses EVEN'); eq(w:session().balance,158,'Lost 10')
 check(g.screen():find('NO WIN',1,true),'Says NO WIN')
 eq(g.done(),'dead','Q leaves between spins')
 
 -- The table limit: chips stop at the casino's maxBet (64 by default).
 w,calls=spy(); g=table_(w,{1})
 g.button('CHIP 5'); g.button('CHIP 10'); g.button('CHIP 20') -- now 25
-g.tap('red'); g.tap('red'); g.tap('black')
+g.tap('odd'); g.tap('odd'); g.tap('even')
 check(g.screen():find('TABLE LIMIT 64',1,true),'Table limit message')
 check(g.screen():find('BET 50',1,true),'Third chip refused')
 g.done()

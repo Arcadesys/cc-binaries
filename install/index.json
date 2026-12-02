@@ -1974,15 +1974,15 @@
   "arcade/pineroulette": [
    {
     "dest": "/arcade/attract/clips/pineroulette.txt",
-    "size": 1685,
+    "size": 1674,
     "src": "cc-arcade/attract/clips/pineroulette.txt",
-    "sum": 187552345
+    "sum": 2363608334
    },
    {
     "dest": "/arcade/attract/demos/pineroulette.lua",
-    "size": 871,
+    "size": 877,
     "src": "cc-arcade/attract/demos/pineroulette.lua",
-    "sum": 4165019484
+    "sum": 2137860528
    },
    {
     "dest": "/arcade/casino/app.lua",
@@ -2154,21 +2154,21 @@
    },
    {
     "dest": "/arcade/pineroulette/game.lua",
-    "size": 10014,
+    "size": 9996,
     "src": "cc-arcade/pineroulette/game.lua",
-    "sum": 1050998018
+    "sum": 3763400584
    },
    {
     "dest": "/arcade/pineroulette/render.lua",
-    "size": 7263,
+    "size": 7236,
     "src": "cc-arcade/pineroulette/render.lua",
-    "sum": 1883469008
+    "sum": 1091332666
    },
    {
     "dest": "/arcade/pineroulette/rules.lua",
-    "size": 3506,
+    "size": 3364,
     "src": "cc-arcade/pineroulette/rules.lua",
-    "sum": 1317823593
+    "sum": 2471311284
    },
    {
     "dest": "/arcade/pineroulette/scene.lua",
@@ -3500,5 +3500,5 @@
    "title": "ONE WALLPAPER"
   }
  },
- "version": "d0270d78158a"
+ "version": "2e1f3abc633b"
 }
