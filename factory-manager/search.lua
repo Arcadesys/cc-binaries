@@ -259,4 +259,28 @@ function S.drawButton(t, top)
     return { x1, top, w, top }
 end
 
+-- GET button for the Storage Vault page, top left: the genie hands out some
+-- of `label`. Black on white, the genie's colours. On a big monitor it is a
+-- block with GET in big letters and the item's name under it; on a small one,
+-- one line. V3 is view3d (for the big letters), or nil.
+function S.drawGetButton(t, top, label, V3)
+    local w, h = t.getSize()
+    top = top or 1
+    label = tostring(label or ""):upper()
+    if w >= 60 and h >= 30 and V3 then
+        local bw, bh = 15, 9
+        local x1, y1 = 2, top
+        fill(t, x1, y1, x1 + bw - 1, y1 + bh - 1, colors.white)
+        local gw = V3.bigWidth("GET", 1)
+        V3.bigText(t, x1 + math.floor((bw - gw) / 2), y1 + 1, "GET", colors.black, colors.white, 1)
+        local name = label:sub(1, bw - 2)
+        put(t, x1 + math.floor((bw - #name) / 2), y1 + bh - 2, name, colors.black, colors.white)
+        return { x1, y1, x1 + bw - 1, y1 + bh - 1 }
+    end
+    -- Leave room for FIND on the right.
+    local text = (" GET " .. label .. " "):sub(1, math.max(6, w - 8))
+    put(t, 1, top, text, colors.black, colors.white)
+    return { 1, top, #text, top }
+end
+
 return S

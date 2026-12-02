@@ -151,7 +151,18 @@ local function drawVault()
     vs.view:draw({ shot = shot, t = since, now = t, state = vs.state, fill = vs.state.fill, flights = vs.flights,
         shotIndex = vs.shot, shotCount = #vs.shots, hint = hint:sub(1, w) })
     local find = Search.drawButton(mon, 2)
-    return { vault = true, animate = true, find = find, menuRow = h }
+    -- GET: the item this shot is about, or on the wide and drive shots the
+    -- one you have the most of.
+    local item
+    if shot and shot.kind == "item" then item = vaultLib.scene.find(vs.state.items, shot.name) end
+    item = item or (vs.state.items or {})[1]
+    local get
+    if item and state.storage.found then
+        local label = item.label or data.prettyName(item.name)
+        get = Search.drawGetButton(mon, 2, label, V3)
+        item = { name = item.name, label = label, count = item.count }
+    end
+    return { vault = true, animate = true, find = find, get = get, getItem = get and item, menuRow = h }
 end
 
 -- The monitor size we last set. CC:Tweaked queues a monitor_resize event
@@ -361,8 +372,8 @@ end
 -- GET: the genie asks how many of the best match, then the RS Bridge hands
 -- them out into the chest (Genie.target).
 local function say(line) if voice then pcall(voice.say, voice, Genie.LINES[line], { now = true }) end end
-local function openGenie()
-    local res = Search.find(state.storage.items, query)
+local function openGenie(pick)
+    local res = pick and { best = pick } or Search.find(state.storage.items, query)
     if not res.best then
         genieOpen, genieOk, genieText = "result", false, "Nothing called \"" .. query .. "\" in storage."
         genieUntil = now() + 8
@@ -527,6 +538,10 @@ while true do
     elseif ev == "monitor_touch" and a == monName and layout.find
         and b >= layout.find[1] and b <= layout.find[3] and c >= layout.find[2] and c <= layout.find[4] then
         openSearch()
+    elseif ev == "monitor_touch" and a == monName and layout.get
+        and b >= layout.get[1] and b <= layout.get[3] and c >= layout.get[2] and c <= layout.get[4] then
+        -- GET on the vault: the genie asks how many of the item on screen.
+        openGenie(layout.getItem)
     elseif ev == "monitor_touch" and a == monName and layout.vault then
         if c >= layout.menuRow then
             focus = nil
