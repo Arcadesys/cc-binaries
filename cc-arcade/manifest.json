@@ -111,7 +111,7 @@
     },
     {
      "path": "pinearcade/emblems.lua",
-     "size": 10201
+     "size": 11030
     },
     {
      "path": "pinearcade/exit.lua",
@@ -553,6 +553,149 @@
     {
      "path": "pinebox/scene.lua",
      "size": 3968
+    }
+   ]
+  },
+  "pineroulette": {
+   "title": "Pine Roulette",
+   "entry": "pineroulette.lua",
+   "description": "Pine3D roulette wheel, 0 to 15, bet by touch",
+   "files": [
+    {
+     "path": "attract/clips/pineroulette.txt",
+     "size": 1674
+    },
+    {
+     "path": "attract/demos/pineroulette.lua",
+     "size": 877
+    },
+    {
+     "path": "casino/app.lua",
+     "size": 1663
+    },
+    {
+     "path": "casino/bigtext.lua",
+     "size": 3280
+    },
+    {
+     "path": "casino/buttons.lua",
+     "size": 5447
+    },
+    {
+     "path": "casino/font.lua",
+     "size": 1708
+    },
+    {
+     "path": "casino/limits.lua",
+     "size": 1546
+    },
+    {
+     "path": "casino/mesh.lua",
+     "size": 1551
+    },
+    {
+     "path": "casino/palette.lua",
+     "size": 642
+    },
+    {
+     "path": "casino/sound.lua",
+     "size": 564
+    },
+    {
+     "path": "casino/testmode.lua",
+     "size": 2593
+    },
+    {
+     "path": "casino/voice.lua",
+     "size": 7643
+    },
+    {
+     "path": "casino/wallet.lua",
+     "size": 8454
+    },
+    {
+     "path": "credits.lua",
+     "size": 8592
+    },
+    {
+     "path": "derby/card.lua",
+     "size": 2490
+    },
+    {
+     "path": "derby/client.lua",
+     "size": 4216
+    },
+    {
+     "path": "derby/config.lua",
+     "size": 2879
+    },
+    {
+     "path": "derby/currency.lua",
+     "size": 9615
+    },
+    {
+     "path": "derby/palette.lua",
+     "size": 432
+    },
+    {
+     "path": "derby/sha256.lua",
+     "size": 3708
+    },
+    {
+     "path": "derby/sign.lua",
+     "size": 6429
+    },
+    {
+     "path": "derby/store.lua",
+     "size": 4531
+    },
+    {
+     "path": "derby/ui.lua",
+     "size": 1686
+    },
+    {
+     "path": "derby/vendor/LICENSE",
+     "size": 1062
+    },
+    {
+     "path": "derby/vendor/Pine3D.lua",
+     "size": 69417
+    },
+    {
+     "path": "derby/vendor/REVISION.txt",
+     "size": 422
+    },
+    {
+     "path": "derby/vendor/betterblittle.lua",
+     "size": 6135
+    },
+    {
+     "path": "input.lua",
+     "size": 3606
+    },
+    {
+     "path": "pineroulette.lua",
+     "size": 185
+    },
+    {
+     "path": "pineroulette/app.lua",
+     "size": 262
+    },
+    {
+     "path": "pineroulette/game.lua",
+     "size": 9996
+    },
+    {
+     "path": "pineroulette/render.lua",
+     "size": 7236
+    },
+    {
+     "path": "pineroulette/rules.lua",
+     "size": 3364
+    },
+    {
+     "path": "pineroulette/scene.lua",
+     "size": 3457
     }
    ]
   },
@@ -1051,7 +1194,7 @@
     },
     {
      "path": "attract/app.lua",
-     "size": 5708
+     "size": 5830
     },
     {
      "path": "attract/harness.lua",
@@ -1119,7 +1262,7 @@
     },
     {
      "path": "pinearcade/emblems.lua",
-     "size": 10201
+     "size": 11030
     },
     {
      "path": "pinearcade/exit.lua",
@@ -1812,6 +1955,7 @@
   "pineslots",
   "pinejack",
   "pinebox",
+  "pineroulette",
   "race",
   "pineball",
   "pinelinks",

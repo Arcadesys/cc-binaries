@@ -230,6 +230,23 @@ function E.boot(lit)
  box(m,-.12,1.05,-.14,.24,1.15,.28,c)
  return m
 end
+-- A roulette wheel standing on edge, facing the camera, with the ball in a red pocket.
+function E.pineroulette()
+ local m={}
+ local cy,F=1.1,{-1,0,0}
+ local function p(r,a,x) r=r*.8; return {x or -.3,cy+r*math.sin(a),r*math.cos(a)} end
+ local reds={[2]=true,[4]=true,[6]=true,[8]=true,[10]=true,[12]=true,[14]=true}
+ for k=0,15 do
+  local a,b=k/16*2*math.pi,(k+1)/16*2*math.pi
+  quad(m,p(1.15,a,-.25),p(1.15,b,-.25),p(1.3,b,-.25),p(1.3,a,-.25),colors.brown,F)
+  local c=k==0 and colors.green or reds[k] and colors.red or colors.black
+  quad(m,p(.55,a),p(.55,b),p(1.15,b),p(1.15,a),c,F)
+  quad(m,p(.25,a,-.32),p(.25,b,-.32),p(.55,b,-.32),p(.55,a,-.32),k%2==0 and colors.yellow or colors.orange,F)
+  tri(m,{-.34,cy,0},p(.25,a,-.34),p(.25,b,-.34),colors.yellow,F)
+ end
+ box(m,-.35,cy+.76,-.1,.1,.18,.18,colors.white)
+ return m
+end
 -- Anything without an emblem gets a small cabinet with its initials.
 function E.default(name,title)
  local m={}
