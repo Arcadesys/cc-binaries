@@ -1,4 +1,5 @@
--- AUTOCRAFTER: the one-file Autocrafter installs, starts on boot, says which
+-- AUTOCRAFTER: the one-file Autocrafter installs, starts on boot, asks what it
+-- makes (MY OWN here), says which
 -- chest is missing, stops on Ctrl+T, and its commands answer. CraftOS-PC has no
 -- turtles or chests, so the turtle API is a stand-in.
 local function install(T)
@@ -8,6 +9,11 @@ end
 
 local function setUp(T)
     T.boot("AUTOCRAFTER")
+    -- First start asks what it makes: COMPRESSOR, ESSENCE, ... MY OWN.
+    T.waitFor("WHAT DOES THIS TURTLE MAKE?", { timeout = 20 })
+    T.waitFor("COMPRESSOR", { timeout = 5 })
+    T.shot("autocrafter configurations")
+    T.type("5")
     T.waitFor("No INPUT chest", { timeout = 20 })
     T.alive("the Autocrafter")
     T.shot("autocrafter set up")
@@ -23,7 +29,7 @@ local function commands(T)
     T.waitFor("Added 1 patterns", { timeout = 10 })
     T.waitExit()
     T.start("/turtleos/strategies/crafter/autocraft.lua list")
-    T.waitFor("6 patterns", { timeout = 10 })
+    T.waitFor("1 patterns", { timeout = 10 })
     T.waitFor("Cobblestone 1x-2x", { timeout = 5 })
     T.shot("autocrafter list")
     T.waitExit()

@@ -32,7 +32,7 @@ One Autocrafter for any crafting-grid recipe: essence into items, essence tier-u
 3. **Empty chest on top**. Connect nothing to it. Every item passes through it, because a turtle can't pick one item out of a chest.
 4. **Output chest below**. Pull the results out of it.
 5. Install it: pick **AUTOCRAFTER** in the installer (it starts on boot by itself), or **Crafter › Autocrafter** in TurtleOS.
-6. Give it patterns (below). It comes with the essence tier-ups and obsidian.
+6. **Pick what it makes.** The first time it starts, it asks: **COMPRESSOR** (every All The Compressed block, 1x to 4x), **ESSENCE** (every essence into its item, plus Inferium up to Supremium), **ESSENCE TIER-UPS**, **OBSIDIAN**, or **MY OWN** (start empty). Change it later with `autocraft setup`, or the **Makes** option in TurtleOS. These replace the old Compressor and Essence crafter set-ups; add or remove patterns on top of them as below.
 
 Different sides? `autocraft sides left right` puts the input on the left and the output on the right. The empty chest can be top, front or bottom: `autocraft sides left right front`.
 
@@ -42,6 +42,7 @@ Different sides? `autocraft sides left right` puts the input on the left and the
 
 | Command | What it does |
 | --- | --- |
+| `autocraft setup` | Pick a ready-made configuration: COMPRESSOR, ESSENCE, ESSENCE TIER-UPS, OBSIDIAN or MY OWN |
 | `autocraft list` | Shows the turtle's patterns, numbered |
 | `autocraft load essence` | Every Mystical Agriculture essence recipe. `autocraft load essence coal iron` loads just those |
 | `autocraft load compress cobblestone dirt` | All The Compressed blocks, 1x to 4x. Add `9x` for more tiers |

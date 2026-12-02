@@ -262,6 +262,7 @@ local function runJob(rounds)
     return ok, err, logs
 end
 -- Run the program with a command line; `answers` feeds read().
+os = os or {}
 local function command(answers, ...)
     local q = answers or {}
     read = function() return table.remove(q, 1) or "" end
@@ -369,6 +370,34 @@ cfg = config()
 check(cfg.patterns[#cfg.patterns].name == "Feather", "chicken loads the default (Feather)")
 command(nil, "load", "essence", "egg")
 check(config().patterns[#config().patterns].name == "Egg", "a result word picks that one")
+
+-- 11. Ready-made configurations: the job's "Makes" option and autocraft setup.
+files = {} reset() tslots = {}
+local function runWith(opts)
+    local waits = 0
+    local ctx = { status = function() end, log = function() end, count = function() end,
+        stopping = function() return waits >= 1 end, wait = function() waits = waits + 1 end }
+    return pcall(job().run, opts, ctx)
+end
+put("front", MA .. "coal_essence", 8)
+ok, err = runWith({ config = "ESSENCE" })
+cfg = config()
+check(ok and cfg.config == "essence" and #cfg.patterns == 126, "Makes ESSENCE sets up 122 essence + 4 tier-ups: " .. #cfg.patterns .. " " .. tostring(err))
+check(total("bottom", "minecraft:coal") == 12, "and crafts coal essence into coal")
+command({ paste and '{"name":"Torch","pattern":"S|C","key":{"S":"minecraft:stick","C":"minecraft:coal"}}' }, "add")
+ok = runWith({ config = "ESSENCE" })
+check(#config().patterns == 127, "the same choice again keeps patterns added since")
+ok = runWith({ config = "Saved patterns" })
+check(#config().patterns == 127, "Saved patterns changes nothing")
+os.pullEvent = function() return "char", "1" end
+command({}, "setup")
+cfg = config()
+check(cfg.config == "compressor" and #cfg.patterns == 200 and cfg.patterns[1].compress, "autocraft setup, 1 = COMPRESSOR")
+reset() tslots = {}
+put("front", "minecraft:cobblestone", 81)
+ok, err = runWith({})
+check(ok and total("bottom", ATC .. "cobblestone_2x") == 0 and total("front", ATC .. "cobblestone_2x") == 1,
+    "COMPRESSOR presses 81 cobblestone to 2x (kept in the input for 3x) " .. tostring(err))
 
 print(fails == 0 and "All passed" or (fails .. " failed"))
 os.exit(fails == 0 and 0 or 1)

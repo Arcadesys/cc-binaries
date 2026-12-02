@@ -28,8 +28,13 @@
 -- cobblestone -> 4x). Everything else goes to the output chest.
 -- Infusion Crystals only ever go back to the input chest.
 --
+-- Ready-made configurations (CONFIGS): COMPRESSOR, ESSENCE, ESSENCE
+-- TIER-UPS, OBSIDIAN or MY OWN. The first start asks which; "autocraft
+-- setup" asks again; the TurtleOS job has it as the "Makes" option.
+--
 -- Commands (also runs without TurtleOS):
---   autocraft              craft until Ctrl+T
+--   autocraft              craft until Ctrl+T (asks what it makes, once)
+--   autocraft setup        pick a ready-made configuration
 --   autocraft list         the patterns on this turtle
 --   autocraft add          paste one line of JSON: a pattern, a list of
 --                          patterns, or a whole /autocraft.json
@@ -71,12 +76,44 @@ local function presets()
     return type(v) == "table" and v or {}
 end
 
-local function starter()
-    local list = {}
-    local p = presets()
-    for _, set in ipairs({ "tiers", "obsidian" }) do
-        for _, pat in ipairs(p[set] and p[set].patterns or {}) do list[#list + 1] = pat end
+-- A preset pattern as it goes into /autocraft.json.
+local function clean(p)
+    local copy = {}
+    for k, v in pairs(p) do
+        if k ~= "for" and k ~= "extra" then copy[k] = v end
     end
+    return copy
+end
+
+-- Ready-made configurations: what a turtle is for. Picking one replaces
+-- the turtle's patterns with these preset sets (sides stay).
+local CONFIGS = {
+    { key = "compressor", title = "COMPRESSOR", line = "All The Compressed blocks, 1x to 4x", sets = { "compress" } },
+    { key = "essence", title = "ESSENCE", line = "Essence into items, and up to Supremium", sets = { "essence", "tiers" } },
+    { key = "tiers", title = "ESSENCE TIER-UPS", line = "Inferium up to Supremium only", sets = { "tiers" } },
+    { key = "obsidian", title = "OBSIDIAN", line = "Obsidian Essence into Obsidian", sets = { "obsidian" } },
+    { key = "own", title = "MY OWN", line = "Start empty: paste or learn patterns", sets = {} },
+}
+
+local function configNamed(key)
+    for _, c in ipairs(CONFIGS) do
+        if c.key == key or c.title == key then return c end
+    end
+end
+
+local function configPatterns(key)
+    local list, p = {}, presets()
+    for _, set in ipairs(configNamed(key).sets) do
+        for _, pat in ipairs(p[set] and p[set].patterns or {}) do
+            if not pat.extra then list[#list + 1] = clean(pat) end
+        end
+    end
+    return list
+end
+
+local function starter()
+    local list = configPatterns("tiers")
+    for _, pat in ipairs(configPatterns("obsidian")) do list[#list + 1] = pat end
     return list
 end
 
@@ -121,8 +158,8 @@ end
 local function saveConfig(cfg)
     local enc = textutils.serializeJSON
     local lines = { "{" }
-    for _, k in ipairs({ "input", "output", "buffer" }) do
-        lines[#lines + 1] = ("  %q: %q,"):format(k, cfg[k])
+    for _, k in ipairs({ "config", "input", "output", "buffer" }) do
+        if type(cfg[k]) == "string" then lines[#lines + 1] = ("  %q: %q,"):format(k, cfg[k]) end
     end
     for _, k in ipairs({ "wait", "batch" }) do
         if tonumber(cfg[k]) then lines[#lines + 1] = ("  %q: %d,"):format(k, cfg[k]) end
@@ -136,6 +173,16 @@ local function saveConfig(cfg)
     local h = fs.open(CONFIG, "w")
     h.write(table.concat(lines, "\n") .. "\n")
     h.close()
+end
+
+-- Switch the turtle to a ready-made configuration. Returns its patterns.
+local function applyConfig(key)
+    local c = configNamed(key)
+    local cfg = loadConfig()
+    cfg.patterns = configPatterns(c.key)
+    cfg.config = c.key
+    saveConfig(cfg)
+    return cfg.patterns
 end
 
 ---------------------------------------------------------------- patterns
@@ -408,7 +455,15 @@ local function missing(cfg)
     if not inv(cfg.output) then return "No OUTPUT chest (" .. cfg.output .. ")." end
 end
 
-local function run(ctx)
+local function run(ctx, opts)
+    local pick = opts and opts.config and configNamed(opts.config)
+    if pick then
+        local cfg = loadConfig()
+        if cfg.config ~= pick.key then
+            applyConfig(pick.key)
+            ctx.log("Set up as " .. pick.title)
+        end
+    end
     local cfg, fileErr = loadConfig()
     if fileErr then error(fileErr .. ". Fix it with: edit " .. CONFIG, 0) end
     local why = missing(cfg)
@@ -438,12 +493,16 @@ local job = {
         "2. INPUT chest in FRONT. Pipe or export ingredients into it.",
         "3. An EMPTY chest ON TOP. Connect nothing to it.",
         "4. OUTPUT chest BELOW. Pipe results out of it.",
-        "5. Exit to the shell and add patterns: autocraft load essence, autocraft load compress cobblestone, or autocraft add to paste one.",
+        "5. Pick what it makes: COMPRESSOR, ESSENCE, ESSENCE TIER-UPS or OBSIDIAN, or Saved patterns for your own.",
+        "To add your own, exit to the shell: autocraft add (paste JSON) or autocraft learn.",
         "See them with: autocraft list",
     },
-    options = {},
+    options = {
+        { key = "config", label = "Makes", type = "choice", default = "Saved patterns",
+          choices = { "Saved patterns", "COMPRESSOR", "ESSENCE", "ESSENCE TIER-UPS", "OBSIDIAN" } },
+    },
     repeats = true,
-    run = function(_, ctx) return run(ctx) end,
+    run = function(opts, ctx) return run(ctx, opts) end,
 }
 
 -- Loaded by TurtleOS (require passes the module name): be a job.
@@ -629,10 +688,7 @@ local function loadCmd(args)
             pick = not p.extra
         end
         if pick then
-            local copy = {}
-            for k, v in pairs(p) do
-                if k ~= "for" and k ~= "extra" then copy[k] = v end
-            end
+            local copy = clean(p)
             if tiers and copy.compress then copy.tiers = tiers end
             list[#list + 1] = copy
         end
@@ -665,6 +721,57 @@ local function sidesCmd(args)
     cfg.input, cfg.output, cfg.buffer = i, o, b
     saveConfig(cfg)
     say(("Input %s, output %s, buffer %s."):format(i, o, b), colors.lime)
+end
+
+-- A full-screen menu of coloured bands. Tap one or type its number.
+local function pickConfig()
+    while true do
+        term.setBackgroundColor(colors.black)
+        term.clear()
+        term.setCursorPos(1, 1)
+        term.setBackgroundColor(colors.yellow)
+        term.setTextColor(colors.black)
+        term.clearLine()
+        term.write(" WHAT DOES THIS TURTLE MAKE?")
+        local each = math.max(1, math.min(2, math.floor((H - 3) / #CONFIGS)))
+        local BACK = { colors.orange, colors.green, colors.lightBlue, colors.purple, colors.gray }
+        local spots = {}
+        for n, c in ipairs(CONFIGS) do
+            local y = 2 + (n - 1) * each + 1
+            term.setBackgroundColor(BACK[n])
+            term.setTextColor(colors.white)
+            term.setCursorPos(1, y) term.clearLine() term.write(" " .. n .. "  " .. c.title)
+            if each >= 2 then term.setCursorPos(1, y + 1) term.clearLine() term.write("    " .. c.line) end
+            spots[#spots + 1] = { y, y + each - 1, c.key }
+        end
+        term.setBackgroundColor(colors.black)
+        term.setTextColor(colors.white)
+        while true do
+            local e, a, _, yy = os.pullEvent()
+            if e == "mouse_click" then
+                for _, sp in ipairs(spots) do
+                    if yy >= sp[1] and yy <= sp[2] then return sp[3] end
+                end
+            elseif e == "char" and CONFIGS[tonumber(a) or 0] then
+                return CONFIGS[tonumber(a)].key
+            elseif e == "term_resize" then
+                W, H = term.getSize()
+                break
+            end
+        end
+    end
+end
+
+local function setupCmd()
+    local key = pickConfig()
+    local list = applyConfig(key)
+    show("AUTOCRAFTER", {
+        { "Set up as " .. configNamed(key).title, colors.lime },
+        ("%d patterns."):format(#list),
+        "",
+        { "Add more: autocraft add", colors.lightGray },
+        { "See them: autocraft list", colors.lightGray },
+    })
 end
 
 -- The crafting screen: big, plain words, refreshed as it works.
@@ -708,6 +815,8 @@ local function runProgram()
             pause(seconds)
         end,
     }
+    -- First start: ask what this turtle makes.
+    if not fs.exists(CONFIG) then applyConfig(pickConfig()) end
     -- Not set up yet: say what's missing, look again every 5 seconds.
     while true do
         local cfg, err = loadConfig()
@@ -746,8 +855,10 @@ elseif cmd == "load" then
     loadCmd(args)
 elseif cmd == "remove" then
     removeCmd(args)
+elseif cmd == "setup" then
+    setupCmd()
 elseif cmd == "sides" then
     sidesCmd(args)
 else
-    say("autocraft [list | add | learn | load | remove | sides]", colors.yellow)
+    say("autocraft [setup | list | add | learn | load | remove | sides]", colors.yellow)
 end
