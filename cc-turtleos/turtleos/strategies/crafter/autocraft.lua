@@ -147,7 +147,10 @@ local function loadConfig()
         for _, r in ipairs(oldRecipes()) do cfg.patterns[#cfg.patterns + 1] = r end
     end
     if cfg[1] then cfg = { patterns = cfg } end -- a bare list of patterns
-    cfg.patterns = type(cfg.patterns) == "table" and cfg.patterns or {}
+    -- CC decodes "[]" as textutils.empty_json_array, which can't be added to.
+    local list = {}
+    for _, pat in ipairs(type(cfg.patterns) == "table" and cfg.patterns or {}) do list[#list + 1] = pat end
+    cfg.patterns = list
     cfg.input = SIDES[cfg.input] and cfg.input or "front"
     cfg.output = SIDES[cfg.output] and cfg.output or "bottom"
     cfg.buffer = NEAR[cfg.buffer] and cfg.buffer or "top"

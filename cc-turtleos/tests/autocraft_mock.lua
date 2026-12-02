@@ -65,7 +65,8 @@ local function decode(s)
         elseif c == "[" then
             local a = {}
             i = i + 1 ws()
-            if s:sub(i, i) == "]" then i = i + 1 return a end
+            -- Like CC: an empty list is textutils.empty_json_array, read-only.
+            if s:sub(i, i) == "]" then i = i + 1 return setmetatable({}, { __newindex = function() error("attempt to mutate textutils.empty_json_array", 2) end }) end
             while true do
                 a[#a + 1] = value() ws()
                 local d = s:sub(i, i) i = i + 1
@@ -370,6 +371,13 @@ cfg = config()
 check(cfg.patterns[#cfg.patterns].name == "Feather", "chicken loads the default (Feather)")
 command(nil, "load", "essence", "egg")
 check(config().patterns[#config().patterns].name == "Egg", "a result word picks that one")
+
+-- 10b. MY OWN saves an empty list; adding to it afterwards still works.
+files = {}
+os.pullEvent = function() return "char", "5" end
+command({}, "setup")
+said = command(nil, "load", "compress", "cobblestone", "2x")
+check(said:find("Added 1 patterns") and #config().patterns == 1, "MY OWN, then load: " .. said)
 
 -- 11. Ready-made configurations: the job's "Makes" option and autocraft setup.
 files = {} reset() tslots = {}
