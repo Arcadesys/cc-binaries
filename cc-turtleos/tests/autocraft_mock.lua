@@ -206,6 +206,8 @@ end
 nine("minecraft:cobblestone", ATC .. "cobblestone_1x")
 nine(ATC .. "cobblestone_1x", ATC .. "cobblestone_2x")
 GAME[#GAME + 1] = { cells = { [1] = "minecraft:stick", [5] = "minecraft:coal" }, out = "minecraft:torch", count = 4 }
+GAME[#GAME + 1] = { cells = { [1] = MA .. "water_essence", [2] = MA .. "dirt_essence", [5] = MA .. "dirt_essence",
+    [6] = MA .. "water_essence" }, out = "minecraft:clay_ball", count = 24 }
 
 local crafts = 0
 local function craft(limit)
@@ -410,13 +412,13 @@ end
 put("front", MA .. "coal_essence", 8)
 ok, err = runWith({ config = "ESSENCE" })
 cfg = config()
-check(ok and cfg.config == "essence" and #cfg.patterns == 126, "Makes ESSENCE sets up 122 essence + 4 tier-ups: " .. #cfg.patterns .. " " .. tostring(err))
+check(ok and cfg.config == "essence" and #cfg.patterns == 127, "Makes ESSENCE sets up 123 essence + 4 tier-ups: " .. #cfg.patterns .. " " .. tostring(err))
 check(total("bottom", "minecraft:coal") == 12, "and crafts coal essence into coal")
 command({ paste and '{"name":"Torch","pattern":"S|C","key":{"S":"minecraft:stick","C":"minecraft:coal"}}' }, "add")
 ok = runWith({ config = "ESSENCE" })
-check(#config().patterns == 127, "the same choice again keeps patterns added since")
+check(#config().patterns == 128, "the same choice again keeps patterns added since")
 ok = runWith({ config = "Saved patterns" })
-check(#config().patterns == 127, "Saved patterns changes nothing")
+check(#config().patterns == 128, "Saved patterns changes nothing")
 os.pullEvent = function() return "char", "1" end
 command({}, "setup")
 cfg = config()
@@ -452,6 +454,15 @@ chests = { front = newChest(), bottom = newChest() } tslots = {}
 put("front", MA .. "obsidian_essence", 8)
 ok, err = runJob(1)
 check(ok and total("bottom", "minecraft:obsidian") == 8, "front in, bottom out, no buffer " .. tostring(err))
+
+-- 15. Clay ball from water and dirt essence (ESSENCE, or load essence clay).
+files = {} tslots = {}
+command(nil, "load", "essence", "clay")
+check(#config().patterns == 6 and config().patterns[6].name == "Clay ball", "load essence clay adds Clay ball")
+chests = { front = newChest(), bottom = newChest() }
+put("front", MA .. "water_essence", 4) put("front", MA .. "dirt_essence", 4)
+ok, err = runJob(1)
+check(ok and total("bottom", "minecraft:clay_ball") == 48, "2 water + 2 dirt essence each -> 48 clay balls " .. tostring(err))
 
 -- 14. No chest at all: a plain message.
 chests = {} tslots = {}
