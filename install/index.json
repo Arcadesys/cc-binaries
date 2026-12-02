@@ -2602,9 +2602,9 @@
    },
    {
     "dest": "/factory-manager/fm.lua",
-    "size": 21874,
+    "size": 22740,
     "src": "factory-manager/fm.lua",
-    "sum": 1241835590
+    "sum": 3408329644
    },
    {
     "dest": "/factory-manager/genie.lua",
@@ -2614,9 +2614,9 @@
    },
    {
     "dest": "/factory-manager/search.lua",
-    "size": 10551,
+    "size": 11680,
     "src": "factory-manager/search.lua",
-    "sum": 2427309588
+    "sum": 3085243626
    },
    {
     "dest": "/factory-manager/vault/bigtext.lua",
@@ -3286,5 +3286,5 @@
    "title": "ONE WALLPAPER"
   }
  },
- "version": "51e6ffcaee89"
+ "version": "fabe6f3eb307"
 }

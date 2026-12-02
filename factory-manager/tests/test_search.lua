@@ -318,4 +318,38 @@ return {
         wait(2),
         { "char", "q" },
     } },
+    { "GET on the vault: some of what you have the most of", function(T)
+        mon = factory()
+        _G.__exports, _G.__chestFull = {}, false
+        T.ok(shell.run(INSTALLER, "--no-run"), "installer ran")
+        T.ok(shell.run("fm"), "fm ran")
+    end, script = {
+        wait(4),
+        function()
+            assert(__screen.text():find("Page: VAULT", 1, true), __screen.text())
+            assert(find(mon, "COBBLESTONE"), "GET button names the biggest item:\n" .. mon.text())
+            shot(mon, "10-vault-get")
+            tap(mon, "COBBLESTONE")
+        end,
+        wait(3),
+        function()
+            assert(find(mon, "YOUR WISH?"), mon.text())
+            assert(find(mon, "Cobblestone"), mon.text())
+            shot(mon, "11-vault-get-ask")
+            tap(mon, "64")
+        end,
+        wait(3),
+        function()
+            local e = __exports[#__exports]
+            assert(e and e.name == "minecraft:cobblestone" and e.count == 64, "asked for 64 cobblestone")
+            assert(find(mon, "64 Cobblestone in the chest"), mon.text())
+            tap(mon, "TOUCH TO GO BACK")
+        end,
+        wait(3),
+        function()
+            assert(__screen.text():find("Page: VAULT", 1, true), "back on the vault:\n" .. __screen.text())
+            assert(find(mon, "STORAGE VAULT"), mon.text())
+        end,
+        { "char", "q" },
+    } },
 }
