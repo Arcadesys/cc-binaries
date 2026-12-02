@@ -44,7 +44,7 @@ It finds its chests by itself each time it starts. To fix them instead: `autocra
 | --- | --- |
 | `autocraft setup` | Pick a ready-made configuration: COMPRESSOR, ESSENCE, ESSENCE TIER-UPS, OBSIDIAN or MY OWN |
 | `autocraft list` | Shows the turtle's patterns, numbered |
-| `autocraft load essence` | Every Mystical Agriculture essence recipe. `autocraft load essence coal iron` loads just those |
+| `autocraft load essence` | Every Mystical Agriculture essence recipe, including Clay balls from water and dirt essence. `autocraft load essence coal iron` loads just those |
 | `autocraft load compress cobblestone dirt` | All The Compressed blocks, 1x to 4x. Add `9x` for more tiers |
 | `autocraft load tiers` / `obsidian` | Essence tier-ups, and 8 Obsidian Essence into Obsidian |
 | `autocraft add` | Paste one line of JSON: a pattern, a list of them, or a whole `/autocraft.json` |
