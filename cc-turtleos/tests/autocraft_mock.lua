@@ -144,11 +144,22 @@ local function wrapChest(side)
     local p = {}
     function p.list() local o = {} for k, v in pairs(c.items) do o[k] = { name = v.name, count = v.count } end return o end
     function p.getItemDetail(slot) local s = c.items[slot] return s and { name = s.name, count = s.count, tags = tagsOf(s.name) } end
-    function p.pushItems(to, slot, limit)
+    function p.size() return c.size end
+    function p.pushItems(to, slot, limit, toSlot)
         local dst = chests[to] assert(dst, "bad target " .. tostring(to))
         local s = c.items[slot] if not s then return 0 end
         local n = math.min(limit or s.count, s.count, MAX)
-        local left = addTo(dst.items, dst.size, s.name, n)
+        local left
+        if toSlot then
+            local d = dst.items[toSlot]
+            if d and d.name ~= s.name then return 0 end
+            if dst == c and toSlot == slot then return 0 end
+            local k = math.min(n, MAX - (d and d.count or 0))
+            dst.items[toSlot] = { name = s.name, count = (d and d.count or 0) + k }
+            left = n - k
+        else
+            left = addTo(dst.items, dst.size, s.name, n)
+        end
         local moved = n - left s.count = s.count - moved if s.count == 0 then c.items[slot] = nil end
         return moved
     end
@@ -230,6 +241,15 @@ turtle = {
     dropUp = function(n) return drop("top", n) end, drop = function(n) return drop("front", n) end,
     dropDown = function(n) return drop("bottom", n) end,
     craft = craft,
+    -- Turning moves the world around the turtle.
+    turnLeft = function()
+        chests.front, chests.right, chests.back, chests.left = chests.left, chests.front, chests.right, chests.back
+        return true
+    end,
+    turnRight = function()
+        chests.front, chests.right, chests.back, chests.left = chests.right, chests.back, chests.left, chests.front
+        return true
+    end,
 }
 
 ---------------------------------------------------------------- helpers
@@ -324,7 +344,7 @@ check(ok and total("bottom", "minecraft:torch") == 12, "3 sticks + coal -> 12 to
 check(total("front", "minecraft:coal") == 2, "spare coal stays")
 
 -- 5. add a whole config: replaces patterns and sides.
-paste = '{"input":"left","output":"bottom","buffer":"top","patterns":[{"name":"Coal","pattern":"EEE|E E|EEE","key":{"E":"mysticalagriculture:coal_essence"}}]}'
+paste = '{"fixed":true,"input":"left","output":"bottom","buffer":"top","patterns":[{"name":"Coal","pattern":"EEE|E E|EEE","key":{"E":"mysticalagriculture:coal_essence"}}]}'
 said = command({ paste, "y" }, "add")
 cfg = config()
 check(#cfg.patterns == 1 and cfg.input == "left", "a pasted config replaces the turtle's")
@@ -343,7 +363,7 @@ put("front", MA .. "obsidian_essence", 8)
 local logs
 ok, err, logs = runJob(1)
 check(ok and total("bottom", "minecraft:obsidian") == 8, "good pattern still crafts " .. tostring(err))
-check(logs[1] and logs[1]:find("no key for 'B'"), "bad pattern logged: " .. tostring(logs[1]))
+check(logs[2] and logs[2]:find("no key for 'B'"), "bad pattern logged: " .. tostring(logs[2]))
 
 -- 7. Broken JSON stops with a clear message.
 files["/autocraft.json"] = "{ nope"
@@ -406,6 +426,37 @@ put("front", "minecraft:cobblestone", 81)
 ok, err = runWith({})
 check(ok and total("bottom", ATC .. "cobblestone_2x") == 0 and total("front", ATC .. "cobblestone_2x") == 1,
     "COMPRESSOR presses 81 cobblestone to 2x (kept in the input for 3x) " .. tostring(err))
+
+-- 12. Austen's turtle: ONE chest beside it, nothing else. It turns to
+-- face the chest, picks items to the chest's first slot and sucks them,
+-- and puts results back in the same chest.
+files = {} tslots = {}
+chests = { left = newChest() }
+put("left", "minecraft:cobblestone", 5)          -- slot 1: something else
+put("left", MA .. "obsidian_essence", 16)        -- slot 2
+files["/autocraft.json"] = '{"input":"front","output":"bottom","buffer":"top","patterns":[' ..
+    '{"name":"Obsidian","pattern":"EEE|E E|EEE","key":{"E":"mysticalagriculture:obsidian_essence"}}]}'
+local logs
+ok, err, logs = runJob(1)
+check(ok, "one chest beside: runs " .. tostring(err))
+check(chests.front and not chests.left, "turned to face the chest")
+check(total("front", "minecraft:obsidian") == 16 and total("front", MA .. "obsidian_essence") == 0,
+    "16 obsidian essence -> 16 obsidian, back in the same chest")
+check(total("front", "minecraft:cobblestone") == 5, "the cobblestone it moved aside is still there")
+check(turtleEmpty(), "turtle empty after")
+check(logs[1] == "In front, out same chest", "says where: " .. tostring(logs[1]))
+
+-- 13. Chest in front, output below, no buffer: results drop straight down.
+files["/autocraft.json"] = '{"patterns":[{"name":"Obsidian","pattern":"EEE|E E|EEE","key":{"E":"mysticalagriculture:obsidian_essence"}}]}'
+chests = { front = newChest(), bottom = newChest() } tslots = {}
+put("front", MA .. "obsidian_essence", 8)
+ok, err = runJob(1)
+check(ok and total("bottom", "minecraft:obsidian") == 8, "front in, bottom out, no buffer " .. tostring(err))
+
+-- 14. No chest at all: a plain message.
+chests = {} tslots = {}
+ok, err = runJob(1)
+check(not ok and tostring(err):find("No chest next to the turtle"), "no chest: " .. tostring(err))
 
 print(fails == 0 and "All passed" or (fails .. " failed"))
 os.exit(fails == 0 and 0 or 1)
