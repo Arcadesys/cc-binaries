@@ -151,9 +151,10 @@ local function loadConfig()
     local list = {}
     for _, pat in ipairs(type(cfg.patterns) == "table" and cfg.patterns or {}) do list[#list + 1] = pat end
     cfg.patterns = list
-    cfg.input = SIDES[cfg.input] and cfg.input or "front"
-    cfg.output = SIDES[cfg.output] and cfg.output or "bottom"
-    cfg.buffer = NEAR[cfg.buffer] and cfg.buffer or "top"
+    -- Sides are found by looking around, unless "autocraft sides" fixed them.
+    cfg.fixed = cfg.fixed == true and SIDES[cfg.input] and SIDES[cfg.output] and true or nil
+    if not cfg.fixed then cfg.input, cfg.output, cfg.buffer = nil, nil, nil end
+    if cfg.fixed and not NEAR[cfg.buffer or ""] then cfg.buffer = nil end
     return cfg, err
 end
 
@@ -164,6 +165,7 @@ local function saveConfig(cfg)
     for _, k in ipairs({ "config", "input", "output", "buffer" }) do
         if type(cfg[k]) == "string" then lines[#lines + 1] = ("  %q: %q,"):format(k, cfg[k]) end
     end
+    if cfg.fixed then lines[#lines + 1] = '  "fixed": true,' end
     for _, k in ipairs({ "wait", "batch" }) do
         if tonumber(cfg[k]) then lines[#lines + 1] = ("  %q: %d,"):format(k, cfg[k]) end
     end
@@ -266,43 +268,135 @@ local function isCrystal(name)
     return type(name) == "string" and name:find("infusion_crystal", 1, true) ~= nil
 end
 
+---------------------------------------------------------------- chests
+
+local function isInv(side)
+    local p = peripheral.wrap(side)
+    return p ~= nil and type(p.list) == "function" and type(p.pushItems) == "function"
+end
+
+-- Where the chests are: { input, output, buffer (or nil) }, or nil and
+-- what's missing. Found by looking around, so any layout works:
+--   input  : the chest the turtle faces. If it faces none, it turns to
+--            the first chest beside or behind it (no fuel needed).
+--   buffer : an EMPTY chest on top, if there is one. Optional; it helps
+--            with big chests that don't keep their slot order.
+--   output : a chest below, then beside, behind or on top. With none,
+--            results go back into the input chest.
+local function layout(cfg)
+    if type(turtle) ~= "table" or type(turtle.craft) ~= "function" then
+        return nil, "This turtle has no crafting table. Craft a turtle with a crafting table."
+    end
+    if cfg.fixed then
+        if not isInv(cfg.input) then return nil, "No INPUT chest (" .. cfg.input .. "). Or: autocraft sides auto" end
+        if not isInv(cfg.output) then return nil, "No OUTPUT chest (" .. cfg.output .. "). Or: autocraft sides auto" end
+        local buffer = cfg.buffer and isInv(cfg.buffer) and cfg.buffer or nil
+        if not buffer and not (NEAR[cfg.input] and NEAR[cfg.output]) then
+            return nil, "Input and output on the sides need an empty chest on top."
+        end
+        return { input = cfg.input, output = cfg.output, buffer = buffer }
+    end
+    if not isInv("front") then
+        local turns = {
+            { "left", function() turtle.turnLeft() end },
+            { "right", function() turtle.turnRight() end },
+            { "back", function() turtle.turnRight() turtle.turnRight() end },
+        }
+        for _, t in ipairs(turns) do
+            if isInv(t[1]) then t[2]() break end
+        end
+    end
+    if not isInv("front") then return nil, "No chest next to the turtle." end
+    local L = { input = "front" }
+    local top = isInv("top") and peripheral.wrap("top")
+    if top and next(top.list()) == nil then L.buffer = "top" end
+    for _, side in ipairs({ "bottom", "left", "right", "back", "top" }) do
+        if side ~= L.buffer and isInv(side) and (L.buffer or NEAR[side]) then
+            L.output = side
+            break
+        end
+    end
+    L.output = L.output or "front"
+    return L
+end
+
+local function describe(L)
+    local out = L.output == L.input and "same chest" or L.output
+    return ("In %s, out %s%s"):format(L.input, out, L.buffer and (", buffer " .. L.buffer) or "")
+end
+
 ---------------------------------------------------------------- crafting
 
--- A crafter for one config. ctx: the TurtleOS job context.
-local function newCrafter(cfg, recipes, ctx)
-    local input = peripheral.wrap(cfg.input)
-    local output = peripheral.wrap(cfg.output)
-    local buffer = peripheral.wrap(cfg.buffer)
-    local suffix = NEAR[cfg.buffer]
-    local suck, drop = turtle["suck" .. suffix], turtle["drop" .. suffix]
+-- A crafter for one layout (see layout). ctx: the TurtleOS job context.
+local function newCrafter(L, cfg, recipes, ctx)
+    local input = peripheral.wrap(L.input)
+    local buffer = L.buffer and peripheral.wrap(L.buffer)
     local batch = math.max(1, math.min(64, tonumber(cfg.batch) or 8))
     local wait = math.max(1, tonumber(cfg.wait) or 10)
     local self = {}
 
+    local function act(verb, side) return turtle[verb .. NEAR[side]] end
+
     -- Empty the buffer chest into `dest`. True if it ended up empty.
     local function flush(dest)
+        if not buffer then return true end
         for slot in pairs(buffer.list()) do buffer.pushItems(dest, slot) end
         return next(buffer.list()) == nil
     end
 
-    -- Send turtle `slot` to `dest` through the buffer.
-    local function send(slot, dest)
+    -- Put turtle `slot` into `dest`: dropped straight in when the turtle
+    -- touches it (front, top, bottom), else through the buffer.
+    -- True if it all went.
+    local function put(slot, dest)
         turtle.select(slot)
-        drop()
-        while not flush(dest) and not ctx.stopping() do
-            ctx.wait(wait, (dest == cfg.output and "Output" or "Input") .. " chest is full")
+        if NEAR[dest] and dest ~= L.buffer then
+            act("drop", dest)()
+            return turtle.getItemCount(slot) == 0
         end
+        act("drop", L.buffer)()
+        return flush(dest) and turtle.getItemCount(slot) == 0
+    end
+
+    local function send(slot, dest)
+        while not put(slot, dest) and not ctx.stopping() do
+            ctx.wait(wait, (dest == L.output and dest ~= L.input and "Output" or "Input") .. " chest is full")
+        end
+    end
+
+    -- Take up to `n` from input `slot` into turtle `cell`. Returns how many.
+    local function take(slot, n, cell)
+        local before = turtle.getItemCount(cell)
+        turtle.select(cell)
+        if buffer then
+            local moved = input.pushItems(L.buffer, slot, n) or 0
+            if moved > 0 then act("suck", L.buffer)(moved) end
+        else
+            -- No buffer: bring the stack to the chest's first slot, where
+            -- suck() takes from, moving whatever was there out of the way.
+            if slot ~= 1 then
+                local items = input.list()
+                local first, want = items[1], items[slot]
+                if not want then return 0 end
+                if first and first.name ~= want.name then
+                    local free
+                    for i = 2, input.size() do
+                        if not items[i] then free = i break end
+                    end
+                    if not free then return 0 end
+                    input.pushItems(L.input, 1, nil, free)
+                end
+                input.pushItems(L.input, slot, n, 1)
+            end
+            act("suck", L.input)(n)
+        end
+        return turtle.getItemCount(cell) - before
     end
 
     -- Everything in the turtle and the buffer back to the input chest.
     function self.tidy()
-        flush(cfg.input)
+        flush(L.input)
         for slot = 1, 16 do
-            if turtle.getItemCount(slot) > 0 then
-                turtle.select(slot)
-                drop()
-                flush(cfg.input)
-            end
+            if turtle.getItemCount(slot) > 0 then put(slot, L.input) end
         end
         turtle.select(1)
     end
@@ -362,12 +456,7 @@ local function newCrafter(cfg, recipes, ctx)
             local need = tool and 1 or n
             for _, slot in ipairs((slotsFor(r.key[c.key], input.list(), tagCache))) do
                 if need <= 0 then break end
-                local moved = input.pushItems(cfg.buffer, slot, need) or 0
-                if moved > 0 then
-                    turtle.select(c.slot)
-                    suck(moved)
-                    need = need - moved
-                end
+                need = need - take(slot, need, c.slot)
             end
             local have = turtle.getItemCount(c.slot)
             if have == 0 then return nil, "couldn't get the items for it" end
@@ -375,7 +464,7 @@ local function newCrafter(cfg, recipes, ctx)
         end
         for slot = 1, 16 do
             if not IN_GRID[slot] and turtle.getItemCount(slot) > 0 then
-                return nil, "the buffer chest must start empty"
+                return nil, "picked up something it didn't ask for"
             end
         end
         return filled
@@ -398,7 +487,7 @@ local function newCrafter(cfg, recipes, ctx)
                 if d then
                     local tags = function() return d.tags or {} end
                     local home = isCrystal(d.name) or needed(d.name, tags)
-                    send(slot, home and cfg.input or cfg.output)
+                    send(slot, home and L.input or L.output)
                 end
             end
         else
@@ -412,7 +501,7 @@ local function newCrafter(cfg, recipes, ctx)
     -- One pass over every pattern. Returns crafted?, patterns still working.
     function self.round()
         local crafted, working = false, 0
-        if next(buffer.list()) and not flush(cfg.input) then
+        if buffer and next(buffer.list()) and not flush(L.input) then
             ctx.wait(wait, "Input chest is full")
             return false, #recipes
         end
@@ -444,20 +533,6 @@ local function recipesOf(cfg)
     return out, problems
 end
 
--- What's missing around the turtle, or nil.
-local function missing(cfg)
-    if type(turtle) ~= "table" or type(turtle.craft) ~= "function" then
-        return "This turtle has no crafting table. Craft a turtle with a crafting table."
-    end
-    local function inv(side)
-        local p = peripheral.wrap(side)
-        return p and p.list and p.pushItems
-    end
-    if not inv(cfg.input) then return "No INPUT chest (" .. cfg.input .. ")." end
-    if not inv(cfg.buffer) then return "No empty BUFFER chest (" .. cfg.buffer .. ")." end
-    if not inv(cfg.output) then return "No OUTPUT chest (" .. cfg.output .. ")." end
-end
-
 local function run(ctx, opts)
     local pick = opts and opts.config and configNamed(opts.config)
     if pick then
@@ -469,12 +544,13 @@ local function run(ctx, opts)
     end
     local cfg, fileErr = loadConfig()
     if fileErr then error(fileErr .. ". Fix it with: edit " .. CONFIG, 0) end
-    local why = missing(cfg)
-    if why then error(why, 0) end
+    local L, why = layout(cfg)
+    if not L then error(why, 0) end
+    ctx.log(describe(L))
     local recipes, problems = recipesOf(cfg)
     for _, p in ipairs(problems) do ctx.log(p) end
     if #recipes == 0 then error("No patterns. Add some: autocraft load tiers, or autocraft add", 0) end
-    local crafter = newCrafter(cfg, recipes, ctx)
+    local crafter = newCrafter(L, cfg, recipes, ctx)
     crafter.tidy()
     while not ctx.stopping() do
         local crafted, working = crafter.round()
@@ -493,9 +569,9 @@ local job = {
     description = "Needs a Crafting Turtle. Watches a chest, and whenever it holds enough for one of the turtle's patterns, crafts it. Patterns live in /autocraft.json. Ready-made sets: essence tier-ups, obsidian, Mystical Agriculture essence and All The Compressed blocks. Add your own by pasting JSON (autocraft add) or by showing it once (autocraft learn).",
     setup = {
         "1. Craft a turtle with a crafting table. It needs no fuel and never moves.",
-        "2. INPUT chest in FRONT. Pipe or export ingredients into it.",
-        "3. An EMPTY chest ON TOP. Connect nothing to it.",
-        "4. OUTPUT chest BELOW. Pipe results out of it.",
+        "2. Put a chest next to it, on any side. That's all it needs: it turns to face the chest, takes ingredients from it and puts results back.",
+        "3. Optional: an OUTPUT chest below (or beside) gets the results instead.",
+        "4. Optional: an EMPTY chest on top, connected to nothing, helps with big chests that don't keep their slot order.",
         "5. Pick what it makes: COMPRESSOR, ESSENCE, ESSENCE TIER-UPS or OBSIDIAN, or Saved patterns for your own.",
         "To add your own, exit to the shell: autocraft add (paste JSON) or autocraft learn.",
         "See them with: autocraft list",
@@ -558,7 +634,8 @@ end
 local function listCmd()
     local cfg, err = loadConfig()
     if err then say(err, colors.red) end
-    say(("%d patterns. In: %s  Out: %s  Buffer: %s"):format(#cfg.patterns, cfg.input, cfg.output, cfg.buffer), colors.yellow)
+    say(("%d patterns. Chests: %s"):format(#cfg.patterns,
+        cfg.fixed and describe(cfg) or "found by itself"), colors.yellow)
     local _, problems = recipesOf(cfg)
     local lines = {}
     for i, p in ipairs(cfg.patterns) do
@@ -603,7 +680,7 @@ local function addCmd()
         local cfg = loadConfig()
         local yes = ask(("Replace all %d patterns and the sides? y/n"):format(#cfg.patterns))
         if yes:lower():sub(1, 1) ~= "y" then say("Nothing changed.") return end
-        local new = { patterns = {}, input = v.input, output = v.output, buffer = v.buffer, wait = v.wait, batch = v.batch }
+        local new = { patterns = {}, fixed = v.fixed, input = v.input, output = v.output, buffer = v.buffer, wait = v.wait, batch = v.batch }
         for k, val in pairs(new) do cfg[k] = val end
         saveConfig(cfg)
         say(("Saved. %d patterns now."):format(addAll(v.patterns)), colors.lime)
@@ -715,15 +792,22 @@ end
 
 local function sidesCmd(args)
     local cfg = loadConfig()
-    local i, o, b = args[2], args[3], args[4] or cfg.buffer
-    if not (SIDES[i or ""] and SIDES[o or ""] and NEAR[b]) then
-        say("autocraft sides INPUT OUTPUT [BUFFER]", colors.yellow)
-        say("Sides: front back left right top bottom. The buffer must be top, front or bottom.")
+    if args[2] == "auto" then
+        cfg.fixed, cfg.input, cfg.output, cfg.buffer = nil, nil, nil, nil
+        saveConfig(cfg)
+        say("It finds its chests by itself again.", colors.lime)
         return
     end
-    cfg.input, cfg.output, cfg.buffer = i, o, b
+    local i, o, b = args[2], args[3], args[4]
+    if not (SIDES[i or ""] and SIDES[o or ""] and (b == nil or NEAR[b] or b == "none")) then
+        say("autocraft sides INPUT OUTPUT [BUFFER]", colors.yellow)
+        say("Sides: front back left right top bottom. Buffer: top, front, bottom or none.")
+        say("autocraft sides auto: find the chests by itself.")
+        return
+    end
+    cfg.fixed, cfg.input, cfg.output, cfg.buffer = true, i, o, (b ~= "none" and b or nil)
     saveConfig(cfg)
-    say(("Input %s, output %s, buffer %s."):format(i, o, b), colors.lime)
+    say(describe(cfg) .. ".", colors.lime)
 end
 
 -- A full-screen menu of coloured bands. Tap one or type its number.
@@ -790,15 +874,15 @@ local function runProgram()
             if ev[1] == "timer" and ev[2] == timer then return end
         end
     end
+    local where = ""
     local function draw()
-        local cfg = loadConfig()
         show("AUTOCRAFTER", {
             { now, colors.yellow },
             "",
             { "Made: " .. total, colors.lime },
             "Last: " .. last,
             "",
-            { ("In %s, out %s, buffer %s"):format(cfg.input, cfg.output, cfg.buffer), colors.lightGray },
+            { where, colors.lightGray },
             { "Hold Ctrl+T to stop.", colors.lightGray },
         })
     end
@@ -823,13 +907,17 @@ local function runProgram()
     -- Not set up yet: say what's missing, look again every 5 seconds.
     while true do
         local cfg, err = loadConfig()
-        local why = err and (err .. ". Fix it: edit " .. CONFIG) or missing(cfg)
-        if not why then break end
+        local why = err and (err .. ". Fix it: edit " .. CONFIG)
+        if not why then
+            local L
+            L, why = layout(cfg)
+            if L then where = describe(L) break end
+        end
         show("AUTOCRAFTER: SET UP", {
             { why, colors.red },
             "",
-            "INPUT chest in front, EMPTY chest",
-            "on top, OUTPUT chest below.",
+            "Put a chest next to the turtle,",
+            "on any side. It turns to face it.",
             { "Patterns: autocraft list", colors.lightGray },
             { "Hold Ctrl+T to stop.", colors.lightGray },
         })

@@ -28,13 +28,13 @@ Every moving job drops its output in a chest behind the turtle's start spot and 
 One Autocrafter for any crafting-grid recipe: essence into items, essence tier-ups, compressed blocks, obsidian, or anything you add. Each turtle keeps its patterns in `/autocraft.json` and crafts whichever one its input chest has enough for. It can't run machines or the Mystical Agriculture Infusion Altar.
 
 1. **Make a Crafting Turtle**: craft a turtle together with a crafting table. It needs no fuel and never moves.
-2. **Input chest in front** of the turtle. Pipe, transport or export the ingredients into it.
-3. **Empty chest on top**. Connect nothing to it. Every item passes through it, because a turtle can't pick one item out of a chest.
-4. **Output chest below**. Pull the results out of it.
+2. **Put a chest next to it**, on any side. That's all it needs. It turns to face the chest, takes ingredients from it and puts results back in it, so your storage can import and export through that one chest.
+3. **Optional: an output chest** below (or beside) the turtle gets the results instead.
+4. **Optional: an empty chest on top**, connected to nothing. Every item then passes through it, which helps with big chests (Sophisticated Storage) that don't keep their slot order.
 5. Install it: pick **AUTOCRAFTER** in the installer (it starts on boot by itself), or **Crafter › Autocrafter** in TurtleOS.
 6. **Pick what it makes.** The first time it starts, it asks: **COMPRESSOR** (every All The Compressed block, 1x to 4x), **ESSENCE** (every essence into its item, plus Inferium up to Supremium), **ESSENCE TIER-UPS**, **OBSIDIAN**, or **MY OWN** (start empty). Change it later with `autocraft setup`, or the **Makes** option in TurtleOS. These replace the old Compressor and Essence crafter set-ups; add or remove patterns on top of them as below.
 
-Different sides? `autocraft sides left right` puts the input on the left and the output on the right. The empty chest can be top, front or bottom: `autocraft sides left right front`.
+It finds its chests by itself each time it starts. To fix them instead: `autocraft sides left bottom` (input on the left, output below; add `top` for an empty buffer chest on top). `autocraft sides auto` goes back to finding them.
 
 **Chains run by themselves.** A result that is an ingredient of another pattern goes back into the input chest, so 256 Inferium becomes 1 Supremium and cobblestone goes all the way to 4x. Everything else goes to the output. Infusion Crystals only ever go back to the input chest.
 
