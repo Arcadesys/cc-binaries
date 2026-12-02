@@ -143,7 +143,8 @@ function pages.STATUS(t, w, bottom, s, cfg)
     if not st.found then
         line("ITEMS", "NO BRIDGE"); y = y + gap - 1
     elseif st.online == false then
-        line("ITEMS", "OFFLINE", C.warn); y = y + gap - 1
+        local word = (st.why == "link" and "NOT LINKED") or (st.why == "power" and "NO POWER") or "OFFLINE"
+        line("ITEMS", word, C.warn); y = y + gap - 1
     elseif st.fill then
         local full = st.fill >= (cfg.fullStorage or 0.9)
         line("STORAGE " .. pct(st.fill), full and "FULL" or "OK", full and C.warn or C.ok); meter(st.fill)

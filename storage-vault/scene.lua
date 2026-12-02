@@ -259,7 +259,11 @@ function M.caption(shot,s)
    return M.pretty(it),M.amount(it.count)..delta
   end
  end
- if s.online==false then return 'STORAGE OFFLINE','CHECK THE CONTROLLER' end
+ if s.online==false then
+  if s.why=='link' then return 'BRIDGE NOT LINKED','TOUCH IT TO RS CABLE' end
+  if s.why=='power' then return 'STORAGE HAS NO POWER','POWER THE CONTROLLER' end
+  return 'STORAGE OFFLINE','CHECK THE CONTROLLER'
+ end
  local kinds=#(s.items or {})
  local second=M.amount(s.total or 0)..' ITEMS  '..kinds..' KINDS'
  if s.fill then return ('STORAGE %d%% FULL'):format(math.floor(s.fill*100+.5)),second end

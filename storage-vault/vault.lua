@@ -21,10 +21,21 @@ local function call(p,name,...)
  if ok then return a end
 end
 local function number(v) if type(v)=='number' and v==v then return v end end
+-- Why a bridge that answers says it is offline. On Advanced Peripherals 0.8
+-- (ATM10) isOnline is only "the bridge's network has stored energy", so:
+--   'link'  the network has no energy capacity at all: the bridge isn't
+--           touching the Refined Storage cables (or the controller).
+--   'power' there is a controller but it has no power.
+function M.offlineWhy(bridge)
+ local cap=number(call(bridge,'getEnergyCapacity'))
+ if cap==0 then return 'link' end
+ if cap and cap>0 then return 'power' end
+ return nil
+end
 -- One reading of the bridge: items (biggest first), total, fill, online.
 function M.read(bridge)
  local s={items={},total=0,online=true}
- if call(bridge,'isOnline')==false then s.online=false end
+ local saysOffline=call(bridge,'isOnline')==false
  local items=call(bridge,'getItems',{})
  if type(items)~='table' then items=call(bridge,'getItems') end
  if type(items)~='table' then items=call(bridge,'listItems') end
@@ -37,6 +48,8 @@ function M.read(bridge)
   s.total=s.total+count
  end
  table.sort(s.items,function(a,b) if a.count~=b.count then return a.count>b.count end return a.name<b.name end)
+ -- A bridge that lists items can see the storage, whatever isOnline says.
+ if saysOffline and #s.items==0 then s.online=false; s.why=M.offlineWhy(bridge) end
  -- Advanced Peripherals 0.8 (ATM10) calls the total getMaxItemStorage.
  local used=number(call(bridge,'getUsedItemStorage'))
  local cap=number(call(bridge,'getTotalItemStorage')) or number(call(bridge,'getMaxItemStorage'))
@@ -178,9 +191,35 @@ local function findMonitor(name)
  end
  return best
 end
-local function findBridge()
- for _,kind in ipairs(M.BRIDGES) do local b=peripheral.find(kind); if b then return b end end
+-- Is this peripheral an RS (or ME) Bridge? Advanced Peripherals has spelled
+-- the type rs_bridge and rsBridge; anything named "...bridge" that can list
+-- items counts too.
+function M.isBridge(types,canList)
+ for _,t in ipairs(types) do
+  if type(t)=='string' then
+   for _,k in ipairs(M.BRIDGES) do if t==k then return true end end
+   if canList and t:lower():find('bridge',1,true) then return true end
+  end
+ end
+ return false
 end
+-- Every bridge on any side or wired modem; the one that sees the most items
+-- wins, so a stray unconnected bridge can't hide a working one.
+function M.findBridge(P)
+ P=P or peripheral
+ local best,bestScore
+ for _,n in ipairs(P.getNames()) do
+  local types={P.getType(n)}
+  local b=P.wrap(n)
+  if b and M.isBridge(types,type(b.getItems)=='function' or type(b.listItems)=='function') then
+   local r=M.read(b)
+   local score=(r.online and 1e15 or 0)+r.total
+   if not bestScore or score>bestScore then best,bestScore=b,score end
+  end
+ end
+ return best
+end
+local findBridge=M.findBridge
 
 -- opts: target, source (bridge-like), pine, clock(), demo
 function M.run(opts)

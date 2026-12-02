@@ -95,7 +95,7 @@ local focus -- { name, from, to } while showing a searched-for item
 -- Factory Manager's reading, in the shape the vault expects.
 local function vaultState(s)
     local st = s.storage
-    local v = { items = {}, total = st.total or 0, fill = st.fill, online = st.online ~= false }
+    local v = { items = {}, total = st.total or 0, fill = st.fill, online = st.online ~= false, why = st.why }
     for i, it in ipairs(st.items) do v.items[i] = { name = it.name, label = it.label, count = it.count } end
     -- An item you searched for always gets a tower, in the last spot if it
     -- isn't one of the biggest.
