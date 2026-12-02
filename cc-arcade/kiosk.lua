@@ -15,6 +15,7 @@ local function getGames()
         { name = "Pine Slots", cmd = "pineslots", icon = "7" },
         { name = "Pine Jack", cmd = "pinejack", icon = "\6" },
         { name = "Pine Shut the Box", cmd = "pinebox", icon = "#" },
+        { name = "Pine Roulette", cmd = "pineroulette", icon = "0" },
         { name = "Horse Race", cmd = "race", icon = ">" },
         { name = "Can't Stop", cmd = "cant_stop", icon = "!" },
         { name = "RPS Rogue", cmd = "rps_rogue", icon = "*" },

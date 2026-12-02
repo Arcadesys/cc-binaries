@@ -131,5 +131,5 @@ function M.demo(game,W,H,seconds,shots,each,touchAt)
  return result,why,sim,monitor
 end
 M.FOLDER={pineball='pine-ball',pinelinks='pine-links',pinelanes='pine-lanes',pinedungeon='pine-dungeon',pineface='pine-face'}
-M.GAMES={'pineball','pinelinks','pinelanes','pinedungeon','pineface','pineslots','pinejack','pinebox','wordle','race'}
+M.GAMES={'pineball','pinelinks','pinelanes','pinedungeon','pineface','pineslots','pinejack','pinebox','pineroulette','wordle','race'}
 return M

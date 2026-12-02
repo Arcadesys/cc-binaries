@@ -66,6 +66,12 @@
    "kind": "game",
    "title": "Pine Links"
   },
+  "pineroulette": {
+   "description": "Pine3D roulette wheel, 0 to 15, bet by touch",
+   "entry": "pineroulette.lua",
+   "kind": "game",
+   "title": "Pine Roulette"
+  },
   "pineslots": {
    "description": "Pine3D slot machine for a cabinet with a pull arm and three buttons",
    "entry": "pineslots.lua",
@@ -102,9 +108,9 @@
    },
    {
     "dest": "/arcade/attract/app.lua",
-    "size": 5708,
+    "size": 5830,
     "src": "cc-arcade/attract/app.lua",
-    "sum": 1877652635
+    "sum": 2642862242
    },
    {
     "dest": "/arcade/attract/harness.lua",
@@ -204,9 +210,9 @@
    },
    {
     "dest": "/arcade/pinearcade/emblems.lua",
-    "size": 10201,
+    "size": 11030,
     "src": "cc-arcade/pinearcade/emblems.lua",
-    "sum": 1920801604
+    "sum": 3836940841
    },
    {
     "dest": "/arcade/pinearcade/exit.lua",
@@ -632,9 +638,9 @@
    },
    {
     "dest": "/arcade/pinearcade/emblems.lua",
-    "size": 10201,
+    "size": 11030,
     "src": "cc-arcade/pinearcade/emblems.lua",
-    "sum": 1920801604
+    "sum": 3836940841
    },
    {
     "dest": "/arcade/pinearcade/exit.lua",
@@ -1965,6 +1971,212 @@
     "sum": 2832719065
    }
   ],
+  "arcade/pineroulette": [
+   {
+    "dest": "/arcade/attract/clips/pineroulette.txt",
+    "size": 1685,
+    "src": "cc-arcade/attract/clips/pineroulette.txt",
+    "sum": 187552345
+   },
+   {
+    "dest": "/arcade/attract/demos/pineroulette.lua",
+    "size": 871,
+    "src": "cc-arcade/attract/demos/pineroulette.lua",
+    "sum": 4165019484
+   },
+   {
+    "dest": "/arcade/casino/app.lua",
+    "size": 1663,
+    "src": "cc-arcade/casino/app.lua",
+    "sum": 3028368295
+   },
+   {
+    "dest": "/arcade/casino/bigtext.lua",
+    "size": 3280,
+    "src": "cc-arcade/casino/bigtext.lua",
+    "sum": 1506755766
+   },
+   {
+    "dest": "/arcade/casino/buttons.lua",
+    "size": 5447,
+    "src": "cc-arcade/casino/buttons.lua",
+    "sum": 2947885961
+   },
+   {
+    "dest": "/arcade/casino/font.lua",
+    "size": 1708,
+    "src": "cc-arcade/casino/font.lua",
+    "sum": 3107052824
+   },
+   {
+    "dest": "/arcade/casino/limits.lua",
+    "size": 1546,
+    "src": "cc-arcade/casino/limits.lua",
+    "sum": 2268269839
+   },
+   {
+    "dest": "/arcade/casino/mesh.lua",
+    "size": 1551,
+    "src": "cc-arcade/casino/mesh.lua",
+    "sum": 549453171
+   },
+   {
+    "dest": "/arcade/casino/palette.lua",
+    "size": 642,
+    "src": "cc-arcade/casino/palette.lua",
+    "sum": 3581920872
+   },
+   {
+    "dest": "/arcade/casino/sound.lua",
+    "size": 564,
+    "src": "cc-arcade/casino/sound.lua",
+    "sum": 1691141655
+   },
+   {
+    "dest": "/arcade/casino/testmode.lua",
+    "size": 2593,
+    "src": "cc-arcade/casino/testmode.lua",
+    "sum": 2698014840
+   },
+   {
+    "dest": "/arcade/casino/voice.lua",
+    "size": 7643,
+    "src": "cc-arcade/casino/voice.lua",
+    "sum": 1472853769
+   },
+   {
+    "dest": "/arcade/casino/wallet.lua",
+    "size": 8454,
+    "src": "cc-arcade/casino/wallet.lua",
+    "sum": 2864674565
+   },
+   {
+    "dest": "/arcade/credits.lua",
+    "size": 8592,
+    "src": "cc-arcade/credits.lua",
+    "sum": 1058531934
+   },
+   {
+    "dest": "/arcade/derby/card.lua",
+    "size": 2490,
+    "src": "cc-arcade/derby/card.lua",
+    "sum": 4176893624
+   },
+   {
+    "dest": "/arcade/derby/client.lua",
+    "size": 4216,
+    "src": "cc-arcade/derby/client.lua",
+    "sum": 3338908224
+   },
+   {
+    "dest": "/arcade/derby/config.lua",
+    "size": 2879,
+    "src": "cc-arcade/derby/config.lua",
+    "sum": 3805925613
+   },
+   {
+    "dest": "/arcade/derby/currency.lua",
+    "size": 9615,
+    "src": "cc-arcade/derby/currency.lua",
+    "sum": 490293520
+   },
+   {
+    "dest": "/arcade/derby/palette.lua",
+    "size": 432,
+    "src": "cc-arcade/derby/palette.lua",
+    "sum": 783911058
+   },
+   {
+    "dest": "/arcade/derby/sha256.lua",
+    "size": 3708,
+    "src": "cc-arcade/derby/sha256.lua",
+    "sum": 3117572894
+   },
+   {
+    "dest": "/arcade/derby/sign.lua",
+    "size": 6429,
+    "src": "cc-arcade/derby/sign.lua",
+    "sum": 1845142940
+   },
+   {
+    "dest": "/arcade/derby/store.lua",
+    "size": 4531,
+    "src": "cc-arcade/derby/store.lua",
+    "sum": 3264221523
+   },
+   {
+    "dest": "/arcade/derby/ui.lua",
+    "size": 1686,
+    "src": "cc-arcade/derby/ui.lua",
+    "sum": 137640686
+   },
+   {
+    "dest": "/arcade/derby/vendor/LICENSE",
+    "size": 1062,
+    "src": "cc-arcade/derby/vendor/LICENSE",
+    "sum": 3067892184
+   },
+   {
+    "dest": "/arcade/derby/vendor/Pine3D.lua",
+    "size": 69417,
+    "src": "cc-arcade/derby/vendor/Pine3D.lua",
+    "sum": 3801559646
+   },
+   {
+    "dest": "/arcade/derby/vendor/REVISION.txt",
+    "size": 422,
+    "src": "cc-arcade/derby/vendor/REVISION.txt",
+    "sum": 3262549384
+   },
+   {
+    "dest": "/arcade/derby/vendor/betterblittle.lua",
+    "size": 6135,
+    "src": "cc-arcade/derby/vendor/betterblittle.lua",
+    "sum": 2116493240
+   },
+   {
+    "dest": "/arcade/input.lua",
+    "size": 3606,
+    "src": "cc-arcade/input.lua",
+    "sum": 3584900314
+   },
+   {
+    "dest": "/arcade/pineroulette.lua",
+    "size": 185,
+    "src": "cc-arcade/pineroulette.lua",
+    "sum": 1333739578
+   },
+   {
+    "dest": "/arcade/pineroulette/app.lua",
+    "size": 262,
+    "src": "cc-arcade/pineroulette/app.lua",
+    "sum": 705387036
+   },
+   {
+    "dest": "/arcade/pineroulette/game.lua",
+    "size": 10014,
+    "src": "cc-arcade/pineroulette/game.lua",
+    "sum": 1050998018
+   },
+   {
+    "dest": "/arcade/pineroulette/render.lua",
+    "size": 7263,
+    "src": "cc-arcade/pineroulette/render.lua",
+    "sum": 1883469008
+   },
+   {
+    "dest": "/arcade/pineroulette/rules.lua",
+    "size": 3506,
+    "src": "cc-arcade/pineroulette/rules.lua",
+    "sum": 1317823593
+   },
+   {
+    "dest": "/arcade/pineroulette/scene.lua",
+    "size": 3457,
+    "src": "cc-arcade/pineroulette/scene.lua",
+    "sum": 818175023
+   }
+  ],
   "arcade/pineslots": [
    {
     "dest": "/arcade/attract/clips/pineslots.txt",
@@ -2983,6 +3195,7 @@
       "pineslots",
       "pinejack",
       "pinebox",
+      "pineroulette",
       "race",
       "pineball",
       "pineface",
@@ -2992,13 +3205,14 @@
      "done": "Each game costs credits from the house card. Good games pay iron.",
      "house": "station",
      "key": "cabinet",
-     "line": "Slots, Jack, Box, race, Ball, Face, Wordle",
+     "line": "Slots, Jack, Box, Roulette, race, Ball, Face, Wordle",
      "packages": [
       "core",
       "arcade/pinearcade",
       "arcade/pineslots",
       "arcade/pinejack",
       "arcade/pinebox",
+      "arcade/pineroulette",
       "arcade/race",
       "arcade/pineball",
       "arcade/pineface",
@@ -3286,5 +3500,5 @@
    "title": "ONE WALLPAPER"
   }
  },
- "version": "fabe6f3eb307"
+ "version": "d0270d78158a"
 }

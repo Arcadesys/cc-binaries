@@ -9,6 +9,7 @@ local games = {
     { name = "Pine Slots", cmd = "pineslots", hasDemo = false },
     { name = "Pine Jack", cmd = "pinejack", hasDemo = false },
     { name = "Pine Shut the Box", cmd = "pinebox", hasDemo = false },
+    { name = "Pine Roulette", cmd = "pineroulette", hasDemo = false },
     { name = "Horse Race", cmd = "race", hasDemo = true },
     { name = "Can't Stop (Free)", cmd = "cant_stop", hasDemo = true },
     { name = "RPS Rogue", cmd = "rps_rogue", hasDemo = true },

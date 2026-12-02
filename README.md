@@ -165,6 +165,12 @@ Roll two dice and shut the tiles that add up.
 
 ![Pine Shut the Box: tiles 1 to 9 on a scoreboard, a fox mascot, and a ROLL button](docs/img/game-box.png)
 
+### Pine Roulette
+
+A small wheel, 0 to 15. Tap the board to put chips on bets, then SPIN.
+
+![Pine Roulette: the 3D wheel stopped on 13 RED ODD, YOU WIN 7, with RED and 11-15 marked WON](docs/img/game-roulette.png)
+
 ### Pine Grand Prix
 
 A four-car race you bet on. See [Pine Grand Prix](#pine-grand-prix).
@@ -341,7 +347,7 @@ Install one game. `--startup` makes the computer start straight into it.
 wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/cc-arcade/get.lua pineslots --startup
 ```
 
-The game names are `pineball`, `pinelinks`, `pinelanes`, `pinedungeon`, `pineface`, `wordle`, `pineslots`, `pinejack`, `pinebox` and `race`. Use `all` for every game.
+The game names are `pineball`, `pinelinks`, `pinelanes`, `pinedungeon`, `pineface`, `wordle`, `pineslots`, `pinejack`, `pinebox`, `pineroulette` and `race`. Use `all` for every game.
 
 ### Pine Software: games on floppy disks
 

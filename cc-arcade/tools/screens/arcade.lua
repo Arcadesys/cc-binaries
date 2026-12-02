@@ -104,11 +104,11 @@ touch(x,y); run(45)
 check(screenHas('PAGE '),'an untouched attract mode goes back to the grid')
 check(#launched==1,'and plays nothing')
 -- The STARTUP tile, on the last page, opens the carousel; quiet brings the grid back.
-local pages=math.ceil(11/L.perPage)
+local pages=math.ceil((#sim.GAMES+1)/L.perPage)
 for _=1,pages do if screenHas('PAGE '..pages..' OF') then break end touch(W-1,math.floor(H/2)); run(.3) end
 check(screenHas('PAGE '..pages..' OF'),'the right arrow reaches the last page')
 shot('6-last-page')
-local last=(11-1)%L.perPage+1
+local last=#sim.GAMES%L.perPage+1
 x,y=tileCentre(last)
 touch(x,y); run(1)
 shot('7-carousel')

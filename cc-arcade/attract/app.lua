@@ -23,6 +23,7 @@ M.games={
  pineslots={title='Pine Slots',entry='pineslots.lua',description='Pull the arm and line up the reels'},
  pinejack={title='Pine Jack',entry='pinejack.lua',description='Blackjack against the house'},
  pinebox={title='Pine Shut the Box',entry='pinebox.lua',description='Roll the dice and shut the tiles'},
+ pineroulette={title='Pine Roulette',entry='pineroulette.lua',description='Spin the wheel: bet on 0 to 15'},
  race={title='Pine Grand Prix',entry='race.lua',description='Four cars, one winner',monitor=false},
  wordle={title='Daily Wordle',entry='wordle.lua',description="Guess the day's Minecraft word in six tries"},
 }
@@ -50,7 +51,7 @@ function M.run(opts)
  local name=opts.game
  if not name or name=='' then
   print('Usage: attract <game> [--terminal | --monitor NAME]')
-  print('Games: pineball pinelinks pinelanes pinedungeon pineface pineslots pinejack pinebox race wordle')
+  print('Games: pineball pinelinks pinelanes pinedungeon pineface pineslots pinejack pinebox pineroulette race wordle')
   return
  end
  local item=assert(M.item(dir,name),'No game called '..name..' here. Install it first (get '..name..').')

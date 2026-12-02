@@ -45,6 +45,7 @@ M.games={
  pineslots={title='Pine Slots',entry='pineslots.lua',description='Pull the arm and line up the reels'},
  pinejack={title='Pine Jack',entry='pinejack.lua',description='Blackjack against the house'},
  pinebox={title='Pine Shut the Box',entry='pinebox.lua',description='Roll the dice and shut the tiles'},
+ pineroulette={title='Pine Roulette',entry='pineroulette.lua',description='Spin the wheel: bet on 0 to 15'},
  race={title='Pine Grand Prix',entry='race.lua',description='Four cars, one winner',monitor=false},
  wordle={title='Daily Wordle',entry='wordle.lua',description="Guess the day's Minecraft word in six tries"},
 }
@@ -72,7 +73,7 @@ function M.run(opts)
  local name=opts.game
  if not name or name=='' then
   print('Usage: attract <game> [--terminal | --monitor NAME]')
-  print('Games: pineball pinelinks pinelanes pinedungeon pineface pineslots pinejack pinebox race wordle')
+  print('Games: pineball pinelinks pinelanes pinedungeon pineface pineslots pinejack pinebox pineroulette race wordle')
   return
  end
  local item=assert(M.item(dir,name),'No game called '..name..' here. Install it first (get '..name..').')
@@ -309,6 +310,28 @@ function M.run(ctx)
     app:action('swing')
    end
   end})
+end
+return M
+]])
+
+writeFile('attract/demos/pineroulette.lua', [[
+-- Pine Roulette attract demo: practice roulette (free play wallet, nothing is staked)
+-- where the bot drops a chip or two on random bets and spins.
+local M={}
+function M.run(ctx)
+ require('pineroulette.game').run({target=ctx.target,wallet=require('casino.wallet').exhibition('PINE ROULETTE'),
+  sound=ctx.silent,voice=ctx.quiet,button=function() end})
+end
+local LETTERS={'z','x','c','g','e','o','r','b'}
+-- Every 1 to 1.5 seconds: CLEAR and a chip on a random bet, another chip, then SPIN.
+function M.bot(ctx,now)
+ ctx.next=ctx.next or now+1
+ if now<ctx.next then return end
+ ctx.moves=(ctx.moves or 0)+1
+ if ctx.moves%3==0 then ctx.next=now+7; return {{'key',keys.space,false}} end
+ ctx.next=now+1+math.random()*.5
+ if ctx.moves%3==1 then return {{'key',keys.two,false},{'char',LETTERS[math.random(1,8)]}} end
+ return {{'char',LETTERS[math.random(1,8)]}}
 end
 return M
 ]])
@@ -11268,6 +11291,7 @@ local function getGames()
         { name = "Pine Slots", cmd = "pineslots", icon = "7" },
         { name = "Pine Jack", cmd = "pinejack", icon = "\6" },
         { name = "Pine Shut the Box", cmd = "pinebox", icon = "#" },
+        { name = "Pine Roulette", cmd = "pineroulette", icon = "0" },
         { name = "Horse Race", cmd = "race", icon = ">" },
         { name = "Can't Stop", cmd = "cant_stop", icon = "!" },
         { name = "RPS Rogue", cmd = "rps_rogue", icon = "*" },
@@ -11677,6 +11701,7 @@ local games = {
     { name = "Pine Slots", cmd = "pineslots", hasDemo = false },
     { name = "Pine Jack", cmd = "pinejack", hasDemo = false },
     { name = "Pine Shut the Box", cmd = "pinebox", hasDemo = false },
+    { name = "Pine Roulette", cmd = "pineroulette", hasDemo = false },
     { name = "Horse Race", cmd = "race", hasDemo = true },
     { name = "Can't Stop (Free)", cmd = "cant_stop", hasDemo = true },
     { name = "RPS Rogue", cmd = "rps_rogue", hasDemo = true },
@@ -12704,6 +12729,23 @@ function E.boot(lit)
   end
  end
  box(m,-.12,1.05,-.14,.24,1.15,.28,c)
+ return m
+end
+-- A roulette wheel standing on edge, facing the camera, with the ball in a red pocket.
+function E.pineroulette()
+ local m={}
+ local cy,F=1.1,{-1,0,0}
+ local function p(r,a,x) r=r*.8; return {x or -.3,cy+r*math.sin(a),r*math.cos(a)} end
+ local reds={[2]=true,[4]=true,[6]=true,[8]=true,[10]=true,[12]=true,[14]=true}
+ for k=0,15 do
+  local a,b=k/16*2*math.pi,(k+1)/16*2*math.pi
+  quad(m,p(1.15,a,-.25),p(1.15,b,-.25),p(1.3,b,-.25),p(1.3,a,-.25),colors.brown,F)
+  local c=k==0 and colors.green or reds[k] and colors.red or colors.black
+  quad(m,p(.55,a),p(.55,b),p(1.15,b),p(1.15,a),c,F)
+  quad(m,p(.25,a,-.32),p(.25,b,-.32),p(.55,b,-.32),p(.55,a,-.32),k%2==0 and colors.yellow or colors.orange,F)
+  tri(m,{-.34,cy,0},p(.25,a,-.34),p(.25,b,-.34),colors.yellow,F)
+ end
+ box(m,-.35,cy+.76,-.1,.1,.18,.18,colors.white)
  return m
 end
 -- Anything without an emblem gets a small cabinet with its initials.
@@ -14869,6 +14911,585 @@ writeFile('pinejack.lua', [[
 require('pinejack.app').run({...})
 ]])
 
+writeFile('pineroulette/app.lua', [[
+-- Entry: pineroulette [--demo] [--terminal | --monitor NAME]
+local M={}
+function M.run(args)
+ require('casino.app').run(args or {},'pineroulette','PINE ROULETTE',function(t,wallet)
+  require('pineroulette.game').run({target=t,wallet=wallet})
+ end)
+end
+return M
+]])
+
+writeFile('pineroulette/game.lua', [[
+-- Pine Roulette: the table loop. Tap the board to put chips on bets, then SPIN. The
+-- round is a script (a coroutine) that waits on taps and on the wheel; the event loop
+-- animates, reads the touch buttons (casino/buttons.lua) and resumes the script.
+-- On SPIN the house reserves the chips on the table plus the most the board can pay
+-- on any pocket, and settles once when the wheel stops. Bets stay on the board after a
+-- spin, so SPIN again repeats them; CLEAR takes them all back.
+local rules=require('pineroulette.rules')
+local scene=require('pineroulette.scene')
+local renderer=require('pineroulette.render')
+local sounds=require('casino.sound')
+local buttons=require('casino.buttons')
+local limits=require('casino.limits')
+local M={}
+M.spinTime=5
+M.laps=2        -- wheel turns before it stops
+M.ballLaps=4    -- extra turns the ball runs the other way round the track
+M.drop=.75      -- fraction of the spin after which the ball has dropped into its pocket
+-- Keyboard: a letter for each tile (read from char events), S or Space to spin, and the
+-- number keys for the buttons.
+M.boardChars={z='low',x='mid',c='high',g='zero',e='even',o='odd',r='red',b='black'}
+-- opts: target, wallet, clock(), random(lo,hi), button(event,p1)->'LEFT'|'CENTER'|'RIGHT',
+-- sound, voice
+function M.run(opts)
+ local t=opts.target
+ local wallet=opts.wallet
+ local clock=opts.clock or function() return os.epoch('utc')/1000 end
+ local random=opts.random or math.random
+ local button=opts.button or function(e,p) if e=='redstone' then return require('input').getButton(e,p) end end
+ local sound=opts.sound or sounds()
+ local host=opts.voice or require('casino.voice').host()
+ local view=renderer.new(t)
+ local chips=limits.filter(rules.chips)
+ local tableMax=math.max(limits.read().maxBet,chips[#chips])
+ local chipIndex=1
+ local stakes={}      -- {bet name = credits} on the board now
+ local wins           -- after a spin: {bet name = credits back}
+ local TWO=2*math.pi
+ -- The wheel's turn (Pine3D rotY) and the ball, at rest in the pocket at the pointer.
+ local wheelAngle=scene.angle(1)-scene.pointer
+ local pocketR=(scene.inner+scene.outer)/2
+ local ball={angle=scene.pointer,radius=pocketR+.5,y=scene.top+.25}
+ local spin           -- {from, to, target, t0} while the wheel turns
+ local message,highlight='',false
+ local request
+ local function say(text,hi) message=text; highlight=hi or false end
+ local function chip() return chips[chipIndex] end
+ local function balance() local s=wallet:session(); return s and s.balance end
+ local function wait(s) coroutine.yield({wait=clock()+s}) end
+ local function ask(options,card) return coroutine.yield({ask=options,card=card,board=true}) end
+ -- Settle with the house; on failure hold the table until a retry succeeds.
+ local function settle(round,amount)
+  local ok=wallet:settle(round,amount)
+  while not ok do
+   say('HOUSE OFFLINE: PAYOUT PENDING')
+   local a=coroutine.yield({ask={{name='retry',label='RETRY'}}})
+   if a=='retry' then ok=wallet:retry() end
+  end
+ end
+ local function place(name)
+  local bet=rules.byName[name]; if not bet then return end
+  if not wallet:session() then return end
+  local total=rules.staked(stakes)+chip()
+  if total>tableMax then say(('TABLE LIMIT %d CREDITS'):format(tableMax)); sound:play(clock(),'bass',.8,6); return end
+  if total>(balance() or 0) then say('NOT ENOUGH CREDITS FOR THAT CHIP'); sound:play(clock(),'bass',.8,6); return end
+  wins=nil
+  stakes[name]=(stakes[name] or 0)+chip()
+  say(('%d ON %s  PAYS %s'):format(stakes[name],bet.label,rules.odds(bet)))
+  sound:play(clock(),'hat',.7,14)
+ end
+ local function round()
+  local total=rules.staked(stakes)
+  local r,err=wallet:begin(total,rules.maximum(stakes))
+  if not r then say(tostring(err):upper()); return end
+  local n=random(0,15)
+  wins=nil
+  local target=rules.slot(n)
+  local final=scene.angle(target)-scene.pointer
+  local to=wheelAngle+M.laps*TWO+((final-wheelAngle)%TWO)
+  spin={from=wheelAngle,to=to,target=target,t0=clock()}
+  say('NO MORE BETS')
+  sound:play(clock(),'snare',.6,10)
+  wait(M.spinTime)
+  spin=nil
+  local back,won=rules.payout(stakes,n)
+  settle(r,back)
+  wins=won
+  local net=back-total
+  local what=rules.describe(n)
+  if net>0 then say(('%s\nYOU WIN %d'):format(what,net),true)
+  elseif net==0 then say(('%s\nEVEN: %d BACK'):format(what,back))
+  elseif back>0 then say(('%s\n%d BACK'):format(what,back))
+  else say(('%s\nNO WIN'):format(what)) end
+  if net>0 then for k,p in ipairs({12,16,19,24}) do sound:play(clock()+k*.1,'bell',1,p) end
+  else sound:play(clock()+.1,'bass',1,6) end
+  if net>=total*5 then host:say('host/bigwin',{now=true})
+  elseif net>0 then host:say('host/win',{now=true})
+  elseif net<0 then host:say('host/lose',{now=true}) end
+  wait(.6)
+ end
+ local function script()
+  while true do
+   local s=wallet:session()
+   local options
+   if s then
+    local any=rules.staked(stakes)>0
+    options={{name='bet',label='CHIP '..chip()},{name='cancel',label=any and 'CLEAR' or ''},
+     {name='spin',label=any and 'SPIN' or ''},{name='cash',label=wallet.mode=='live' and 'CASH OUT' or 'RESET'}}
+    if message=='' or message:find('CARD') or message:find('PRACTICE') then say('TAP A BET\nTO PLACE A CHIP\nTHEN SPIN') end
+   else
+    options=wallet.practice and {{name='practice',label='PRACTICE'}} or {}
+    say(wallet.problem and wallet.problem:upper() or 'INSERT YOUR HOUSE CARD TO PLAY')
+   end
+   local a=ask(options,true)
+   local tile=type(a)=='string' and a:match('^place:(.+)$')
+   if tile then place(tile)
+   elseif a=='bet' then chipIndex=chipIndex%#chips+1; say(('CHIP %d: TAP A BET TO PLACE IT'):format(chip())); sound:play(clock(),'pling',.6,6+chipIndex*3)
+   elseif a=='cancel' then stakes={}; wins=nil; say('BETS CLEARED'); sound:play(clock(),'hat',.6,8)
+   elseif a=='spin' then
+    local total=rules.staked(stakes)
+    if total==0 then say('TAP A BET FIRST')
+    elseif (balance() or 0)<total then say('NOT ENOUGH CREDITS: CLEAR SOME BETS')
+    else round() end
+   elseif a=='cash' then
+    stakes={}; wins=nil
+    if wallet.mode=='live' then
+     local had=wallet:cashout()
+     if had then say(('CARD RETURNED: %d CREDITS ON YOUR ACCOUNT'):format(had),true) end
+    else wallet:cashout(); say('PRACTICE METER RESET TO 100') end
+    wait(1.5); message=''
+   elseif a=='practice' then
+    if wallet:practice() then say('PRACTICE\nPLAY FOR FUN\nNO IRON',true) end
+    wait(1)
+   end
+  end
+ end
+ local co=coroutine.create(script)
+ local function resume(...)
+  local ok,r=coroutine.resume(co,...)
+  if not ok then error(r,0) end
+  -- CC APIs yield an event filter (often nil); this script's own waits and choices
+  -- yield request tables. Raw events go only to API waits.
+  if type(r)=='table' and (r.ask or r.wait) then request=r
+  else request={event=true,filter=r} end
+ end
+ local function choose(i,name)
+  if not request or not request.ask then return end
+  local opts=request.ask
+  if name then
+   if name:match('^place:') then if request.board then resume(name) end; return end
+   for _,o in ipairs(opts) do if o.name==name and o.label~='' then return resume(name) end end
+   return
+  end
+  if opts[i] and opts[i].label~='' then resume(opts[i].name) end
+ end
+ local nextCard=0
+ local lastTick
+ -- The wheel slows to a stop; the ball runs the other way round the track, drops in
+ -- and rides its pocket round to the pointer.
+ local function turn(now)
+  local u=math.min(1,(now-spin.t0)/M.spinTime)
+  wheelAngle=spin.from+(spin.to-spin.from)*(1-(1-u)^3)
+  local pocket=scene.angle(spin.target)-wheelAngle
+  local s=math.min(1,u/M.drop)
+  ball.angle=pocket-M.ballLaps*TWO*(1-s)^2
+  local d=math.max(0,math.min(1,(u-M.drop+.2)/.2))
+  local bounce=d>0 and d<1 and math.abs(math.sin(d*math.pi*3))*.25*(1-d) or 0
+  ball.radius=(scene.outer+scene.track)/2*(1-d)+(pocketR+.5)*d
+  ball.y=scene.top+.25+bounce
+  local rel=math.floor((ball.angle+wheelAngle)/(TWO/16)+.5)
+  if rel~=lastTick then lastTick=rel; sound:play(now,'hat',d>0 and .7 or .3,d>0 and 10 or 18) end
+ end
+ local function update(now)
+  if spin then turn(now) end
+  if request and request.wait and now>=request.wait then resume() end
+  if now>=nextCard and not (request and request.event) then
+   nextCard=now+1
+   if wallet:refresh() and request and request.card then resume('card') end
+  end
+  sound:tick(now); host:tick()
+ end
+ local function draw()
+  view:draw({wheel=wheelAngle,ball=ball,stakes=stakes,wins=wins,credits=balance(),bet=rules.staked(stakes),
+   title=wallet.title or 'PINE ROULETTE',
+   message=message,highlight=highlight,options=request and request.ask})
+ end
+ wallet:refresh()
+ resume()
+ local timer=os.startTimer(0)
+ while true do
+  local e,a,b,c=os.pullEvent()
+  host:event(e,a,b)
+  local forwarding=request and request.event
+  if forwarding and (not request.filter or request.filter==e) then resume(e,a,b,c) end
+  if e=='timer' and a==timer then
+   update(clock()); draw(); timer=os.startTimer(.05)
+  elseif forwarding then
+   if e=='disk' or e=='disk_eject' then nextCard=0 end
+  elseif e=='key' then
+   if a==keys.q or a==keys.backspace then
+    if not spin and request and request.ask and request.card then return end
+   elseif a==keys.space and request and request.board then choose(nil,'spin')
+   elseif request and request.ask then
+    local i=buttons.key(a,request.ask)
+    if i then choose(i) end
+   end
+  elseif e=='char' then
+   local ch=tostring(a):lower()
+   if M.boardChars[ch] then choose(nil,'place:'..M.boardChars[ch])
+   elseif ch=='s' and request and request.board then choose(nil,'spin') end
+  elseif e=='monitor_touch' or e=='mouse_click' then
+   local w,h=t.getSize()
+   local i=request and request.ask and buttons.hit(w,h,request.ask,b,c)
+   if i then choose(i)
+   else
+    local name=renderer.hit(w,h,b,c)
+    if name then choose(nil,'place:'..name) end
+   end
+  elseif e=='disk' or e=='disk_eject' then nextCard=0
+  elseif e=='term_resize' or e=='monitor_resize' then draw()
+  else
+   local btn=button(e,a)
+   if btn then choose(({LEFT=1,CENTER=2,RIGHT=3})[btn]) end
+  end
+ end
+end
+return M
+]])
+
+writeFile('pineroulette/render.lua', [[
+-- Pine Roulette screen: the Pine3D wheel on the left with what happened written under
+-- it, the eight-tile betting board on the right, then the shared touch buttons.
+-- Everything a colour says is also said in words: the result reads "13 RED ODD", tiles
+-- with chips say BET 10, and after a spin WON 12 or LOST 5.
+local pine=require('derby.vendor.Pine3D')
+local scene=require('pineroulette.scene')
+local rules=require('pineroulette.rules')
+local mesh=require('casino.mesh')
+local buttons=require('casino.buttons')
+local bigtext=require('casino.bigtext')
+local M={}
+M.minW,M.minH=39,19
+-- Tile text and background, light-on-dark or dark-on-light.
+M.tileTones={
+ low={colors.black,colors.white},mid={colors.black,colors.white},high={colors.black,colors.white},
+ zero={colors.white,colors.green},
+ even={colors.black,colors.lightBlue},odd={colors.black,colors.lightBlue},
+ red={colors.white,colors.red},black={colors.white,colors.gray},
+}
+local function big(h) return h>=30 end
+-- Where everything goes on a w x h screen.
+function M.layout(w,h)
+ local L={w=w,h=h}
+ L.top=2
+ L.bottom=h-buttons.rows(h)-1          -- a blank row keeps tiles off the buttons
+ L.left=math.floor(w*.4)
+ L.messageRows=big(h) and 8 or 4
+ L.frameH=L.bottom-L.top+1-L.messageRows
+ L.message=L.top+L.frameH
+ -- Board: two columns, four rows. Gaps between rows 1-2, 2-3 and 3-4, as room allows.
+ local x1=L.left+2
+ local rows=L.bottom-L.top+1
+ local th=math.max(2,math.floor((rows-2)/4))
+ local gaps=math.min(3,rows-4*th)
+ local tw=math.floor((w-x1+1-1)/2)
+ L.tiles={}
+ local y=L.top
+ for row=0,3 do
+  for col=0,1 do
+   local i=row*2+col+1
+   local a=x1+col*(tw+1)
+   L.tiles[i]={x1=a,x2=col==1 and w or a+tw-1,y1=y,y2=y+th-1,bet=rules.bets[i]}
+  end
+  y=y+th+(row<gaps and 1 or 0)
+ end
+ return L
+end
+-- The bet under a touch, or nil.
+function M.hit(w,h,x,y)
+ for _,r in ipairs(M.layout(w,h).tiles) do
+  if x>=r.x1 and x<=r.x2 and y>=r.y1 and y<=r.y2 then return r.bet.name end
+ end
+end
+local function fill(t,x1,x2,y,bg)
+ if x2<x1 then return end
+ t.setCursorPos(x1,y); t.setBackgroundColor(bg); t.write(string.rep(' ',x2-x1+1))
+end
+local function centre(t,x1,x2,y,text,fg,bg)
+ local width=x2-x1+1; if width<1 then return end
+ text=tostring(text):sub(1,width)
+ local lp=math.floor((width-#text)/2)
+ t.setCursorPos(x1,y); t.setTextColor(fg); t.setBackgroundColor(bg)
+ t.write(string.rep(' ',lp)..text..string.rep(' ',width-lp-#text))
+end
+-- Words into lines of at most width characters.
+-- A newline always starts a new line.
+function M.wrap(text,width)
+ local lines={}
+ for para in (tostring(text or '')..'\n'):gmatch('([^\n]*)\n') do
+  local line=''
+  for word in para:gmatch('%S+') do
+   if line=='' then line=word elseif #line+1+#word<=width then line=line..' '..word
+   else lines[#lines+1]=line; line=word end
+  end
+  if line~='' then lines[#lines+1]=line end
+ end
+ return lines
+end
+-- Under the wheel: the message, in big letters when it fits.
+local function message(t,L,text,highlight)
+ local fg,bg=colors.yellow,colors.black
+ if highlight then fg,bg=colors.black,colors.yellow end
+ for r=0,L.messageRows-1 do fill(t,1,L.left,L.message+r,bg) end
+ local bigChars=math.floor((2*L.left-1)/4)
+ -- The big font has no comma; a line break reads the same.
+ local lines=M.wrap(tostring(text or ''):gsub(',',''),bigChars)
+ local ok=#lines*2+(#lines-1)<=L.messageRows
+ for _,l in ipairs(lines) do if not bigtext.width(l) then ok=false end end
+ if big(L.h) and ok then
+  local y=L.message+math.floor((L.messageRows-(#lines*3-1))/2)
+  for _,l in ipairs(lines) do bigtext.draw(t,math.floor((L.left-bigtext.width(l))/2)+1,y,l,fg,bg); y=y+3 end
+  return
+ end
+ lines=M.wrap(text,L.left)
+ local y=L.message+math.max(0,math.floor((L.messageRows-#lines)/2))
+ for i,l in ipairs(lines) do if i<=L.messageRows then centre(t,1,L.left,y+i-1,l,fg,bg) end end
+end
+-- One betting tile: its name, the odds, then the chips on it or, after a spin, WON or LOST.
+local function tile(t,r,v)
+ local bet=r.bet
+ local stake=(v.stakes or {})[bet.name] or 0
+ local won=v.wins and v.wins[bet.name]
+ local tone=M.tileTones[bet.name]
+ local fg,bg=tone[1],tone[2]
+ if won then fg,bg=colors.black,colors.lime end
+ for y=r.y1,r.y2 do fill(t,r.x1,r.x2,y,bg) end
+ local width=r.x2-r.x1+1; local height=r.y2-r.y1+1
+ local label=bet.label
+ if won then label='>'..label..'<' end
+ local odds='PAYS '..rules.odds(bet)
+ if #odds>width then odds=rules.odds(bet) end
+ -- Name and odds sit in the middle of the tile, above the status row.
+ local bw=height>=6 and bigtext.width(label)
+ if bw and bw>width-2 then bw=nil end
+ local need=(bw and 2 or 1)+1
+ local y=r.y1+math.max(0,math.floor((height-1-need)/2))
+ if bw then bigtext.draw(t,r.x1+math.floor((width-bw)/2),y,label,fg,bg); y=y+2
+ else centre(t,r.x1,r.x2,y,label,fg,bg); y=y+1 end
+ if y<r.y2 or (y==r.y2 and stake==0) then centre(t,r.x1,r.x2,y,odds,fg,bg) end
+ local status
+ if won then status={'WON '..(won-stake),colors.black,colors.yellow}
+ elseif v.wins and stake>0 then status={'LOST '..stake,colors.black,colors.lightGray}
+ elseif stake>0 then status={'BET '..stake,colors.black,colors.yellow} end
+ if status then centre(t,r.x1,r.x2,r.y2,status[1],status[2],status[3]) end
+end
+function M.new(t)
+ assert(t.isColor(),'Pine Roulette requires an advanced colour computer or monitor')
+ require('casino.palette').apply(t)
+ local w,h=t.getSize()
+ local L=M.layout(w,h)
+ local old=term.redirect(t)
+ local f=pine.newFrame(1,L.top,L.left,math.max(1,L.frameH)); f:setBackgroundColor(colors.black)
+ local wheel=f:newObject(scene.wheel(),0,0,0)
+ local bowl=f:newObject(scene.bowl(),0,0,0)
+ local ball=f:newObject(scene.ball(),0,0,0)
+ local function aim()
+  -- Pull back on tall, narrow panels so the whole wheel stays in view.
+  local aspect=L.left*2/(math.max(1,L.frameH)*3)
+  f:setFoV(aspect<1 and 70 or 55)
+  mesh.look(f,-5.2,5.6,0,.4,0,0)
+ end
+ aim()
+ term.redirect(old)
+ local api={frame=f}
+ -- v: wheel (rotation), ball={angle, radius, y}, stakes, wins, credits, bet, title,
+ -- message, highlight, options
+ function api:draw(v)
+  local previous=term.redirect(t)
+  local ww,hh=t.getSize()
+  if ww~=w or hh~=h then w,h=ww,hh; L=M.layout(w,h); f:setSize(1,L.top,L.left,math.max(1,L.frameH)); aim() end
+  if w<M.minW or h<M.minH then
+   t.setBackgroundColor(colors.black); t.clear()
+   centre(t,1,w,2,'PINE ROULETTE needs 39 x 19',colors.white,colors.black)
+   centre(t,1,w,4,'Use a larger monitor.',colors.white,colors.black)
+   term.redirect(previous); return
+  end
+  wheel:setRot(0,v.wheel or 0,0)
+  local b=v.ball or {angle=scene.pointer,radius=(scene.outer+scene.track)/2,y=scene.top+.1}
+  ball:setPos(b.radius*math.cos(b.angle),b.y or scene.top+.1,b.radius*math.sin(b.angle))
+  f:drawObjects({bowl,wheel,ball}); f:drawBuffer()
+  buttons.title(t,v.title or 'PINE ROULETTE',('CREDITS %s  BET %d'):format(tostring(v.credits or '--'),v.bet or 0))
+  -- The column between the wheel and the board, and the row above the buttons.
+  for y=L.top,L.bottom+1 do fill(t,L.left+1,L.left+1,y,colors.black) end
+  fill(t,L.left+2,w,L.bottom+1,colors.black)
+  message(t,L,v.message,v.highlight)
+  for y=L.top,L.bottom do fill(t,L.left+2,w,y,colors.black) end
+  for _,r in ipairs(L.tiles) do tile(t,r,v) end
+  buttons.draw(t,v.options or {})
+  term.redirect(previous)
+ end
+ return api
+end
+return M
+]])
+
+writeFile('pineroulette/rules.lua', [[
+-- Pine Roulette rules: a small wheel of 16 pockets, 0 to 15, and eight places to bet.
+-- 0 is GREEN. Of 1 to 15, seven are RED and eight are BLACK, alternating round the wheel.
+-- 0 loses every bet except a bet on 0.
+--
+-- Payouts give the house a small edge on every bet. Odds are "win X for every Y bet":
+--   0 ................. 1 number   14 to 1   (house edge 6.25%)
+--   1-5, 6-10, 11-15 .. 5 numbers   2 to 1   (6.25%)
+--   EVEN, RED ......... 7 numbers   6 to 5   (3.75%)
+--   ODD, BLACK ........ 8 numbers   4 to 5   (10%)
+-- EVEN and RED cover seven numbers and ODD and BLACK eight, because 1 to 15 has seven
+-- even numbers and eight odd ones. Chips come in fives so every win is whole credits.
+-- To change a payout, edit `pays` below; tests/run.lua checks the edge stays positive.
+local M={}
+-- Pockets in wheel order, starting at 0.
+M.wheel={0,11,3,14,6,9,13,2,8,5,10,12,1,7,15,4}
+M.red={[1]=true,[3]=true,[6]=true,[8]=true,[10]=true,[13]=true,[15]=true}
+M.chips={5,10,20,25,50}
+-- Bets in board order. covers(n) says whether pocket n wins the bet.
+M.bets={
+ {name='low',label='1-5',covers=function(n) return n>=1 and n<=5 end,pays={2,1}},
+ {name='mid',label='6-10',covers=function(n) return n>=6 and n<=10 end,pays={2,1}},
+ {name='high',label='11-15',covers=function(n) return n>=11 and n<=15 end,pays={2,1}},
+ {name='zero',label='0',covers=function(n) return n==0 end,pays={14,1}},
+ {name='even',label='EVEN',covers=function(n) return n>0 and n%2==0 end,pays={6,5}},
+ {name='odd',label='ODD',covers=function(n) return n%2==1 end,pays={4,5}},
+ {name='red',label='RED',covers=function(n) return M.red[n]==true end,pays={6,5}},
+ {name='black',label='BLACK',covers=function(n) return n>0 and not M.red[n] end,pays={4,5}},
+}
+M.byName={}
+for i,b in ipairs(M.bets) do b.index=i; M.byName[b.name]=b end
+-- 'GREEN', 'RED' or 'BLACK': always said in words, never by colour alone.
+function M.colour(n)
+ if n==0 then return 'GREEN' end
+ return M.red[n] and 'RED' or 'BLACK'
+end
+-- "7 RED ODD", "0 GREEN".
+function M.describe(n)
+ if n==0 then return '0 GREEN' end
+ return ('%d %s %s'):format(n,M.colour(n),n%2==0 and 'EVEN' or 'ODD')
+end
+-- "2 TO 1".
+function M.odds(bet) return ('%d TO %d'):format(bet.pays[1],bet.pays[2]) end
+-- Credits back (stake plus winnings) for stake on bet when n comes up. Whole credits;
+-- a stake that isn't a multiple of the odds rounds the winnings down.
+function M.back(bet,stake,n)
+ if not bet.covers(n) or stake<=0 then return 0 end
+ return stake+math.floor(stake*bet.pays[1]/bet.pays[2])
+end
+-- stakes: {name=credits}. Total staked, total back on pocket n, and the winning bet names.
+function M.staked(stakes) local s=0; for _,v in pairs(stakes) do s=s+v end; return s end
+function M.payout(stakes,n)
+ local total,wins=0,{}
+ for _,bet in ipairs(M.bets) do
+  local back=M.back(bet,stakes[bet.name] or 0,n)
+  if back>0 then total=total+back; wins[bet.name]=back end
+ end
+ return total,wins
+end
+-- The most the board can pay back on any pocket: what the house reserves on SPIN.
+function M.maximum(stakes)
+ local most=0
+ for n=0,15 do local back=M.payout(stakes,n); if back>most then most=back end end
+ return most
+end
+-- Position of pocket n on the wheel (1-based).
+function M.slot(n) for i,v in ipairs(M.wheel) do if v==n then return i end end end
+-- House edge of a bet, 0 to 1, from the payout and how many pockets it covers.
+function M.edge(bet)
+ local back=0
+ for n=0,15 do back=back+M.back(bet,bet.pays[2]*10,n) end
+ return 1-back/(16*bet.pays[2]*10)
+end
+return M
+]])
+
+writeFile('pineroulette/scene.lua', [[
+-- Pine3D meshes for the roulette wheel. y is up; the camera sits on -x looking +x and
+-- down, so the pocket nearest the camera is at angle pi and its number reads upright.
+-- Angles are measured in the x-z plane: angle a is the point (cos a, sin a).
+-- Pine3D's rotY turns a model by -rotY, so a pocket at wheel angle a shows at a-rotY.
+local mesh=require('casino.mesh')
+local font=require('casino.font')
+local rules=require('pineroulette.rules')
+local M={}
+local tri,quad,box=mesh.tri,mesh.quad,mesh.box
+local UP={0,1,0}
+M.hub,M.inner,M.outer,M.track,M.rim=.75,1.55,2.55,2.95,3.25 -- radii
+M.top=.3        -- height of the pocket floor
+M.pointer=math.pi -- world angle of the pocket the ball ends in (nearest the camera)
+local STEP=2*math.pi/16
+-- Wheel angle of a slot's centre (slot 1 is 0, the first pocket of rules.wheel).
+function M.angle(slot) return (slot-1)*STEP end
+local function at(r,a,y) return {r*math.cos(a),y,r*math.sin(a)} end
+local function ring(m,r1,r2,y,n,color,a0,a1)
+ a0=a0 or 0; a1=a1 or 2*math.pi
+ for i=0,n-1 do
+  local p,q=a0+(a1-a0)*i/n,a0+(a1-a0)*(i+1)/n
+  quad(m,at(r1,p,y),at(r2,p,y),at(r2,q,y),at(r1,q,y),color,UP)
+ end
+end
+M.pocketColors={GREEN=colors.green,RED=colors.red,BLACK=colors.black}
+-- The turning part: pockets with their numbers, frets between them, and the hub.
+function M.wheel()
+ local m={}
+ for slot,n in ipairs(rules.wheel) do
+  local a=M.angle(slot)
+  ring(m,M.inner,M.outer,M.top,2,M.pocketColors[rules.colour(n)],a-STEP/2,a+STEP/2)
+  -- Gold fret on the leading edge of each pocket.
+  local e=a-STEP/2
+  quad(m,at(M.inner,e-.012,M.top+.01),at(M.outer,e-.012,M.top+.01),at(M.outer,e+.03,M.top+.01),at(M.inner,e+.03,M.top+.01),colors.yellow,UP)
+  -- The number, lying flat, upright when the pocket is nearest the camera.
+  local text=tostring(n); local cell=.1
+  local rc=(M.inner+M.outer)/2
+  local right={math.sin(a),-math.cos(a)}; local up={-math.cos(a),-math.sin(a)}
+  local cx,cz=rc*math.cos(a),rc*math.sin(a)
+  local w=font.width(text)*cell
+  font.draw(m,text,-w/2,2.5*cell,cell,colors.white,function(u,v)
+   return {cx+u*right[1]+v*up[1],M.top+.02,cz+u*right[2]+v*up[2]} end,UP)
+ end
+ -- Hub: a chrome ring rising to a gold cap.
+ ring(m,M.hub,M.inner,M.top,16,colors.lightGray)
+ for i=0,7 do
+  local p,q=i/8*2*math.pi,(i+1)/8*2*math.pi
+  tri(m,at(M.hub,p,M.top),at(M.hub,q,M.top),{0,M.top+.55,0},i%2==0 and colors.yellow or colors.orange,nil)
+ end
+ return m
+end
+-- The bowl that stays still: the ball track, the rim, the table and the gold pointer.
+function M.bowl()
+ local m={}
+ box(m,-4.2,-.3,-4.6,8.4,.3,9.2,colors.green)
+ ring(m,M.outer,M.track,M.top-.02,24,colors.brown)
+ ring(m,M.track,M.rim,M.top+.18,24,colors.brown)
+ -- The rim wall facing in, so the ball looks like it runs inside a bowl.
+ for i=0,23 do
+  local p,q=i/24*2*math.pi,(i+1)/24*2*math.pi
+  quad(m,at(M.track,p,M.top-.02),at(M.track,q,M.top-.02),at(M.track,q,M.top+.18),at(M.track,p,M.top+.18),colors.brown,nil)
+ end
+ -- Pointer: a gold wedge on the rim nearest the camera, aimed at the winning pocket.
+ local a=M.pointer
+ tri(m,at(M.rim+.55,a-.13,M.top+.2),at(M.rim+.55,a+.13,M.top+.2),at(M.track-.05,a,M.top+.2),colors.yellow,UP)
+ return m
+end
+-- The ball: a small white double pyramid.
+function M.ball()
+ local m={}; local r=.24
+ local pts={{r,0,0},{0,0,r},{-r,0,0},{0,0,-r}}
+ for i=1,4 do
+  local p,q=pts[i],pts[i%4+1]
+  tri(m,p,q,{0,r,0},colors.white,nil); tri(m,p,q,{0,-r,0},colors.white,nil)
+ end
+ return m
+end
+return M
+]])
+
+writeFile('pineroulette.lua', [[
+-- Pine Roulette: a touchscreen roulette table, wheel 0 to 15, on the house wallet.
+-- pineroulette --demo  exhibition play with a practice meter
+require('pineroulette.app').run({...})
+]])
+
 writeFile('pineslots/app.lua', [[
 -- Entry: pineslots [setup | --demo] [--terminal | --monitor NAME]
 local M={}
@@ -15942,6 +16563,7 @@ local games = {
     { name = "Pine Slots", cmd = "pineslots" },
     { name = "Pine Jack", cmd = "pinejack" },
     { name = "Pine Shut the Box", cmd = "pinebox" },
+    { name = "Pine Roulette", cmd = "pineroulette" },
     { name = "Horse Race", cmd = "race" },
     { name = "Can't Stop (Free)", cmd = "cant_stop" },
     { name = "Can't Stop (Dedicated Spawn)", cmd = "cant_stop_kiosk" },

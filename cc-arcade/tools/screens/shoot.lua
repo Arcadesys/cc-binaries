@@ -108,6 +108,15 @@ if want('pinejack') then
   {name='4-result',steps={'three',3,'two',6}},
  })
 end
+if want('pineroulette') then
+ -- Chips on RED, 11-15 and 0, then a spin that lands on 13 (RED, 11-15).
+ shoot('pineroulette','pineroulette.game',{random=function(lo,hi) if lo==0 and hi==15 then return 13 end return lo end},{
+  {name='1-empty',steps={}},
+  {name='2-bets',steps={'r','r','c','g','one','e'}},
+  {name='3-spinning',steps={'s',1.5}},
+  {name='4-result',steps={4}},
+ })
+end
 if want('pineslots') then
  shoot('pineslots','pineslots.machine',{random=function(lo) return lo end,controls={poll=function() return {} end,key=function(_,k) return ({space='arm',one='bet',two='max',three='arm',four='cash'})[k] end}},{
   {name='1-ready',steps={}},

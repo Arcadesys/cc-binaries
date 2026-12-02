@@ -90,6 +90,7 @@ wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/cc-arcade/
 | `pineslots` | [Pine Slots](../cc-arcade/pineslots/README.md): slot machine with a physical pull arm and three buttons |
 | `pinejack` | [Pine Jack](../cc-arcade/pinejack/README.md): blackjack |
 | `pinebox` | [Pine Shut the Box](../cc-arcade/pinebox/README.md): High Rollers–style grand prize round with thrown dice |
+| `pineroulette` | [Pine Roulette](../cc-arcade/pineroulette/README.md): touchscreen roulette, wheel 0 to 15 |
 | `race` | Pine Grand Prix: four-car race wall, touch betting kiosk or exhibition |
 | `pineball` | [Pine Ball](../computercraft_scripts/pine-ball/README.md): baseball |
 | `pinelinks` | [Pine Links](../computercraft_scripts/pine-links/README.md): mini golf |
@@ -180,7 +181,7 @@ The pictures in [`docs/img/`](./img) come from the repository's own screen tools
 
 ```
 cd cc-arcade
-lua5.4 tools/screens/shoot.lua /tmp/shots        # Slots, Jack, Box, race wall, kiosk, Wordle
+lua5.4 tools/screens/shoot.lua /tmp/shots        # Slots, Jack, Box, Roulette, race wall, kiosk, Wordle
 lua5.4 tools/screens/pinegames.lua /tmp/shots    # Pine Arcade, Ball, Links, Lanes, Dungeon, Face
 lua5.4 tools/screens/attract.lua /tmp/shots      # attract mode title cards and demos
 python3 tools/screens/png.py /tmp/shots

@@ -7,8 +7,8 @@
   "offerPin": true,
   "question": "CASINO: WHAT IS THIS COMPUTER?",
   "jobs": [
-    { "key": "cabinet", "title": "GAME CABINET", "line": "Slots, Jack, Box, race, Ball, Face, Wordle", "color": "yellow",
-      "arcade": ["pinearcade", "pineslots", "pinejack", "pinebox", "race", "pineball", "pineface", "wordle"],
+    { "key": "cabinet", "title": "GAME CABINET", "line": "Slots, Jack, Box, Roulette, race, Ball, Face, Wordle", "color": "yellow",
+      "arcade": ["pinearcade", "pineslots", "pinejack", "pinebox", "pineroulette", "race", "pineball", "pineface", "wordle"],
       "_why": "Lanes, Links and Dungeon are left out so the cabinet fits a 1 MB computer (Austen, 2026-12-01). They are on Arcade computers.",
       "house": "station", "start": { "arcade": "pinearcade" }, "pickGame": true,
       "done": "Each game costs credits from the house card. Good games pay iron." },

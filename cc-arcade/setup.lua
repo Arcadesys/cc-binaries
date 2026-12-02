@@ -9,6 +9,7 @@ local games = {
     { name = "Pine Slots", cmd = "pineslots" },
     { name = "Pine Jack", cmd = "pinejack" },
     { name = "Pine Shut the Box", cmd = "pinebox" },
+    { name = "Pine Roulette", cmd = "pineroulette" },
     { name = "Horse Race", cmd = "race" },
     { name = "Can't Stop (Free)", cmd = "cant_stop" },
     { name = "Can't Stop (Dedicated Spawn)", cmd = "cant_stop_kiosk" },
