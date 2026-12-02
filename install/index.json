@@ -2596,15 +2596,15 @@
   "factory": [
    {
     "dest": "/factory-manager/data.lua",
-    "size": 9505,
+    "size": 11157,
     "src": "factory-manager/data.lua",
-    "sum": 2680492144
+    "sum": 258807249
    },
    {
     "dest": "/factory-manager/fm.lua",
-    "size": 21860,
+    "size": 21874,
     "src": "factory-manager/fm.lua",
-    "sum": 1670702008
+    "sum": 1241835590
    },
    {
     "dest": "/factory-manager/genie.lua",
@@ -2626,15 +2626,15 @@
    },
    {
     "dest": "/factory-manager/vault/scene.lua",
-    "size": 11392,
+    "size": 11555,
     "src": "storage-vault/scene.lua",
-    "sum": 1972066345
+    "sum": 1593345737
    },
    {
     "dest": "/factory-manager/vault/vault.lua",
-    "size": 10628,
+    "size": 12198,
     "src": "storage-vault/vault.lua",
-    "sum": 4154588069
+    "sum": 786041972
    },
    {
     "dest": "/factory-manager/vendor/LICENSE",
@@ -2662,9 +2662,9 @@
    },
    {
     "dest": "/factory-manager/view.lua",
-    "size": 8486,
+    "size": 8589,
     "src": "factory-manager/view.lua",
-    "sum": 1325571971
+    "sum": 2605366466
    },
    {
     "dest": "/factory-manager/view3d.lua",
@@ -2836,15 +2836,15 @@
    },
    {
     "dest": "/storage-vault/scene.lua",
-    "size": 11392,
+    "size": 11555,
     "src": "storage-vault/scene.lua",
-    "sum": 1972066345
+    "sum": 1593345737
    },
    {
     "dest": "/storage-vault/vault.lua",
-    "size": 10628,
+    "size": 12198,
     "src": "storage-vault/vault.lua",
-    "sum": 4154588069
+    "sum": 786041972
    },
    {
     "dest": "/storage-vault/vendor/LICENSE",
@@ -3286,5 +3286,5 @@
    "title": "ONE WALLPAPER"
   }
  },
- "version": "ab350764eb3f"
+ "version": "249865048b80"
 }

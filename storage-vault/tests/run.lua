@@ -44,6 +44,27 @@ eq(s.items[2].change,6,'Change since last reading')
 local off=vault.read({isOnline=function() return false end,listItems=function() return {} end})
 eq(off.online,false,'Offline controller'); check(off.fill==nil,'No fill without storage numbers')
 check(select(1,scene.caption({kind='wide'},off))=='STORAGE OFFLINE','Offline is spelled out')
+-- ATM10 (AP 0.8): isOnline is "the network has energy". Say why, and trust items over it.
+local unlinked=vault.read({isOnline=function() return false end,getItems=function() return {} end,getEnergyCapacity=function() return 0 end})
+eq(unlinked.online,false,'Unlinked bridge is offline'); eq(unlinked.why,'link','No energy capacity means not touching the cables')
+check(select(1,scene.caption({kind='wide'},unlinked))=='BRIDGE NOT LINKED','Unlinked bridge is spelled out')
+local unpowered=vault.read({isOnline=function() return false end,getItems=function() return {} end,getEnergyCapacity=function() return 1000 end})
+eq(unpowered.why,'power','Capacity but no energy means no power')
+check(select(1,scene.caption({kind='wide'},unpowered))=='STORAGE HAS NO POWER','No power is spelled out')
+local sees=vault.read({isOnline=function() return false end,getItems=function() return {{name='a:x',count=5}} end})
+eq(sees.online,true,'A bridge that lists items is online whatever isOnline says')
+-- Finding the bridge by type on any side or modem; the working one wins.
+local devs={
+ rs_bridge_0={types={'rs_bridge'},p={isOnline=function() return false end,getItems=function() return {} end,getEnergyCapacity=function() return 0 end}},
+ rsBridge_1={types={'rsBridge'},p={isOnline=function() return true end,getItems=function() return {{name='a:x',count=9}} end}},
+ left={types={'advancedperipherals:rs_bridge_v2'},p={getItems=function() return {} end}},
+ monitor_0={types={'monitor'},p={}},
+}
+local fakeP={getNames=function() local n={} for k in pairs(devs) do n[#n+1]=k end table.sort(n) return n end,
+ getType=function(n) return table.unpack(devs[n].types) end,wrap=function(n) return devs[n] and devs[n].p end}
+eq(vault.findBridge(fakeP),devs.rsBridge_1.p,'The bridge that sees items wins over an unlinked one')
+check(vault.isBridge({'advancedperipherals:rs_bridge_v2'},true),'Any "bridge" type that lists items counts')
+check(not vault.isBridge({'monitor'},true),'A monitor is not a bridge')
 local broken=vault.read({getItems=function() error('boom') end})
 eq(#broken.items,0,'A failing bridge reads as empty instead of crashing')
 

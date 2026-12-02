@@ -44,6 +44,17 @@ local function hasType(list, set)
     return nil
 end
 
+-- RS Bridge type names vary between Advanced Peripherals versions (rs_bridge,
+-- rsBridge); anything called "...bridge" that can list items counts too.
+local function isBridge(list, ms)
+    if hasType(list, BRIDGE_TYPES) then return true end
+    if not (ms.getItems or ms.listItems) then return false end
+    for _, t in ipairs(list) do
+        if type(t) == "string" and t:lower():find("bridge", 1, true) then return true end
+    end
+    return false
+end
+
 local function call(P, name, method, ...)
     local ok, v = pcall(P.call, name, method, ...)
     if ok then return v end
@@ -100,10 +111,7 @@ end
 local function readBridge(P, name, ms, out)
     local s = out.storage
     s.found, s.name = true, name
-    if ms.isOnline then
-        local online = call(P, name, "isOnline")
-        if online == false then s.online = false end
-    end
+    local saysOffline = ms.isOnline and call(P, name, "isOnline") == false
     local items
     if ms.getItems then items = call(P, name, "getItems", {})
         if type(items) ~= "table" then items = call(P, name, "getItems") end
@@ -128,6 +136,16 @@ local function readBridge(P, name, ms, out)
         end)
     else
         s.readError = true
+    end
+    -- On Advanced Peripherals 0.8 (ATM10) isOnline only means "this bridge's
+    -- network has stored energy". A bridge that lists items can see the
+    -- storage, so trust that. Otherwise say why: no energy capacity at all
+    -- means the bridge isn't touching the RS cables ("link"); capacity but no
+    -- energy means the controller has no power ("power").
+    if saysOffline and #s.items == 0 then
+        s.online = false
+        local cap = ms.getEnergyCapacity and num(call(P, name, "getEnergyCapacity"))
+        if cap == 0 then s.why = "link" elseif cap and cap > 0 then s.why = "power" end
     end
     -- Advanced Peripherals 0.8 (ATM10) names the total getMaxItemStorage.
     local maxMethod = (ms.getTotalItemStorage and "getTotalItemStorage") or (ms.getMaxItemStorage and "getMaxItemStorage")
@@ -158,8 +176,15 @@ function M.collect(P, cfg)
             local tl = types(P, name)
             local ms = methodSet(P, name)
             local label = labels[name]
-            if hasType(tl, BRIDGE_TYPES) then
-                if not out.storage.found then readBridge(P, name, ms, out) end
+            if isBridge(tl, ms) then
+                -- Read every bridge; keep the one that sees the most, so an
+                -- unconnected spare can't hide the working one.
+                local trial = { storage = { found = false, online = true, items = {}, byName = {}, total = 0 } }
+                readBridge(P, name, ms, trial)
+                local function score(st) return (st.online and 1e15 or 0) + st.total end
+                if not out.storage.found or score(trial.storage) > score(out.storage) then
+                    out.storage = trial.storage
+                end
             elseif not hasType(tl, SKIP_TYPES) then
                 local isMachine = false
                 for _, m in ipairs(MACHINE_METHODS) do if ms[m] then isMachine = true end end
@@ -200,7 +225,10 @@ function M.collect(P, cfg)
     end
     local st = out.storage
     if st.found and st.online == false then
-        A[#A + 1] = { level = "WARN", text = "Storage network offline" }
+        local text = "Storage network offline"
+        if st.why == "link" then text = "RS Bridge not touching RS cable"
+        elseif st.why == "power" then text = "RS controller has no power" end
+        A[#A + 1] = { level = "WARN", text = text }
     end
     if st.fill and st.fill >= (cfg.fullStorage or 0.9) then
         A[#A + 1] = { level = "WARN", text = ("Storage almost full: %d%%"):format(math.floor(st.fill * 100)) }

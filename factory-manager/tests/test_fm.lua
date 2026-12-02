@@ -119,6 +119,32 @@ return {
         T.eq(#s.storage.items, 2, "two kinds")
         T.eq(s.storage.fill, 0.95, "fill")
     end },
+    { "ATM10 bridge offline says why, and items beat isOnline", function(T)
+        local function bridge(cap, items)
+            return { isOnline = function() return false end, getItems = function() return items end,
+                getEnergyCapacity = function() return cap end }
+        end
+        local s = data.collect(fakePeripheral({ rs_bridge_0 = { types = { "rs_bridge" }, methods = bridge(0, {}) } }), {})
+        T.ok(s.storage.found, "found")
+        T.eq(s.storage.online, false, "offline")
+        T.eq(s.storage.why, "link", "not touching cable")
+        T.eq(s.alerts[1].text, "RS Bridge not touching RS cable", "alert says what to do")
+        s = data.collect(fakePeripheral({ rs_bridge_0 = { types = { "rs_bridge" }, methods = bridge(500, {}) } }), {})
+        T.eq(s.storage.why, "power", "controller unpowered")
+        s = data.collect(fakePeripheral({ rs_bridge_0 = { types = { "rs_bridge" },
+            methods = bridge(0, { { name = "minecraft:dirt", count = 3 } }) } }), {})
+        T.eq(s.storage.online, true, "lists items, so online")
+    end },
+    { "the bridge that sees items wins, any type spelling", function(T)
+        local s = data.collect(fakePeripheral({
+            rs_bridge_0 = { types = { "rs_bridge" }, methods = {
+                isOnline = function() return false end, getItems = function() return {} end } },
+            right = { types = { "advancedperipherals:rs_bridge_v2" }, methods = {
+                getItems = function() return { { name = "minecraft:dirt", count = 7 } } end } },
+        }), {})
+        T.eq(s.storage.name, "right", "working bridge chosen")
+        T.eq(s.storage.total, 7, "its items")
+    end },
     { "older bridges report amount from listItems", function(T)
         local P = fakePeripheral({ rsBridge_0 = { types = { "rsBridge" }, methods = {
             listItems = function() return { { name = "minecraft:dirt", amount = 64 } } end,
