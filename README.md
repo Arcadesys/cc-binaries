@@ -39,6 +39,7 @@ A big menu asks what the computer is for. Tap a choice, or type its number.
 | --- | --- |
 | **FACTORY** | Factory dashboard and the storage genie |
 | **TURTLE** | TurtleOS jobs. Turtles only |
+| **AUTOCRAFTER** | Just the Autocrafter, started on boot. Paste a JSON pattern to set one up. Turtles only |
 | **ARCADE** | Every game, free to play. Small screens are fine |
 | **CASINO** | Every game costs credits and pays out in iron |
 | **DISCO** | 3D wallpapers on every colour monitor |
@@ -83,7 +84,7 @@ TurtleOS is a menu of turtle jobs: farms, a branch miner, and crafting turtles. 
 | Sugar cane farm | Cuts cane or cactus so it regrows |
 | Tree farm | Chops and replants a 4 x 4 grid of trees |
 | Branch miner | Tunnels, follows ore veins, places torches, unloads at a chest |
-| Autocrafter | Crafts any crafting-table recipe from a chest |
+| Autocrafter | Crafts any saved JSON pattern from a chest (also its own installer choice, AUTOCRAFTER) |
 | Compressor | Compresses about 200 blocks, 1x up to 9x, with an RS Bridge |
 | Essence crafter | Turns Mystical Agriculture essence into items and Supremium |
 | Arcade console | Builds a 5 x 4 monitor arcade cabinet with three buttons |

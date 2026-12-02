@@ -31,6 +31,7 @@ local FILES = {
     "turtleos/lib/nav.lua",
     "turtleos/lib/ui.lua",
     "turtleos/strategies/builder/arcade_console.lua",
+    "turtleos/autocraft_presets.json",
     "turtleos/strategies/crafter/autocraft.lua",
     "turtleos/strategies/crafter/compress.lua",
     "turtleos/strategies/crafter/essence.lua",

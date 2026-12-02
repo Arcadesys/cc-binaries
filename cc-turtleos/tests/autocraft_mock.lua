@@ -1,142 +1,411 @@
--- Autocrafter check with mock chests and a mock crafting turtle. turtlesim
--- has no turtle.craft, so this runs in plain Lua 5.2+ from cc-turtleos/:
+-- Autocrafter check with mock chests, a mock crafting turtle and a mock
+-- file system. turtlesim has no turtle.craft, so this runs in plain Lua
+-- (5.2 or newer) from cc-turtleos/:
 --   lua tests/autocraft_mock.lua
--- Mock CC environment for autocraft.lua
+local JOB = "turtleos/strategies/crafter/autocraft.lua"
 local MAX = 64
-CRYSTAL_NAME = "mysticalagriculture:infusion_crystal"
+local MA = "mysticalagriculture:"
+local CRYSTAL = MA .. "infusion_crystal"
+local ATC = "allthecompressed:"
+
+---------------------------------------------------------------- tiny JSON
+local function encode(v)
+    local t = type(v)
+    if t == "string" then return '"' .. v:gsub('[%c"\\]', function(c) return string.format("\\u%04x", c:byte()) end) .. '"' end
+    if t == "number" or t == "boolean" then return tostring(v) end
+    if t == "table" then
+        if v[1] ~= nil then
+            local out = {}
+            for _, x in ipairs(v) do out[#out + 1] = encode(x) end
+            return "[" .. table.concat(out, ",") .. "]"
+        end
+        local keys = {}
+        for k in pairs(v) do keys[#keys + 1] = k end
+        table.sort(keys)
+        local out = {}
+        for _, k in ipairs(keys) do out[#out + 1] = encode(tostring(k)) .. ":" .. encode(v[k]) end
+        return "{" .. table.concat(out, ",") .. "}"
+    end
+    error("can't encode " .. t)
+end
+local function decode(s)
+    local i = 1
+    local function ws() i = s:find("[^%s]", i) or #s + 1 end
+    local value
+    local function str()
+        local out = {}
+        i = i + 1
+        while true do
+            local c = s:sub(i, i)
+            if c == "" then error("unterminated string") end
+            if c == '"' then i = i + 1 break end
+            if c == "\\" then
+                local n = s:sub(i + 1, i + 1)
+                if n == "u" then out[#out + 1] = string.char(tonumber(s:sub(i + 2, i + 5), 16)) i = i + 6
+                else out[#out + 1] = ({ n = "\n", t = "\t" })[n] or n i = i + 2 end
+            else out[#out + 1] = c i = i + 1 end
+        end
+        return table.concat(out)
+    end
+    function value()
+        ws()
+        local c = s:sub(i, i)
+        if c == "{" then
+            local o = {}
+            i = i + 1 ws()
+            if s:sub(i, i) == "}" then i = i + 1 return o end
+            while true do
+                ws() local k = str() ws()
+                assert(s:sub(i, i) == ":", "expected :") i = i + 1
+                o[k] = value() ws()
+                local d = s:sub(i, i) i = i + 1
+                if d == "}" then return o end
+                assert(d == ",", "expected , in object")
+            end
+        elseif c == "[" then
+            local a = {}
+            i = i + 1 ws()
+            -- Like CC: an empty list is textutils.empty_json_array, read-only.
+            if s:sub(i, i) == "]" then i = i + 1 return setmetatable({}, { __newindex = function() error("attempt to mutate textutils.empty_json_array", 2) end }) end
+            while true do
+                a[#a + 1] = value() ws()
+                local d = s:sub(i, i) i = i + 1
+                if d == "]" then return a end
+                assert(d == ",", "expected , in list")
+            end
+        elseif c == '"' then return str()
+        elseif s:sub(i, i + 3) == "true" then i = i + 4 return true
+        elseif s:sub(i, i + 4) == "false" then i = i + 5 return false
+        else
+            local n = s:match("^-?[%d%.eE+-]+", i)
+            assert(n, "bad JSON at " .. i)
+            i = i + #n
+            return tonumber(n)
+        end
+    end
+    local v = value()
+    ws()
+    assert(i > #s, "trailing text")
+    return v
+end
+textutils = {
+    serializeJSON = encode,
+    unserializeJSON = function(s) local ok, v = pcall(decode, s) if ok then return v end return nil end,
+    pagedPrint = function() end,
+}
+
+---------------------------------------------------------------- files
+local files = {}
+local function realFile(path)
+    local h = io.open(path:sub(2), "r") -- /turtleos/... -> turtleos/...
+    if not h then return nil end
+    local t = h:read("*a")
+    h:close()
+    return t
+end
+fs = {
+    exists = function(p) return files[p] ~= nil or (p:sub(1, 9) == "/turtleos" and realFile(p) ~= nil) end,
+    open = function(p, mode)
+        if mode == "r" then
+            local t = files[p] or realFile(p)
+            if not t then return nil end
+            return { readAll = function() return t end, close = function() end }
+        end
+        local buf = {}
+        return { write = function(s) buf[#buf + 1] = s end, close = function() files[p] = table.concat(buf) end }
+    end,
+}
+
+---------------------------------------------------------------- chests
 local function newChest(size) return { size = size or 27, items = {} } end
-local chests = { front = newChest(), top = newChest(), bottom = newChest() }
+local chests
+local function reset()
+    chests = { front = newChest(), top = newChest(5), bottom = newChest(), left = newChest() }
+end
+reset()
 local tslots, sel = {}, 1
 local function addTo(list, size, name, n, first)
-  local order = {}
-  if first then order[#order+1] = first end
-  for i=1,size do if i ~= first then order[#order+1]=i end end
-  for _, i in ipairs(order) do
-    if n == 0 then break end
-    local s = list[i]
-    if not s then local k = math.min(n, MAX); list[i] = {name=name,count=k}; n=n-k
-    elseif s.name == name and s.count < MAX then local k = math.min(n, MAX-s.count); s.count=s.count+k; n=n-k end
-  end
-  return n
+    local order = {}
+    if first then order[#order + 1] = first end
+    for i = 1, size do if i ~= first then order[#order + 1] = i end end
+    for _, i in ipairs(order) do
+        if n == 0 then break end
+        local s = list[i]
+        if not s then local k = math.min(n, MAX) list[i] = { name = name, count = k } n = n - k
+        elseif s.name == name and s.count < MAX then local k = math.min(n, MAX - s.count) s.count = s.count + k n = n - k end
+    end
+    return n
+end
+local function tagsOf(name)
+    return { ["mysticalagriculture:infusion_crystals"] = name == CRYSTAL or nil }
 end
 local function wrapChest(side)
-  local c = chests[side]
-  local p = {}
-  function p.list() local o={} for k,v in pairs(c.items) do o[k]={name=v.name,count=v.count} end return o end
-  function p.getItemDetail(slot) local s=c.items[slot]; return s and {name=s.name,count=s.count,tags={["mysticalagriculture:infusion_crystals"]=s.name==CRYSTAL_NAME}} end
-  function p.pushItems(to, slot, limit)
-    local dst = chests[to]; assert(dst, "bad target "..tostring(to))
-    local s = c.items[slot]; if not s then return 0 end
-    local n = math.min(limit or s.count, s.count)
-    local left = addTo(dst.items, dst.size, s.name, n)
-    local moved = n-left; s.count=s.count-moved; if s.count==0 then c.items[slot]=nil end
-    return moved
-  end
-  return p
+    local c = chests[side]
+    local p = {}
+    function p.list() local o = {} for k, v in pairs(c.items) do o[k] = { name = v.name, count = v.count } end return o end
+    function p.getItemDetail(slot) local s = c.items[slot] return s and { name = s.name, count = s.count, tags = tagsOf(s.name) } end
+    function p.pushItems(to, slot, limit)
+        local dst = chests[to] assert(dst, "bad target " .. tostring(to))
+        local s = c.items[slot] if not s then return 0 end
+        local n = math.min(limit or s.count, s.count, MAX)
+        local left = addTo(dst.items, dst.size, s.name, n)
+        local moved = n - left s.count = s.count - moved if s.count == 0 then c.items[slot] = nil end
+        return moved
+    end
+    return p
 end
-peripheral = { wrap = function(side) if chests[side] then return wrapChest(side) end end,
-  getName = function() return "top" end }
-local function firstItem(c) for i=1,c.size do if c.items[i] then return i end end end
+peripheral = { wrap = function(side) if chests[side] then return wrapChest(side) end end }
+local function firstItem(c) for i = 1, c.size do if c.items[i] then return i end end end
 local function suck(side, n)
-  local c = chests[side]; local i = firstItem(c); if not i then return false end
-  local s = c.items[i]; local k = math.min(n or MAX, s.count)
-  local left = addTo(tslots, 16, s.name, k, sel)
-  s.count = s.count-(k-left); if s.count==0 then c.items[i]=nil end
-  return k-left > 0
+    local c = chests[side] local i = firstItem(c) if not i then return false end
+    local s = c.items[i] local k = math.min(n or MAX, s.count)
+    local left = addTo(tslots, 16, s.name, k, sel)
+    s.count = s.count - (k - left) if s.count == 0 then c.items[i] = nil end
+    return k - left > 0
 end
 local function drop(side, n)
-  local s = tslots[sel]; if not s then return false end
-  local c = chests[side]; local k = math.min(n or s.count, s.count)
-  local left = addTo(c.items, c.size, s.name, k)
-  s.count = s.count-(k-left); if s.count==0 then tslots[sel]=nil end
-  return k-left > 0
+    local s = tslots[sel] if not s then return false end
+    local c = chests[side] local k = math.min(n or s.count, s.count)
+    local left = addTo(c.items, c.size, s.name, k)
+    s.count = s.count - (k - left) if s.count == 0 then tslots[sel] = nil end
+    return k - left > 0
 end
--- Recipes the mock "game" knows: { cells = {slot = name}, out, count, tool }.
--- A tool (Infusion Crystal) stays in its cell, as in Minecraft.
-local CRYSTAL = "mysticalagriculture:infusion_crystal"
-local GAME = {
-  { cells = {}, out = "minecraft:obsidian", count = 8 },
-  { cells = { [2]="mysticalagriculture:inferium_essence", [5]="mysticalagriculture:inferium_essence",
-              [7]="mysticalagriculture:inferium_essence", [10]="mysticalagriculture:inferium_essence",
-              [6]=CRYSTAL }, out = "mysticalagriculture:prudentium_essence", count = 1, tool = 6 },
-}
-for _, r in ipairs({1,2,3,5,7,9,10,11}) do GAME[1].cells[r] = "mysticalagriculture:obsidian_essence" end
+
+---------------------------------------------------------------- the "game"
+-- Recipes the mock game knows: cells = { slot = item }, out, count, tool.
+local GAME = {}
+local function ring(item, out, count)
+    local g = { cells = {}, out = out, count = count }
+    for _, s in ipairs({ 1, 2, 3, 5, 7, 9, 10, 11 }) do g.cells[s] = item end
+    GAME[#GAME + 1] = g
+end
+local function nine(item, out)
+    local g = { cells = {}, out = out, count = 1 }
+    for _, s in ipairs({ 1, 2, 3, 5, 6, 7, 9, 10, 11 }) do g.cells[s] = item end
+    GAME[#GAME + 1] = g
+end
+ring(MA .. "obsidian_essence", "minecraft:obsidian", 8)
+ring(MA .. "coal_essence", "minecraft:coal", 12)
+local TIERS = { "inferium", "prudentium", "tertium", "imperium", "supremium" }
+for i = 1, 4 do
+    local e = MA .. TIERS[i] .. "_essence"
+    GAME[#GAME + 1] = { cells = { [2] = e, [5] = e, [7] = e, [10] = e, [6] = CRYSTAL },
+        out = MA .. TIERS[i + 1] .. "_essence", count = 1, tool = 6 }
+end
+nine("minecraft:cobblestone", ATC .. "cobblestone_1x")
+nine(ATC .. "cobblestone_1x", ATC .. "cobblestone_2x")
+GAME[#GAME + 1] = { cells = { [1] = "minecraft:stick", [5] = "minecraft:coal" }, out = "minecraft:torch", count = 4 }
+
+local crafts = 0
 local function craft(limit)
-  for _, g in ipairs(GAME) do
-    local ok = true
-    for i=1,16 do local s=tslots[i]
-      if g.cells[i] then if not s or s.name~=g.cells[i] then ok=false end
-      elseif s then ok=false end
+    for _, g in ipairs(GAME) do
+        local ok = true
+        for i = 1, 16 do
+            local s = tslots[i]
+            if g.cells[i] then if not s or s.name ~= g.cells[i] then ok = false end
+            elseif s then ok = false end
+        end
+        if ok then
+            local n = limit or 64
+            for i in pairs(g.cells) do if i ~= g.tool then n = math.min(n, tslots[i].count) end end
+            for i in pairs(g.cells) do
+                if i ~= g.tool then tslots[i].count = tslots[i].count - n if tslots[i].count == 0 then tslots[i] = nil end end
+            end
+            addTo(tslots, 16, g.out, n * g.count, sel)
+            crafts = crafts + 1
+            return true
+        end
     end
-    if ok then
-      local n = limit or 64
-      for i in pairs(g.cells) do if i ~= g.tool then n = math.min(n, tslots[i].count) end end
-      for i in pairs(g.cells) do if i ~= g.tool then tslots[i].count=tslots[i].count-n; if tslots[i].count==0 then tslots[i]=nil end end end
-      addTo(tslots, 16, g.out, n*g.count, sel)
-      return true
-    end
-  end
-  return false
+    return false
 end
 turtle = {
-  craft = craft,
-  select = function(i) sel=i return true end,
-  getSelectedSlot = function() return sel end,
-  getItemCount = function(i) return tslots[i] and tslots[i].count or 0 end,
-  getItemDetail = function(i) local s=tslots[i]; return s and {name=s.name,count=s.count,tags={["mysticalagriculture:infusion_crystals"]=s.name==CRYSTAL_NAME}} end,
-  suck = function(n) return suck("front",n) end,
-  suckUp = function(n) return suck("top",n) end,
-  drop = function(n) return drop("front",n) end,
-  dropUp = function(n) return drop("top",n) end,
-  dropDown = function(n) return drop("bottom",n) end,
+    select = function(i) sel = i return true end,
+    getItemCount = function(i) return tslots[i or sel] and tslots[i or sel].count or 0 end,
+    getItemDetail = function(i)
+        local s = tslots[i or sel]
+        return s and { name = s.name, count = s.count, displayName = s.name, tags = tagsOf(s.name) }
+    end,
+    suckUp = function(n) return suck("top", n) end, suck = function(n) return suck("front", n) end,
+    suckDown = function(n) return suck("bottom", n) end,
+    dropUp = function(n) return drop("top", n) end, drop = function(n) return drop("front", n) end,
+    dropDown = function(n) return drop("bottom", n) end,
+    craft = craft,
 }
-fs = { exists = function(p) return p=="/recipes.lua" and USER_RECIPES ~= nil end }
-local realLoadfile = loadfile
-loadfile = function(p, m, env) return load(USER_RECIPES, "recipes", m, env) end
 
-local function total(c, name) local n=0 for _,s in pairs(c.items) do if s.name==name then n=n+s.count end end return n end
-
-local function run(label, setupFn, opts, waits)
-  for _,c in pairs(chests) do c.items = {} end
-  tslots = {}; sel = 1
-  setupFn(chests)
-  package.loaded["autocraft"] = nil
-  local job = dofile("turtleos/strategies/crafter/autocraft.lua")
-  local stop, waited = false, 0
-  local ctx = { status=function() end, log=function(t) print("  log: "..t) end,
-    count=function(k,n) print("  count "..k.." +"..n) end,
-    stopping=function() return stop end,
-    wait=function(s,l) waited=waited+1 print("  wait: "..l); if waited>=(waits or 1) then stop=true end end }
-  local o = {recipe=job.options[1].default, batch=8, wait=10}
-  for k,v in pairs(opts or {}) do o[k]=v end
-  print("== "..label.." (recipe="..o.recipe..")")
-  local ok, res = pcall(job.run, o, ctx)
-  print("  result:", ok, res)
-  print(string.format("  input essence=%d  output obsidian=%d  buffer items=%s  turtle empty=%s",
-    total(chests.front,"mysticalagriculture:obsidian_essence"), total(chests.bottom,"minecraft:obsidian"),
-    tostring(next(chests.top.items)~=nil), tostring(next(tslots)==nil)))
-  return job
+---------------------------------------------------------------- helpers
+local function total(side, name)
+    local n = 0
+    for _, s in pairs(chests[side].items) do if s.name == name then n = n + s.count end end
+    return n
 end
+local function put(side, name, n) addTo(chests[side].items, chests[side].size, name, n) end
+local function turtleEmpty() return next(tslots) == nil end
+local fails = 0
+local function check(ok, what)
+    print((ok and "ok   " or "FAIL ") .. what)
+    if not ok then fails = fails + 1 end
+end
+local function job()
+    local fn = assert(loadfile(JOB))
+    return fn("turtleos.strategies.crafter.autocraft")
+end
+-- Run the job for `rounds` waits, then stop.
+local function runJob(rounds)
+    local waits, logs = 0, {}
+    local ctx = {
+        status = function() end,
+        log = function(t) logs[#logs + 1] = t end,
+        count = function() end,
+        stopping = function() return waits >= rounds end,
+        wait = function() waits = waits + 1 end,
+    }
+    local ok, err = pcall(job().run, {}, ctx)
+    return ok, err, logs
+end
+-- Run the program with a command line; `answers` feeds read().
+os = os or {}
+local function command(answers, ...)
+    local q = answers or {}
+    read = function() return table.remove(q, 1) or "" end
+    term = setmetatable({ getSize = function() return 39, 13 end }, { __index = function() return function() end end })
+    colors = setmetatable({}, { __index = function() return 1 end })
+    local out = {}
+    print, _print = function(...) out[#out + 1] = table.concat({ ... }, " ") end, print
+    local fn = assert(loadfile(JOB))
+    local ok, err = pcall(fn, ...)
+    print = _print
+    if not ok then error(err, 0) end
+    return table.concat(out, "\n")
+end
+local function config() return decode(files["/autocraft.json"] or "{}") end
 
-run("inferium + 1 crystal -> prudentium", function(c)
-  c.front.items[1] = {name="mysticalagriculture:inferium_essence", count=64}
-  c.front.items[2] = {name="mysticalagriculture:inferium_essence", count=55}
-  c.front.items[9] = {name=CRYSTAL_NAME, count=1}
-end, {batch=16})
-print(string.format("  crystal back in input=%s  prudentium out=%d", tostring(total(chests.front, CRYSTAL_NAME)==1), total(chests.bottom,"mysticalagriculture:prudentium_essence")))
-run("inferium, no crystal", function(c) c.front.items[1] = {name="mysticalagriculture:inferium_essence", count=64} end)
-local job = run("100 essence, batch 8", function(c)
-  c.front.items[3] = {name="mysticalagriculture:obsidian_essence", count=64}
-  c.front.items[7] = {name="mysticalagriculture:obsidian_essence", count=36}
-  c.front.items[1] = {name="minecraft:dirt", count=5}
-end, {recipe="Obsidian (MA)"})
-print("choices:", table.concat(job.options[1].choices, " | "))
-run("7 essence: not enough", function(c) c.front.items[1]={name="mysticalagriculture:obsidian_essence",count=7} end, {recipe="Obsidian (MA)"})
-USER_RECIPES = [[return { { name = "Bad shape", pattern = { "EE", "EE" }, key = { E = "mysticalagriculture:obsidian_essence" } }, { name="Broken", pattern={"X"}, key={} } }]]
-run("wrong user recipe", function(c) c.front.items[1]={name="mysticalagriculture:obsidian_essence",count=64} end, {recipe="Bad shape"})
-run("every recipe", function(c) c.front.items[1]={name="mysticalagriculture:obsidian_essence",count=64} end, {recipe="Every recipe", batch=64})
-USER_RECIPES = nil
-USER_RECIPES = "return {"
-run("syntax error in recipes.lua", function(c) end, {}, 1)
-turtle.craft = nil
-run("no crafting table", function(c) end)
+---------------------------------------------------------------- tests
+-- 1. No /autocraft.json: starter patterns (tier-ups and obsidian).
+put("front", MA .. "obsidian_essence", 16)
+local ok, err = runJob(1)
+check(ok, "runs with the starter patterns " .. tostring(err))
+check(total("bottom", "minecraft:obsidian") == 16, "16 obsidian essence -> 16 obsidian in the output")
+check(next(chests.top.items) == nil and turtleEmpty(), "buffer and turtle are empty after")
+
+-- 2. A chain: 256 inferium -> 1 supremium. The crystal stays home.
+reset() tslots = {}
+put("front", MA .. "inferium_essence", 256)
+put("front", CRYSTAL, 1)
+ok, err = runJob(3)
+check(ok, "tier-ups run " .. tostring(err))
+check(total("bottom", MA .. "supremium_essence") == 1, "256 inferium became 1 supremium in the output")
+check(total("bottom", MA .. "prudentium_essence") == 0 and total("bottom", MA .. "tertium_essence") == 0,
+    "middle tiers went back to the input, not out")
+check(total("front", CRYSTAL) == 1 and total("bottom", CRYSTAL) == 0, "the Infusion Crystal is back in the input")
+check(total("front", MA .. "inferium_essence") == 0, "no inferium left over")
+
+-- 3. load compress cobblestone 2x: a compressing chain.
+reset() tslots = {} files = {}
+local said = command(nil, "load", "compress", "cobblestone", "2x")
+check(said:find("Added 1 patterns"), "load compress cobblestone 2x adds one line: " .. said)
+local cfg = config()
+check(#cfg.patterns == 6 and cfg.patterns[6].tiers == 2, "saved after the 5 starter patterns: " .. #cfg.patterns)
+put("front", "minecraft:cobblestone", 81 + 5)
+ok, err = runJob(3)
+check(ok, "compress runs " .. tostring(err))
+check(total("bottom", ATC .. "cobblestone_2x") == 1, "81 cobblestone -> 1 cobblestone 2x")
+check(total("front", "minecraft:cobblestone") == 5, "5 spare cobblestone stay in the input")
+check(total("bottom", ATC .. "cobblestone_1x") == 0, "1x went back in to be pressed again")
+
+-- 4. add: paste a pattern with a tag-free key and two items.
+local paste = '{"name":"Torch","pattern":"S  |C  ","key":{"S":"minecraft:stick","C":"minecraft:coal"}}'
+said = command({ paste }, "add")
+check(said:find("Added 1"), "add takes a pasted pattern")
+check(config().patterns[#config().patterns].name == "Torch", "Torch saved last")
+reset() tslots = {}
+put("front", "minecraft:stick", 3) put("front", "minecraft:coal", 5)
+ok, err = runJob(1)
+check(ok and total("bottom", "minecraft:torch") == 12, "3 sticks + coal -> 12 torches " .. tostring(err))
+check(total("front", "minecraft:coal") == 2, "spare coal stays")
+
+-- 5. add a whole config: replaces patterns and sides.
+paste = '{"input":"left","output":"bottom","buffer":"top","patterns":[{"name":"Coal","pattern":"EEE|E E|EEE","key":{"E":"mysticalagriculture:coal_essence"}}]}'
+said = command({ paste, "y" }, "add")
+cfg = config()
+check(#cfg.patterns == 1 and cfg.input == "left", "a pasted config replaces the turtle's")
+reset() tslots = {}
+put("left", MA .. "coal_essence", 8)
+put("front", MA .. "obsidian_essence", 8)
+ok, err = runJob(1)
+check(ok and total("bottom", "minecraft:coal") == 12, "crafts from the left chest " .. tostring(err))
+check(total("front", MA .. "obsidian_essence") == 8, "ignores patterns and chests it wasn't given")
+
+-- 6. A bad pattern is reported, the good ones still work.
+files["/autocraft.json"] = '{"patterns":[{"name":"Oops","pattern":"AB","key":{"A":"x"}},' ..
+    '{"name":"Obsidian","pattern":"EEE|E E|EEE","key":{"E":"mysticalagriculture:obsidian_essence"}}]}'
+reset() tslots = {}
+put("front", MA .. "obsidian_essence", 8)
+local logs
+ok, err, logs = runJob(1)
+check(ok and total("bottom", "minecraft:obsidian") == 8, "good pattern still crafts " .. tostring(err))
+check(logs[1] and logs[1]:find("no key for 'B'"), "bad pattern logged: " .. tostring(logs[1]))
+
+-- 7. Broken JSON stops with a clear message.
+files["/autocraft.json"] = "{ nope"
+ok, err = runJob(1)
+check(not ok and tostring(err):find("edit /autocraft.json"), "broken JSON: " .. tostring(err))
+
+-- 8. learn: a recipe laid out in the grid.
+files = {} reset()
+tslots = { [1] = { name = "minecraft:stick", count = 1 }, [5] = { name = "minecraft:coal", count = 1 } }
+said = command({ "" }, "learn")
+cfg = config()
+local p = cfg.patterns[#cfg.patterns]
+check(p.name == "minecraft:torch" and p.pattern == "A  |B  |   ", "learn saved the torch: " .. encode(p))
+check(p.key.A == "minecraft:stick" and p.key.B == "minecraft:coal", "learn keyed stick and coal")
+
+-- 9. remove.
+local before = #config().patterns
+command({}, "remove", "1")
+check(#config().patterns == before - 1, "remove 1 deletes one")
+
+-- 10. load essence picks the default output for essences with several.
+files = {}
+command(nil, "load", "essence", "chicken")
+cfg = config()
+check(cfg.patterns[#cfg.patterns].name == "Feather", "chicken loads the default (Feather)")
+command(nil, "load", "essence", "egg")
+check(config().patterns[#config().patterns].name == "Egg", "a result word picks that one")
+
+-- 10b. MY OWN saves an empty list; adding to it afterwards still works.
+files = {}
+os.pullEvent = function() return "char", "5" end
+command({}, "setup")
+said = command(nil, "load", "compress", "cobblestone", "2x")
+check(said:find("Added 1 patterns") and #config().patterns == 1, "MY OWN, then load: " .. said)
+
+-- 11. Ready-made configurations: the job's "Makes" option and autocraft setup.
+files = {} reset() tslots = {}
+local function runWith(opts)
+    local waits = 0
+    local ctx = { status = function() end, log = function() end, count = function() end,
+        stopping = function() return waits >= 1 end, wait = function() waits = waits + 1 end }
+    return pcall(job().run, opts, ctx)
+end
+put("front", MA .. "coal_essence", 8)
+ok, err = runWith({ config = "ESSENCE" })
+cfg = config()
+check(ok and cfg.config == "essence" and #cfg.patterns == 126, "Makes ESSENCE sets up 122 essence + 4 tier-ups: " .. #cfg.patterns .. " " .. tostring(err))
+check(total("bottom", "minecraft:coal") == 12, "and crafts coal essence into coal")
+command({ paste and '{"name":"Torch","pattern":"S|C","key":{"S":"minecraft:stick","C":"minecraft:coal"}}' }, "add")
+ok = runWith({ config = "ESSENCE" })
+check(#config().patterns == 127, "the same choice again keeps patterns added since")
+ok = runWith({ config = "Saved patterns" })
+check(#config().patterns == 127, "Saved patterns changes nothing")
+os.pullEvent = function() return "char", "1" end
+command({}, "setup")
+cfg = config()
+check(cfg.config == "compressor" and #cfg.patterns == 200 and cfg.patterns[1].compress, "autocraft setup, 1 = COMPRESSOR")
+reset() tslots = {}
+put("front", "minecraft:cobblestone", 81)
+ok, err = runWith({})
+check(ok and total("bottom", ATC .. "cobblestone_2x") == 0 and total("front", ATC .. "cobblestone_2x") == 1,
+    "COMPRESSOR presses 81 cobblestone to 2x (kept in the input for 3x) " .. tostring(err))
+
+print(fails == 0 and "All passed" or (fails .. " failed"))
+os.exit(fails == 0 and 0 or 1)

@@ -13,7 +13,7 @@ Pick a role, then a job. Each job has a **How to set up** page, options you can 
 | Job | What it does |
 | --- | --- |
 | Builder › Arcade console | Builds a 5x4 advanced monitor screen with the computer in the floor under it, three button pedestals 3 blocks in front, and redstone in floor grooves from each button to its own side of the computer |
-| Crafter › Autocrafter | A Crafting Turtle that crafts from a chest whenever it holds enough for a recipe. Comes with Mystical Agriculture essence tier-ups (Inferium to Supremium) and obsidian; add your own grid recipes in `/recipes.lua` |
+| Crafter › Autocrafter | One Crafting Turtle for any grid recipe. Its patterns live in `/autocraft.json`: load ready-made sets (essence, tier-ups, compressed blocks, obsidian), paste JSON, or show it a recipe once. Crafts whatever its chest has enough for |
 | Crafter › Compressor | A Crafting Turtle that compresses every block All The Compressed knows (cobblestone, darkstone, dirt, ores and nearly 200 more), 1x up to 9x, plus Mekanism Refined Obsidian. Easiest with one RS Bridge touching it; chests and Interfaces work too. Built for Refined Storage (an Importer takes the results); only moves items it knows; add more inputs in `/compress_recipes.lua` |
 | Crafter › Essence crafter | A Crafting Turtle between a big chest of Mystical Agriculture essence and a tube into storage. Sends Fertilized Essence into the tube, makes Supremium from every 256 Inferium, and crafts resource essence into items (9 diamond essence into a diamond) |
 | Farmer › Crop farm | Harvests ripe wheat, carrots, potatoes and beetroot, replants, and fills empty farmland |
@@ -25,36 +25,43 @@ Every moving job drops its output in a chest behind the turtle's start spot and 
 
 ## Autocrafter setup
 
-Use this when a storage system won't autocraft something, but the recipe works in a plain crafting table. It only does crafting-grid recipes. It can't run machines or the Mystical Agriculture Infusion Altar.
+One Autocrafter for any crafting-grid recipe: essence into items, essence tier-ups, compressed blocks, obsidian, or anything you add. Each turtle keeps its patterns in `/autocraft.json` and crafts whichever one its input chest has enough for. It can't run machines or the Mystical Agriculture Infusion Altar.
 
-1. **Make a Crafting Turtle**: craft a turtle together with a crafting table. It needs no fuel.
+1. **Make a Crafting Turtle**: craft a turtle together with a crafting table. It needs no fuel and never moves.
 2. **Input chest in front** of the turtle. Pipe, transport or export the ingredients into it.
-3. **Empty chest on top** of the turtle. Connect nothing to it. A turtle can't pick one item out of a chest, so it moves each ingredient into this chest first and then takes it into the right crafting slot.
-4. **Output chest below** the turtle. Pull the results out of it.
-5. In TurtleOS, pick **Crafter › Autocrafter**, choose a recipe, and turn on **Start on boot**.
+3. **Empty chest on top**. Connect nothing to it. Every item passes through it, because a turtle can't pick one item out of a chest.
+4. **Output chest below**. Pull the results out of it.
+5. Install it: pick **AUTOCRAFTER** in the installer (it starts on boot by itself), or **Crafter › Autocrafter** in TurtleOS.
+6. **Pick what it makes.** The first time it starts, it asks: **COMPRESSOR** (every All The Compressed block, 1x to 4x), **ESSENCE** (every essence into its item, plus Inferium up to Supremium), **ESSENCE TIER-UPS**, **OBSIDIAN**, or **MY OWN** (start empty). Change it later with `autocraft setup`, or the **Makes** option in TurtleOS. These replace the old Compressor and Essence crafter set-ups; add or remove patterns on top of them as below.
 
-**Mystical Agriculture essence.** Built-in recipes turn 4 essence around an Infusion Crystal into 1 essence of the next tier: Prudentium, Tertium, Imperium and Supremium. Put one Infusion Crystal (or a Master Infusion Crystal) in the input chest along with the essence. The turtle uses it and puts it back in the input chest after each craft, so it never goes to the output. A regular crystal wears out, so a Master Infusion Crystal is best. **Every recipe** keeps upgrading essence all the way to Supremium, so pick the one tier you want unless that's what you're after.
+Different sides? `autocraft sides left right` puts the input on the left and the output on the right. The empty chest can be top, front or bottom: `autocraft sides left right front`.
 
-It checks the input chest every few seconds (the **Seconds between checks** option) and crafts up to **Crafts at a time** batches at once. If a recipe doesn't craft, the turtle puts the items back, logs "didn't craft", and skips that recipe until it restarts.
+**Chains run by themselves.** A result that is an ingredient of another pattern goes back into the input chest, so 256 Inferium becomes 1 Supremium and cobblestone goes all the way to 4x. Everything else goes to the output. Infusion Crystals only ever go back to the input chest.
 
-**Adding recipes.** Run `edit /recipes.lua` on the turtle. This file isn't touched when you reinstall. Copy the shape from JEI, one string per row, with a space for an empty cell:
+### Patterns
 
-```lua
-return {
-    {
-        name = "Obsidian (MA)",   -- shown in the Recipe option; keep it short
-        pattern = { "EEE", "E E", "EEE" },
-        key = { E = "mysticalagriculture:obsidian_essence" },
-    },
-    {
-        name = "Iron block",
-        pattern = { "III", "III", "III" },
-        key = { I = "#c:ingots/iron" },   -- a tag, starting with #
-    },
-}
+| Command | What it does |
+| --- | --- |
+| `autocraft setup` | Pick a ready-made configuration: COMPRESSOR, ESSENCE, ESSENCE TIER-UPS, OBSIDIAN or MY OWN |
+| `autocraft list` | Shows the turtle's patterns, numbered |
+| `autocraft load essence` | Every Mystical Agriculture essence recipe. `autocraft load essence coal iron` loads just those |
+| `autocraft load compress cobblestone dirt` | All The Compressed blocks, 1x to 4x. Add `9x` for more tiers |
+| `autocraft load tiers` / `obsidian` | Essence tier-ups, and 8 Obsidian Essence into Obsidian |
+| `autocraft add` | Paste one line of JSON: a pattern, a list of them, or a whole `/autocraft.json` |
+| `autocraft learn` | Put one of each ingredient in the turtle's left 3x3 in the recipe's shape. It crafts once and saves the pattern |
+| `autocraft remove 3` | Deletes pattern 3 |
+
+A pattern is one line of JSON. Copy the shape from JEI: rows split by `|`, a space for an empty cell, and a letter for each item:
+
+```json
+{"name":"Iron block","pattern":"III|III|III","key":{"I":"#c:ingots/iron"}}
 ```
 
-A key is an item ID, a tag starting with `#`, or a list of either. Add `keep = "X"` for a tool that stays after crafting, as the Infusion Crystal does. To find an item's ID, turn on advanced tooltips with F3+H and hover over the item. Restart the job after editing so it reads the file again. Obsidian (MA) is also built in: 8 Obsidian Essence in a ring makes 8 Obsidian.
+A key is an item ID, a tag starting with `#`, or a list of either. `"keep":"X"` marks a tool that stays after crafting, like an Infusion Crystal. A compressing chain has a short form: `{"name":"Cobble","compress":"minecraft:cobblestone","into":"allthecompressed:cobblestone","tiers":4}`. To find an item's ID, turn on advanced tooltips with F3+H.
+
+**Copying a turtle.** `/autocraft.json` is the whole setup. Paste its contents into `autocraft add` on another turtle to give it the same patterns and sides. An essence with several results (Chicken makes Feathers, Eggs or Chicken) loads its usual one; ask for another by its result: `autocraft load essence egg`.
+
+If a pattern doesn't craft, the turtle puts the items back, says "didn't craft", and skips it until it restarts. The old `/recipes.lua` is read once, the first time, and copied into `/autocraft.json`.
 
 ## Compressor setup
 

@@ -5,6 +5,7 @@
   "color": "green",
   "needs": "turtle",
   "packages": ["turtleos"],
+  "aliases": { "autocraft": "/turtleos/strategies/crafter/autocraft.lua" },
   "start": { "run": "/boot.lua" },
   "label": true,
   "remove": ["/turtleos/strategies/farmer/potato.lua", "/turtleos/roles", "/turtleos/lib/schema.lua", "/turtle_schema.json"],

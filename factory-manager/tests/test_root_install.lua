@@ -75,12 +75,12 @@ local function boot() return shell.run("/startup.lua") end
 local STARTUP = 'shell.run("/cc/install.lua", "boot")'
 
 return {
-    { "menu: six big roles plus MORE; casino asks which job", function(T)
+    { "menu: seven big roles plus MORE; casino asks which job", function(T)
         computer()
         T.ok(shell.run(ROOT), "installer ran")
     end, script = {
         function()
-            for _, word in ipairs({ "WHAT IS THIS COMPUTER FOR?", "1  FACTORY", "2  TURTLE", "3  ARCADE", "4  CASINO", "5  DISCO", "6  THEATER", "7  MORE" }) do
+            for _, word in ipairs({ "WHAT IS THIS COMPUTER FOR?", "1  FACTORY", "2  TURTLE", "3  ARCADE", "4  CASINO", "5  DISCO", "6  THEATER", "7  AUTOCRAFTER", "8  MORE" }) do
                 assert(screenHas(word), "menu shows " .. word .. ":\n" .. __screen.text())
             end
             shot("1-menu")
@@ -102,7 +102,7 @@ return {
         computer()
         T.ok(shell.run(ROOT), "installer ran")
     end, script = {
-        { "char", "7" },
+        { "char", "8" },
         function()
             for _, word in ipairs({ "MORE PROGRAMS", "STORAGE VAULT", "ONE WALLPAPER", "ONE ARCADE GAME", "CC-FACTORY", "SCREENSAVER" }) do
                 assert(screenHas(word), word .. ":\n" .. __screen.text())
