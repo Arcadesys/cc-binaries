@@ -1,8 +1,8 @@
--- Attract demos for the furball Pine3D games (pine-ball, pine-links, ...): the game's own
+-- Attract demos for the furball Pine3D games (pine-links, pine-lanes, ...): the game's own
 -- App and renderer, with a small "brain" pressing its buttons instead of a player. The
 -- game's code is not changed; the demo only calls the same actions a player's taps make.
 local M={}
--- The game's own require, as its entry script (e.g. pine-ball/ball.lua) builds it: its
+-- The game's own require, as its entry script (e.g. pine-links/golf.lua) builds it: its
 -- folder first, then the arcade's shared Pine3D (derby/vendor) and modules.
 function M.loader(dir,folder)
  local base='/'..fs.combine(dir,folder)

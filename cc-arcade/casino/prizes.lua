@@ -11,14 +11,10 @@ local M={path='/casino-prizes.json'}
 
 -- value: what the game reports. Steps are {at least this value, iron}.
 M.games={
- -- Runs per inning. You bat for both teams, so it is all your runs.
- pineball={what='runs per inning',steps={{2,1},{3,2},{5,4}}},
  -- Strokes under par on the hole: par gets your iron back, birdie 3, ace 10.
  pinelinks={what='strokes under par',steps={{0,1},{1,3},{2,10}}},
  -- The best score in the match.
  pinelanes={what='best score',steps={{120,1},{160,2},{200,4},{250,8},{300,25}}},
- -- 1 when you reach the End Portal.
- pinedungeon={what='escaped',steps={{1,3}}},
  -- 1 when you win the match.
  pineface={what='won',steps={{1,2}}},
  -- Guesses left over (solved in 2 = 4 left). Once a day per card on each computer.

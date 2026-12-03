@@ -7,9 +7,9 @@
   "offerPin": true,
   "question": "CASINO: WHAT IS THIS COMPUTER?",
   "jobs": [
-    { "key": "cabinet", "title": "GAME CABINET", "line": "Slots, Jack, Box, Roulette, race, Ball, Face, Wordle", "color": "yellow",
-      "arcade": ["pinearcade", "pineslots", "pinejack", "pinebox", "pineroulette", "race", "pineball", "pineface", "wordle"],
-      "_why": "Lanes, Links and Dungeon are left out so the cabinet fits a 1 MB computer (Austen, 2026-12-01). They are on Arcade computers.",
+    { "key": "cabinet", "title": "GAME CABINET", "line": "Slots, Jack, Box, Roulette, race, Face, Wordle", "color": "yellow",
+      "arcade": ["pinearcade", "pineslots", "pinejack", "pinebox", "pineroulette", "race", "pineface", "wordle"],
+      "_why": "Lanes and Links are left out so the cabinet fits a 1 MB computer (Austen, 2026-12-01). They are on Arcade computers. Pine Ball and Pine Dungeon were removed from the repo (Austen, 2026-12-03).",
       "house": "station", "start": { "arcade": "pinearcade" }, "pickGame": true,
       "done": "Each game costs credits from the signed-in player. Good games pay iron." },
     { "key": "wall", "title": "RACE WALL", "line": "The big race screen (8 x 6 monitors)", "color": "orange",

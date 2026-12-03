@@ -15,7 +15,7 @@ eq(w.mode,'test','Casino games use the pretend card'); eq(w:session().name,'TEST
 local round=assert(w:begin(5)); eq(w:session().balance,15,'Bet comes off')
 w:increase(round,5); eq(w:session().balance,10,'Double down comes off')
 w:settle(round,25); eq(w:session().balance,35,'Winnings paid')
-local pay=require('casino.coin').new('pineball',{config={read=function() return {role='station'} end}})
+local pay=require('casino.coin').new('pinelanes',{config={read=function() return {role='station'} end}})
 local ok,msg=pay(); check(ok,'Arcade game paid from the pretend card'); check(msg:find('BALANCE 34'),'Shows balance: '..msg)
 eq(app.wallet({},'pineslots','PINE SLOTS'):session().balance,34,'Credits carry between games')
 test.on(0); ok,msg=pay(); check(not ok and msg:find('NOT ENOUGH'),'Empty pretend card refused')

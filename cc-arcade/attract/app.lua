@@ -15,10 +15,8 @@ local M={}
 local STATE='.get.json'
 -- Games attract mode knows when no .get.json says otherwise (a copy of the repository).
 M.games={
- pineball={title='Pine Ball',entry='pine-ball/ball.lua',description='Baseball against the CPU or a two-player duel'},
  pinelinks={title='Pine Links',entry='pine-links/golf.lua',description='Mini golf: a par 3 with a swing meter'},
  pinelanes={title='Pine Lanes',entry='pine-lanes/bowl.lua',description='Ten-frame bowling for one to four players'},
- pinedungeon={title='Pine Dungeon',entry='pine-dungeon/dungeon.lua',description='First-person dungeon crawler with a map'},
  pineface={title='Pine Face',entry='pine-face/face.lua',description='Smiley tag for four players'},
  pineslots={title='Pine Slots',entry='pineslots.lua',description='Pull the arm and line up the reels'},
  pinejack={title='Pine Jack',entry='pinejack.lua',description='Blackjack against the house'},
@@ -51,7 +49,7 @@ function M.run(opts)
  local name=opts.game
  if not name or name=='' then
   print('Usage: attract <game> [--terminal | --monitor NAME]')
-  print('Games: pineball pinelinks pinelanes pinedungeon pineface pineslots pinejack pinebox pineroulette race wordle')
+  print('Games: pinelinks pinelanes pineface pineslots pinejack pinebox pineroulette race wordle')
   return
  end
  local item=assert(M.item(dir,name),'No game called '..name..' here. Install it first (get '..name..').')

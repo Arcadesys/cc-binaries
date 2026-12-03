@@ -71,7 +71,7 @@ shot('1-grid')
 check(screenHas('PAGE 1 OF'),'the grid opens on page 1')
 local bigBand=grid.bandRows(W,H)>=3 -- big letters, which this can't read back
 check(bigBand or screenHas('TOUCH A GAME'),'the band asks for a touch')
-check(screenHas('PINE BALL'),'the first game has a tile')
+check(screenHas('PINE LINKS'),'the first game has a tile')
 run(3)
 check(screenHas('PAGE 2 OF'),'the page turns by itself after 5 seconds')
 shot('2-page-2')
@@ -94,7 +94,7 @@ check(heard==before and s.sounds==0,'attract mode is silent')
 -- On a screen too small for its demo, the title card was all of it: open it again.
 if screenHas('PAGE ') then touch(x,y); run(2) end
 touch(5,5); run(1)
-check(launched[1]=='pineball','a second touch plays the game ('..tostring(launched[1])..')')
+check(launched[1]=='pinelinks','a second touch plays the game ('..tostring(launched[1])..')')
 run(2)
 check(screenHas('PAGE 1 OF'),'back to the grid after the game')
 shot('5-back')

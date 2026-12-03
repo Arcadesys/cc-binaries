@@ -20,7 +20,7 @@ local function load(folder)
 end
 local function message(app) return app.message or (app.state and app.state.message) or app.notice or '' end
 
-for _,g in ipairs({{'pine-ball','start','SETUP','INTRO'},{'pine-lanes','start','SETUP','MASCOTS'},{'pine-links','start','TITLE','AIM'}}) do
+for _,g in ipairs({{'pine-lanes','start','SETUP','MASCOTS'},{'pine-links','start','TITLE','AIM'}}) do
  local folder,action,before,after=g[1],g[2],g[3],g[4]
  local app,allow,calls=load(folder)
  eq(app.phase,before,folder..' opens on its title')
@@ -37,17 +37,6 @@ do
  app.phase='FINAL'; app:action('restart')
  eq(app.phase,'FINAL','Lanes rematch refused without a credit')
  allow(true); app:action('restart'); eq(app.phase,'AIM','Lanes rematch once paid')
-end
-
--- Pine Dungeon is paid at launch; NEW GAME from its menu costs a credit.
-do
- local app,allow,calls=load('pine-dungeon')
- local world=app.state; app.overlay='menu'
- app:action('new')
- check(app.state==world,'Dungeon keeps the current run without a credit')
- check(message(app):find('INSERT HOUSE CARD'),'Dungeon says why')
- allow(true); app:action('new')
- check(app.state~=world,'Dungeon starts a new run once paid')
 end
 
 -- Pine Face: the host's first START was paid at launch; the next one is charged.

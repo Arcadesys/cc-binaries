@@ -19,8 +19,6 @@ eq(prizes.amount('pinelanes',300),25,'Perfect game')
 eq(prizes.amount('pinelinks',-1),0,'Bogey pays nothing')
 eq(prizes.amount('pinelinks',0),1,'Par gets the credit back')
 eq(prizes.amount('pinelinks',2),10,'Hole in one on a par 3')
-eq(prizes.amount('pineball',2.5),1,'Ball 2.5 runs an inning')
-eq(prizes.amount('pinedungeon',1),3,'Escaping the dungeon')
 eq(prizes.amount('pineface',1),2,'Winning Face')
 eq(prizes.amount('wordle',4),5,'Wordle in two')
 eq(prizes.amount('wordle',0),0,'Wordle on the last guess')
@@ -32,10 +30,10 @@ check(#prizes.describe('pinelanes')==5,'Help lines')
 -- operator's call; the table must at least never pay on a losing value.
 for game in pairs(prizes.games) do eq(prizes.amount(game,-1000),0,game..' pays nothing for a terrible game') end
 -- Overrides from /casino-prizes.json.
-local f=fs.open('/casino-prizes.json','w'); f.write('{"pinelanes":[[100,2]],"wordle":[],"pineball":"broken"}'); f.close()
+local f=fs.open('/casino-prizes.json','w'); f.write('{"pinelanes":[[100,2]],"wordle":[],"pineface":"broken"}'); f.close()
 eq(prizes.amount('pinelanes',150),2,'Override steps'); eq(prizes.amount('pinelanes',99),0,'Override threshold')
 eq(prizes.amount('wordle',5),0,'Empty list turns prizes off')
-eq(prizes.amount('pineball',5),4,'Broken override keeps the defaults')
+eq(prizes.amount('pineface',1),2,'Broken override keeps the defaults')
 fs.delete('/casino-prizes.json')
 
 -- Paying: a fake house that records rounds.
@@ -85,13 +83,6 @@ local function load(folder,prize)
 end
 local got
 local function spy(value) got=value; return 3,'YOU WON 3 IRON! CASH IT AT THE CASHIER' end
--- Pine Ball: runs per inning at the final out.
-do
- local app=load('pine-ball',spy); app:newGame()
- app.state.status='final'; app.state.inning=3; app.state.score={light=5,dark=4}
- got=nil; app:afterEvent()
- eq(got,3,'Ball reports runs per inning'); check(app.message:find('YOU WON 3 IRON'),'Ball shows the prize')
-end
 -- Pine Lanes: the best score once the match is complete.
 do
  local app=load('pine-lanes',spy)
@@ -102,8 +93,8 @@ do
  got=nil; app:action('continue')
  eq(got,300,'Lanes reports the best score'); check(app.message:find('YOU WON'),'Lanes shows the prize')
 end
--- Pine Links, Dungeon and Face share App:award.
-for _,folder in ipairs({'pine-links','pine-dungeon','pine-face'}) do
+-- Pine Links and Face share App:award.
+for _,folder in ipairs({'pine-links','pine-face'}) do
  local app=load(folder,spy)
  got=nil; local said=app:award(1)
  eq(got,1,folder..' passes its value'); check(said and said:find('IRON'),folder..' returns the message')
