@@ -4422,13 +4422,21 @@ local function run(args)
   print('Sign in here: '..require('derby.players').mode()); print('Change: house players list | house players word'); return
  end
  local c=config.read()
+ -- house cashier/station/display makes this computer that job, whatever it was set up as
+ -- (never the bank). It rejoins the bank with the new job.
+ if (command=='cashier' and not c) or (c and c.role~='host' and c.role~=command and (command=='cashier' or command=='station' or command=='display')) then
+  c=c or {}; print('Setting this computer up as the '..command..'...')
+  c.role=command; c.stationKey=nil; config.network(c)
+  if command=='cashier' and not c.storage then config.setupCashier(c) end
+  config.write(c)
+ end
  if not c then print('House is not configured. Free race demo: race'); print('Configure: house setup station (finds the modem and the bank by itself)'); return end
  if command=='host' then assert(c.role=='host','Configure this computer as the host'); return require('derby.server').run(c) end
  if command=='pair' then return require('derby.pair').run(c) end
  local client=require('derby.client').new(c)
  if command=='podium' then return require('derby.podium').run(client,ui.target()) end
  if command=='display' then return M.display(client,ui.target(),false)
- elseif command=='cashier' then assert(c.role=='cashier','Configure this computer as cashier'); return require('derby.cashier').run(client,ui.target())
+ elseif command=='cashier' then assert(c.role=='cashier','This computer is the house bank, not the cashier'); return require('derby.cashier').run(client,ui.target())
  elseif command=='station' then return require('derby.station').run(client,ui.target()) end
  error('Use: house host|display|podium|station|cashier|pair|setup|test|players|practice or race --demo',0)
 end
