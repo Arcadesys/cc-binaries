@@ -59,5 +59,12 @@
       "/turtleos/strategies/crafter/autocraft.lua": "cc-turtleos/turtleos/strategies/crafter/autocraft.lua",
       "/turtleos/autocraft_presets.json": "cc-turtleos/turtleos/autocraft_presets.json"
     }
+  },
+  "process": {
+    "files": {
+      "/mek-processor/process.lua": "mek-processor/process.lua",
+      "/mek-processor/engine.lua": "mek-processor/engine.lua",
+      "/mek-processor/presets.lua": "mek-processor/presets.lua"
+    }
   }
 }
