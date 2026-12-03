@@ -78,6 +78,16 @@ def tiers_set():
             for i in range(len(names) - 1)]
 
 
+def storage_set():
+    # Refined Storage 2 (ATM10) recipe: refinedstorage/recipe/64k_storage_part.json.
+    # "stock": the turtle stops once the network has this many.
+    rs = "refinedstorage:"
+    return [{"name": "64k storage part", "pattern": "PEP|SRS|PSP",
+             "key": {"P": rs + "advanced_processor", "E": rs + "quartz_enriched_iron",
+                     "S": rs + "16k_storage_part", "R": "minecraft:redstone"},
+             "makes": rs + "64k_storage_part", "stock": 7, "for": "64k"}]
+
+
 def main():
     sets = {
         "tiers": {"about": "Essence tier-ups: Inferium up to Supremium. Keep an Infusion Crystal in the input chest.",
@@ -89,6 +99,8 @@ def main():
                     "patterns": essence_sets()},
         "compress": {"about": "All The Compressed blocks, 1x to 4x. Name blocks to load only those: load compress cobblestone dirt",
                      "patterns": compress_set()},
+        "storage": {"about": "Refined Storage parts, made only until there are enough in the network: load storage",
+                    "patterns": storage_set()},
     }
     lines = ["{"]
     keys = list(sets)

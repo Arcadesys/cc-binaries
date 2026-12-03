@@ -57,7 +57,7 @@ A pattern is one line of JSON. Copy the shape from JEI: rows split by `|`, a spa
 {"name":"Iron block","pattern":"III|III|III","key":{"I":"#c:ingots/iron"}}
 ```
 
-A key is an item ID, a tag starting with `#`, or a list of either. `"keep":"X"` marks a tool that stays after crafting, like an Infusion Crystal. A compressing chain has a short form: `{"name":"Cobble","compress":"minecraft:cobblestone","into":"allthecompressed:cobblestone","tiers":4}`. To find an item's ID, turn on advanced tooltips with F3+H.
+A key is an item ID, a tag starting with `#`, or a list of either. `"keep":"X"` marks a tool that stays after crafting, like an Infusion Crystal. `"makes":"refinedstorage:64k_storage_part","stock":7` crafts only until 7 are in the system (the RS network with a bridge, or the chests without one); `autocraft load storage` adds 64k storage parts that way. A compressing chain has a short form: `{"name":"Cobble","compress":"minecraft:cobblestone","into":"allthecompressed:cobblestone","tiers":4}`. To find an item's ID, turn on advanced tooltips with F3+H.
 
 **Copying a turtle.** `/autocraft.json` is the whole setup. Paste its contents into `autocraft add` on another turtle to give it the same patterns and sides. An essence with several results (Chicken makes Feathers, Eggs or Chicken) loads its usual one; ask for another by its result: `autocraft load essence egg`.
 
