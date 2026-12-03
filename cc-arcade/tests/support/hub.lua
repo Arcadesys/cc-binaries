@@ -74,20 +74,26 @@ function M.new()
   function env.require(name)
    if node.modules[name]~=nil then return node.modules[name] end
    -- Presentation only: no renderer/terminal access is needed for wire tests.
-   if name=='derby.ui' then node.modules[name]={clear=noop,line=noop}; return node.modules[name] end
+   -- card() is real: the player signed in on this computer (derby/players.lua).
+   if name=='derby.ui' then
+    node.modules[name]={clear=noop,line=noop,card=function()
+     local pl=env.require('derby.players').current(); if pl then pl.path='player' end; return pl
+    end}
+    return node.modules[name]
+   end
    local path=name:gsub('%.','/')..'.lua'
    local fn,err=loadfile(path,'t',env); assert(fn,err)
    local value=fn(); node.modules[name]=value==nil and true or value; return node.modules[name]
   end
   node.require=env.require
+  -- Sign a player in on this computer, as tapping their name on WHO ARE YOU? does.
+  function node.signIn(account,name,mascot) return env.require('derby.players').signIn({account=account,name=name,mascot=mascot}) end
   return node
  end
  function hub:startHost(files)
   local node=self:computer(1,files)
   self.roles=self.roles or {['2']='cashier',['3']='station',['4']='station',['5']='display'}
-  -- The v1 suites use fixture cards from before card keys; hub.strictCards turns the
-  -- production default (old cards refused outside the cashier) back on.
-  local config={modem='wired',clients=self.roles,legacyCards=not self.strictCards}
+  local config={modem='wired',clients=self.roles}
   if not files then
    local state=node.require('derby.house').new(node.require('derby.odds'))
    state.bank=1000; state.accounts['house-1']={name='Fixture Guest',balance=100}; state.nextAccount=1

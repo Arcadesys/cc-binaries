@@ -49,23 +49,34 @@ local function run(args)
  -- With no house set up (no wired modem yet, or no bank), the race wall and kiosk show
  -- practice races instead of stopping: the title bar says PRACTICE and no money moves.
  if command=='--demo' or command=='demo' or ((command=='station' or command=='display') and not config.read()) then return M.display(nil,ui.target(),true,args[2]=='--verify') end
- -- The practice table: the kiosk with pretend player cards and a house on this computer,
- -- and the race on an attached monitor if there is one. No bank, cashier or floppy.
+ -- The practice table: the kiosk with pretend players and a house on this computer,
+ -- and the race on an attached monitor if there is one. No bank or cashier.
  if command=='practice' then
   local monitor=peripheral.find('monitor')
   return require('derby.practice').run(monitor and term.native() or ui.target(),monitor)
  end
  if command=='setup' then return config.setup(args[2],args[3],args[4]) end
  if command=='test' then
-  -- Test mode: every game uses a pretend house card. house test on [credits] | off
+  -- Test mode: every game uses a pretend player. house test on [credits] | off
   local test=require('casino.testmode')
-  if args[2]=='off' then test.off(); print('Test mode off. Games use real house cards again.'); return end
+  if args[2]=='off' then test.off(); print('Test mode off. Games use real players again.'); return end
   if args[2]=='on' or args[2]==nil then
-   test.on(args[3]); print('Test mode on: a pretend card with '..test.read().balance..' credits.')
-   print('Every game on this computer uses it. No host, cashier or floppy needed.')
+   test.on(args[3]); print('Test mode on: a pretend player with '..test.read().balance..' credits.')
+   print('Every game on this computer uses it. No bank or cashier needed.')
    print('Top up: house test on 500    Turn off: house test off'); return
   end
   error('Use: house test on [credits] | house test off',0)
+ end
+ if command=='players' then
+  -- How people sign in here: tap your name in a list, or type your word.
+  local c=config.read()
+  if (args[2]=='list' or args[2]=='word') and not c then error('Set this computer up first (house setup ...), then choose.',0) end
+  if args[2]=='list' or args[2]=='word' then
+   c.signIn=args[2]; config.write(c)
+   print(args[2]=='word' and 'Sign in by typing your 5 letter word (no names shown).' or 'Sign in by tapping your name (WHO ARE YOU? list).')
+   return
+  end
+  print('Sign in here: '..require('derby.players').mode()); print('Change: house players list | house players word'); return
  end
  local c=config.read()
  if not c then print('House is not configured. Free race demo: race'); print('Configure: house setup station <wired-modem>, then house pair'); return end
@@ -76,7 +87,7 @@ local function run(args)
  if command=='display' then return M.display(client,ui.target(),false)
  elseif command=='cashier' then assert(c.role=='cashier','Configure this computer as cashier'); return require('derby.cashier').run(client,ui.target())
  elseif command=='station' then return require('derby.station').run(client,ui.target()) end
- error('Use: house host|display|podium|station|cashier|pair|setup|test|practice or race --demo',0)
+ error('Use: house host|display|podium|station|cashier|pair|setup|test|players|practice or race --demo',0)
 end
 function M.run(args)
  local t=require('derby.ui').target()

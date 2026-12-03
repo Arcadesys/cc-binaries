@@ -161,10 +161,16 @@
     "sum": 3581920872
    },
    {
-    "dest": "/arcade/derby/card.lua",
-    "size": 2490,
-    "src": "cc-arcade/derby/card.lua",
-    "sum": 4176893624
+    "dest": "/arcade/derby/config.lua",
+    "size": 2879,
+    "src": "cc-arcade/derby/config.lua",
+    "sum": 3805925613
+   },
+   {
+    "dest": "/arcade/derby/currency.lua",
+    "size": 9615,
+    "src": "cc-arcade/derby/currency.lua",
+    "sum": 490293520
    },
    {
     "dest": "/arcade/derby/palette.lua",
@@ -173,16 +179,16 @@
     "sum": 783911058
    },
    {
-    "dest": "/arcade/derby/sha256.lua",
-    "size": 3708,
-    "src": "cc-arcade/derby/sha256.lua",
-    "sum": 3117572894
+    "dest": "/arcade/derby/players.lua",
+    "size": 3799,
+    "src": "cc-arcade/derby/players.lua",
+    "sum": 512362120
    },
    {
     "dest": "/arcade/derby/ui.lua",
-    "size": 1686,
+    "size": 1615,
     "src": "cc-arcade/derby/ui.lua",
-    "sum": 137640686
+    "sum": 1860051862
    },
    {
     "dest": "/arcade/derby/vendor/LICENSE",
@@ -257,10 +263,22 @@
     "sum": 3107052824
    },
    {
+    "dest": "/arcade/casino/mascots.lua",
+    "size": 5825,
+    "src": "cc-arcade/casino/mascots.lua",
+    "sum": 319066287
+   },
+   {
     "dest": "/arcade/casino/mesh.lua",
     "size": 1551,
     "src": "cc-arcade/casino/mesh.lua",
     "sum": 549453171
+   },
+   {
+    "dest": "/arcade/casino/signin.lua",
+    "size": 13770,
+    "src": "cc-arcade/casino/signin.lua",
+    "sum": 3660207483
    },
    {
     "dest": "/arcade/casino/sound.lua",
@@ -270,9 +288,9 @@
    },
    {
     "dest": "/arcade/casino/testmode.lua",
-    "size": 2593,
+    "size": 2611,
     "src": "cc-arcade/casino/testmode.lua",
-    "sum": 2698014840
+    "sum": 4083578881
    },
    {
     "dest": "/arcade/casino/voice.lua",
@@ -288,9 +306,9 @@
    },
    {
     "dest": "/arcade/derby/app.lua",
-    "size": 5179,
+    "size": 5787,
     "src": "cc-arcade/derby/app.lua",
-    "sum": 3640911444
+    "sum": 554872533
    },
    {
     "dest": "/arcade/derby/cage.lua",
@@ -299,22 +317,16 @@
     "sum": 3736672215
    },
    {
-    "dest": "/arcade/derby/card.lua",
-    "size": 2490,
-    "src": "cc-arcade/derby/card.lua",
-    "sum": 4176893624
-   },
-   {
     "dest": "/arcade/derby/cashier.lua",
-    "size": 10431,
+    "size": 9572,
     "src": "cc-arcade/derby/cashier.lua",
-    "sum": 423874436
+    "sum": 4247688207
    },
    {
     "dest": "/arcade/derby/client.lua",
-    "size": 4216,
+    "size": 3558,
     "src": "cc-arcade/derby/client.lua",
-    "sum": 3338908224
+    "sum": 3655586357
    },
    {
     "dest": "/arcade/derby/config.lua",
@@ -348,9 +360,9 @@
    },
    {
     "dest": "/arcade/derby/ledger.lua",
-    "size": 11205,
+    "size": 11692,
     "src": "cc-arcade/derby/ledger.lua",
-    "sum": 3703599893
+    "sum": 3033079610
    },
    {
     "dest": "/arcade/derby/odds.lua",
@@ -371,6 +383,12 @@
     "sum": 783911058
    },
    {
+    "dest": "/arcade/derby/players.lua",
+    "size": 3799,
+    "src": "cc-arcade/derby/players.lua",
+    "sum": 512362120
+   },
+   {
     "dest": "/arcade/derby/podium.lua",
     "size": 6995,
     "src": "cc-arcade/derby/podium.lua",
@@ -378,9 +396,9 @@
    },
    {
     "dest": "/arcade/derby/practice.lua",
-    "size": 3616,
+    "size": 3862,
     "src": "cc-arcade/derby/practice.lua",
-    "sum": 1735120453
+    "sum": 645736025
    },
    {
     "dest": "/arcade/derby/records.lua",
@@ -402,15 +420,15 @@
    },
    {
     "dest": "/arcade/derby/server.lua",
-    "size": 7333,
+    "size": 7175,
     "src": "cc-arcade/derby/server.lua",
-    "sum": 1041802337
+    "sum": 3211424182
    },
    {
     "dest": "/arcade/derby/service.lua",
-    "size": 11698,
+    "size": 9795,
     "src": "cc-arcade/derby/service.lua",
-    "sum": 3818308074
+    "sum": 4258147940
    },
    {
     "dest": "/arcade/derby/sfx.lua",
@@ -426,9 +444,9 @@
    },
    {
     "dest": "/arcade/derby/sign.lua",
-    "size": 6429,
+    "size": 5591,
     "src": "cc-arcade/derby/sign.lua",
-    "sum": 1845142940
+    "sum": 3242690416
    },
    {
     "dest": "/arcade/derby/sim.lua",
@@ -438,9 +456,9 @@
    },
    {
     "dest": "/arcade/derby/station.lua",
-    "size": 14355,
+    "size": 15832,
     "src": "cc-arcade/derby/station.lua",
-    "sum": 3546719988
+    "sum": 2625278700
    },
    {
     "dest": "/arcade/derby/store.lua",
@@ -456,9 +474,9 @@
    },
    {
     "dest": "/arcade/derby/ui.lua",
-    "size": 1686,
+    "size": 1615,
     "src": "cc-arcade/derby/ui.lua",
-    "sum": 137640686
+    "sum": 1860051862
    },
    {
     "dest": "/arcade/derby/vendor/LICENSE",
@@ -505,10 +523,22 @@
     "sum": 1506755766
    },
    {
+    "dest": "/arcade/casino/buttons.lua",
+    "size": 5447,
+    "src": "cc-arcade/casino/buttons.lua",
+    "sum": 2947885961
+   },
+   {
     "dest": "/arcade/casino/font.lua",
     "size": 1708,
     "src": "cc-arcade/casino/font.lua",
     "sum": 3107052824
+   },
+   {
+    "dest": "/arcade/casino/mascots.lua",
+    "size": 5825,
+    "src": "cc-arcade/casino/mascots.lua",
+    "sum": 319066287
    },
    {
     "dest": "/arcade/casino/mesh.lua",
@@ -523,6 +553,12 @@
     "sum": 3581920872
    },
    {
+    "dest": "/arcade/casino/signin.lua",
+    "size": 13770,
+    "src": "cc-arcade/casino/signin.lua",
+    "sum": 3660207483
+   },
+   {
     "dest": "/arcade/casino/sound.lua",
     "size": 564,
     "src": "cc-arcade/casino/sound.lua",
@@ -530,33 +566,27 @@
    },
    {
     "dest": "/arcade/casino/testmode.lua",
-    "size": 2593,
+    "size": 2611,
     "src": "cc-arcade/casino/testmode.lua",
-    "sum": 2698014840
+    "sum": 4083578881
    },
    {
     "dest": "/arcade/casino/wallet.lua",
-    "size": 8454,
+    "size": 8961,
     "src": "cc-arcade/casino/wallet.lua",
-    "sum": 2864674565
+    "sum": 2746032168
    },
    {
     "dest": "/arcade/credits.lua",
-    "size": 8592,
+    "size": 8380,
     "src": "cc-arcade/credits.lua",
-    "sum": 1058531934
-   },
-   {
-    "dest": "/arcade/derby/card.lua",
-    "size": 2490,
-    "src": "cc-arcade/derby/card.lua",
-    "sum": 4176893624
+    "sum": 1014277427
    },
    {
     "dest": "/arcade/derby/client.lua",
-    "size": 4216,
+    "size": 3558,
     "src": "cc-arcade/derby/client.lua",
-    "sum": 3338908224
+    "sum": 3655586357
    },
    {
     "dest": "/arcade/derby/config.lua",
@@ -577,6 +607,12 @@
     "sum": 783911058
    },
    {
+    "dest": "/arcade/derby/players.lua",
+    "size": 3799,
+    "src": "cc-arcade/derby/players.lua",
+    "sum": 512362120
+   },
+   {
     "dest": "/arcade/derby/sha256.lua",
     "size": 3708,
     "src": "cc-arcade/derby/sha256.lua",
@@ -584,9 +620,9 @@
    },
    {
     "dest": "/arcade/derby/sign.lua",
-    "size": 6429,
+    "size": 5591,
     "src": "cc-arcade/derby/sign.lua",
-    "sum": 1845142940
+    "sum": 3242690416
    },
    {
     "dest": "/arcade/derby/store.lua",
@@ -596,9 +632,9 @@
    },
    {
     "dest": "/arcade/derby/ui.lua",
-    "size": 1686,
+    "size": 1615,
     "src": "cc-arcade/derby/ui.lua",
-    "sum": 137640686
+    "sum": 1860051862
    },
    {
     "dest": "/arcade/derby/vendor/LICENSE",
@@ -687,10 +723,28 @@
     "sum": 852781424
    },
    {
+    "dest": "/arcade/casino/bigtext.lua",
+    "size": 3280,
+    "src": "cc-arcade/casino/bigtext.lua",
+    "sum": 1506755766
+   },
+   {
+    "dest": "/arcade/casino/buttons.lua",
+    "size": 5447,
+    "src": "cc-arcade/casino/buttons.lua",
+    "sum": 2947885961
+   },
+   {
     "dest": "/arcade/casino/coin.lua",
-    "size": 6218,
+    "size": 6887,
     "src": "cc-arcade/casino/coin.lua",
-    "sum": 1247554964
+    "sum": 3826191411
+   },
+   {
+    "dest": "/arcade/casino/mascots.lua",
+    "size": 5825,
+    "src": "cc-arcade/casino/mascots.lua",
+    "sum": 319066287
    },
    {
     "dest": "/arcade/casino/prizes.lua",
@@ -699,28 +753,28 @@
     "sum": 440590704
    },
    {
+    "dest": "/arcade/casino/signin.lua",
+    "size": 13770,
+    "src": "cc-arcade/casino/signin.lua",
+    "sum": 3660207483
+   },
+   {
     "dest": "/arcade/casino/testmode.lua",
-    "size": 2593,
+    "size": 2611,
     "src": "cc-arcade/casino/testmode.lua",
-    "sum": 2698014840
+    "sum": 4083578881
    },
    {
     "dest": "/arcade/credits.lua",
-    "size": 8592,
+    "size": 8380,
     "src": "cc-arcade/credits.lua",
-    "sum": 1058531934
-   },
-   {
-    "dest": "/arcade/derby/card.lua",
-    "size": 2490,
-    "src": "cc-arcade/derby/card.lua",
-    "sum": 4176893624
+    "sum": 1014277427
    },
    {
     "dest": "/arcade/derby/client.lua",
-    "size": 4216,
+    "size": 3558,
     "src": "cc-arcade/derby/client.lua",
-    "sum": 3338908224
+    "sum": 3655586357
    },
    {
     "dest": "/arcade/derby/config.lua",
@@ -741,6 +795,12 @@
     "sum": 783911058
    },
    {
+    "dest": "/arcade/derby/players.lua",
+    "size": 3799,
+    "src": "cc-arcade/derby/players.lua",
+    "sum": 512362120
+   },
+   {
     "dest": "/arcade/derby/sha256.lua",
     "size": 3708,
     "src": "cc-arcade/derby/sha256.lua",
@@ -748,9 +808,9 @@
    },
    {
     "dest": "/arcade/derby/sign.lua",
-    "size": 6429,
+    "size": 5591,
     "src": "cc-arcade/derby/sign.lua",
-    "sum": 1845142940
+    "sum": 3242690416
    },
    {
     "dest": "/arcade/derby/store.lua",
@@ -760,9 +820,9 @@
    },
    {
     "dest": "/arcade/derby/ui.lua",
-    "size": 1686,
+    "size": 1615,
     "src": "cc-arcade/derby/ui.lua",
-    "sum": 137640686
+    "sum": 1860051862
    },
    {
     "dest": "/arcade/derby/vendor/LICENSE",
@@ -899,6 +959,12 @@
     "sum": 2268269839
    },
    {
+    "dest": "/arcade/casino/mascots.lua",
+    "size": 5825,
+    "src": "cc-arcade/casino/mascots.lua",
+    "sum": 319066287
+   },
+   {
     "dest": "/arcade/casino/mesh.lua",
     "size": 1551,
     "src": "cc-arcade/casino/mesh.lua",
@@ -911,6 +977,12 @@
     "sum": 3581920872
    },
    {
+    "dest": "/arcade/casino/signin.lua",
+    "size": 13770,
+    "src": "cc-arcade/casino/signin.lua",
+    "sum": 3660207483
+   },
+   {
     "dest": "/arcade/casino/sound.lua",
     "size": 564,
     "src": "cc-arcade/casino/sound.lua",
@@ -918,9 +990,9 @@
    },
    {
     "dest": "/arcade/casino/testmode.lua",
-    "size": 2593,
+    "size": 2611,
     "src": "cc-arcade/casino/testmode.lua",
-    "sum": 2698014840
+    "sum": 4083578881
    },
    {
     "dest": "/arcade/casino/voice.lua",
@@ -930,27 +1002,21 @@
    },
    {
     "dest": "/arcade/casino/wallet.lua",
-    "size": 8454,
+    "size": 8961,
     "src": "cc-arcade/casino/wallet.lua",
-    "sum": 2864674565
+    "sum": 2746032168
    },
    {
     "dest": "/arcade/credits.lua",
-    "size": 8592,
+    "size": 8380,
     "src": "cc-arcade/credits.lua",
-    "sum": 1058531934
-   },
-   {
-    "dest": "/arcade/derby/card.lua",
-    "size": 2490,
-    "src": "cc-arcade/derby/card.lua",
-    "sum": 4176893624
+    "sum": 1014277427
    },
    {
     "dest": "/arcade/derby/client.lua",
-    "size": 4216,
+    "size": 3558,
     "src": "cc-arcade/derby/client.lua",
-    "sum": 3338908224
+    "sum": 3655586357
    },
    {
     "dest": "/arcade/derby/config.lua",
@@ -971,6 +1037,12 @@
     "sum": 783911058
    },
    {
+    "dest": "/arcade/derby/players.lua",
+    "size": 3799,
+    "src": "cc-arcade/derby/players.lua",
+    "sum": 512362120
+   },
+   {
     "dest": "/arcade/derby/sha256.lua",
     "size": 3708,
     "src": "cc-arcade/derby/sha256.lua",
@@ -978,9 +1050,9 @@
    },
    {
     "dest": "/arcade/derby/sign.lua",
-    "size": 6429,
+    "size": 5591,
     "src": "cc-arcade/derby/sign.lua",
-    "sum": 1845142940
+    "sum": 3242690416
    },
    {
     "dest": "/arcade/derby/store.lua",
@@ -990,9 +1062,9 @@
    },
    {
     "dest": "/arcade/derby/ui.lua",
-    "size": 1686,
+    "size": 1615,
     "src": "cc-arcade/derby/ui.lua",
-    "sum": 137640686
+    "sum": 1860051862
    },
    {
     "dest": "/arcade/derby/vendor/LICENSE",
@@ -1038,9 +1110,9 @@
    },
    {
     "dest": "/arcade/pinebox/avatars.lua",
-    "size": 2800,
+    "size": 117,
     "src": "cc-arcade/pinebox/avatars.lua",
-    "sum": 1112121664
+    "sum": 1931356564
    },
    {
     "dest": "/arcade/pinebox/dice.lua",
@@ -1050,15 +1122,15 @@
    },
    {
     "dest": "/arcade/pinebox/game.lua",
-    "size": 18660,
+    "size": 20022,
     "src": "cc-arcade/pinebox/game.lua",
-    "sum": 2107826076
+    "sum": 2975444756
    },
    {
     "dest": "/arcade/pinebox/render.lua",
-    "size": 8432,
+    "size": 8446,
     "src": "cc-arcade/pinebox/render.lua",
-    "sum": 1404501177
+    "sum": 235274743
    },
    {
     "dest": "/arcade/pinebox/rules.lua",
@@ -1087,10 +1159,28 @@
     "sum": 1032427194
    },
    {
+    "dest": "/arcade/casino/bigtext.lua",
+    "size": 3280,
+    "src": "cc-arcade/casino/bigtext.lua",
+    "sum": 1506755766
+   },
+   {
+    "dest": "/arcade/casino/buttons.lua",
+    "size": 5447,
+    "src": "cc-arcade/casino/buttons.lua",
+    "sum": 2947885961
+   },
+   {
     "dest": "/arcade/casino/coin.lua",
-    "size": 6218,
+    "size": 6887,
     "src": "cc-arcade/casino/coin.lua",
-    "sum": 1247554964
+    "sum": 3826191411
+   },
+   {
+    "dest": "/arcade/casino/mascots.lua",
+    "size": 5825,
+    "src": "cc-arcade/casino/mascots.lua",
+    "sum": 319066287
    },
    {
     "dest": "/arcade/casino/prizes.lua",
@@ -1099,28 +1189,28 @@
     "sum": 440590704
    },
    {
+    "dest": "/arcade/casino/signin.lua",
+    "size": 13770,
+    "src": "cc-arcade/casino/signin.lua",
+    "sum": 3660207483
+   },
+   {
     "dest": "/arcade/casino/testmode.lua",
-    "size": 2593,
+    "size": 2611,
     "src": "cc-arcade/casino/testmode.lua",
-    "sum": 2698014840
+    "sum": 4083578881
    },
    {
     "dest": "/arcade/credits.lua",
-    "size": 8592,
+    "size": 8380,
     "src": "cc-arcade/credits.lua",
-    "sum": 1058531934
-   },
-   {
-    "dest": "/arcade/derby/card.lua",
-    "size": 2490,
-    "src": "cc-arcade/derby/card.lua",
-    "sum": 4176893624
+    "sum": 1014277427
    },
    {
     "dest": "/arcade/derby/client.lua",
-    "size": 4216,
+    "size": 3558,
     "src": "cc-arcade/derby/client.lua",
-    "sum": 3338908224
+    "sum": 3655586357
    },
    {
     "dest": "/arcade/derby/config.lua",
@@ -1141,6 +1231,12 @@
     "sum": 783911058
    },
    {
+    "dest": "/arcade/derby/players.lua",
+    "size": 3799,
+    "src": "cc-arcade/derby/players.lua",
+    "sum": 512362120
+   },
+   {
     "dest": "/arcade/derby/sha256.lua",
     "size": 3708,
     "src": "cc-arcade/derby/sha256.lua",
@@ -1148,9 +1244,9 @@
    },
    {
     "dest": "/arcade/derby/sign.lua",
-    "size": 6429,
+    "size": 5591,
     "src": "cc-arcade/derby/sign.lua",
-    "sum": 1845142940
+    "sum": 3242690416
    },
    {
     "dest": "/arcade/derby/store.lua",
@@ -1160,9 +1256,9 @@
    },
    {
     "dest": "/arcade/derby/ui.lua",
-    "size": 1686,
+    "size": 1615,
     "src": "cc-arcade/derby/ui.lua",
-    "sum": 137640686
+    "sum": 1860051862
    },
    {
     "dest": "/arcade/derby/vendor/LICENSE",
@@ -1245,10 +1341,28 @@
     "sum": 2554231833
    },
    {
+    "dest": "/arcade/casino/bigtext.lua",
+    "size": 3280,
+    "src": "cc-arcade/casino/bigtext.lua",
+    "sum": 1506755766
+   },
+   {
+    "dest": "/arcade/casino/buttons.lua",
+    "size": 5447,
+    "src": "cc-arcade/casino/buttons.lua",
+    "sum": 2947885961
+   },
+   {
     "dest": "/arcade/casino/coin.lua",
-    "size": 6218,
+    "size": 6887,
     "src": "cc-arcade/casino/coin.lua",
-    "sum": 1247554964
+    "sum": 3826191411
+   },
+   {
+    "dest": "/arcade/casino/mascots.lua",
+    "size": 5825,
+    "src": "cc-arcade/casino/mascots.lua",
+    "sum": 319066287
    },
    {
     "dest": "/arcade/casino/prizes.lua",
@@ -1257,28 +1371,28 @@
     "sum": 440590704
    },
    {
+    "dest": "/arcade/casino/signin.lua",
+    "size": 13770,
+    "src": "cc-arcade/casino/signin.lua",
+    "sum": 3660207483
+   },
+   {
     "dest": "/arcade/casino/testmode.lua",
-    "size": 2593,
+    "size": 2611,
     "src": "cc-arcade/casino/testmode.lua",
-    "sum": 2698014840
+    "sum": 4083578881
    },
    {
     "dest": "/arcade/credits.lua",
-    "size": 8592,
+    "size": 8380,
     "src": "cc-arcade/credits.lua",
-    "sum": 1058531934
-   },
-   {
-    "dest": "/arcade/derby/card.lua",
-    "size": 2490,
-    "src": "cc-arcade/derby/card.lua",
-    "sum": 4176893624
+    "sum": 1014277427
    },
    {
     "dest": "/arcade/derby/client.lua",
-    "size": 4216,
+    "size": 3558,
     "src": "cc-arcade/derby/client.lua",
-    "sum": 3338908224
+    "sum": 3655586357
    },
    {
     "dest": "/arcade/derby/config.lua",
@@ -1299,6 +1413,12 @@
     "sum": 783911058
    },
    {
+    "dest": "/arcade/derby/players.lua",
+    "size": 3799,
+    "src": "cc-arcade/derby/players.lua",
+    "sum": 512362120
+   },
+   {
     "dest": "/arcade/derby/sha256.lua",
     "size": 3708,
     "src": "cc-arcade/derby/sha256.lua",
@@ -1306,9 +1426,9 @@
    },
    {
     "dest": "/arcade/derby/sign.lua",
-    "size": 6429,
+    "size": 5591,
     "src": "cc-arcade/derby/sign.lua",
-    "sum": 1845142940
+    "sum": 3242690416
    },
    {
     "dest": "/arcade/derby/store.lua",
@@ -1318,9 +1438,9 @@
    },
    {
     "dest": "/arcade/derby/ui.lua",
-    "size": 1686,
+    "size": 1615,
     "src": "cc-arcade/derby/ui.lua",
-    "sum": 137640686
+    "sum": 1860051862
    },
    {
     "dest": "/arcade/derby/vendor/LICENSE",
@@ -1445,6 +1565,12 @@
     "sum": 2268269839
    },
    {
+    "dest": "/arcade/casino/mascots.lua",
+    "size": 5825,
+    "src": "cc-arcade/casino/mascots.lua",
+    "sum": 319066287
+   },
+   {
     "dest": "/arcade/casino/mesh.lua",
     "size": 1551,
     "src": "cc-arcade/casino/mesh.lua",
@@ -1457,6 +1583,12 @@
     "sum": 3581920872
    },
    {
+    "dest": "/arcade/casino/signin.lua",
+    "size": 13770,
+    "src": "cc-arcade/casino/signin.lua",
+    "sum": 3660207483
+   },
+   {
     "dest": "/arcade/casino/sound.lua",
     "size": 564,
     "src": "cc-arcade/casino/sound.lua",
@@ -1464,9 +1596,9 @@
    },
    {
     "dest": "/arcade/casino/testmode.lua",
-    "size": 2593,
+    "size": 2611,
     "src": "cc-arcade/casino/testmode.lua",
-    "sum": 2698014840
+    "sum": 4083578881
    },
    {
     "dest": "/arcade/casino/voice.lua",
@@ -1476,27 +1608,21 @@
    },
    {
     "dest": "/arcade/casino/wallet.lua",
-    "size": 8454,
+    "size": 8961,
     "src": "cc-arcade/casino/wallet.lua",
-    "sum": 2864674565
+    "sum": 2746032168
    },
    {
     "dest": "/arcade/credits.lua",
-    "size": 8592,
+    "size": 8380,
     "src": "cc-arcade/credits.lua",
-    "sum": 1058531934
-   },
-   {
-    "dest": "/arcade/derby/card.lua",
-    "size": 2490,
-    "src": "cc-arcade/derby/card.lua",
-    "sum": 4176893624
+    "sum": 1014277427
    },
    {
     "dest": "/arcade/derby/client.lua",
-    "size": 4216,
+    "size": 3558,
     "src": "cc-arcade/derby/client.lua",
-    "sum": 3338908224
+    "sum": 3655586357
    },
    {
     "dest": "/arcade/derby/config.lua",
@@ -1517,6 +1643,12 @@
     "sum": 783911058
    },
    {
+    "dest": "/arcade/derby/players.lua",
+    "size": 3799,
+    "src": "cc-arcade/derby/players.lua",
+    "sum": 512362120
+   },
+   {
     "dest": "/arcade/derby/sha256.lua",
     "size": 3708,
     "src": "cc-arcade/derby/sha256.lua",
@@ -1524,9 +1656,9 @@
    },
    {
     "dest": "/arcade/derby/sign.lua",
-    "size": 6429,
+    "size": 5591,
     "src": "cc-arcade/derby/sign.lua",
-    "sum": 1845142940
+    "sum": 3242690416
    },
    {
     "dest": "/arcade/derby/store.lua",
@@ -1536,9 +1668,9 @@
    },
    {
     "dest": "/arcade/derby/ui.lua",
-    "size": 1686,
+    "size": 1615,
     "src": "cc-arcade/derby/ui.lua",
-    "sum": 137640686
+    "sum": 1860051862
    },
    {
     "dest": "/arcade/derby/vendor/LICENSE",
@@ -1584,9 +1716,9 @@
    },
    {
     "dest": "/arcade/pinejack/game.lua",
-    "size": 15144,
+    "size": 15609,
     "src": "cc-arcade/pinejack/game.lua",
-    "sum": 2329979464
+    "sum": 407323694
    },
    {
     "dest": "/arcade/pinejack/render.lua",
@@ -1621,10 +1753,28 @@
     "sum": 2876018998
    },
    {
+    "dest": "/arcade/casino/bigtext.lua",
+    "size": 3280,
+    "src": "cc-arcade/casino/bigtext.lua",
+    "sum": 1506755766
+   },
+   {
+    "dest": "/arcade/casino/buttons.lua",
+    "size": 5447,
+    "src": "cc-arcade/casino/buttons.lua",
+    "sum": 2947885961
+   },
+   {
     "dest": "/arcade/casino/coin.lua",
-    "size": 6218,
+    "size": 6887,
     "src": "cc-arcade/casino/coin.lua",
-    "sum": 1247554964
+    "sum": 3826191411
+   },
+   {
+    "dest": "/arcade/casino/mascots.lua",
+    "size": 5825,
+    "src": "cc-arcade/casino/mascots.lua",
+    "sum": 319066287
    },
    {
     "dest": "/arcade/casino/prizes.lua",
@@ -1633,28 +1783,28 @@
     "sum": 440590704
    },
    {
+    "dest": "/arcade/casino/signin.lua",
+    "size": 13770,
+    "src": "cc-arcade/casino/signin.lua",
+    "sum": 3660207483
+   },
+   {
     "dest": "/arcade/casino/testmode.lua",
-    "size": 2593,
+    "size": 2611,
     "src": "cc-arcade/casino/testmode.lua",
-    "sum": 2698014840
+    "sum": 4083578881
    },
    {
     "dest": "/arcade/credits.lua",
-    "size": 8592,
+    "size": 8380,
     "src": "cc-arcade/credits.lua",
-    "sum": 1058531934
-   },
-   {
-    "dest": "/arcade/derby/card.lua",
-    "size": 2490,
-    "src": "cc-arcade/derby/card.lua",
-    "sum": 4176893624
+    "sum": 1014277427
    },
    {
     "dest": "/arcade/derby/client.lua",
-    "size": 4216,
+    "size": 3558,
     "src": "cc-arcade/derby/client.lua",
-    "sum": 3338908224
+    "sum": 3655586357
    },
    {
     "dest": "/arcade/derby/config.lua",
@@ -1675,6 +1825,12 @@
     "sum": 783911058
    },
    {
+    "dest": "/arcade/derby/players.lua",
+    "size": 3799,
+    "src": "cc-arcade/derby/players.lua",
+    "sum": 512362120
+   },
+   {
     "dest": "/arcade/derby/sha256.lua",
     "size": 3708,
     "src": "cc-arcade/derby/sha256.lua",
@@ -1682,9 +1838,9 @@
    },
    {
     "dest": "/arcade/derby/sign.lua",
-    "size": 6429,
+    "size": 5591,
     "src": "cc-arcade/derby/sign.lua",
-    "sum": 1845142940
+    "sum": 3242690416
    },
    {
     "dest": "/arcade/derby/store.lua",
@@ -1694,9 +1850,9 @@
    },
    {
     "dest": "/arcade/derby/ui.lua",
-    "size": 1686,
+    "size": 1615,
     "src": "cc-arcade/derby/ui.lua",
-    "sum": 137640686
+    "sum": 1860051862
    },
    {
     "dest": "/arcade/derby/vendor/LICENSE",
@@ -1815,10 +1971,28 @@
     "sum": 612040091
    },
    {
+    "dest": "/arcade/casino/bigtext.lua",
+    "size": 3280,
+    "src": "cc-arcade/casino/bigtext.lua",
+    "sum": 1506755766
+   },
+   {
+    "dest": "/arcade/casino/buttons.lua",
+    "size": 5447,
+    "src": "cc-arcade/casino/buttons.lua",
+    "sum": 2947885961
+   },
+   {
     "dest": "/arcade/casino/coin.lua",
-    "size": 6218,
+    "size": 6887,
     "src": "cc-arcade/casino/coin.lua",
-    "sum": 1247554964
+    "sum": 3826191411
+   },
+   {
+    "dest": "/arcade/casino/mascots.lua",
+    "size": 5825,
+    "src": "cc-arcade/casino/mascots.lua",
+    "sum": 319066287
    },
    {
     "dest": "/arcade/casino/prizes.lua",
@@ -1827,28 +2001,28 @@
     "sum": 440590704
    },
    {
+    "dest": "/arcade/casino/signin.lua",
+    "size": 13770,
+    "src": "cc-arcade/casino/signin.lua",
+    "sum": 3660207483
+   },
+   {
     "dest": "/arcade/casino/testmode.lua",
-    "size": 2593,
+    "size": 2611,
     "src": "cc-arcade/casino/testmode.lua",
-    "sum": 2698014840
+    "sum": 4083578881
    },
    {
     "dest": "/arcade/credits.lua",
-    "size": 8592,
+    "size": 8380,
     "src": "cc-arcade/credits.lua",
-    "sum": 1058531934
-   },
-   {
-    "dest": "/arcade/derby/card.lua",
-    "size": 2490,
-    "src": "cc-arcade/derby/card.lua",
-    "sum": 4176893624
+    "sum": 1014277427
    },
    {
     "dest": "/arcade/derby/client.lua",
-    "size": 4216,
+    "size": 3558,
     "src": "cc-arcade/derby/client.lua",
-    "sum": 3338908224
+    "sum": 3655586357
    },
    {
     "dest": "/arcade/derby/config.lua",
@@ -1869,6 +2043,12 @@
     "sum": 783911058
    },
    {
+    "dest": "/arcade/derby/players.lua",
+    "size": 3799,
+    "src": "cc-arcade/derby/players.lua",
+    "sum": 512362120
+   },
+   {
     "dest": "/arcade/derby/sha256.lua",
     "size": 3708,
     "src": "cc-arcade/derby/sha256.lua",
@@ -1876,9 +2056,9 @@
    },
    {
     "dest": "/arcade/derby/sign.lua",
-    "size": 6429,
+    "size": 5591,
     "src": "cc-arcade/derby/sign.lua",
-    "sum": 1845142940
+    "sum": 3242690416
    },
    {
     "dest": "/arcade/derby/store.lua",
@@ -1888,9 +2068,9 @@
    },
    {
     "dest": "/arcade/derby/ui.lua",
-    "size": 1686,
+    "size": 1615,
     "src": "cc-arcade/derby/ui.lua",
-    "sum": 137640686
+    "sum": 1860051862
    },
    {
     "dest": "/arcade/derby/vendor/LICENSE",
@@ -2027,6 +2207,12 @@
     "sum": 2268269839
    },
    {
+    "dest": "/arcade/casino/mascots.lua",
+    "size": 5825,
+    "src": "cc-arcade/casino/mascots.lua",
+    "sum": 319066287
+   },
+   {
     "dest": "/arcade/casino/mesh.lua",
     "size": 1551,
     "src": "cc-arcade/casino/mesh.lua",
@@ -2039,6 +2225,12 @@
     "sum": 3581920872
    },
    {
+    "dest": "/arcade/casino/signin.lua",
+    "size": 13770,
+    "src": "cc-arcade/casino/signin.lua",
+    "sum": 3660207483
+   },
+   {
     "dest": "/arcade/casino/sound.lua",
     "size": 564,
     "src": "cc-arcade/casino/sound.lua",
@@ -2046,9 +2238,9 @@
    },
    {
     "dest": "/arcade/casino/testmode.lua",
-    "size": 2593,
+    "size": 2611,
     "src": "cc-arcade/casino/testmode.lua",
-    "sum": 2698014840
+    "sum": 4083578881
    },
    {
     "dest": "/arcade/casino/voice.lua",
@@ -2058,27 +2250,21 @@
    },
    {
     "dest": "/arcade/casino/wallet.lua",
-    "size": 8454,
+    "size": 8961,
     "src": "cc-arcade/casino/wallet.lua",
-    "sum": 2864674565
+    "sum": 2746032168
    },
    {
     "dest": "/arcade/credits.lua",
-    "size": 8592,
+    "size": 8380,
     "src": "cc-arcade/credits.lua",
-    "sum": 1058531934
-   },
-   {
-    "dest": "/arcade/derby/card.lua",
-    "size": 2490,
-    "src": "cc-arcade/derby/card.lua",
-    "sum": 4176893624
+    "sum": 1014277427
    },
    {
     "dest": "/arcade/derby/client.lua",
-    "size": 4216,
+    "size": 3558,
     "src": "cc-arcade/derby/client.lua",
-    "sum": 3338908224
+    "sum": 3655586357
    },
    {
     "dest": "/arcade/derby/config.lua",
@@ -2099,6 +2285,12 @@
     "sum": 783911058
    },
    {
+    "dest": "/arcade/derby/players.lua",
+    "size": 3799,
+    "src": "cc-arcade/derby/players.lua",
+    "sum": 512362120
+   },
+   {
     "dest": "/arcade/derby/sha256.lua",
     "size": 3708,
     "src": "cc-arcade/derby/sha256.lua",
@@ -2106,9 +2298,9 @@
    },
    {
     "dest": "/arcade/derby/sign.lua",
-    "size": 6429,
+    "size": 5591,
     "src": "cc-arcade/derby/sign.lua",
-    "sum": 1845142940
+    "sum": 3242690416
    },
    {
     "dest": "/arcade/derby/store.lua",
@@ -2118,9 +2310,9 @@
    },
    {
     "dest": "/arcade/derby/ui.lua",
-    "size": 1686,
+    "size": 1615,
     "src": "cc-arcade/derby/ui.lua",
-    "sum": 137640686
+    "sum": 1860051862
    },
    {
     "dest": "/arcade/derby/vendor/LICENSE",
@@ -2166,9 +2358,9 @@
    },
    {
     "dest": "/arcade/pineroulette/game.lua",
-    "size": 9996,
+    "size": 10813,
     "src": "cc-arcade/pineroulette/game.lua",
-    "sum": 3763400584
+    "sum": 103873099
    },
    {
     "dest": "/arcade/pineroulette/render.lua",
@@ -2221,6 +2413,12 @@
     "sum": 2947885961
    },
    {
+    "dest": "/arcade/casino/mascots.lua",
+    "size": 5825,
+    "src": "cc-arcade/casino/mascots.lua",
+    "sum": 319066287
+   },
+   {
     "dest": "/arcade/casino/mesh.lua",
     "size": 1551,
     "src": "cc-arcade/casino/mesh.lua",
@@ -2233,6 +2431,12 @@
     "sum": 3581920872
    },
    {
+    "dest": "/arcade/casino/signin.lua",
+    "size": 13770,
+    "src": "cc-arcade/casino/signin.lua",
+    "sum": 3660207483
+   },
+   {
     "dest": "/arcade/casino/sound.lua",
     "size": 564,
     "src": "cc-arcade/casino/sound.lua",
@@ -2240,9 +2444,9 @@
    },
    {
     "dest": "/arcade/casino/testmode.lua",
-    "size": 2593,
+    "size": 2611,
     "src": "cc-arcade/casino/testmode.lua",
-    "sum": 2698014840
+    "sum": 4083578881
    },
    {
     "dest": "/arcade/casino/voice.lua",
@@ -2252,27 +2456,21 @@
    },
    {
     "dest": "/arcade/casino/wallet.lua",
-    "size": 8454,
+    "size": 8961,
     "src": "cc-arcade/casino/wallet.lua",
-    "sum": 2864674565
+    "sum": 2746032168
    },
    {
     "dest": "/arcade/credits.lua",
-    "size": 8592,
+    "size": 8380,
     "src": "cc-arcade/credits.lua",
-    "sum": 1058531934
-   },
-   {
-    "dest": "/arcade/derby/card.lua",
-    "size": 2490,
-    "src": "cc-arcade/derby/card.lua",
-    "sum": 4176893624
+    "sum": 1014277427
    },
    {
     "dest": "/arcade/derby/client.lua",
-    "size": 4216,
+    "size": 3558,
     "src": "cc-arcade/derby/client.lua",
-    "sum": 3338908224
+    "sum": 3655586357
    },
    {
     "dest": "/arcade/derby/config.lua",
@@ -2293,6 +2491,12 @@
     "sum": 783911058
    },
    {
+    "dest": "/arcade/derby/players.lua",
+    "size": 3799,
+    "src": "cc-arcade/derby/players.lua",
+    "sum": 512362120
+   },
+   {
     "dest": "/arcade/derby/sha256.lua",
     "size": 3708,
     "src": "cc-arcade/derby/sha256.lua",
@@ -2300,9 +2504,9 @@
    },
    {
     "dest": "/arcade/derby/sign.lua",
-    "size": 6429,
+    "size": 5591,
     "src": "cc-arcade/derby/sign.lua",
-    "sum": 1845142940
+    "sum": 3242690416
    },
    {
     "dest": "/arcade/derby/store.lua",
@@ -2312,9 +2516,9 @@
    },
    {
     "dest": "/arcade/derby/ui.lua",
-    "size": 1686,
+    "size": 1615,
     "src": "cc-arcade/derby/ui.lua",
-    "sum": 137640686
+    "sum": 1860051862
    },
    {
     "dest": "/arcade/derby/vendor/LICENSE",
@@ -2360,9 +2564,9 @@
    },
    {
     "dest": "/arcade/pineslots/machine.lua",
-    "size": 8627,
+    "size": 9376,
     "src": "cc-arcade/pineslots/machine.lua",
-    "sum": 1594244441
+    "sum": 3052745403
    },
    {
     "dest": "/arcade/pineslots/reels.lua",
@@ -2415,10 +2619,22 @@
     "sum": 3107052824
    },
    {
+    "dest": "/arcade/casino/mascots.lua",
+    "size": 5825,
+    "src": "cc-arcade/casino/mascots.lua",
+    "sum": 319066287
+   },
+   {
     "dest": "/arcade/casino/mesh.lua",
     "size": 1551,
     "src": "cc-arcade/casino/mesh.lua",
     "sum": 549453171
+   },
+   {
+    "dest": "/arcade/casino/signin.lua",
+    "size": 13770,
+    "src": "cc-arcade/casino/signin.lua",
+    "sum": 3660207483
    },
    {
     "dest": "/arcade/casino/sound.lua",
@@ -2428,9 +2644,9 @@
    },
    {
     "dest": "/arcade/casino/testmode.lua",
-    "size": 2593,
+    "size": 2611,
     "src": "cc-arcade/casino/testmode.lua",
-    "sum": 2698014840
+    "sum": 4083578881
    },
    {
     "dest": "/arcade/casino/voice.lua",
@@ -2446,9 +2662,9 @@
    },
    {
     "dest": "/arcade/derby/app.lua",
-    "size": 5179,
+    "size": 5787,
     "src": "cc-arcade/derby/app.lua",
-    "sum": 3640911444
+    "sum": 554872533
    },
    {
     "dest": "/arcade/derby/cage.lua",
@@ -2457,22 +2673,16 @@
     "sum": 3736672215
    },
    {
-    "dest": "/arcade/derby/card.lua",
-    "size": 2490,
-    "src": "cc-arcade/derby/card.lua",
-    "sum": 4176893624
-   },
-   {
     "dest": "/arcade/derby/cashier.lua",
-    "size": 10431,
+    "size": 9572,
     "src": "cc-arcade/derby/cashier.lua",
-    "sum": 423874436
+    "sum": 4247688207
    },
    {
     "dest": "/arcade/derby/client.lua",
-    "size": 4216,
+    "size": 3558,
     "src": "cc-arcade/derby/client.lua",
-    "sum": 3338908224
+    "sum": 3655586357
    },
    {
     "dest": "/arcade/derby/config.lua",
@@ -2506,9 +2716,9 @@
    },
    {
     "dest": "/arcade/derby/ledger.lua",
-    "size": 11205,
+    "size": 11692,
     "src": "cc-arcade/derby/ledger.lua",
-    "sum": 3703599893
+    "sum": 3033079610
    },
    {
     "dest": "/arcade/derby/odds.json",
@@ -2535,6 +2745,12 @@
     "sum": 783911058
    },
    {
+    "dest": "/arcade/derby/players.lua",
+    "size": 3799,
+    "src": "cc-arcade/derby/players.lua",
+    "sum": 512362120
+   },
+   {
     "dest": "/arcade/derby/podium.lua",
     "size": 6995,
     "src": "cc-arcade/derby/podium.lua",
@@ -2542,9 +2758,9 @@
    },
    {
     "dest": "/arcade/derby/practice.lua",
-    "size": 3616,
+    "size": 3862,
     "src": "cc-arcade/derby/practice.lua",
-    "sum": 1735120453
+    "sum": 645736025
    },
    {
     "dest": "/arcade/derby/records.lua",
@@ -2566,15 +2782,15 @@
    },
    {
     "dest": "/arcade/derby/server.lua",
-    "size": 7333,
+    "size": 7175,
     "src": "cc-arcade/derby/server.lua",
-    "sum": 1041802337
+    "sum": 3211424182
    },
    {
     "dest": "/arcade/derby/service.lua",
-    "size": 11698,
+    "size": 9795,
     "src": "cc-arcade/derby/service.lua",
-    "sum": 3818308074
+    "sum": 4258147940
    },
    {
     "dest": "/arcade/derby/sfx.lua",
@@ -2590,9 +2806,9 @@
    },
    {
     "dest": "/arcade/derby/sign.lua",
-    "size": 6429,
+    "size": 5591,
     "src": "cc-arcade/derby/sign.lua",
-    "sum": 1845142940
+    "sum": 3242690416
    },
    {
     "dest": "/arcade/derby/sim.lua",
@@ -2602,9 +2818,9 @@
    },
    {
     "dest": "/arcade/derby/station.lua",
-    "size": 14355,
+    "size": 15832,
     "src": "cc-arcade/derby/station.lua",
-    "sum": 3546719988
+    "sum": 2625278700
    },
    {
     "dest": "/arcade/derby/store.lua",
@@ -2620,9 +2836,9 @@
    },
    {
     "dest": "/arcade/derby/ui.lua",
-    "size": 1686,
+    "size": 1615,
     "src": "cc-arcade/derby/ui.lua",
-    "sum": 137640686
+    "sum": 1860051862
    },
    {
     "dest": "/arcade/derby/vendor/LICENSE",
@@ -2669,16 +2885,40 @@
     "sum": 1535349190
    },
    {
+    "dest": "/arcade/casino/bigtext.lua",
+    "size": 3280,
+    "src": "cc-arcade/casino/bigtext.lua",
+    "sum": 1506755766
+   },
+   {
+    "dest": "/arcade/casino/buttons.lua",
+    "size": 5447,
+    "src": "cc-arcade/casino/buttons.lua",
+    "sum": 2947885961
+   },
+   {
     "dest": "/arcade/casino/coin.lua",
-    "size": 6218,
+    "size": 6887,
     "src": "cc-arcade/casino/coin.lua",
-    "sum": 1247554964
+    "sum": 3826191411
+   },
+   {
+    "dest": "/arcade/casino/mascots.lua",
+    "size": 5825,
+    "src": "cc-arcade/casino/mascots.lua",
+    "sum": 319066287
    },
    {
     "dest": "/arcade/casino/prizes.lua",
     "size": 2963,
     "src": "cc-arcade/casino/prizes.lua",
     "sum": 440590704
+   },
+   {
+    "dest": "/arcade/casino/signin.lua",
+    "size": 13770,
+    "src": "cc-arcade/casino/signin.lua",
+    "sum": 3660207483
    },
    {
     "dest": "/arcade/casino/sound.lua",
@@ -2688,9 +2928,9 @@
    },
    {
     "dest": "/arcade/casino/testmode.lua",
-    "size": 2593,
+    "size": 2611,
     "src": "cc-arcade/casino/testmode.lua",
-    "sum": 2698014840
+    "sum": 4083578881
    },
    {
     "dest": "/arcade/casino/voice.lua",
@@ -2700,21 +2940,15 @@
    },
    {
     "dest": "/arcade/credits.lua",
-    "size": 8592,
+    "size": 8380,
     "src": "cc-arcade/credits.lua",
-    "sum": 1058531934
-   },
-   {
-    "dest": "/arcade/derby/card.lua",
-    "size": 2490,
-    "src": "cc-arcade/derby/card.lua",
-    "sum": 4176893624
+    "sum": 1014277427
    },
    {
     "dest": "/arcade/derby/client.lua",
-    "size": 4216,
+    "size": 3558,
     "src": "cc-arcade/derby/client.lua",
-    "sum": 3338908224
+    "sum": 3655586357
    },
    {
     "dest": "/arcade/derby/config.lua",
@@ -2735,6 +2969,12 @@
     "sum": 783911058
    },
    {
+    "dest": "/arcade/derby/players.lua",
+    "size": 3799,
+    "src": "cc-arcade/derby/players.lua",
+    "sum": 512362120
+   },
+   {
     "dest": "/arcade/derby/sha256.lua",
     "size": 3708,
     "src": "cc-arcade/derby/sha256.lua",
@@ -2742,9 +2982,9 @@
    },
    {
     "dest": "/arcade/derby/sign.lua",
-    "size": 6429,
+    "size": 5591,
     "src": "cc-arcade/derby/sign.lua",
-    "sum": 1845142940
+    "sum": 3242690416
    },
    {
     "dest": "/arcade/derby/store.lua",
@@ -2754,9 +2994,9 @@
    },
    {
     "dest": "/arcade/derby/ui.lua",
-    "size": 1686,
+    "size": 1615,
     "src": "cc-arcade/derby/ui.lua",
-    "sum": 137640686
+    "sum": 1860051862
    },
    {
     "dest": "/arcade/derby/vendor/betterblittle.lua",
@@ -2772,9 +3012,9 @@
    },
    {
     "dest": "/arcade/wordle.lua",
-    "size": 879,
+    "size": 885,
     "src": "cc-arcade/wordle.lua",
-    "sum": 1455501043
+    "sum": 3293262144
    },
    {
     "dest": "/arcade/wordle/app.lua",
@@ -3226,7 +3466,7 @@
       "wordle"
      ],
      "color": "yellow",
-     "done": "Each game costs credits from the house card. Good games pay iron.",
+     "done": "Each game costs credits from the signed-in player. Good games pay iron.",
      "house": "station",
      "key": "cabinet",
      "line": "Slots, Jack, Box, Roulette, race, Ball, Face, Wordle",
@@ -3312,7 +3552,7 @@
      "done": "Starts the cashier.",
      "house": "cashier",
      "key": "cashier",
-     "line": "Iron in, credits on a card, iron out",
+     "line": "Iron in, credits to a player, iron out",
      "packages": [
       "core",
       "arcade/house",
@@ -3524,5 +3764,5 @@
    "title": "ONE WALLPAPER"
   }
  },
- "version": "334b8d81a9c5"
+ "version": "330a9cf97f10"
 }

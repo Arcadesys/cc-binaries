@@ -1,5 +1,6 @@
 -- Pay to play for the arcade (non-gambling) games: each new game costs M.price credits
--- from the house card in the drive. The house keeps the credit. A computer that is not
+-- from the signed-in player (derby/players.lua). Nobody signed in? pay() shows "WHO ARE
+-- YOU?" first (casino/signin.lua). The house keeps the credit. A computer that is not
 -- set up as a house station stays free to play, as do copies of a game installed
 -- without the arcade.
 --
@@ -36,13 +37,20 @@ function M.new(game,opts)
  local credits=opts.credits or require('credits')
  local path=opts.path
  return function()
+  -- Nobody signed in on this cabinet: ask who is playing before taking a credit.
+  if opts.signIn~=false and type(credits.client)=='function' and not (opts.card or require('derby.ui').card)() then
+   local ok,p=pcall(function()
+    return require('casino.signin').run(M.screen(),require('derby.players').directory(credits.client()),{title='PINE ARCADE'})
+   end)
+   if not (ok and p) then return false,'SIGN IN TO PLAY: '..M.price..' CREDIT PER GAME' end
+  end
   return M.keepEvents(function()
    -- Finish any payment the house never acknowledged before taking another.
    pcall(credits.retry)
    local round,err=credits.beginRound(game,M.price,M.price,path)
    if not round then
     err=tostring(err or ''):gsub('^HOUSE: ','')
-    if err:find('Insert') or err=='' then return false,'INSERT HOUSE CARD: '..M.price..' CREDIT PER GAME' end
+    if err:find('Sign in') or err=='' then return false,'SIGN IN TO PLAY: '..M.price..' CREDIT PER GAME' end
     if err:find('Not enough') then return false,'NOT ENOUGH CREDITS: VISIT THE CASHIER' end
     return false,err
    end
@@ -56,9 +64,9 @@ function M.new(game,opts)
 end
 -- Prizes: coin.prizer(game [, opts]) returns award(value). Call it once when a game
 -- ends, with the number casino/prizes.lua measures for that game. It pays the prize
--- in credits to the card in the drive (the cashier turns each credit into an iron
+-- in credits to the signed-in player (the cashier turns each credit into an iron
 -- ingot) and returns iron, message. Free-play computers pay nothing and say nothing.
--- Wordle's prize is once a day per card on each computer (the word repeats all day).
+-- Wordle's prize is once a day per player on each computer (the word repeats all day).
 M.paidPath='/casino-prizes-paid.json'
 local function readPaid()
  local ok,v=pcall(function()
@@ -86,7 +94,7 @@ function M.prizer(game,opts)
   if not config.read() then return 0 end
   local credits=opts.credits or require('credits')
   local card=(opts.card or require('derby.ui').card)()
-  if not (card and card.account) then return 0,'INSERT YOUR HOUSE CARD TO COLLECT '..iron..' IRON' end
+  if not (card and card.account) then return 0,'SIGN IN TO COLLECT '..iron..' IRON' end
   local paid=readPaid()
   if prizes.daily(game) then
    paid[game]=paid[game] or {}
@@ -104,10 +112,15 @@ function M.prizer(game,opts)
 end
 -- A full-screen message for a game that can't start: big, yellow on black, on the
 -- first colour monitor (or this computer). Waits for a key or touch, or 10 seconds.
-function M.notice(message)
+-- The screen a cabinet plays on: the first colour monitor, else this computer.
+function M.screen()
  local t=term.current()
  pcall(function() local m=peripheral.find('monitor',function(_,mon) return mon.isColor() end); if m then t=m end end)
  if t.setTextScale then pcall(t.setTextScale,1) end
+ return t
+end
+function M.notice(message)
+ local t=M.screen()
  t.setBackgroundColor(colors.black); t.clear()
  local w,h=t.getSize()
  local lines={}

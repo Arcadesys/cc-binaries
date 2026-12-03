@@ -8,7 +8,7 @@ Play uses the same three cabinet buttons as the arcade's other games (LEFT, CENT
 
 | When | LEFT | CENTER | RIGHT |
 |---|---|---|---|
-| Between hands | BET (2 → 4 → 10 → 20 → 50) | DEAL | CASH OUT (eject card) |
+| Between hands | BET (2 → 4 → 10 → 20 → 50) | DEAL | SIGN OUT |
 | Your turn | HIT | STAND | DOUBLE or SPLIT, or MORE… when both are allowed |
 | MORE… | DOUBLE | SPLIT | BACK |
 

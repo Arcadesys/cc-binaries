@@ -2,7 +2,7 @@
 local M={}
 local currency=require('derby.currency')
 local copy=require('derby.store').copy
-local card=require('derby.card')
+local players=require('derby.players')
 local function canonical(v)
  if type(v)~='table' then return type(v)..':'..tostring(v) end
  local keys={}; for k in pairs(v) do keys[#keys+1]=k end
@@ -28,8 +28,16 @@ function M.apply(s,q)
  if type(q)~='table' or type(q.op)~='string' then return fail('Invalid request') end
  if q.op=='lookup' then
   local a=s.accounts[q.account]
-  if not a then return fail('Insert a new house account card') end
-  return {ok=true,balance=a.balance,name=a.name,account=q.account,secured=a.cardHash~=nil}
+  if not a then return fail('Unknown player: sign in again') end
+  return {ok=true,balance=a.balance,name=a.name,account=q.account,mascot=a.mascot}
+ elseif q.op=='players' then
+  -- Everyone who signed up with a word, A to Z, for the "WHO ARE YOU?" screen.
+  local list={}
+  for id,a in pairs(s.accounts) do
+   if a.player then list[#list+1]={account=id,name=a.name,mascot=a.mascot} end
+  end
+  table.sort(list,function(x,y) return x.name<y.name end)
+  return {ok=true,players=list}
  elseif q.op=='roundStatus' then
   local r=s.rounds[q.round]; if not r or r.account~=q.account then return fail('Unknown round') end
   -- Additive v1 fields let interrupted clients recover the actual reserved terms.
@@ -50,24 +58,28 @@ function M.apply(s,q)
  local result
  local a=q.account and s.accounts[q.account]
  if q.op=='create' then
-  -- A secured card arrives with the hash of its key and its disk ID.
-  if q.cardHash~=nil or q.diskID~=nil then
-   if not card.validHash(q.cardHash) or not card.validDisk(q.diskID) then return fail('Invalid card key or disk ID') end
-  end
+  -- An account with no word (from before players signed up with words).
   s.nextAccount=s.nextAccount+1
   local id='house-'..s.nextAccount
-  s.accounts[id]={name=tostring(q.name or 'Guest'):sub(1,24),balance=0,cardHash=q.cardHash,diskID=q.diskID}
+  s.accounts[id]={name=tostring(q.name or 'Guest'):sub(1,24),balance=0}
   result={ok=true,account=id,balance=0}
+ elseif q.op=='register' then
+  -- A new player: their five letter word is both their name and their account.
+  local id,why=players.account(q.word)
+  if not id then return fail(why) end
+  if s.accounts[id] then return fail('THAT WORD IS TAKEN: PICK ANOTHER') end
+  local mascot=players.validMascot(q.mascot) and q.mascot or nil
+  s.accounts[id]={name=players.name(q.word),balance=0,player=true,mascot=mascot}
+  result={ok=true,account=id,name=s.accounts[id].name,mascot=mascot,balance=0}
  elseif q.op=='fund' then
   if not integer(q.amount) or q.amount<M.liability(s) then return fail('Bank cannot cover outstanding balances and reservations') end
   s.bank=q.amount; result={ok=true,bank=s.bank}
  elseif not a then return fail('Unknown account')
- elseif q.op=='bindCard' then
-  -- One-time upgrade of a card issued before keys existed.
-  if a.cardHash then return fail('Card is already secured') end
-  if not card.validHash(q.cardHash) or not card.validDisk(q.diskID) then return fail('Invalid card key or disk ID') end
-  a.cardHash=q.cardHash; a.diskID=q.diskID
-  result={ok=true,account=q.account,secured=true,balance=a.balance}
+ elseif q.op=='mascot' then
+  -- The player picked a different mascot; every game shows it from now on.
+  if not players.validMascot(q.mascot) then return fail('Unknown mascot') end
+  a.mascot=q.mascot
+  result={ok=true,account=q.account,mascot=a.mascot}
  elseif next(s.pending) then return fail('Cashier transfer requires reconciliation')
  elseif q.op=='reserve' then
   if not integer(q.stake) or not integer(q.maximum) or q.maximum<q.stake then return fail('Invalid stake or maximum return') end

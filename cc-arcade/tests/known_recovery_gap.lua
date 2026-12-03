@@ -9,9 +9,7 @@
 local hub=require('tests.support.hub').new()
 local node=hub:computer(3)
 node.require('derby.config').write({role='station',modem='wired',host=1})
-node.env.fs.makeDir('/disk')
-local file=assert(node.env.fs.open('/disk/house-card.json','w'))
-file.write(node.env.textutils.serializeJSON({account='house-1'})); file.close()
+node.signIn('house-1')
 local function run(fn)
  hub:task(node,fn); hub:pump()
  if not node.finished then hub:timeout(node); hub:pump() end
@@ -20,9 +18,9 @@ local function run(fn)
 end
 local credits=node.require('credits')
 local wallet=node.require('casino.wallet').live('pinejack','RECOVERY GATE',credits,function()
- return {path='/disk',drive='drive_0',account='house-1'}
+ return {path='player',account='house-1'}
 end)
-assert(run(function() return wallet:refresh() end),'Fixture card was not read')
+assert(run(function() return wallet:refresh() end),'Fixture player was not read')
 -- 1. Reserve 4 with a maximum of 10, acknowledged normally.
 local round=assert(run(function() return wallet:begin(4,10) end))
 -- 2. Host commits +2 stake / maximum 12, but its acknowledgement is lost.
@@ -60,7 +58,7 @@ assert(wallet:session().balance==94,'Recovered receipt must show its own authori
 -- Separately recover an increase through a wallet with no later blocked intent.
 -- The same durable receipt is replayed, never a second increase transaction.
 local resumed=node.require('casino.wallet').live('pinejack','RECOVERY GATE',credits,function()
- return {path='/disk',drive='drive_0',account='house-1'}
+ return {path='player',account='house-1'}
 end)
 assert(run(function() return resumed:refresh() end))
 local normal=run(function() return {resumed:retry()} end)

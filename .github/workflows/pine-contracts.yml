@@ -37,15 +37,15 @@ jobs:
         run: python3 cc-arcade/tools/test_contracts.py --lua lua${{ matrix.lua }} --suite tests/exit_contracts.lua
       - name: Test production module contracts
         run: python3 cc-arcade/tools/test_contracts.py --lua lua${{ matrix.lua }}
-      - name: Test house card keys
-        run: python3 cc-arcade/tools/test_contracts.py --lua lua${{ matrix.lua }} --suite tests/card_security.lua
-      - name: Test signed house messages (pairing, replays, card proof)
+      - name: Test players and WHO ARE YOU? sign-in (five letter words, mascots)
+        run: python3 cc-arcade/tools/test_contracts.py --lua lua${{ matrix.lua }} --suite tests/players.lua
+      - name: Test signed house messages (pairing, replays, players)
         run: python3 cc-arcade/tools/test_contracts.py --lua lua${{ matrix.lua }} --suite tests/signed_house.lua
-      - name: Test casino practice play (no card, house offline)
+      - name: Test casino practice play (nobody signed in, house offline)
         run: python3 cc-arcade/tools/test_contracts.py --lua lua${{ matrix.lua }} --suite tests/practice_play.lua
       - name: Test player records (totals, history, stuck-round refunds)
         run: python3 cc-arcade/tools/test_contracts.py --lua lua${{ matrix.lua }} --suite tests/ledger_records.lua
-      - name: Test race bets by player card (practice table, kiosk names)
+      - name: Test race bets by signed-in player (practice table, kiosk names)
         run: python3 cc-arcade/tools/test_contracts.py --lua lua${{ matrix.lua }} --suite tests/race_cards.lua
       - name: Test iron cashier and pay to play
         run: |

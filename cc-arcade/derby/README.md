@@ -43,7 +43,7 @@ On any computer with no house set up, just run:
 race
 ```
 
-Practice races run back to back with no money, host or cards. **Q** exits.
+Practice races run back to back with no money, host or players. **Q** exits.
 To make a computer boot straight into the free demo, install it with
 `--startup`:
 
@@ -58,8 +58,8 @@ must be at least 39 × 19 characters; the big-letter leaderboard turns on from
 ## Set up a house
 
 Use house-owned advanced computers and colour monitors, a private wired modem
-network, and disk drives at betting kiosks and the cashier. Bearer cards identify
-accounts; they do not authenticate Minecraft players. This is scoped to a private
+network. Players sign in by picking their five-letter word on screen (see
+Players below); nothing checks who is really at the screen. This is scoped to a private
 friends' server, not a hostile public network.
 
 **The house bank keeps data only.** It holds balances, rounds, records and the
@@ -93,8 +93,8 @@ retain those files and the config when updating.
 
 Press **F** at the cashier to count its storage: that count backs the credits (the
 cashier also counts once when it starts). A count below what players are owed is
-refused. Issue an account on an inserted disk using cashier **N**. Fresh balances
-are zero.
+refused. Players sign up themselves with NEW PLAYER on any WHO ARE YOU? screen. Fresh
+balances are zero.
 
 Before unattended operation, verify one host, the display, concurrent wagers at
 two or more stations, and a cashier deposit → winning race → withdrawal against
@@ -102,23 +102,30 @@ actual Minecraft inventory counts. Only then use host **P** to start/resume the
 schedule. To launch after reboot, put `shell.run` for the configured role in the
 computer's startup file, using the installed absolute `house.lua` path.
 
-## Card keys
+## Players (WHO ARE YOU?)
 
-A house card holds its account name and a random 32-character key. The host
-stores only a SHA-256 hash of the key and the floppy's disk ID, and refuses a
-lookup, bet, wager or cashier exchange unless both match. A hand-written card
-naming another account has no key; an exact copy on another floppy has the
-wrong disk ID. Settle, refund and raise act on a round the station already
-owns, so pulling a card mid-round still pays out. Stations keep keys in memory
-only, never in their saved state.
+There are no house cards. Each player picks a **five-letter word**, Wordle
+style, such as `CRANE`. The word is both their name and their account. It is
+not a secret: this is a private server.
 
-Cards issued before keys exist are refused at games. Insert one at the cashier
-once and it is secured automatically. Until it is, someone holding a forged
-copy of that old card could secure it first, so secure old cards promptly. An
-operator who must keep old cards playing can set `"legacyCards": true` in
-`/house-config.json`; that turns the protection off for unsecured cards.
+- Every casino screen (cashier, Pine Jack, Pine Slots, Pine Box, Pine
+  Roulette, the race kiosk) shows **WHO ARE YOU?** when nobody is signed in. It
+  lists every player A to Z as big tiles, a few per page, with **MORE >** for
+  the rest. Tap your name, then **PLAY**.
+- **NEW PLAYER** asks for a five-letter word (on-screen keyboard or the real
+  one), then a mascot: Fox, Cat, Bunny, Wolf, Raccoon, Bear, Deer or Otter.
+  A word can only be taken once.
+- The mascot is kept with the player at the house bank, so every game shows the
+  same avatar and name plate. Change it from the hello screen with **MASCOT**.
+- Signing in lasts on that computer while you play. It ends after **3 minutes**
+  with no play, or when you tap **SIGN OUT**.
+- To hide the list and make players type their word instead, run
+  `house players word` on that computer. `house players list` brings the list
+  back, and `house players` says which one the computer uses. It is saved as
+  `"signIn"` in `/house-config.json`.
 
-Not covered: a lost card cannot be replaced yet.
+Old `house-N` card accounts stay in the ledger with their balances, but are not
+listed. Moving one to a word is an operator job for now.
 
 ## Pairing and signed messages
 
@@ -138,10 +145,6 @@ What changes once paired:
   drops anything unsigned, wrongly signed, or with a `seq` it has already seen.
 - Every money reply is signed, so a fake bank can't tell a cabinet it was paid.
   Race pictures (`snapshot`) are not signed: they are large and only shown.
-- The card key and its fingerprint never cross the cable. The cabinet sends a
-  card proof made from the fingerprint and the message's `seq`. A new card's
-  fingerprint is hidden with a pad from the cashier's key. Existing cards keep
-  working with no visit to the cashier.
 - A paired computer's ID is refused on the old protocol, so it can't be faked
   there either.
 
@@ -152,11 +155,11 @@ casino chunks so others can't break or open the computers.
 
 ## Player records
 
-The house bank keeps each player's record, so the card never has to:
+The house bank keeps each player's record:
 
 - **Lifetime totals** (games, bet, won, net, best win) and the **last 10 games**
   live in the saved balances file. They are kept forever. At the cashier, press
-  **H** (or tap the top of the screen) to see them for the card in the drive.
+  **H** (or tap the top of the screen) to see them for the signed-in player.
 - **Daily record files** in `/house-bank/records/YYYY-MM-DD.log`: one JSON line per
   finished game, prize, refund, deposit or cash-out. Only added to. Days older
   than 30 are deleted, and the oldest days go first if the files pass 300 KB, so
@@ -181,12 +184,12 @@ operator applies a new policy with host **M** (see [CURRENCY.md](CURRENCY.md)).
 The iron stays in the bank chest and backs every credit in play.
 
 Arcade games (Pine Ball, Links, Lanes, Dungeon, Face and Wordle) charge 1
-credit from the house card each time a new game starts, through
+credit from the signed-in player each time a new game starts, through
 `casino/coin.lua`. The house keeps the credit. Set up each arcade computer as a
 house station (`house setup station <wired-modem>`) and paired with the bank
 (pairing adds it to the bank's list); a computer that is not a house station plays free.
 
-A good game pays iron back: the prize lands on the card as credits, which the
+A good game pays iron back: the prize lands on the player's account as credits, which the
 cashier turns into iron. The steps per game live in `casino/prizes.lua`; change
 them on a game computer with `/casino-prizes.json` (see the main README).
 
@@ -196,24 +199,25 @@ the Box's steps to that range. Pine Slots keeps its 1 to 5 line bets.
 
 ## Practice on casino cabinets
 
-With no card in, Pine Jack, Pine Slots and Pine Box on a casino cabinet say
-`INSERT YOUR HOUSE CARD, OR TAP PRACTICE` and show a **PRACTICE** button (on
-Slots, CASH OUT turns into PRACTICE). Practice is the free-play meter: it starts
+With nobody signed in, Pine Jack, Pine Slots, Pine Box and Pine Roulette on a
+casino cabinet say `WHO ARE YOU? TAP SIGN IN, OR PRACTICE` and show **SIGN IN**
+and **PRACTICE** buttons (on Slots, BET ONE turns into SIGN IN and CASH OUT
+into PRACTICE). Practice is the free-play meter: it starts
 at 100, never talks to the house bank and pays no iron. The title bar says
-PRACTICE the whole time. If a card can't be read because the house bank is
+PRACTICE the whole time. If a player can't be looked up because the house bank is
 offline, the screen says `HOUSE OFFLINE: TAP PRACTICE TO PLAY FOR FUN`.
 
-Practice ends when a card goes in (after any practice round finishes) or after
+Practice ends when someone signs in (after any practice round finishes) or after
 3 minutes with no play. A round started in practice always settles in practice.
 The cashier computer stays live only. Arcade games keep their 1-credit price.
 
 ## Test mode
 
-`house test on` gives this computer a pretend house card with 100 credits
+`house test on` gives this computer a pretend player, TESTS, with 100 credits
 (`house test on 500` for more). Every casino and arcade game on the computer
-uses it. You don't need a host, cashier or floppy. Credits carry from game to
+uses it. You don't need a host, cashier or sign-in. Credits carry from game to
 game in `/casino-test.json`. They are not real and never reach the house bank.
-`house test off` goes back to real cards. The race keeps its own
+`house test off` goes back to real players. The race keeps its own
 `race --demo`.
 
 ## Touch buttons
@@ -245,8 +249,8 @@ from the saved seed and tick.
 Each account can confirm one ticket per race for 5, 10 or 20 credits. The kiosk
 takes three taps: pick a car, pick a stake, then confirm on a screen that shows
 the exact **total return including stake**. Number keys work too (1 to 4 for a
-car, then the number on each button), and Backspace goes back. Pulling the card
-before confirming sends nothing.
+car, then the number on each button), and Backspace goes back. If the player changes
+before confirming, nothing is sent.
 
 Calibration ran 100,000 seeds and targets a 10% house margin before whole-credit
 rounding. `odds.json` records the sample counts and version; `odds.lua` is the
@@ -266,8 +270,8 @@ cancelled. A finished race moves straight on to the next one.
 
 Wagers reserve enough house diamonds for their maximum return. Slots, Blackjack,
 RPS Rogue and Track use acknowledged reservations and settlements through the
-same wallet. RPS reserves the next floor's reward before continuing. Removing a
-card after a wager does not redirect winnings.
+same wallet. RPS reserves the next floor's reward before continuing. Signing out
+after a wager does not redirect winnings.
 
 Network timeouts retain the request ID for **R** retry at a station or cashier.
 An interrupted arcade round is shown on the host; review it and use **U** to

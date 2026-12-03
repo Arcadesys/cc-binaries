@@ -161,10 +161,17 @@ function M.run(opts)
   while players.current<=n do
    local p=players.current; local s=wallet:session()
    info=('ANTE %d EACH. LOW SCORE TAKES THE POT OF %d'):format(stake,pot)
+   -- A signed-in player's own mascot sits at their seat.
+   local own=wallet.mode=='live' and s and avatars.index(s.mascot or avatars.default(s.name))
+   if own then players.avatars[p]=own end
    local mascot=avatarName(players.avatars[p])
-   say(s and ('PLAYER %d [%s]: ANTE %d AS %s?'):format(p,mascot,stake,(s.name or 'PLAYER'):upper()) or ('PLAYER %d [%s]: INSERT YOUR HOUSE CARD'):format(p,mascot),true)
-   local a=ask({{name='cancel',label='CANCEL'},s and {name='ante',label='ANTE '..stake} or {name='',label=''},{name='mascot',label=mascot..' >'}},'ante')
-   if a=='cancel' then
+   say(s and ('PLAYER %d [%s]: ANTE %d AS %s?'):format(p,mascot,stake,(s.name or 'PLAYER'):upper()) or ('PLAYER %d: WHO ARE YOU? TAP SIGN IN'):format(p),true)
+   local third=own and {name='',label=''} or {name='mascot',label=mascot..' >'}
+   -- The next player taps SWITCH (or SIGN IN) and picks their own name.
+   if wallet.signIn then third={name='signin',label=s and 'SWITCH' or 'SIGN IN',icon='?',tone=s and 'special' or 'go'} end
+   local a=ask({{name='cancel',label='CANCEL'},s and {name='ante',label='ANTE '..stake} or {name='',label=''},third},'ante')
+   if a=='signin' then wallet:signIn(t)
+   elseif a=='cancel' then
     for _,r in pairs(players.rounds) do settle(r,0,'refund') end
     players=nil; say('MATCH CANCELLED: ANTES RETURNED'); wait(1.5); return false
    elseif a=='mascot' then
@@ -229,6 +236,9 @@ function M.run(opts)
  -- Before a match: LEFT/RIGHT set how many play, CENTER starts.
  local function pickSoloMascot()
   soloShowing=true
+  -- A signed-in player already has a mascot: it follows them from game to game.
+  local s=wallet.mode=='live' and wallet:session()
+  if s and avatars.index(s.mascot or avatars.default(s.name)) then soloAvatar=avatars.index(s.mascot or avatars.default(s.name)); return end
   while true do
    local mascot=avatarName(soloAvatar)
    say(('YOUR MASCOT: %s'):format(mascot),true)
@@ -246,7 +256,7 @@ function M.run(opts)
     info='ONE PLAYER PLAYS FOR THE GRAND PRIZE'
    else
     say(('%d PLAYERS: ANTE %d EACH, POT %d'):format(seats,bet(),bet()*seats))
-    info='EVERYONE ANTES FROM THEIR CARD. LOW SCORE TAKES THE POT'
+    info='EVERYONE SIGNS IN AND ANTES. LOW SCORE TAKES THE POT'
    end
    local a=ask({{name='fewer',label='< FEWER'},{name='start',label=('START %dP'):format(seats)},{name='more',label='MORE >'}})
    if a=='fewer' then seats=(seats-2)%4+1; sound:play(clock(),'hat',.5,14)
@@ -259,24 +269,26 @@ function M.run(opts)
    local s=wallet:session()
    local options={}
    if s then
-    options={{name='bet',label='BET '..bet()},{name='play',label='PLAY'},{name='cash',label=wallet.mode=='live' and 'CASH OUT' or 'RESET'}}
+    options={{name='bet',label='BET '..bet()},{name='play',label='PLAY'},{name='cash',label=wallet.mode=='live' and 'SIGN OUT' or 'RESET'}}
     say(('CLEAR ALL NINE TO WIN %dx: BET %d WINS %d'):format(rules.prize,bet(),bet()*rules.prize))
     info=('BOARD %s   BEST-PLAY CHANCE %.1f%%'):format(boardText(),rules.chance(rules.full)*100)
    else
-    if wallet.practice then options={{name='practice',label='PRACTICE'}} end
-    say(wallet.problem and wallet.problem:upper() or 'INSERT YOUR HOUSE CARD TO PLAY')
+    if wallet.signIn then options[#options+1]={name='signin',label='SIGN IN',icon='?',tone='go'} end
+    if wallet.practice then options[#options+1]={name='practice',label='PRACTICE'} end
+    say(wallet.problem and wallet.problem:upper() or 'WHO ARE YOU? TAP SIGN IN TO PLAY')
    end
    local a=ask(options,true)
    if a=='bet' then betIndex=betIndex%#bets+1; sound:play(clock(),'pling',.6,6+betIndex*3)
    elseif a=='cash' then
     if wallet.mode=='live' then
      local had=wallet:cashout()
-     if had then say(('CARD RETURNED: %d CREDITS ON YOUR ACCOUNT'):format(had),true) end
+     if had then say(('SIGNED OUT: %d CREDITS ON YOUR ACCOUNT'):format(had),true) end
     else wallet:cashout(); say('PRACTICE METER RESET TO 100') end
     wait(1.5)
    elseif a=='practice' then
     if wallet:practice() then say('PRACTICE: PLAY FOR FUN, NO IRON',true) end
     wait(1)
+   elseif a=='signin' then wallet:signIn(t)
    elseif a=='play' then
     local n=seat()
     if n>1 then match(n)
@@ -323,6 +335,7 @@ function M.run(opts)
   sound:tick(now); host:tick()
  end
  local function draw(now)
+  if wallet.busy then return end -- "WHO ARE YOU?" is on the screen
   local view_tiles={}
   for n=1,9 do
    local s=tiles[n]; local u=math.max(0,math.min(1,(now-s.t0)/.45))
@@ -341,11 +354,17 @@ function M.run(opts)
   local party=now<celebrate
   local phase=math.floor(now*(party and 12 or 4))
   local avatar=players and players.current and players.avatars and players.avatars[players.current] or (soloShowing and soloAvatar or nil)
+  -- Under the mascot: the player's name when we know it, else the mascot's.
+  local label
+  if players and players.current and players.names then label=players.names[players.current] end
+  local s=wallet.mode~='exhibition' and wallet:session()
+  if not label and s then label=s.name end
+  if not avatar and s then avatar=avatars.index(s.mascot or avatars.default(s.name)) end
   local ready=false
   if request and request.ask then for _,o in ipairs(request.ask) do if o.name=='roll' then ready=true break end end end
   view:draw({tiles=view_tiles,players=players,dice=d,camera=camera,credits=balance(),bet=bet(),title=wallet.title,info=info,
    message=message,highlight=highlight or (party and phase%2==0),options=request and request.ask,
-   avatar=avatar,avatarReady=ready,avatarPhase=math.floor(now*2),
+   avatar=avatar,avatarReady=ready,avatarPhase=math.floor(now*2),avatarLabel=label,
    lamps=function(i) if party then return (i+phase)%2==0 end return (i+phase)%4==0 end})
  end
  wallet:refresh()

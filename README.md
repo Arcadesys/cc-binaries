@@ -212,7 +212,7 @@ The casino is several computers on one wired network. The installer asks which o
 | **GAME CABINET** | Slots, Jack, Box, the race and the arcade games. Can be one game |
 | **RACE WALL** | The big race screen, 8 x 6 monitors |
 | **BETTING KIOSK** | Touch screen under the race wall |
-| **CASHIER** | Iron in, credits on a card, iron out |
+| **CASHIER** | Iron in, credits to a player, iron out |
 | **HOUSE BANK** | The one computer that keeps the money. Set this up first |
 
 Set-up steps:
@@ -235,9 +235,13 @@ Each arcade game costs 1 credit. The cashier turns each credit into one iron ing
 | Pine Ball | 2 runs in an inning: 1 iron. 3: 2. 5: 4 |
 | Pine Dungeon | Reach the End Portal: 3 iron |
 | Pine Face | Win the match: 2 iron |
-| Daily Wordle | 1 to 5 iron, once a day per card |
+| Daily Wordle | 1 to 5 iron, once a day per player |
 
 To change them, edit `/casino-prizes.json` on a game computer. The defaults are in [`cc-arcade/casino/prizes.lua`](./cc-arcade/casino/prizes.lua).
+
+**Who are you?** There are no cards. Each player picks a five-letter word, like Wordle, and a mascot. Every casino screen lists the players A to Z in big tiles. Tap your name, then PLAY. NEW PLAYER makes a new one. Your mascot and name show in every game. You are signed out after 3 minutes without play, or when you tap SIGN OUT.
+
+![WHO ARE YOU? screen: big name tiles with a mascot each, and EXIT, NEW PLAYER and MORE buttons](docs/img/casino-who-are-you.png)
 
 ---
 
@@ -253,15 +257,15 @@ Four cars race on the race wall. Players bet at the kiosk.
 
 ![Race wall result: WINNER: BLUE COMET in giant letters, with the finishing order](docs/img/race-result.png)
 
-**At the kiosk**, put in your player card. The kiosk shows your name in big letters at the top, so you know the bet is yours. Pick a car, then pick a stake. The ticket goes on your card's account, and a win is paid to your balance. If someone else puts in their card halfway through, the kiosk starts over for them.
+**At the kiosk**, tap SIGN IN and pick your name. The kiosk shows your mascot and name in big letters at the top, so you know the bet is yours. Tap the name to switch players. Pick a car, then pick a stake. The ticket goes on your account, and a win is paid to your balance. If someone else signs in halfway through, the kiosk starts over for them.
 
-**Try it without a card.** Type `race practice` on any computer. The kiosk runs with three pretend cards (GUEST 1, 2 and 3) and a pretend house on that one computer. Tap NEXT PLAYER to swap cards. If a monitor is attached, the race shows on it. Nothing is real money and nothing is saved.
+**Try it without a house.** Type `race practice` on any computer. The kiosk runs with three pretend players (ALPHA, BRAVO and DELTA) and a pretend house on that one computer. Tap the name strip to swap players. If a monitor is attached, the race shows on it. Nothing is real money and nothing is saved.
 
 ![Kiosk: four big car buttons, RED BLAZE, BLUE COMET, GREEN GHOST and GOLD STORM, each with what it pays](docs/img/kiosk-pick.png)
 
 ![Kiosk stake screen: BET 5, BET 10 or BET 20, with what each pays, and 2ND: HALF BACK, 3RD: QUARTER BACK](docs/img/kiosk-stake.png)
 
-**The podium.** After the finish, the race wall shows the podium: 1st, 2nd and 3rd, then who bet on which car and how much each player won or lost, by the name on their card. It stays up until the next race opens. To show it on a screen of its own, set up a computer like the race wall and run `race podium`.
+**The podium.** After the finish, the race wall shows the podium: 1st, 2nd and 3rd, then who bet on which car and how much each player won or lost, by player name. It stays up until the next race opens. To show it on a screen of its own, set up a computer like the race wall and run `race podium`.
 
 **Payouts.** A winning car pays its odds. Second place gets about half the stake back. Third gets about a quarter back. Fourth gets nothing.
 

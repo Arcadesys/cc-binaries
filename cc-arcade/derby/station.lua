@@ -2,17 +2,19 @@
 -- confirm. Everything is big: car tiles fill the screen, each with its number, name and
 -- what it pays, so colour is never the only cue. Number keys work too.
 --
--- Who is betting comes from the player card in the drive: the kiosk shows that player's
--- name in big letters, every ticket is placed on their account, and a winning ticket is
--- paid to their balance by the house. A new card mid-bet starts over for the new player.
+-- Who is betting is the signed-in player (derby/players.lua): SIGN IN shows "WHO ARE
+-- YOU?" (casino/signin.lua), the kiosk shows that player's mascot and name in big
+-- letters, every ticket is placed on their account, and a winning ticket is paid to
+-- their balance by the house. A different player mid-bet starts over for them.
 --
 -- options (all optional, for tests and screenshots): card() -> {account=} or nil,
--- clock() -> seconds, sfx, practice (a derby/practice.lua card slot: adds a NEXT
--- PLAYER button that swaps pretend cards), ignoreMonitor (only the terminal is ours).
+-- directory (players.directory, default: the house), clock() -> seconds, sfx,
+-- practice (true: the practice table), ignoreMonitor (only the terminal is ours).
 local ui=require('derby.ui')
 local sim=require('derby.sim')
 local buttons=require('casino.buttons')
 local bigtext=require('casino.bigtext')
+local mascots=require('casino.mascots')
 local M={}
 -- Time left to bet: 45S under a minute, 3:59 above. Before the first bet there is
 -- no clock yet.
@@ -53,10 +55,10 @@ end
 function M.layout(w,h)
  local big=h>=24 and w>=50
  local panel=buttons.rows(h)
- -- Title bar, the player's name, then the status line.
+ -- Title bar, the player's mascot and name, then the status line.
  local nameY=2
- local headY=big and 5 or 3
- local top=big and 8 or 4
+ local headY=big and 8 or 3
+ local top=big and 11 or 4
  return {big=big,panel=panel,top=top,nameY=nameY,headY=headY,bottom=h-panel-1,w=w,h=h}
 end
 -- The four car tiles while picking: y ranges, top to bottom.
@@ -101,14 +103,16 @@ function M.new(client,t,options)
   elseif self.step=='review' then
    return {{name='back',label='BACK'},{name='deal',label='CONFIRM',icon='OK'}}
   end
-  if self.practice then return {{name='swap',label='NEXT PLAYER',icon='SWAP CARD',tone='special'}} end
-  return {}
+  -- Signed in: no buttons, so the car tiles stay as big as they can be. Tapping the
+  -- name strip switches player; nobody stays signed in once they walk away.
+  if self.account then return {} end
+  return {{name='signin',label='SIGN IN',icon='WHO ARE YOU?',tone='go'}}
  end
  -- Is a new ticket possible right now? Returns true or a reason.
  function self:canBet()
   local s=self.snapshot
   if not s.ok then return 'HOUSE OFFLINE' end
-  if not self.account then return 'INSERT YOUR CARD' end
+  if not self.account then return 'TAP SIGN IN' end
   if s.phase~='OPEN' or s.paused then return 'BETS CLOSED' end
   if s.ticket then return 'TICKET PLACED' end
   return true
@@ -124,7 +128,8 @@ function M.new(client,t,options)
    local a=client:read({op='lookup',account=self.account}) or {}
    self.balance=a.ok and a.balance or nil
    self.name=a.ok and a.name or nil
-  else self.balance=nil; self.name=nil end
+   self.mascot=a.ok and a.mascot or (card and card.mascot) or nil
+  else self.balance=nil; self.name=nil; self.mascot=nil end
   -- Betting closed or the card came out halfway through: start again.
   if self.step~='pick' and self:canBet()~=true then self.step='pick'; self.car=nil; self.stake=nil end
  end
@@ -141,7 +146,7 @@ function M.new(client,t,options)
  end
  function self:choose(index) -- an index into options()
   local o=self:options()[index]; if not o then return end
-  if o.name=='swap' then self.practice.next(); self:refresh(); return end
+  if o.name=='signin' then return self:signIn() end
   if o.name=='back' then
    if self.step=='review' then self.step='stake' else self.step='pick'; self.car=nil end
   elseif self.step=='stake' then
@@ -150,16 +155,28 @@ function M.new(client,t,options)
    self.stake=stake; self.step='review'; self.status=''
   elseif self.step=='review' then
    local card=readCard()
-   if not card or card.account~=self.account then self.status='CARD CHANGED: BET NOT SENT'; self.step='pick'; return end
+   if not card or card.account~=self.account then self.status='PLAYER CHANGED: BET NOT SENT'; self.step='pick'; return end
    local r=client:mutate({op='bet',account=self.account,race=self.snapshot.id,horse=self.car,stake=self.stake}) or {}
    self.status=r.ok and 'TICKET ACCEPTED' or clean(r.error or 'BET FAILED')
+   if r.ok and not options.directory then require('derby.players').touch() end
    if options.sfx then options.sfx:ticket(r.ok,(options.clock and options.clock() or 0)*1000) end
    self.step='pick'; self.car=nil; self.stake=nil
    self:refresh()
   end
  end
+ -- "WHO ARE YOU?" on this screen. It takes the kiosk's events while it is up.
+ function self:signIn()
+  local dir=options.directory or require('derby.players').directory(client)
+  local ok,p=pcall(require('casino.signin').run,t,dir,{title='PINE GRAND PRIX BETTING'})
+  self.restart=true
+  self.status=ok and (p and 'GOOD LUCK '..p.name or '') or clean(p)
+  self:refresh()
+ end
  function self:touch(x,y)
   local w,h=t.getSize()
+  -- A tap on the name strip opens WHO ARE YOU? too.
+  local L=M.layout(w,h)
+  if y>=L.nameY and y<L.headY then return self:signIn() end
   if self.step=='pick' then
    local i=#self:options()>0 and buttons.hit(w,h,self:options(),x,y); if i then return self:choose(i) end
    if self.snapshot.ticket or self:canBet()~=true then return end
@@ -175,7 +192,7 @@ function M.new(client,t,options)
   end
   if self.step=='pick' then
    for i,name in ipairs({'one','two','three','four'}) do if code==keys[name] then return self:pick(i) end end
-   if self.practice and code==keys.n then return self:choose(1) end
+   if code==keys.n then return self:choose(1) end
   else
    local i=buttons.key(code,self:options()); if i then self:choose(i) end
   end
@@ -185,11 +202,19 @@ function M.new(client,t,options)
   require('derby.palette').apply(t)
   local w,h=t.getSize(); local L=M.layout(w,h); local s=self.snapshot
   t.setBackgroundColor(colors.black); t.clear()
-  buttons.title(t,'PINE GRAND PRIX BETTING'..(self.practice and ' | PRACTICE' or ''),self.account and ('CREDITS '..tostring(self.balance or '--')) or 'NO CARD')
-  -- Whose card is in: white on blue, the biggest letters that fit.
-  local who=self.account and ('PLAYER: '..tostring(self.name or self.account)) or 'NO CARD IN THE DRIVE'
+  buttons.title(t,'PINE GRAND PRIX BETTING'..(self.practice and ' | PRACTICE' or ''),self.account and ('CREDITS '..tostring(self.balance or '--')) or 'NOBODY SIGNED IN')
+  -- Who is betting: white on blue, the biggest letters that fit, with their mascot on
+  -- big kiosks.
+  local who=self.account and ('PLAYER: '..tostring(self.name or self.account)) or 'WHO ARE YOU? TAP HERE'
   fill(t,L.nameY,L.headY-1,colors.blue)
-  centred(t,L.nameY+(L.big and 1 or 0),who,colors.white,colors.blue,L.big)
+  if L.big and self.account then
+   mascots.big(t,self.mascot or mascots.default(self.name),2,L.nameY+1,1,colors.blue,2)
+   local x=18; local bw=bigtext.width(clean(who))
+   if bw and x+bw<=w then bigtext.draw(t,x+math.floor((w-x-bw)/2),L.nameY+2,clean(who),colors.white,colors.blue)
+   else put(t,x,L.nameY+2,clean(who):sub(1,w-x),colors.white,colors.blue) end
+  else
+   centred(t,L.nameY+(L.big and 2 or 0),who,colors.white,colors.blue,L.big)
+  end
   -- Status: what you can do now, in the biggest letters that fit.
   local headline
   local can=self:canBet()
@@ -288,6 +313,8 @@ function M.run(client,t,options)
    elseif a==keys.r then local r=client:retry(); k.status=r.ok and 'REQUEST ACKNOWLEDGED' or clean(r.error or ''); k:refresh()
    else k:key(a); options.sfx:move(os.epoch('utc')) end
   elseif e=='mouse_click' or (e=='monitor_touch' and not options.ignoreMonitor) then k:touch(b,c); options.sfx:move(os.epoch('utc')) end
+  -- WHO ARE YOU? used this loop's events: start its timers again.
+  if k.restart then k.restart=nil; timer=os.startTimer(0); tone=os.startTimer(.1) end
   k:draw()
  end
 end

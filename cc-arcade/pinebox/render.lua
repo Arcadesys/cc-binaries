@@ -114,7 +114,7 @@ function M.new(t)
    if p then d:setModel(scene.dieModel(base,p.matrix)); d:setPos(p.pos[1],p.pos[2],p.pos[3]); objects[#objects+1]=d end
   end
   f:drawObjects(objects); f:drawBuffer()
-  if v.avatar then avatars.draw(t,v.avatar,2,3,v.avatarReady,v.avatarPhase) end
+  if v.avatar then avatars.draw(t,v.avatar,2,3,v.avatarReady,v.avatarPhase,v.avatarLabel) end
   buttons.title(t,v.title or 'PINE SHUT THE BOX',('CREDITS %s  BET %d'):format(tostring(v.credits or '--'),v.bet or 0))
   local below=M.below(h)
   local info,msgRow=h-below+1,h-below+2

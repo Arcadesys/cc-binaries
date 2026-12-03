@@ -53,10 +53,6 @@ function M.run(c)
   local q=sign.openRequest(key,b)
   if not q or b.seq<=(lastSeq[id] or 0) or math.abs(b.seq-os.epoch('utc'))>sign.window then refused=refused+1; return end
   lastSeq[id]=b.seq
-  if type(q.cardBox)=='string' and #q.cardBox==64 and q.cardBox:match('^[0-9a-f]+$') then
-   q.cardHash=sign.unbox(key,b.seq,q.cardBox)
-  end
-  q.cardBox=nil
   local result=host:request(q,role,from,{seq=b.seq,station=from})
   rednet.send(from,sign.reply(key,b.seq,result,q.op=='snapshot'),sign.protocol)
  end

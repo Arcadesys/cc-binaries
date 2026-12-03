@@ -1,6 +1,6 @@
 local ui=require('derby.ui')
 local currency=require('derby.currency')
-local cards=require('derby.card')
+local players=require('derby.players')
 local M={}
 local slots=require('derby.cage').slots
 function M.run(client,t,till)
@@ -17,7 +17,8 @@ function M.run(client,t,till)
  local policy,entries,selected=nil,{},1
  local apiVersion
  local reviewItem,reviewUnits,reviewBalance
- local secure,count
+ local count,signIn
+ local restart -- WHO ARE YOU? used the loop's events: start its timer again
  local function refresh()
   local info=client:read({op='currency'})
   apiVersion=info.ok and info.apiVersion or nil
@@ -28,7 +29,6 @@ function M.run(client,t,till)
   card=ui.card(); balance=nil
   if card and card.account then
    local r=client:read({op='lookup',account=card.account}); balance=r.ok and r.balance or nil; if not r.ok then status=r.error end
-   if r.ok and r.secured==false then secure() end
   end
  end
  local function draw()
@@ -44,7 +44,7 @@ function M.run(client,t,till)
   local entry=policy and policy.entries[entries[selected]]
   local rate=entry and (currency.label(entry.itemId)..' = '..entry.unitsPerItem..' CREDIT'..(entry.unitsPerItem==1 and '' or 'S')) or nil
   local v={rate=rate,balance=balance,count=review and (review.amount or review.requestedItems) or amounts[index],dx=dx,hidePile=hide,status=status,
-   info=(card and (card.account or 'New card: issue an account') or 'Insert a floppy disk')..'  |  Balance: '..tostring(balance or 'UNAVAILABLE')}
+   info=(card and ('PLAYER '..tostring(card.name or card.account)) or 'WHO ARE YOU? Press S or tap to sign in')..'  |  Balance: '..tostring(balance or '--')}
   if review then
    if review.op=='exchange' then
     v.prompt=review.direction:upper()..' '..review.requestedItems..' '..currency.label(reviewItem)..'?'
@@ -53,47 +53,24 @@ function M.run(client,t,till)
    v.options={'CONFIRM','','CANCEL'}
   else
    v.prompt=(entry and (currency.label(entry.itemId)..'  [Up/Down]  ') or '')..'Amount: '..amounts[index]..'  [Left/Right]'
-   v.hint='[N] New card  [H] History  [R] Retry  [F] Count  [Q] Exit'
+   v.hint='[S] Sign in / new player  [O] Sign out  [H] History  [R] Retry  [F] Count  [Q] Exit'
    v.options={'DEPOSIT',tostring(amounts[index]),'WITHDRAW'}
   end
   cage:draw(v)
  end
- -- An old card (issued before keys) gets a key the first time it visits. The key is
- -- written to the disk before the host learns its hash, so a failure part way through
- -- is finished by the next visit using the same key.
- function secure()
-  local original=card
-  if not original.key then
-   original.key=cards.newKey()
-   local ok=pcall(cards.write,original.path,{account=original.account,key=original.key})
-   if not ok then status='Could not write to this card. Try another disk.'; return end
-  end
-  local r=client:mutate({op='bindCard',account=original.account,cardHash=cards.hash(original.key),diskID=original.diskID})
-  status=r.ok and 'Card secured. It now only works as this exact disk.' or r.error
- end
- local function create()
-  if not ui.usable(t) then return end
-  refresh()
-  if not card or card.account then status='Insert a disk without a house account'; return end
-  local original=card
-  local key=cards.newKey()
-  local ok=pcall(cards.write,original.path,{key=key})
-  if not ok then status='Could not write to this card. Try another disk.'; refresh(); return end
-  local r=client:mutate({op='create',name='Guest',cardHash=cards.hash(key),diskID=original.diskID})
-  if r.ok then
-   local current=ui.card()
-   if current and current.diskID==original.diskID and current.path==original.path and current.key==key then
-    cards.write(current.path,{account=r.account,key=key})
-    status='New card issued at zero. Old files preserved.'
-   else status='Card removed. New account is empty; issue again.' end
-  else status=r.error end
+ -- "WHO ARE YOU?": pick a name or sign up a new player (casino/signin.lua).
+ function signIn()
+  restart=true
+  local ok,p=pcall(require('casino.signin').run,t,players.directory(client),{title='PINE CASINO CASHIER'})
+  status=ok and (p and ('Hello '..p.name..'. Pick DEPOSIT or WITHDRAW.') or '') or tostring(p)
   refresh()
  end
  local function choose(op)
   if not ui.usable(t) then return end
   refresh()
   if apiVersion~=1 and apiVersion~=2 then status='Currency policy unavailable; retry when connected'; return end
-  if not (card and card.account and balance) then status='Insert an issued card and connect to house'; return end
+  if not (card and card.account) then signIn(); return end
+  if not balance then status='House bank unavailable; try again'; return end
   if policy then
    local id=entries[selected]; local e=id and policy.entries[id]
    local direction=op=='deposit' and 'deposit' or 'redeem'
@@ -118,7 +95,7 @@ function M.run(client,t,till)
  local function history()
   if not ui.usable(t) then return end
   refresh()
-  if not (card and card.account) then status='Insert a house card to see its history'; return end
+  if not (card and card.account) then status='Sign in first to see your history'; return end
   local r=client:read({op='history',account=card.account})
   if not r.ok then status=r.error; return end
   local w=t.getSize()
@@ -153,8 +130,9 @@ function M.run(client,t,till)
   if not ui.usable(t) then return end
   if not review then return end
   local current=ui.card()
-  if not current or current.account~=review.account then status='Card changed. Transfer not sent.'; review=nil; return end
+  if not current or current.account~=review.account then status='Player changed. Transfer not sent.'; review=nil; return end
   local r=till:cash(review)
+  players.touch()
   status=r.ok and ('Transferred '..tostring(r.confirmedItems or r.moved or 0)..' items; balance '..tostring(r.balance)) or r.error
   if r.ok and (r.confirmedItems or r.moved or 1)>0 then anim={op=(review.op=='exchange' and review.direction=='redeem') and 'withdraw' or (review.op=='exchange' and 'deposit' or review.op),t0=os.epoch('utc')/1000,dur=.9} end
   review=nil; refresh()
@@ -174,17 +152,22 @@ function M.run(client,t,till)
    elseif a==keys.f and not review then count()
    elseif not review then
     if policy and #entries>0 and a==keys.up then selected=(selected-2)%#entries+1 elseif policy and #entries>0 and a==keys.down then selected=selected%#entries+1 elseif a==keys.left then index=(index-2)%#amounts+1 elseif a==keys.right then index=index%#amounts+1
-    elseif a==keys.n then create() elseif a==keys.h then history() elseif a==keys.d then choose('deposit') elseif a==keys.w then choose('withdraw') end
+    elseif a==keys.s or a==keys.n then signIn()
+    elseif a==keys.o then players.signOut(); status='Signed out'; refresh()
+    elseif a==keys.h then history() elseif a==keys.d then choose('deposit') elseif a==keys.w then choose('withdraw') end
    end
   elseif e=='monitor_touch' or e=='mouse_click' then
    local w,h=t.getSize()
-   if c<=2 and not review then history()
+   -- Nobody signed in: any tap opens WHO ARE YOU?
+   if not (card and card.account) and not review then signIn()
+   elseif c<=2 and not review then history()
    elseif c>=h-1 then
     local slot; for i,s in ipairs(slots(w)) do if b>=s.x1 and b<=s.x2 then slot=i end end
     if review then if slot==1 then confirm() elseif slot==3 then review=nil end
     elseif slot==1 then choose('deposit') elseif slot==2 then index=index%#amounts+1 elseif slot==3 then choose('withdraw') end
    end
   end
+  if restart then restart=false; timer=os.startTimer(.1) end
   draw()
  end
 end

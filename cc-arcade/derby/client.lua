@@ -1,6 +1,5 @@
 local config=require('derby.config')
 local store=require('derby.store')
-local card=require('derby.card')
 local M={protocol='pine-derby-house-v1'}
 -- Finds the house bank by the name it advertises. Returns its computer ID or nil.
 -- A failed lookup waits 10 seconds before the next try (each lookup takes 2 seconds).
@@ -27,21 +26,10 @@ function M.new(c)
  local function nextSeq()
   lastSeq=math.max(os.epoch('utc'),lastSeq+1); return lastSeq
  end
- -- A paired computer signs with its station key and proves the card with a value made
- -- from the card's key. An unpaired one still uses the old protocol, which sends the key.
+ -- A paired computer signs every message with its station key.
  local function transport(q)
   local paired=sign.validKey(c.stationKey)
   local seq=paired and nextSeq() or nil
-  if type(q)=='table' and type(q.account)=='string' and q.card==nil then
-   local cred=card.credential(q.account)
-   if cred and paired then
-    q=store.copy(q)
-    q.card={disk=cred.disk,proof=cred.key and sign.cardProof(card.hash(cred.key),me,seq,q.account) or nil}
-   elseif cred then q=store.copy(q); q.card={key=cred.key,disk=cred.disk} end
-  end
-  if paired and type(q)=='table' and type(q.cardHash)=='string' then
-   q=store.copy(q); q.cardBox=sign.box(c.stationKey,seq,q.cardHash); q.cardHash=nil
-  end
   local protocol,token,message=M.protocol
   if paired then
    protocol=sign.protocol; message=sign.request(c.stationKey,me,seq,q)

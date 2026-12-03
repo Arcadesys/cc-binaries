@@ -43,7 +43,7 @@ local function computer(monitor)
 end
 -- A pretend card holding 100 credits that always reaches the house.
 local function wallet()
- local s={name='Test Card',balance=100,account='test-card'}
+ local s={name='ROBIN',balance=100,account='robin',mascot='fox'}
  local w={mode='test',title='TEST MODE'}
  local n=0
  function w:session() return s end
@@ -201,7 +201,7 @@ if want('kiosk') then
  while #race.order<4 do sim.step(race) end
  snap.phase='RESULT'; snap.positions=sim.positions(race); snap.order=race.order; k:refresh(); save('6-result')
 end
--- The kiosk on the practice table: pretend player cards, the player's name up top.
+-- The kiosk on the practice table: pretend players, the player's mascot and name up top.
 if want('kiosk-cards') then
  local monitor=screen.new(W,H)
  local env=computer(monitor)
@@ -209,20 +209,22 @@ if want('kiosk-cards') then
  env.os.epoch=function() return clock end
  local practice=env.require('derby.practice')
  local tbl=practice.new({clock=function() return clock end,seed=11})
- local slot=practice.cards()
- local k=env.require('derby.station').new(tbl,monitor,{card=slot.card,practice=slot})
+ local seat=practice.seat(tbl)
+ local k=env.require('derby.station').new(tbl,monitor,seat)
  local function save(name)
   k:draw()
   local path=('%s/cards-%s.json'):format(out,name)
   local f=assert(io.open(path,'w')); f:write(monitor.dump()); f:close(); print('wrote '..path)
  end
+ k:refresh(); save('0-nobody')
+ seat.directory.signIn(practice.players[1])
  k:refresh(); save('1-player1-pick')
  k:pick(2); save('2-player1-stake')
  k:choose(3); save('3-player1-review')
  k:choose(2); k.status=''; save('4-player1-ticket')
- slot.next(); k:refresh(); save('5-player2-pick')
+ seat.directory.signIn(practice.players[2]); k:refresh(); save('5-player2-pick')
  for _=1,400 do if tbl.state.race.phase=='RESULT' then break end; clock=clock+5000; tbl.advance() end
- slot.index=1; k:refresh(); save('6-player1-result')
+ seat.directory.signIn(practice.players[1]); k:refresh(); save('6-player1-result')
 end
 -- The podium on the race wall after the finish: placings and who bet on whom.
 if want('podium') then
