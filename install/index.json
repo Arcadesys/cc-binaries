@@ -2787,6 +2787,26 @@
     "sum": 1101330754
    }
   ],
+  "process": [
+   {
+    "dest": "/mek-processor/engine.lua",
+    "size": 17300,
+    "src": "mek-processor/engine.lua",
+    "sum": 1566742436
+   },
+   {
+    "dest": "/mek-processor/presets.lua",
+    "size": 1333,
+    "src": "mek-processor/presets.lua",
+    "sum": 3123879817
+   },
+   {
+    "dest": "/mek-processor/process.lua",
+    "size": 11531,
+    "src": "mek-processor/process.lua",
+    "sum": 3153027119
+   }
+  ],
   "turtleos": [
    {
     "dest": "/boot.lua",
@@ -3241,6 +3261,24 @@
    "more": true,
    "title": "ONE ARCADE GAME"
   },
+  "processing": {
+   "aliases": {
+    "process": "/mek-processor/process.lua"
+   },
+   "color": "lime",
+   "done": "Wired modems on the RS Bridge and each machine. Press P to add a pattern, or: process add",
+   "line": "Feeds Mekanism machines from the RS network",
+   "more": true,
+   "needs": "computer",
+   "packages": [
+    "core",
+    "process"
+   ],
+   "start": {
+    "run": "/mek-processor/process.lua"
+   },
+   "title": "PROCESSING"
+  },
   "screensaver": {
    "done": "Screensaver installed.",
    "external": {
@@ -3348,5 +3386,5 @@
    "title": "ONE WALLPAPER"
   }
  },
- "version": "81ad40ac47b6"
+ "version": "3f4736c06d32"
 }

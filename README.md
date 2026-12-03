@@ -11,6 +11,7 @@ One line installs any of them. Every computer then keeps itself up to date.
 - [Install](#install)
 - [FACTORY: dashboard and storage genie](#factory)
 - [TURTLE: farming, mining and crafting jobs](#turtle)
+- [PROCESSING: Mekanism machines fed from storage](#processing)
 - [ARCADE: every game, free to play](#arcade)
 - [The games](#the-games)
 - [Attract mode: a cabinet that plays itself](#attract-mode)
@@ -44,7 +45,7 @@ A big menu asks what the computer is for. Tap a choice, or type its number.
 | **CASINO** | Every game costs credits and pays out in iron |
 | **DISCO** | 3D wallpapers on every colour monitor |
 | **THEATER** | Pine Tube: YouTube videos on a 3D cinema screen |
-| **MORE** | Single programs and older tools |
+| **MORE** | Single programs and older tools, and **PROCESSING** (Mekanism machines) |
 
 To skip the menu, add the choice to the end of the line. For example, an arcade:
 
@@ -52,7 +53,7 @@ To skip the menu, add the choice to the end of the line. For example, an arcade:
 wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/install.lua arcade
 ```
 
-The other words are `factory`, `turtle`, `casino`, `disco` and `theater`.
+The other words are `factory`, `turtle`, `processing`, `casino`, `disco` and `theater`.
 
 ---
 
@@ -88,6 +89,21 @@ TurtleOS is a menu of turtle jobs: farms, a branch miner, and crafting turtles. 
 | Arcade console | Builds a 5 x 4 monitor arcade cabinet with three buttons |
 
 Set-up steps for every job are in the [TurtleOS README](./cc-turtleos/README.md).
+
+---
+
+## PROCESSING
+
+Feeds Mekanism machines from your Refined Storage network. Pick what goes into which machine; the machines send their results back into storage themselves.
+
+![Processing screen: Raw ores to dust WORKING fed 32 2 machines, Cobblestone to gravel OFF, two patterns with NO MACHINE found](docs/img/processing.png)
+
+1. Put a wired modem on the computer, the RS Bridge and every machine. Right-click each modem so it turns red.
+2. Set each machine to push its output back into storage (auto-eject into a pipe or an RS Importer).
+3. Install it: **MORE**, then **PROCESSING** (or add `processing` to the end of the install line).
+4. On the processing screen, press **P** and pick a pattern. It finds the bridge and the machines by itself.
+
+Press a pattern's number (or tap it on a monitor) to turn it off and on. Make your own patterns with `process add`. More in the [Mekanism Processing README](./mek-processor/README.md).
 
 ---
 
