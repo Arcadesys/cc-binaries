@@ -30,6 +30,11 @@ def block(src, name):
     return src[start:end]
 
 
+# Essences the Autocrafter never turns into their plain item. Austen
+# (2026-12-03): dirt essence goes into clay and sand, never into dirt.
+SKIP = {"dirt"}
+
+
 def essence_sets():
     src = open(os.path.join(CRAFTER, "essence.lua")).read()
     defaults = dict(re.findall(r'\["([a-z_]+)"\] = "([^"]+)"', block(src, "DEFAULTS")))
@@ -43,9 +48,13 @@ def essence_sets():
     out = [
         {"name": "Clay ball", "pattern": "EF |FE ", "key": {"E": MA + "water_essence", "F": MA + "dirt_essence"},
          "for": "clay"},  # 24 clay balls
+        {"name": "Sand", "pattern": "EF |FE ", "key": {"E": MA + "fire_essence", "F": MA + "dirt_essence"},
+         "for": "sand"},  # 16 sand
     ]
     seen = {p["name"] for p in out}
     for e, pattern, _, makes in rows:
+        if e in SKIP:
+            continue
         word = re.split(r"[:/]", makes)[-1]
         name = label(word)
         if name in seen:

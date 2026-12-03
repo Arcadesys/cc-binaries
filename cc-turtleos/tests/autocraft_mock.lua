@@ -253,6 +253,8 @@ nine(ATC .. "cobblestone_1x", ATC .. "cobblestone_2x")
 GAME[#GAME + 1] = { cells = { [1] = "minecraft:stick", [5] = "minecraft:coal" }, out = "minecraft:torch", count = 4 }
 GAME[#GAME + 1] = { cells = { [1] = MA .. "water_essence", [2] = MA .. "dirt_essence", [5] = MA .. "dirt_essence",
     [6] = MA .. "water_essence" }, out = "minecraft:clay_ball", count = 24 }
+GAME[#GAME + 1] = { cells = { [1] = MA .. "fire_essence", [2] = MA .. "dirt_essence", [5] = MA .. "dirt_essence",
+    [6] = MA .. "fire_essence" }, out = "minecraft:sand", count = 16 }
 do -- Refined Storage 64k storage part: PEP / SRS / PSP
     local RS = "refinedstorage:"
     local P, E, S = RS .. "advanced_processor", RS .. "quartz_enriched_iron", RS .. "16k_storage_part"
@@ -560,6 +562,19 @@ ok, err = runJob(2)
 check(ok and network[RS .. "64k_storage_part"] == 7 and network[RS .. "16k_storage_part"] == 91, "7 already: makes none")
 check(turtleEmpty(), "turtle empty after")
 bridgeSide, network = nil, nil
+
+-- 18. Sand from fire and dirt essence; dirt essence never becomes dirt.
+files = {} tslots = {}
+files["/autocraft.json"] = '{"patterns":[{"name":"Dirt","pattern":"EEE|E E|EEE","key":{"E":"mysticalagriculture:dirt_essence"}}]}'
+command(nil, "load", "essence", "sand")
+check(#config().patterns == 1 and config().patterns[1].name == "Sand", "load essence sand adds Sand; the old Dirt pattern is gone")
+command(nil, "load", "essence", "dirt")
+check(#config().patterns == 1, "there's no dirt-essence-to-dirt pattern to load")
+chests = { front = newChest(), bottom = newChest() }
+put("front", MA .. "fire_essence", 4) put("front", MA .. "dirt_essence", 12)
+ok, err = runJob(1)
+check(ok and total("bottom", "minecraft:sand") == 32, "2 fire + 2 dirt essence each -> 32 sand " .. tostring(err))
+check(total("bottom", "minecraft:dirt") == 0 and total("front", MA .. "dirt_essence") == 8, "leftover dirt essence stays essence")
 
 -- 14. No chest at all: a plain message.
 chests = {} tslots = {}
