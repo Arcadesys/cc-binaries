@@ -17,6 +17,10 @@
 --             {"name":"Cobble","compress":"minecraft:cobblestone",
 --              "into":"allthecompressed:cobblestone","tiers":4}
 --             makes cobblestone_1x from 9 cobblestone, 2x from 9 1x...
+--   makes / stock : craft only until `stock` of `makes` are in the system.
+--   off     : true when turned off in the menu (kept, but not crafted).
+--
+-- The same JSON works for any grid crafter: the format is plain data.
 --
 -- The same file also holds the sides: input (default front), output
 -- (default bottom) and buffer (default top: an EMPTY chest, connected to
@@ -33,9 +37,13 @@
 -- setup" asks again; the TurtleOS job has it as the "Makes" option.
 --
 -- Commands (also runs without TurtleOS):
---   autocraft              craft until Ctrl+T (asks what it makes, once)
+--   autocraft              craft until Ctrl+T (asks what it makes, once).
+--                          Press M for the menu.
+--   autocraft menu         the menu: see recipes, turn them on and off,
+--                          add (from a set, the grid, or JSON), remove
 --   autocraft setup        pick a ready-made configuration
 --   autocraft list         the patterns on this turtle
+--   autocraft on N / off N turn pattern N on or off
 --   autocraft add          paste one line of JSON: a pattern, a list of
 --                          patterns, or a whole /autocraft.json
 --   autocraft learn        lay one recipe out in the turtle's grid; it
@@ -645,7 +653,10 @@ local function recipesOf(cfg)
     local out, problems = {}, {}
     for i, p in ipairs(cfg.patterns) do
         local list, err = expand(p)
-        if list then
+        if type(p) == "table" and p.off then
+            list = nil -- turned off in the menu: skipped, but still checked
+            if err then problems[#problems + 1] = "#" .. i .. " " .. err end
+        elseif list then
             for _, r in ipairs(list) do out[#out + 1] = r end
         else
             problems[#problems + 1] = "#" .. i .. " " .. err
@@ -670,7 +681,10 @@ local function run(ctx, opts)
     ctx.log(describe(L))
     local recipes, problems = recipesOf(cfg)
     for _, p in ipairs(problems) do ctx.log(p) end
-    if #recipes == 0 then error("No patterns. Add some: autocraft load tiers, or autocraft add", 0) end
+    if #recipes == 0 then
+        if #cfg.patterns > 0 then error("Every recipe is off. Turn some on: press M for the menu", 0) end
+        error("No recipes. Add some: press M for the menu", 0)
+    end
     local crafter = newCrafter(L, cfg, recipes, ctx)
     crafter.tidy()
     while not ctx.stopping() do
@@ -694,8 +708,7 @@ local job = {
         "3. Optional: an OUTPUT chest below (or beside) gets the results instead.",
         "4. Optional: an EMPTY chest on top, connected to nothing, helps with big chests that don't keep their slot order.",
         "5. Pick what it makes: COMPRESSOR, ESSENCE, ESSENCE TIER-UPS or OBSIDIAN, or Saved patterns for your own.",
-        "To add your own, exit to the shell: autocraft add (paste JSON) or autocraft learn.",
-        "See them with: autocraft list",
+        "To see recipes, turn them on and off, or add your own: exit to the shell and run autocraft menu (or press M while it runs on its own).",
     },
     options = {
         { key = "config", label = "Makes", type = "choice", default = "Saved patterns",
@@ -762,6 +775,7 @@ local function listCmd()
     for i, p in ipairs(cfg.patterns) do
         local extra = p.compress and (" 1x-" .. (p.tiers or 4) .. "x")
             or (tonumber(p.stock) and (" (until " .. p.stock .. ")")) or ""
+        if p.off then extra = extra .. " (OFF)" end
         lines[#lines + 1] = ("%2d %s%s"):format(i, tostring(p.name or "?"), extra)
     end
     textutils.pagedPrint(table.concat(lines, "\n"))
@@ -983,10 +997,271 @@ local function setupCmd()
     })
 end
 
+---------------------------------------------------------------- menu
+-- Every screen is a stack of full-width coloured bands with the words
+-- in them (ON/OFF is written, never only a colour). Tap a band, type
+-- its number, or move with the arrow keys and press Enter. Backspace
+-- or Q goes back. Returns the chosen band's index and item, or nil.
+local function bands(title, items, opts)
+    opts = opts or {}
+    local sel = math.max(1, math.min(#items, opts.sel or 1))
+    while true do
+        W, H = term.getSize()
+        term.setBackgroundColor(colors.black)
+        term.clear()
+        term.setCursorPos(1, 1)
+        term.setBackgroundColor(opts.titleBack or colors.yellow)
+        term.setTextColor(opts.titleFore or colors.black)
+        term.clearLine()
+        term.write((" " .. title):sub(1, W))
+        local room = H - 2
+        local each = math.max(1, math.min(2, math.floor(room / math.max(1, #items))))
+        local spots = {}
+        for n, it in ipairs(items) do
+            local y = 2 + (n - 1) * each
+            if y > H - 1 then break end
+            term.setBackgroundColor(it.back or colors.gray)
+            term.setTextColor(it.fore or colors.white)
+            for line = 0, each - 1 do
+                term.setCursorPos(1, y + line)
+                term.clearLine()
+            end
+            local mark = n == sel and ">" or " "
+            term.setCursorPos(1, y + math.floor((each - 1) / 2))
+            term.write((mark .. (n <= 9 and (n .. " ") or "  ") .. it.label):sub(1, W))
+            spots[n] = { y, y + each - 1 }
+        end
+        term.setBackgroundColor(colors.black)
+        term.setTextColor(colors.white)
+        term.setCursorPos(1, H)
+        term.clearLine()
+        term.write((opts.hint or "Tap, or type a number. Q: back"):sub(1, W))
+        while true do
+            local e, a, _, yy = os.pullEvent()
+            if e == "mouse_click" or e == "monitor_touch" then
+                for n, sp in pairs(spots) do
+                    if yy >= sp[1] and yy <= sp[2] then return n, items[n] end
+                end
+            elseif e == "char" and tonumber(a) and items[tonumber(a)] and tonumber(a) >= 1 then
+                return tonumber(a), items[tonumber(a)]
+            elseif e == "char" and (a == "q" or a == "Q") then
+                return nil
+            elseif e == "key" then
+                if a == keys.up then sel = sel > 1 and sel - 1 or #items break
+                elseif a == keys.down then sel = sel < #items and sel + 1 or 1 break
+                elseif a == keys.enter or a == keys.space then return sel, items[sel]
+                elseif a == keys.backspace then return nil end
+            elseif e == "term_resize" then
+                break
+            end
+        end
+    end
+end
+
+-- A long list on pages: `rows()` gives the bands, `tap(i)` handles one.
+-- NEXT PAGE and BACK sit at the bottom.
+local function pages(title, titleBack, rows, tap)
+    local page, sel = 1, 1
+    while true do
+        local all = rows()
+        local per = math.max(1, H - 4)
+        local count = math.max(1, math.ceil(#all / per))
+        page = math.min(page, count)
+        local items = {}
+        for i = (page - 1) * per + 1, math.min(#all, page * per) do
+            all[i].index = i
+            items[#items + 1] = all[i]
+        end
+        if #all == 0 then items[#items + 1] = { label = "(none yet)", back = colors.black, fore = colors.white, nav = "none" } end
+        if count > 1 then
+            items[#items + 1] = { label = ("NEXT PAGE (%d of %d)"):format(page, count), back = colors.blue, nav = "next" }
+        end
+        items[#items + 1] = { label = "BACK", back = colors.white, fore = colors.black, nav = "back" }
+        local n, it = bands(title, items, { titleBack = titleBack, sel = sel })
+        if not it or it.nav == "back" then return end
+        sel = n
+        if it.nav == "next" then
+            page, sel = page % count + 1, 1
+        elseif not it.nav then
+            tap(it.index)
+        end
+    end
+end
+
+local function patternLabel(p)
+    local extra = p.compress and (" 1x-" .. (p.tiers or 4) .. "x")
+        or (tonumber(p.stock) and (" until " .. p.stock)) or ""
+    return tostring(p.name or "?") .. extra
+end
+
+-- RECIPES: tap one to turn it on or off.
+local function recipesScreen()
+    pages("RECIPES: TAP TO TURN ON/OFF", colors.yellow, function()
+        local rows = {}
+        for _, p in ipairs(loadConfig().patterns) do
+            if p.off then
+                rows[#rows + 1] = { label = "OFF  " .. patternLabel(p), back = colors.gray, fore = colors.white }
+            else
+                rows[#rows + 1] = { label = "ON   " .. patternLabel(p), back = colors.lime, fore = colors.black }
+            end
+        end
+        return rows
+    end, function(i)
+        local cfg = loadConfig()
+        local p = cfg.patterns[i]
+        if p then
+            p.off = (not p.off) or nil
+            saveConfig(cfg)
+        end
+    end)
+end
+
+local function confirm(question, yes, no)
+    local _, it = bands(question, {
+        { label = yes, back = colors.red, go = true },
+        { label = no, back = colors.gray },
+    }, { titleBack = colors.red, titleFore = colors.white })
+    return it and it.go
+end
+
+-- REMOVE: tap one, then say yes.
+local function removeScreen()
+    pages("REMOVE: TAP THE ONE TO REMOVE", colors.red, function()
+        local rows = {}
+        for _, p in ipairs(loadConfig().patterns) do
+            rows[#rows + 1] = { label = patternLabel(p), back = colors.gray, fore = colors.white }
+        end
+        return rows
+    end, function(i)
+        local cfg = loadConfig()
+        local p = cfg.patterns[i]
+        if p and confirm("REMOVE " .. tostring(p.name):upper() .. "?", "YES, REMOVE IT", "NO, KEEP IT") then
+            table.remove(cfg.patterns, i)
+            saveConfig(cfg)
+        end
+    end)
+end
+
+local SET_TITLES = {
+    { "essence", "ESSENCE INTO ITEMS" },
+    { "tiers", "ESSENCE TIER-UPS" },
+    { "obsidian", "OBSIDIAN" },
+    { "compress", "ALL THE COMPRESSED" },
+    { "storage", "STORAGE PARTS" },
+}
+
+-- One ready-made set: tap a recipe to add it (or take it out again).
+local function setScreen(key, title)
+    local set = presets()[key]
+    if not set then return end
+    local function has(cfg, name)
+        for i, q in ipairs(cfg.patterns) do
+            if q.name == name then return i end
+        end
+    end
+    pages(title .. ": TAP TO ADD", colors.yellow, function()
+        local cfg, rows = loadConfig(), {}
+        for _, p in ipairs(set.patterns) do
+            if has(cfg, p.name) then
+                rows[#rows + 1] = { label = "ADDED  " .. patternLabel(p), back = colors.lime, fore = colors.black }
+            else
+                rows[#rows + 1] = { label = "ADD    " .. patternLabel(p), back = colors.gray, fore = colors.white }
+            end
+        end
+        return rows
+    end, function(i)
+        local p = set.patterns[i]
+        local cfg = loadConfig()
+        local at = has(cfg, p.name)
+        if at then
+            table.remove(cfg.patterns, at)
+            saveConfig(cfg)
+        else
+            addAll({ clean(p) })
+        end
+    end)
+end
+
+-- Run a shell-style command, then wait for a key before going back.
+local function thenBack(fn)
+    term.setBackgroundColor(colors.black)
+    term.clear()
+    term.setCursorPos(1, 1)
+    fn()
+    say("")
+    say("Press any key to go back.", colors.yellow)
+    os.pullEvent("key")
+end
+
+-- ADD: from a ready-made set, by showing it in the grid, or pasted JSON.
+local function addScreen()
+    while true do
+        local _, it = bands("ADD RECIPES", {
+            { label = "FROM A READY-MADE SET", back = colors.purple, go = "set" },
+            { label = "SHOW IT IN THE GRID", back = colors.blue, go = "learn" },
+            { label = "PASTE JSON", back = colors.cyan, fore = colors.black, go = "paste" },
+            { label = "BACK", back = colors.white, fore = colors.black },
+        })
+        if not it or not it.go then return end
+        if it.go == "set" then
+            local sets, items = presets(), {}
+            for _, st in ipairs(SET_TITLES) do
+                if sets[st[1]] then
+                    items[#items + 1] = { label = st[2], back = colors.purple, key = st[1] }
+                end
+            end
+            items[#items + 1] = { label = "BACK", back = colors.white, fore = colors.black }
+            local _, s = bands("WHICH SET?", items)
+            if s and s.key then setScreen(s.key, s.label) end
+        elseif it.go == "learn" then
+            thenBack(function()
+                say("Put ONE of each ingredient in the turtle's left 3x3, in the recipe's shape.", colors.yellow)
+                if ask("Ready? y/n"):lower():sub(1, 1) == "y" then learnCmd() end
+            end)
+        else
+            thenBack(addCmd)
+        end
+    end
+end
+
+-- The main menu. Returns "start" or "exit".
+local function menu()
+    local sel = 1
+    while true do
+        local cfg = loadConfig()
+        local on = 0
+        for _, p in ipairs(cfg.patterns) do
+            if not p.off then on = on + 1 end
+        end
+        local n, it = bands("AUTOCRAFTER MENU", {
+            { label = "START CRAFTING", back = colors.green, go = "start" },
+            { label = ("RECIPES: %d ON, %d OFF"):format(on, #cfg.patterns - on), back = colors.blue, go = "recipes" },
+            { label = "ADD RECIPES", back = colors.purple, go = "add" },
+            { label = "REMOVE A RECIPE", back = colors.red, go = "remove" },
+            { label = "START OVER AS...", back = colors.orange, fore = colors.black, go = "config" },
+            { label = "EXIT TO SHELL", back = colors.gray, go = "exit" },
+        }, { sel = sel, hint = "Tap, or type a number." })
+        sel = n or sel
+        local go = it and it.go
+        if go == "start" or go == "exit" then return go
+        elseif go == "recipes" then recipesScreen()
+        elseif go == "add" then addScreen()
+        elseif go == "remove" then removeScreen()
+        elseif go == "config" then
+            local key = pickConfig()
+            if #cfg.patterns == 0 or confirm(("REPLACE ALL %d RECIPES?"):format(#cfg.patterns),
+                "YES, START OVER AS " .. configNamed(key).title, "NO, KEEP THEM") then
+                applyConfig(key)
+            end
+        end
+    end
+end
+
 -- The crafting screen: big, plain words, refreshed as it works.
+-- Returns "menu" when M was pressed.
 local function runProgram()
     local made, total, now, last = {}, 0, "Starting", "-"
-    local stopping = false
+    local stopping, wantMenu = false, false
     -- Sleep, but Ctrl+T stops cleanly (the turtle puts items back first).
     local function pause(seconds)
         local timer = os.startTimer(seconds)
@@ -994,6 +1269,7 @@ local function runProgram()
             local ev = { os.pullEventRaw() }
             if ev[1] == "terminate" then stopping = true return end
             if ev[1] == "timer" and ev[2] == timer then return end
+            if ev[1] == "key" and ev[2] == keys.m then stopping, wantMenu = true, true return end
         end
     end
     local where = ""
@@ -1005,7 +1281,7 @@ local function runProgram()
             "Last: " .. last,
             "",
             { where, colors.lightGray },
-            { "Hold Ctrl+T to stop.", colors.lightGray },
+            { "M: menu.  Hold Ctrl+T: stop.", colors.white },
         })
     end
     local ctx = {
@@ -1040,24 +1316,59 @@ local function runProgram()
             "",
             "Put a chest next to the turtle,",
             "on any side. It turns to face it.",
-            { "Patterns: autocraft list", colors.lightGray },
-            { "Hold Ctrl+T to stop.", colors.lightGray },
+            { "M: menu.  Hold Ctrl+T: stop.", colors.white },
         })
         pause(5)
+        if wantMenu then return "menu" end
         if stopping then return end
     end
     draw()
     local ok, result = pcall(run, ctx)
+    if wantMenu then return "menu" end
     show(ok and "AUTOCRAFTER: STOPPED" or "AUTOCRAFTER: PROBLEM", {
         { tostring(result), ok and colors.white or colors.red },
         { "Made: " .. total, colors.lime },
+        "",
+        { ok and "" or "M: menu.  Any other key: shell.", colors.white },
     }, ok and colors.blue or colors.red)
+    if not ok then
+        local _, k = os.pullEvent("key")
+        if k == keys.m then return "menu" end
+    end
+end
+
+-- Craft, and open the menu whenever M is pressed. `first`: "menu" to
+-- start in the menu.
+local function main(first)
+    local go = first
+    while true do
+        if go == "menu" then
+            if menu() == "exit" then
+                term.setBackgroundColor(colors.black)
+                term.clear()
+                term.setCursorPos(1, 1)
+                return
+            end
+        end
+        go = runProgram()
+        if go ~= "menu" then return end
+    end
 end
 
 local args = { ... }
 local cmd = args[1]
 if cmd == nil or cmd == "run" then
-    runProgram()
+    main()
+elseif cmd == "menu" then
+    if not fs.exists(CONFIG) then applyConfig(pickConfig()) end
+    main("menu")
+elseif cmd == "on" or cmd == "off" then
+    local cfg = loadConfig()
+    local p = cfg.patterns[tonumber(args[2]) or 0]
+    if not p then say("autocraft " .. cmd .. " N  (numbers from autocraft list)", colors.yellow) return end
+    p.off = cmd == "off" or nil
+    saveConfig(cfg)
+    say(tostring(p.name) .. " is " .. cmd:upper(), colors.lime)
 elseif cmd == "list" then
     listCmd()
 elseif cmd == "add" then
@@ -1073,5 +1384,5 @@ elseif cmd == "setup" then
 elseif cmd == "sides" then
     sidesCmd(args)
 else
-    say("autocraft [setup | list | add | learn | load | remove | sides]", colors.yellow)
+    say("autocraft [menu | setup | list | on N | off N | add | learn | load | remove | sides]", colors.yellow)
 end

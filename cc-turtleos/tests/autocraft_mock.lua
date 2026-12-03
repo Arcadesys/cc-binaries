@@ -576,6 +576,38 @@ ok, err = runJob(1)
 check(ok and total("bottom", "minecraft:sand") == 32, "2 fire + 2 dirt essence each -> 32 sand " .. tostring(err))
 check(total("bottom", "minecraft:dirt") == 0 and total("front", MA .. "dirt_essence") == 8, "leftover dirt essence stays essence")
 
+-- 19. Turning recipes off: an OFF recipe is kept but not crafted.
+files = {} tslots = {}
+files["/autocraft.json"] = '{"patterns":[{"name":"Obsidian","pattern":"EEE|E E|EEE","key":{"E":"mysticalagriculture:obsidian_essence"}}]}'
+command(nil, "off", "1")
+check(config().patterns[1].off == true, "autocraft off 1 turns it off")
+chests = { front = newChest(), bottom = newChest() }
+put("front", MA .. "obsidian_essence", 8)
+ok, err = runJob(1)
+check(not ok and tostring(err):find("Every recipe is off"), "all off: says so " .. tostring(err))
+check(total("front", MA .. "obsidian_essence") == 8, "nothing crafted while off")
+command(nil, "on", "1")
+check(config().patterns[1].off == nil, "autocraft on 1 turns it back on")
+ok, err = runJob(1)
+check(ok and total("bottom", "minecraft:obsidian") == 8, "crafts again once on " .. tostring(err))
+
+-- 20. The menu: RECIPES, tap the first to turn it off, back, then add
+-- one from a ready-made set (tier-ups), then EXIT. Events are fed in order.
+files = {} tslots = {}
+files["/autocraft.json"] = '{"patterns":[{"name":"Obsidian","pattern":"EEE|E E|EEE","key":{"E":"mysticalagriculture:obsidian_essence"}}]}'
+keys = { up = 200, down = 208, enter = 28, space = 57, backspace = 14, m = 50 }
+local feed = { {"char", "2"}, {"char", "1"}, {"char", "q"},
+    {"char", "3"}, {"char", "1"}, {"char", "2"}, {"char", "1"}, {"char", "q"}, {"char", "q"},
+    {"char", "6"} }
+local savedPull = os.pullEvent
+os.pullEvent = function() local e = table.remove(feed, 1) or {"char", "q"} return e[1], e[2] end
+local okMenu, menuErr = pcall(command, nil, "menu")
+os.pullEvent = savedPull
+check(okMenu, "menu runs " .. tostring(menuErr))
+check(#feed == 0, "menu used every key press (" .. #feed .. " left)")
+check(config().patterns[1].off == true, "RECIPES: tapping 1 turned Obsidian off")
+check(config().patterns[2] and config().patterns[2].name == "Prudentium" or false, "ADD > set > ESSENCE TIER-UPS > 1 added Prudentium")
+
 -- 14. No chest at all: a plain message.
 chests = {} tslots = {}
 ok, err = runJob(1)

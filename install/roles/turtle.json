@@ -8,7 +8,7 @@
   "aliases": { "autocraft": "/turtleos/strategies/crafter/autocraft.lua" },
   "start": { "run": "/boot.lua" },
   "label": true,
-  "remove": ["/turtleos/strategies/farmer/potato.lua", "/turtleos/roles", "/turtleos/lib/schema.lua", "/turtle_schema.json"],
+  "remove": ["/turtleos/strategies/farmer/potato.lua", "/turtleos/strategies/crafter/compress.lua", "/turtleos/strategies/crafter/essence.lua", "/turtleos/roles", "/turtleos/lib/schema.lua", "/turtle_schema.json"],
   "holdUpdatesWhile": ["/.turtleos/autorun"],
   "done": "Pick a job from the TurtleOS menu."
 }
