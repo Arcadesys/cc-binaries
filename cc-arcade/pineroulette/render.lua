@@ -1,7 +1,5 @@
--- Pine Roulette screen: the Pine3D wheel on the left with what happened written under
--- it, the six-tile betting board on the right, then the shared touch buttons.
--- Everything a colour says is also said in words: the result reads "13 ODD", tiles
--- with chips say BET 10, and after a spin WON 12 or LOST 5.
+-- Pine Roulette screen: 3D wheel left, board right, buttons below. Colour is
+-- always also said in words ("13 ODD", BET 10, WON 12).
 local pine=require('derby.vendor.Pine3D')
 local scene=require('pineroulette.scene')
 local rules=require('pineroulette.rules')
@@ -133,32 +131,47 @@ function M.new(t)
  local wheel=f:newObject(scene.wheel(),0,0,0)
  local bowl=f:newObject(scene.bowl(),0,0,0)
  local ball=f:newObject(scene.ball(),0,0,0)
+ -- Spinning zooms the wheel to full screen, seen from above (Austen). z: 0 to 1.
+ local z,full=0,false
+ local function lerp(a,b) return a+(b-a)*z end
+ local function place()
+  if full then f:setSize(1,L.top,w,h-L.top+1)
+  else f:setSize(1,L.top,L.left,math.max(1,L.frameH)); t.setBackgroundColor(colors.black); t.clear() end
+ end
  local function aim()
   -- Pull back on tall, narrow panels so the whole wheel stays in view.
-  local aspect=L.left*2/(math.max(1,L.frameH)*3)
-  f:setFoV(aspect<1 and 70 or 55)
-  mesh.look(f,-5.2,5.6,0,.4,0,0)
+  local fw,fh=full and w or L.left,full and h-L.top+1 or math.max(1,L.frameH)
+  local aspect=fw*2/(fh*3)
+  f:setFoV(aspect<1 and 70 or lerp(55,48))
+  mesh.look(f,lerp(-5.2,-1.9),lerp(5.6,11.2),0,lerp(.4,-.35),0,0)
  end
  aim()
  term.redirect(old)
  local api={frame=f}
- -- v: wheel (rotation), ball={angle, radius, y}, stakes, wins, credits, bet, title,
- -- message, highlight, options
+ -- v: wheel, ball, spinning, stakes, wins, credits, bet, title, message
  function api:draw(v)
   local previous=term.redirect(t)
   local ww,hh=t.getSize()
-  if ww~=w or hh~=h then w,h=ww,hh; L=M.layout(w,h); f:setSize(1,L.top,L.left,math.max(1,L.frameH)); aim() end
+  if ww~=w or hh~=h then w,h=ww,hh; L=M.layout(w,h); place(); aim() end
   if w<M.minW or h<M.minH then
    t.setBackgroundColor(colors.black); t.clear()
    centre(t,1,w,2,'PINE ROULETTE needs 39 x 19',colors.white,colors.black)
    centre(t,1,w,4,'Use a larger monitor.',colors.white,colors.black)
    term.redirect(previous); return
   end
+  -- Ease in over about half a second of frames, and back out for the result.
+  local goal=v.spinning and 1 or 0
+  if z~=goal then
+   z=goal>z and math.min(goal,z+.12) or math.max(goal,z-.12)
+   if (z>0)~=full then full=z>0; place() end
+   aim()
+  end
   wheel:setRot(0,v.wheel or 0,0)
   local b=v.ball or {angle=scene.pointer,radius=(scene.outer+scene.track)/2,y=scene.top+.1}
   ball:setPos(b.radius*math.cos(b.angle),b.y or scene.top+.1,b.radius*math.sin(b.angle))
   f:drawObjects({bowl,wheel,ball}); f:drawBuffer()
   buttons.title(t,v.title or 'PINE ROULETTE',('CREDITS %s  BET %d'):format(tostring(v.credits or '--'),v.bet or 0))
+  if full then term.redirect(previous); return end
   -- The column between the wheel and the board, and the row above the buttons.
   for y=L.top,L.bottom+1 do fill(t,L.left+1,L.left+1,y,colors.black) end
   fill(t,L.left+2,w,L.bottom+1,colors.black)

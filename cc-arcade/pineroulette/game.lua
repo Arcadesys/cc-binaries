@@ -1,9 +1,5 @@
--- Pine Roulette: the table loop. Tap the board to put chips on bets, then SPIN. The
--- round is a script (a coroutine) that waits on taps and on the wheel; the event loop
--- animates, reads the touch buttons (casino/buttons.lua) and resumes the script.
--- On SPIN the house reserves the chips on the table plus the most the board can pay
--- on any pocket, and settles once when the wheel stops. Bets stay on the board after a
--- spin, so SPIN again repeats them; CLEAR takes them all back.
+-- Pine Roulette table loop: a coroutine script, as in pinejack. SPIN reserves the
+-- board's maximum with the house and settles once. Bets stay for the next spin.
 local rules=require('pineroulette.rules')
 local scene=require('pineroulette.scene')
 local renderer=require('pineroulette.render')
@@ -15,8 +11,7 @@ M.spinTime=5
 M.laps=2        -- wheel turns before it stops
 M.ballLaps=4    -- extra turns the ball runs the other way round the track
 M.drop=.75      -- fraction of the spin after which the ball has dropped into its pocket
--- Keyboard: a letter for each tile (read from char events), S or Space to spin, and the
--- number keys for the buttons.
+-- Keys: a letter per tile, S or Space spins.
 M.boardChars={z='low',x='mid',c='high',g='zero',e='even',o='odd'}
 -- opts: target, wallet, clock(), random(lo,hi), button(event,p1)->'LEFT'|'CENTER'|'RIGHT',
 -- sound, voice
@@ -185,7 +180,7 @@ function M.run(opts)
  local function draw()
   if wallet.busy then return end -- "WHO ARE YOU?" is on the screen
   view:draw({wheel=wheelAngle,ball=ball,stakes=stakes,wins=wins,credits=balance(),bet=rules.staked(stakes),
-   title=wallet.title or 'PINE ROULETTE',
+   title=wallet.title or 'PINE ROULETTE',spinning=spin~=nil,
    message=message,highlight=highlight,options=request and request.ask})
   -- The player's mascot and name. A small screen has no room beside the wheel, so
   -- the name goes on the title bar, after the title.
