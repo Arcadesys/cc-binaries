@@ -405,7 +405,7 @@ local function houseSetup(role, saved)
     local host = role ~= "host" and saved and saved.host or nil
     if role == "cashier" then
         say("The cashier moves the iron itself. Next it asks for its storage", colors.yellow)
-        say("(RS Bridge, ME Bridge or chest), the intake chest and the payout chest.", colors.yellow)
+        say("(drawer, chest or bridge), the intake chest and the payout chest.", colors.yellow)
     end
     local old = shell.dir(); shell.setDir(ARCADE)
     local ok, err = run("house", "setup", role, modem, host and tostring(host) or nil)

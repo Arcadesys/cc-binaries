@@ -2,7 +2,7 @@
 -- what to take or give, the till moves the items with the cashier's own storage
 -- connection, then tells the bank how many really moved.
 --
--- storage: an RS Bridge or ME Bridge (Advanced Peripherals), or a plain chest.
+-- storage: an RS Bridge or ME Bridge (Advanced Peripherals), a chest or a drawer.
 -- intake:  the chest players put items in.   payout: the chest players take items from.
 --
 -- A transfer is written down before any item moves and again once the count is known,

@@ -80,10 +80,15 @@ function M.move(source,destinationName,amount,entry)
   if basic.name==entry.itemId then
    local item=detail(source,slot,basic)
    if currency.match(entry,item) then
-    local limit=math.min(item.count,amount-moved)
-    local n=source.pushItems(destinationName,slot,limit)
-    assert(integer(n) and n<=limit,'Invalid inventory transfer receipt')
-    moved=moved+n
+    -- A drawer holds hundreds in one slot but may hand over only a stack per call,
+    -- so keep pushing from the slot until it is used up or nothing more moves.
+    local left=math.min(item.count,amount-moved)
+    while left>0 do
+     local n=source.pushItems(destinationName,slot,left)
+     assert(integer(n) and n<=left,'Invalid inventory transfer receipt')
+     if n==0 then break end
+     moved=moved+n; left=left-n
+    end
    end
   end
  end

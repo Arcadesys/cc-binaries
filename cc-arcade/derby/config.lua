@@ -12,10 +12,26 @@ function M.network(c)
  assert(modem.isWireless and not modem.isWireless(),'Use the house wired modem')
  rednet.open(c.modem)
 end
--- The cashier's own items: a storage connection (RS Bridge, ME Bridge or a chest) and
--- the two chests players use. The house bank never touches items.
+-- The cashier's own items: a storage connection (RS Bridge, ME Bridge, a chest or a
+-- drawer) and the two chests players use. The house bank never touches items.
+-- Each one needs a wired modem on it, switched on (right-click it: it turns red).
+local function contents(p)
+ if type(p.list)~='function' then return 'bridge' end
+ local ok,items=pcall(p.list)
+ if not ok or type(items)~='table' then return '?' end
+ local iron,other=0,0
+ for _,it in pairs(items) do
+  if it.name=='minecraft:iron_ingot' then iron=iron+it.count else other=other+it.count end
+ end
+ if iron==0 and other==0 then return 'empty' end
+ local s={}
+ if iron>0 then s[#s+1]=iron..' iron' end
+ if other>0 then s[#s+1]=other..' other' end
+ return table.concat(s,', ')
+end
 function M.askCashier(c,ask)
- -- Shows what is on the network, numbered: type a number or a name.
+ -- Shows what is on the network, numbered, with what is inside each one, so the
+ -- chests can be told apart: type a number or a name.
  local found={}
  for _,n in ipairs(peripheral.getNames()) do
   local p=peripheral.wrap(n)
@@ -24,13 +40,15 @@ function M.askCashier(c,ask)
  table.sort(found)
  if #found>0 then
   print('Storage on the network:')
-  for i,n in ipairs(found) do print(' '..i..'  '..n) end
+  for i,n in ipairs(found) do print(' '..i..'  '..n..'  ('..contents(peripheral.wrap(n))..')') end
+ else
+  print('No chests found. Put a wired modem on each chest and drawer and right-click it.')
  end
  ask=ask or function(label)
   write(label..': '); local a=read() or ''
   return found[tonumber(a)] or a
  end
- c.storage=ask('House storage (RS Bridge, ME Bridge or chest name)')
+ c.storage=ask('House storage (drawer, chest or RS/ME Bridge)')
  c.intake=ask('Intake chest (players put iron in)')
  c.payout=ask('Payout chest (players take iron out)')
  assert(c.storage~=c.intake and c.storage~=c.payout and c.intake~=c.payout,'Storage, intake and payout must be different')
