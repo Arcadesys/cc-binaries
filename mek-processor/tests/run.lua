@@ -1,47 +1,46 @@
 -- Mekanism Processing checks, run with plain Lua from the mek-processor folder:
 --   lua5.4 tests/run.lua
--- Uses a pretend RS Bridge and pretend machines, not Minecraft.
+-- Uses a pretend RS Bridge and pretend factories, not Minecraft.
 package.path = './?.lua;' .. package.path
 local engine = require('engine')
 local count = 0
 local function check(v, msg) count = count + 1; assert(v, msg) end
 local function eq(a, b, msg) check(a == b, (msg or '') .. ': expected ' .. tostring(b) .. ', got ' .. tostring(a)) end
 
--- Names and kinds.
+-- Names and processes.
 eq(engine.squash('mekanism:elite_enriching_factory_3'), 'enrichingfactory', 'Tier and number dropped')
-eq(engine.squash('enrichmentChamber_0'), 'enrichmentchamber', 'Camel case name')
-eq(engine.kindOf('mekanism:enrichment_chamber_0', { 'inventory' }), 'enrichment', 'Generic peripheral name')
-eq(engine.kindOf('enrichmentChamber_2', { 'enrichmentChamber' }), 'enrichment', 'Mekanism peripheral name')
-eq(engine.kindOf('mekanism:ultimate_crushing_factory_1', {}), 'crusher', 'Factory counts as its machine')
-eq(engine.kindOf('mekanism:metallurgic_infuser_0', {}), 'infuser', 'Infuser')
-eq(engine.kindOf('minecraft:chest_0', { 'inventory' }), nil, 'A chest is not a machine')
+eq(engine.processOf('mekanism:ultimate_crushing_factory_1', {}), 'crushing', 'Factory by name')
+eq(engine.processOf('enrichingFactory_0', { 'enrichingFactory' }), 'enriching', 'Mekanism peripheral name')
+eq(engine.processOf('mekanism:energized_smelter_0', {}), 'smelting', 'A single machine counts too')
+eq(engine.processOf('mekanism:metallurgic_infuser_0', {}), 'infusing', 'Infuser')
+eq(engine.processOf('minecraft:chest_0', { 'inventory' }), nil, 'A chest is not a factory')
+eq(#engine.PROCESSES, 9, 'Nine factories, one key each')
 
--- A pretend world: an RS Bridge (AP 0.8 style), machines that take what they have room for.
+-- A pretend world: an RS Bridge (AP 0.8 style), factories that take what they have room for.
 local function world(opts)
     opts = opts or {}
     local store = opts.store or {}
     local machines = {}
-    local P = { devices = {} }
-    local bridge = { log = {} }
+    local devices = {}
+    local bridge = {}
     function bridge.getItems()
         local list = {}
         for name, n in pairs(store) do
-            list[#list + 1] = { name = name, count = n, tags = (opts.tags or {})[name] }
+            list[#list + 1] = { name = name, count = n, tags = (opts.tags or {})[name],
+                displayName = '[' .. engine.pretty(name) .. ']' }
         end
         return list
     end
     local function export(filter, target)
         local m = machines[target]
         if not m then return nil, 'TARGET_NOT_FOUND' end
-        local have = store[filter.name] or 0
-        local n = math.min(filter.count, have)
+        local n = math.min(filter.count, store[filter.name] or 0)
         if m.accepts and not m.accepts[filter.name] then n = 0 end
         local held = m.items[filter.name] or 0
         n = math.min(n, (m.room or 64) - held)
         if n <= 0 then return 0 end
-        store[filter.name] = have - n
+        store[filter.name] = store[filter.name] - n
         m.items[filter.name] = held + n
-        bridge.log[#bridge.log + 1] = target .. ' ' .. filter.name .. ' ' .. n
         return n
     end
     if opts.targetFirst then
@@ -55,100 +54,105 @@ local function world(opts)
             return export(f, t)
         end
     end
-    P.devices.rsBridge_0 = { types = { 'rs_bridge' }, p = bridge }
-    P.devices.monitor_0 = { types = { 'monitor' }, p = {} }
+    devices.rsBridge_0 = { types = { 'rs_bridge' }, p = bridge }
+    devices.monitor_0 = { types = { 'monitor' }, p = {} }
+    devices['minecraft:chest_0'] = { types = { 'minecraft:chest', 'inventory' }, p = {} }
     for _, m in ipairs(opts.machines or {}) do
         machines[m.name] = { items = {}, accepts = m.accepts, room = m.room }
-        P.devices[m.name] = { types = m.types or { 'inventory' }, p = {} }
+        devices[m.name] = { types = m.types or { 'inventory' }, p = {} }
     end
-    function P.getNames() local l = {} for k in pairs(P.devices) do l[#l + 1] = k end return l end
-    function P.getType(n) return table.unpack(P.devices[n].types) end
-    function P.wrap(n) return P.devices[n] and P.devices[n].p end
+    local P = {}
+    function P.getNames() local l = {} for k in pairs(devices) do l[#l + 1] = k end return l end
+    function P.getType(n) return table.unpack(devices[n].types) end
+    function P.wrap(n) return devices[n] and devices[n].p end
     return { P = P, bridge = bridge, store = store, machines = machines }
 end
 
 local function go(w, patterns, batch)
     local found = engine.discover(w.P)
-    local state = { patterns = patterns, machines = found.machines, P = w.P,
+    local state = { patterns = patterns, factories = found.factories,
         mover = engine.mover(w.bridge), snap = engine.snapshot(w.bridge), batch = batch or 16 }
-    return engine.round(state), found
+    return engine.round(state), found, state.snap
 end
 
--- Finds the bridge and machines, skips the monitor.
+-- Finds the bridge and the factories, skips the monitor and the chest.
 do
-    local w = world({ machines = { { name = 'mekanism:crusher_0' }, { name = 'enrichmentChamber_0', types = { 'enrichmentChamber' } } } })
+    local w = world({ machines = { { name = 'mekanism:elite_crushing_factory_0' }, { name = 'enrichingFactory_0', types = { 'enrichingFactory' } } } })
     local found = engine.discover(w.P)
     eq(found.bridge, 'rsBridge_0', 'Bridge found')
-    eq(found.count, 2, 'Two machines found')
+    eq(found.count, 2, 'Two factories found')
+    eq(found.factories.crushing[1], 'mekanism:elite_crushing_factory_0', 'Crushing factory filed under crushing')
 end
 
--- Two inputs go in their ratio; keep and stock are respected.
+-- An item and a process; keep is left in storage.
 do
-    local w = world({ store = { ['minecraft:iron_ingot'] = 100, ['minecraft:redstone'] = 100, ['mekanism:alloy_infused'] = 0 },
-        machines = { { name = 'mekanism:metallurgic_infuser_0' } } })
-    local pat = engine.check({ machine = 'infuser', ['in'] = { { name = 'minecraft:iron_ingot', count = 1 }, { name = 'minecraft:redstone', count = 1 } },
-        out = 'mekanism:alloy_infused', stock = 10, keep = 64 })
-    go(w, { pat })
-    eq(pat.status, 'WORKING', 'Infuser fed')
-    local m = w.machines['mekanism:metallurgic_infuser_0']
-    eq(m.items['minecraft:iron_ingot'], 10, 'Only enough iron for the stock target')
-    eq(m.items['minecraft:redstone'], 10, 'Redstone follows iron one for one')
-    w.store['mekanism:alloy_infused'] = 10
-    go(w, { pat })
-    eq(pat.status, 'STOCKED', 'Stops at the stock target')
-    w.store['mekanism:alloy_infused'] = 0
-    w.store['minecraft:iron_ingot'] = 64
-    go(w, { pat })
-    eq(pat.status, 'NO INPUT', 'Keep leaves 64 iron alone')
+    local w = world({ store = { ['minecraft:iron_ingot'] = 300, ['minecraft:redstone'] = 100 },
+        machines = { { name = 'mekanism:basic_infusing_factory_0' } } })
+    local iron = engine.check({ item = 'minecraft:iron_ingot', process = 'infusing', keep = 256 })
+    local red = engine.check({ item = 'minecraft:redstone', process = 'infusing' })
+    eq(iron.name, 'Iron Ingot', 'Name from the item ID')
+    go(w, { iron, red })
+    local m = w.machines['mekanism:basic_infusing_factory_0']
+    eq(iron.status, 'WORKING', 'Iron fed'); eq(m.items['minecraft:iron_ingot'], 16, 'One batch of iron')
+    eq(m.items['minecraft:redstone'], 16, 'Redstone from its own pattern')
+    w.store['minecraft:iron_ingot'] = 256
+    go(w, { iron })
+    eq(iron.status, 'NOTHING', 'Keep leaves 256 iron alone')
 end
 
--- A tag feeds what the machine has a recipe for, round robin over machines.
+-- A tag feeds what the factory has a recipe for, round robin over factories.
 do
     local tags = { ['minecraft:raw_iron'] = { 'c:raw_materials' }, ['alltheores:raw_tin'] = { ['c:raw_materials'] = true } }
     local w = world({ store = { ['minecraft:raw_iron'] = 40, ['alltheores:raw_tin'] = 500 }, tags = tags,
-        machines = { { name = 'mekanism:enrichment_chamber_0', accepts = { ['minecraft:raw_iron'] = true } },
-                     { name = 'mekanism:enrichment_chamber_1', accepts = { ['minecraft:raw_iron'] = true } } } })
-    local pat = engine.check({ machine = 'enrichment', tag = 'c:raw_materials' })
-    eq(pat.name, 'c:raw_materials', 'Name from the tag')
+        machines = { { name = 'mekanism:enriching_factory_0', accepts = { ['minecraft:raw_iron'] = true } },
+                     { name = 'mekanism:enriching_factory_1', accepts = { ['minecraft:raw_iron'] = true } } } })
+    local pat = engine.check({ process = 'enriching', tag = 'c:raw_materials' })
+    eq(pat.name, 'Raw Materials', 'Name from the tag')
     go(w, { pat })
-    eq(pat.status, 'WORKING', 'Raw iron fed even though tin is first')
-    eq(w.machines['mekanism:enrichment_chamber_0'].items['minecraft:raw_iron'], 16, 'First chamber gets a batch')
-    eq(w.machines['mekanism:enrichment_chamber_1'].items['minecraft:raw_iron'], 16, 'Second chamber too')
-    eq(w.store['alltheores:raw_tin'], 500, 'Tin the chamber refuses stays in storage')
+    eq(pat.status, 'WORKING', 'Raw iron fed even though tin is the bigger pile')
+    eq(w.machines['mekanism:enriching_factory_0'].items['minecraft:raw_iron'], 16, 'First factory gets a batch')
+    eq(w.machines['mekanism:enriching_factory_1'].items['minecraft:raw_iron'], 16, 'Second factory too')
+    eq(w.store['alltheores:raw_tin'], 500, 'Tin the factory refuses stays in storage')
 end
 
--- Full machines, missing machines, patterns turned off.
+-- Full factories, a missing factory, patterns turned off.
 do
-    local w = world({ store = { ['minecraft:cobblestone'] = 999 }, machines = { { name = 'mekanism:crusher_0', room = 0 } } })
-    local busy = engine.check({ machine = 'crusher', ['in'] = { 'minecraft:cobblestone' } })
-    local none = engine.check({ machine = 'sawmill', ['in'] = { 'minecraft:oak_log' } })
-    local off = engine.check({ machine = 'crusher', ['in'] = { 'minecraft:cobblestone' }, off = true })
+    local w = world({ store = { ['minecraft:cobblestone'] = 999 }, machines = { { name = 'mekanism:crushing_factory_0', room = 0 } } })
+    local busy = engine.check({ process = 'crushing', item = 'minecraft:cobblestone' })
+    local none = engine.check({ process = 'sawing', item = 'minecraft:oak_log' })
+    local off = engine.check({ process = 'crushing', item = 'minecraft:cobblestone', off = true })
     go(w, { busy, none, off })
-    eq(busy.status, 'BUSY', 'Full crusher')
-    eq(none.status, 'NO MACHINE', 'No sawmill')
+    eq(busy.status, 'FULL', 'Full factory')
+    eq(none.status, 'NO FACTORY', 'No sawing factory')
     eq(off.status, 'OFF', 'Off')
 end
 
 -- Older or other Advanced Peripherals spelling: target first.
 do
-    local w = world({ targetFirst = true, store = { ['minecraft:gravel'] = 30 }, machines = { { name = 'mekanism:crusher_0' } } })
-    local pat = engine.check({ machine = 'crusher', ['in'] = { 'minecraft:gravel' } })
+    local w = world({ targetFirst = true, store = { ['minecraft:gravel'] = 30 }, machines = { { name = 'mekanism:crushing_factory_0' } } })
+    local pat = engine.check({ process = 'crushing', item = 'minecraft:gravel' })
     go(w, { pat })
-    eq(w.machines['mekanism:crusher_0'].items['minecraft:gravel'], 16, 'Target-first exportItem works')
+    eq(w.machines['mekanism:crushing_factory_0'].items['minecraft:gravel'], 16, 'Target-first exportItem works')
 end
 
--- Other mods' machines by part of their name.
+-- Searching storage for the menu: by ID or display name, biggest pile first.
 do
-    local w = world({ store = { ['minecraft:sand'] = 30 }, machines = { { name = 'minecraft:furnace_0' } } })
-    local pat = engine.check({ machine = 'furnace', ['in'] = { 'minecraft:sand' } })
-    go(w, { pat })
-    eq(pat.status, 'WORKING', 'A furnace by name')
+    local w = world({ store = { ['minecraft:raw_iron'] = 40, ['minecraft:iron_ingot'] = 900, ['minecraft:dirt'] = 5 } })
+    local snap = engine.snapshot(w.bridge)
+    local found = engine.search(snap, 'IRON', 9)
+    eq(#found, 2, 'Two iron things'); eq(found[1], 'minecraft:iron_ingot', 'Most first')
+    eq(snap.labels['minecraft:raw_iron'], 'Raw Iron', 'Display name without brackets')
+    eq(#engine.search(snap, 'zzz', 9), 0, 'Nothing matches')
 end
 
--- Checking patterns.
-check(not engine.check({ ['in'] = { 'x' } }), 'Needs a machine')
-check(not engine.check({ machine = 'crusher' }), 'Needs inputs')
-check(not engine.check({ machine = 'crusher', ['in'] = { 'x' }, stock = 5 }), 'Stock needs out')
+-- Checking patterns, and patterns saved by the first version.
+check(not engine.check({ item = 'x' }), 'Needs a process')
+check(not engine.check({ process = 'crushing' }), 'Needs an item or tag')
+check(not engine.check({ process = 'melting', item = 'x' }), 'Only the nine processes')
+local old = engine.check({ name = 'Infused alloy', machine = 'infuser', ['in'] = { { name = 'minecraft:iron_ingot', count = 1 }, { name = 'minecraft:redstone', count = 1 } } })
+eq(old.process, 'infusing', 'Old machine word'); eq(old.item, 'minecraft:iron_ingot', 'Old first input')
+local oldTag = engine.check({ machine = 'enrichment', tag = 'c:raw_materials' })
+eq(oldTag.process, 'enriching', 'Old tag pattern')
 for i, p in ipairs(require('presets')) do
     local c = {}
     for k, v in pairs(p) do c[k] = v end

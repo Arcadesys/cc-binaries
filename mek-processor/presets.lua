@@ -1,21 +1,19 @@
--- Ready-made patterns for Mekanism Processing. Press P on the processing screen (or
--- run "process load") to add one. Each only says what goes IN; the machines send
+-- Ready-made patterns for Mekanism Processing (P, then 2 on the processing screen,
+-- or "process load"). Each says what goes into which factory; the factories send
 -- what comes out back into storage themselves.
 return {
-    { name = "Raw ores to dust", machine = "enrichment", tag = "c:raw_materials",
-      about = "Every raw ore the Enrichment Chamber knows" },
-    { name = "Dust to ingots", machine = "smelter", tag = "c:dusts",
-      about = "Smelts every dust that has a furnace recipe" },
-    { name = "Infused alloy", machine = "infuser",
-      ["in"] = { { name = "minecraft:iron_ingot", count = 1 }, { name = "minecraft:redstone", count = 1 } },
-      out = "mekanism:alloy_infused", stock = 256, keep = 64,
-      about = "Iron + redstone, until 256 alloys" },
-    { name = "Cobblestone to gravel", machine = "crusher", ["in"] = { "minecraft:cobblestone" },
-      out = "minecraft:gravel", stock = 1024, keep = 256,
-      about = "Until 1,024 gravel, keeps 256 cobblestone" },
-    { name = "Gravel to sand", machine = "crusher", ["in"] = { "minecraft:gravel" },
-      out = "minecraft:sand", stock = 1024, keep = 256,
-      about = "Until 1,024 sand, keeps 256 gravel" },
-    { name = "Logs to planks", machine = "sawmill", tag = "minecraft:logs", keep = 64,
-      about = "Planks + sawdust, keeps 64 of each log" },
+    { name = "Raw ores", process = "enriching", tag = "c:raw_materials",
+      about = "Every raw ore, into the Enriching Factory" },
+    { name = "Dusts", process = "smelting", tag = "c:dusts",
+      about = "Every dust with a furnace recipe, smelted" },
+    { name = "Iron for alloy", process = "infusing", item = "minecraft:iron_ingot", keep = 256,
+      about = "Infused alloy, part 1: keeps 256 iron" },
+    { name = "Redstone for alloy", process = "infusing", item = "minecraft:redstone", keep = 256,
+      about = "Infused alloy, part 2: keeps 256 redstone" },
+    { name = "Cobblestone", process = "crushing", item = "minecraft:cobblestone", keep = 1024,
+      about = "Crushed into gravel, keeps 1,024" },
+    { name = "Gravel", process = "crushing", item = "minecraft:gravel", keep = 1024,
+      about = "Crushed into sand, keeps 1,024" },
+    { name = "Logs", process = "sawing", tag = "minecraft:logs", keep = 64,
+      about = "Sawn into planks, keeps 64 of each" },
 }
