@@ -271,8 +271,30 @@ function M.new(t,dir,opts)
  return s
 end
 
+-- With the controller (casino/buttons.lua pad), sign-in happens on the computer's own
+-- screen and the monitor says so in big letters.
+local function elsewhere(t)
+ local bigtext=require('casino.bigtext')
+ local w,h=t.getSize()
+ t.setBackgroundColor(colors.black); t.clear()
+ local lines={'SIGN IN ON','THE COMPUTER'}
+ for i,l in ipairs(lines) do
+  local bw=bigtext.width(l); local y=math.floor(h/2)-3+(i-1)*3
+  if bw and bw<=w then bigtext.draw(t,math.floor((w-bw)/2)+1,y,l,colors.yellow,colors.black)
+  else t.setCursorPos(math.max(1,math.floor((w-#l)/2)+1),y); t.setTextColor(colors.yellow); t.write(l) end
+ end
+end
 function M.run(t,dir,opts)
  opts=opts or {}
+ local buttons=require('casino.buttons')
+ local pad=buttons.pad
+ if pad and t~=pad then elsewhere(t); t=pad; buttons.pad=nil end
+ local ok,player=pcall(M.play,t,dir,opts,pad)
+ buttons.pad=pad
+ if not ok then error(player,0) end
+ return player
+end
+function M.play(t,dir,opts,pad)
  local restore=require('derby.palette').save(t)
  local s=M.new(t,dir,opts)
  local limit=opts.timeout or 60
@@ -282,7 +304,7 @@ function M.run(t,dir,opts)
   local e,a,b,c=os.pullEvent()
   local acted=true
   if e=='timer' and a==idle then s.done=true
-  elseif e=='monitor_touch' or e=='mouse_click' then
+  elseif (e=='monitor_touch' and not pad) or e=='mouse_click' then
    s:touch(b,c)
   elseif e=='char' then s:char(a)
   elseif e=='key' then s:key(a)

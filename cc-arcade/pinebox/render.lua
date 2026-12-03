@@ -142,7 +142,7 @@ function M.new(t)
   t.setTextColor(colors.white); t.setBackgroundColor(colors.gray); t.write(' '..(v.info or ''))
   local msg=v.message or ''; local pad=math.max(0,math.floor((w-#msg)/2))
   line(t,msgRow,string.rep(' ',pad)..msg,v.highlight and colors.black or colors.yellow,v.highlight and colors.yellow or colors.black)
-  buttons.draw(t,v.options or {})
+  buttons.status(msg,v.highlight); buttons.draw(t,v.options or {})
   term.redirect(previous)
  end
  return api

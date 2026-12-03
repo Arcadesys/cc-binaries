@@ -389,8 +389,9 @@ function M.run(opts)
    end
   elseif e=='monitor_touch' or e=='mouse_click' then
    local w,h=t.getSize()
-   local i=request and request.ask and buttons.hit(w,h,request.ask,b,c)
+   local i=request and request.ask and buttons.hit(w,h,request.ask,b,c,e)
    if i then choose(i)
+   elseif buttons.pad and e=='mouse_click' then -- a gap on the computer's screen
    elseif request and request.ask and request.touch then
     -- Tap the game itself: a tile on the strip, or the table to roll.
     local touch=request.touch

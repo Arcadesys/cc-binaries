@@ -53,6 +53,46 @@ for _,size in ipairs({{51,19},{39,19},{80,40}}) do
  for x=box.x1-1,size[1] do eq(t.char(x,1),' ','Exit corner clear at column '..x..' on '..size[1]..' wide') end
 end
 
+-- The controller: a game on a monitor puts its buttons on the computer's own screen.
+local pad=screen.new(51,19)
+buttons.pad=pad
+eq(buttons.rows(40),0,'No button bar on a monitor whose buttons are on the pad')
+local mon=screen.new(82,40)
+buttons.title(mon,'PINE JACK','CREDITS 98  BET 2'); buttons.status('16',false)
+buttons.draw(mon,four)
+local function padRow(y) local s=''; for x=1,51 do s=s..pad.char(x,y) end return s end
+check(padRow(1):find('PINE JACK') and padRow(1):find('CREDITS 98'),'Pad title shows the game and credits: '..padRow(1))
+check(padRow(2):find('16'),'Pad shows what the game is saying: '..padRow(2))
+local box=exit.box(51,19)
+for x=box.x1-1,51 do eq(pad.char(x,1),' ','Exit corner clear on the pad at column '..x) end
+local pr=buttons.padLayout(four)
+eq(#pr,4,'Four pad buttons'); eq(pr[1].y1,3,'Pad buttons start under the title and message'); eq(pr[4].y2,19,'Pad buttons reach the bottom')
+for _,q in ipairs(pr) do check(q.y2-q.y1+1>=5,'Pad buttons are tall enough for huge letters') end
+check(pad.bg(pr[1].x1,pr[1].y1)~=pad.bg(pr[2].x1,pr[2].y1),'HIT and STAND differ in colour as well as words')
+-- HIT in huge letters: the letter H's left stroke runs five rows.
+local hx; for x=pr[1].x1,pr[1].x2 do if pad.bg(x,pr[1].y1+2)~=pad.bg(pr[1].x1,pr[1].y1) then hx=x; break end end
+check(hx,'HIT is drawn in block letters')
+local tall=0; for y=pr[1].y1,pr[1].y2 do if pad.bg(hx,y)~=pad.bg(pr[1].x1,pr[1].y1) then tall=tall+1 end end
+eq(tall,5,'Huge letters are five rows tall')
+eq(buttons.hit(82,40,four,pr[2].x1+1,pr[2].y1+1,'mouse_click'),2,'A click on the pad picks STAND')
+eq(buttons.hit(82,40,four,40,38,'monitor_touch'),nil,'The monitor has no buttons to touch')
+eq(buttons.hit(82,40,four,pr[1].x1,2,'mouse_click'),nil,'The message row is not a button')
+-- Pine Jack's pop-up: beside the cards on the monitor, the same buttons.
+buttons.popup=true
+mon=screen.new(82,40); buttons.draw(mon,four)
+local pl=buttons.popupLayout(82,40,four)
+eq(#pl,4,'Four pop-up buttons')
+check(pl[1].x1>=math.floor(82*.6),'Pop-up sits right of the cards')
+check(pl[4].y2<=40-3,'Pop-up stays above the dealer and player lines')
+eq(buttons.hit(82,40,four,pl[3].x1+1,pl[3].y1+1,'monitor_touch'),3,'Touching DOUBLE in the pop-up picks it')
+eq(buttons.hit(82,40,four,pl[3].x1+1,pl[3].y1+1,'mouse_click'),nil,'A click at those cells on the pad is a different place')
+local x1,y1=buttons.popupBox(82,40,four)
+eq(mon.bg(x1,y1),'f','Pop-up has a black edge')
+local text=''; for y=pl[2].y1,pl[2].y2 do for x=pl[2].x1,pl[2].x2 do text=text..mon.char(x,y) end end
+check(#text:gsub('%s','')>0,'STAND is written in the pop-up')
+buttons.popup=false; buttons.pad=nil
+eq(buttons.rows(40),5,'Without a pad the bar is back')
+
 -- Every casino game draws the panel on a real-size screen without errors. The shots
 -- come from tools/screens/shoot.lua, run here in a temporary folder.
 local dir=os.tmpname(); os.remove(dir); os.execute('mkdir -p '..dir)
@@ -65,6 +105,12 @@ for _,size in ipairs({{51,19},{39,19},{80,40}}) do
   local text=f:read('a'); f:close()
   check(text:find('"w":'..size[1]),name..' has the right width')
  end
+end
+-- With the controller (PAD=1) the games draw the monitor and the computer's screen.
+local ok=os.execute(('PAD=1 %s tools/screens/shoot.lua %s 82 40 > /dev/null'):format(lua,dir))
+check(ok==true or ok==0,'Screens render with the controller')
+for _,name in ipairs({'pinejack-2-decide-pad','pineslots-1-ready-pad','pinebox-3-roll-pad','pineroulette-2-bets-pad'}) do
+ local f=io.open(dir..'/'..name..'.json'); check(f,name..' written'); f:close()
 end
 os.execute('rm -rf '..dir)
 print('PASS touch buttons ('..count..' checks; pretend monitors, not real Minecraft)')

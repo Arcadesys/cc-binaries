@@ -52,7 +52,7 @@ function M.new(t)
   local msg=v.message or ''
   local pad=math.max(0,math.floor((w-#msg)/2))
   line(t,h-buttons.rows(h),string.rep(' ',pad)..msg,v.highlight and colors.black or colors.yellow,v.highlight and colors.yellow or colors.black)
-  buttons.draw(t,M.options,v.pressed)
+  buttons.status(msg,v.highlight); buttons.draw(t,M.options,v.pressed)
   term.redirect(previous)
  end
  return api

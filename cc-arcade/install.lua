@@ -2472,7 +2472,7 @@ require('derby.app').run({'cashier'})
 
 writeFile('casino/app.lua', [[
 -- Shared launcher for the Pine3D casino games: display choice, palette restore and
--- live-or-exhibition wallet. Args: --terminal | --monitor NAME | --demo
+-- live-or-exhibition wallet. Args: --terminal | --monitor NAME | --demo | --no-pad
 local M={}
 function M.target(args)
  for i,a in ipairs(args) do
@@ -2494,12 +2494,26 @@ function M.wallet(args,game,name)
  if c and c.role=='cashier' then return w.live(game,name) end
  return w.exhibition(name)
 end
+-- The controller: a game on a monitor puts its buttons on the computer's own screen
+-- (casino/buttons.lua), if that screen has colour. --no-pad keeps them on the monitor.
+-- Pine Jack also pops them up beside the cards (popup).
+function M.pad(args,t,popup)
+ local buttons=require('casino.buttons')
+ local home=term.current()
+ for _,a in ipairs(args) do if a=='--no-pad' then return end end
+ if t==home or not home.isColor() then return end
+ buttons.pad,buttons.popup=home,popup and true or false
+ home.setBackgroundColor(colors.black); home.clear()
+end
 -- start(target, wallet) runs the game; the terminal and palette are restored afterwards.
 function M.run(args,game,name,start)
  local t=M.target(args)
  local restore=require('derby.palette').save(t)
  local old=term.current()
+ local buttons=require('casino.buttons')
+ M.pad(args,t,game=='pinejack')
  local ok,err=xpcall(function() start(t,M.wallet(args,game,name)) end,debug.traceback)
+ buttons.pad,buttons.popup=nil,false
  term.redirect(old); restore()
  t.setBackgroundColor(colors.black); t.setTextColor(colors.white); t.clear(); t.setCursorPos(1,1)
  if not ok then error(err,0) end
@@ -2593,8 +2607,13 @@ M.kinds={
  double={'x2','special'},split={'<>','special'},
  cash={'^','stop'},cancel={'X','stop'},quit={'X','stop'},
 }
--- Rows the button panel takes: 3 on small screens, 5 when there's room.
-function M.rows(h) if h>=30 then return 5 end return 3 end
+-- The controller: when a game shows on a monitor, the computer's own screen (pad) holds
+-- its buttons in huge letters and the monitor shows only the game (casino/app.lua sets
+-- pad). popup: Pine Jack also pops its buttons up beside the cards on the monitor.
+M.pad=nil; M.popup=false; M.info={}
+-- Rows the button panel takes: 3 on small screens, 5 when there's room, none on a monitor
+-- whose buttons are on the pad.
+function M.rows(h) if M.pad then return 0 end if h>=30 then return 5 end return 3 end
 local function visible(options)
  local list={}
  for i,o in ipairs(options or {}) do if o and o.label and o.label~='' then list[#list+1]={index=i,option=o} end end
@@ -2616,8 +2635,54 @@ function M.layout(w,h,options)
  end
  return out
 end
--- The option index under a touch or click, or nil.
-function M.hit(w,h,options,x,y)
+-- Rectangles for n buttons in a box: one column for up to three, then 2 x 2, 2 x 3, 3 x 3,
+-- then four columns.
+function M.grid(x1,y1,x2,y2,list)
+ local n=#list; local out={}
+ if n==0 then return out end
+ local cols=n<=3 and 1 or n<=6 and 2 or n<=9 and 3 or 4
+ local rows=math.ceil(n/cols)
+ local bw=math.floor((x2-x1+1-(cols-1))/cols); local bh=math.floor((y2-y1+1-(rows-1))/rows)
+ for k,item in ipairs(list) do
+  local c,r=(k-1)%cols,math.floor((k-1)/cols)
+  local a=x1+c*(bw+1); local b=y1+r*(bh+1)
+  out[k]={index=item.index,option=item.option,x1=a,x2=c==cols-1 and x2 or a+bw-1,y1=b,y2=r==rows-1 and y2 or b+bh-1}
+ end
+ return out
+end
+function M.padLayout(options)
+ local w,h=M.pad.getSize(); return M.grid(1,3,w,h,visible(options))
+end
+-- Pine Jack's pop-up: a small stack of buttons right of the player's cards, above the
+-- dealer and player lines. Each button is four rows (one on small monitors) with a
+-- black edge round them all so they stand out on the felt.
+function M.popupBox(w,h,options)
+ local list=visible(options); local bh=h>=30 and 4 or 1
+ local width=8
+ for _,item in ipairs(list) do width=math.max(width,(bh>1 and bigtext.width(item.option.label) or #item.option.label)+4) end
+ local height=#list*(bh+1)+1
+ local x1=math.min(math.floor(w*.6),w-width); local y1=math.max(2,math.min(math.floor(h*.62-height/2),h-3-height))
+ return x1,y1,x1+width-1,y1+height-1,bh
+end
+function M.popupLayout(w,h,options)
+ local x1,y1,x2,_,bh=M.popupBox(w,h,options); local out={}
+ for k,item in ipairs(visible(options)) do
+  local y=y1+1+(k-1)*(bh+1)
+  out[k]={index=item.index,option=item.option,x1=x1+1,x2=x2-1,y1=y,y2=y+bh-1,small=true}
+ end
+ return out
+end
+local function inside(list,x,y)
+ for _,r in ipairs(list) do if x>=r.x1 and x<=r.x2 and y>=r.y1 and y<=r.y2 then return r.index end end
+end
+-- The option index under a touch or click, or nil. e is the event: with a pad, clicks
+-- on the computer's screen use the pad and monitor touches only reach Jack's pop-up.
+function M.hit(w,h,options,x,y,e)
+ if M.pad and e then
+  if e=='mouse_click' then return inside(M.padLayout(options),x,y) end
+  if M.popup then return inside(M.popupLayout(w,h,options),x,y) end
+  return
+ end
  for _,r in ipairs(M.layout(w,h,options)) do
   if x>=r.x1 and x<=r.x2 and y>=r.y1 and y<=r.y2 then return r.index end
  end
@@ -2628,8 +2693,72 @@ local function centre(t,x1,x2,y,text,fg,bg)
  t.setCursorPos(x1,y); t.setTextColor(fg); t.setBackgroundColor(bg)
  t.write(string.rep(' ',lp)..text..string.rep(' ',width-lp-#text))
 end
+-- Huge text: bigtext's 3 x 5 letters with each dot a block of scale columns by one row,
+-- five rows tall. Width in columns.
+function M.hugeWidth(text,scale) if not bigtext.width(text) then return nil end return (#text*4-1)*scale end
+function M.huge(t,x,y,text,fg,bg,scale)
+ for row=1,5 do
+  t.setCursorPos(x,y+row-1)
+  for i=1,#text do
+   local g=bigtext.glyphs[text:sub(i,i)][row]
+   for k=1,3 do t.setBackgroundColor(g:sub(k,k)=='#' and fg or bg); t.write(string.rep(' ',scale)) end
+   if i<#text then t.setBackgroundColor(bg); t.write(string.rep(' ',scale)) end
+  end
+ end
+end
+-- One button filling r with the biggest label that fits, the icon above and any note
+-- (o.note, such as BET 10) below. o.colors={text,background} overrides the tone.
+function M.face(t,r,o,pressed)
+ local kind=M.kinds[o.name] or {}
+ local tone=M.tones[o.tone or kind[2] or 'plain'] or M.tones.plain
+ local fg,bg=tone[1],tone[2]
+ if o.colors then fg,bg=o.colors[1],o.colors[2] end
+ if pressed and pressed[o.name] then fg,bg=bg,colors.gray end
+ local width,height=r.x2-r.x1+1,r.y2-r.y1+1
+ for y=r.y1,r.y2 do centre(t,r.x1,r.x2,y,'',fg,bg) end
+ local extra=(o.note and 1 or 0)
+ for _,scale in ipairs(r.small and {} or {2,1}) do
+  local hw=M.hugeWidth(o.label,scale)
+  if hw and hw<=width-2 and height>=5+extra then
+   local y=r.y1+math.floor((height-5-extra)/2)
+   M.huge(t,r.x1+math.floor((width-hw)/2),y,o.label,fg,bg,scale)
+   if o.note then centre(t,r.x1,r.x2,y+5,o.note,fg,bg) end
+   return
+  end
+ end
+ local big=bigtext.width(o.label)
+ local lines=1+extra+((height>=4+extra and not r.small) and 1 or 0)
+ local y=r.y1+math.floor((height-(big and big<=width-2 and 2 or 1)-lines+1)/2)
+ if lines>1+extra then centre(t,r.x1,r.x2,y,o.icon or kind[1] or '',fg,bg); y=y+1 end
+ if big and big<=width-2 then bigtext.draw(t,r.x1+math.floor((width-big)/2),y,o.label,fg,bg); y=y+2
+ else centre(t,r.x1,r.x2,y,o.label,fg,bg); y=y+1 end
+ if o.note then centre(t,r.x1,r.x2,y,o.note,fg,bg) end
+end
+-- The pad: the game's name and the player's credits on top, the game's message under
+-- them (M.info, set by title() and status()), then the buttons as big as they fit.
+function M.drawPad(options,pressed)
+ local t=M.pad; local w=t.getSize()
+ t.setBackgroundColor(colors.black); t.clear()
+ local i=M.info
+ t.setCursorPos(1,1); t.setBackgroundColor(colors.blue); t.setTextColor(colors.yellow)
+ t.write((' '..(i.title or '')..string.rep(' ',w)):sub(1,w))
+ if i.right then t.setCursorPos(math.max(1,w-M.exitWidth(w,19)-#i.right),1); t.setTextColor(colors.white); t.write(i.right) end
+ centre(t,1,w,2,i.message or '',i.highlight and colors.black or colors.yellow,i.highlight and colors.yellow or colors.black)
+ for _,r in ipairs(M.padLayout(options)) do M.face(t,r,r.option,pressed) end
+end
+-- What the game is saying, for the top of the pad.
+function M.status(message,highlight) M.info.message=message; M.info.highlight=highlight end
 -- pressed: optional {name=true} to show a button as held down.
 function M.draw(t,options,pressed)
+ if M.pad and t~=M.pad then
+  M.drawPad(options,pressed)
+  if M.popup and #visible(options)>0 then
+   local w,h=t.getSize(); local x1,y1,x2,y2=M.popupBox(w,h,options)
+   for y=y1,y2 do centre(t,x1,x2,y,'',colors.black,colors.black) end
+   for _,r in ipairs(M.popupLayout(w,h,options)) do M.face(t,r,r.option,pressed) end
+  end
+  return
+ end
  local w,h=t.getSize()
  local rows=M.rows(h)
  t.setBackgroundColor(colors.black)
@@ -2675,6 +2804,7 @@ function M.exitWidth(w,h) if w>=60 and h>=24 then return 7 end return 5 end
 -- Title bar: the game name on the left, credits and bet on the right, in large-contrast
 -- yellow and white on blue.
 function M.title(t,title,right)
+ M.info.title,M.info.right=title,right
  local w,h=t.getSize()
  t.setCursorPos(1,1); t.setBackgroundColor(colors.blue); t.setTextColor(colors.yellow)
  t.write((' '..title..string.rep(' ',w)):sub(1,w))
@@ -3454,8 +3584,30 @@ function M.new(t,dir,opts)
  return s
 end
 
+-- With the controller (casino/buttons.lua pad), sign-in happens on the computer's own
+-- screen and the monitor says so in big letters.
+local function elsewhere(t)
+ local bigtext=require('casino.bigtext')
+ local w,h=t.getSize()
+ t.setBackgroundColor(colors.black); t.clear()
+ local lines={'SIGN IN ON','THE COMPUTER'}
+ for i,l in ipairs(lines) do
+  local bw=bigtext.width(l); local y=math.floor(h/2)-3+(i-1)*3
+  if bw and bw<=w then bigtext.draw(t,math.floor((w-bw)/2)+1,y,l,colors.yellow,colors.black)
+  else t.setCursorPos(math.max(1,math.floor((w-#l)/2)+1),y); t.setTextColor(colors.yellow); t.write(l) end
+ end
+end
 function M.run(t,dir,opts)
  opts=opts or {}
+ local buttons=require('casino.buttons')
+ local pad=buttons.pad
+ if pad and t~=pad then elsewhere(t); t=pad; buttons.pad=nil end
+ local ok,player=pcall(M.play,t,dir,opts,pad)
+ buttons.pad=pad
+ if not ok then error(player,0) end
+ return player
+end
+function M.play(t,dir,opts,pad)
  local restore=require('derby.palette').save(t)
  local s=M.new(t,dir,opts)
  local limit=opts.timeout or 60
@@ -3465,7 +3617,7 @@ function M.run(t,dir,opts)
   local e,a,b,c=os.pullEvent()
   local acted=true
   if e=='timer' and a==idle then s.done=true
-  elseif e=='monitor_touch' or e=='mouse_click' then
+  elseif (e=='monitor_touch' and not pad) or e=='mouse_click' then
    s:touch(b,c)
   elseif e=='char' then s:char(a)
   elseif e=='key' then s:key(a)
@@ -14761,8 +14913,9 @@ function M.run(opts)
    end
   elseif e=='monitor_touch' or e=='mouse_click' then
    local w,h=t.getSize()
-   local i=request and request.ask and buttons.hit(w,h,request.ask,b,c)
+   local i=request and request.ask and buttons.hit(w,h,request.ask,b,c,e)
    if i then choose(i)
+   elseif buttons.pad and e=='mouse_click' then -- a gap on the computer's screen
    elseif request and request.ask and request.touch then
     -- Tap the game itself: a tile on the strip, or the table to roll.
     local touch=request.touch
@@ -14929,7 +15082,7 @@ function M.new(t)
   t.setTextColor(colors.white); t.setBackgroundColor(colors.gray); t.write(' '..(v.info or ''))
   local msg=v.message or ''; local pad=math.max(0,math.floor((w-#msg)/2))
   line(t,msgRow,string.rep(' ',pad)..msg,v.highlight and colors.black or colors.yellow,v.highlight and colors.yellow or colors.black)
-  buttons.draw(t,v.options or {})
+  buttons.status(msg,v.highlight); buttons.draw(t,v.options or {})
   term.redirect(previous)
  end
  return api
@@ -15448,7 +15601,7 @@ function M.run(opts)
    end
   elseif e=='monitor_touch' or e=='mouse_click' then
    local w,h=t.getSize()
-   local i=request and request.ask and buttons.hit(w,h,request.ask,b,c)
+   local i=request and request.ask and buttons.hit(w,h,request.ask,b,c,e)
    if i then choose(i) end
   elseif e=='disk' or e=='disk_eject' then nextCard=0
   elseif e=='term_resize' or e=='monitor_resize' then draw(clock())
@@ -15521,7 +15674,7 @@ function M.new(t)
   line(t,h-b+2,' '..(v.player or ''),colors.white,colors.gray)
   local msg=v.message or ''; local pad=math.max(0,math.floor((w-#msg)/2))
   line(t,h-b+3,string.rep(' ',pad)..msg,v.highlight and colors.black or colors.yellow,v.highlight and colors.yellow or colors.black)
-  buttons.draw(t,v.options or {})
+  buttons.status(msg,v.highlight); buttons.draw(t,v.options or {})
   term.redirect(previous)
  end
  return api
@@ -15949,11 +16102,19 @@ function M.run(opts)
    elseif ch=='s' and request and request.board then choose(nil,'spin') end
   elseif e=='monitor_touch' or e=='mouse_click' then
    local w,h=t.getSize()
-   local i=request and request.ask and buttons.hit(w,h,request.ask,b,c)
-   if i then choose(i)
+   if buttons.pad and e=='mouse_click' then
+    -- The computer's screen: the six bets come first, then the game's buttons.
+    local list=renderer.padOptions({stakes=stakes,wins=wins,options=request and request.ask})
+    local k=buttons.hit(w,h,list,b,c,e); local o=k and list[k]
+    if o and o.name:find('^place:') then if request and request.board then choose(nil,o.name) end
+    elseif o and request and request.ask then choose(k-#rules.bets) end
    else
-    local name=renderer.hit(w,h,b,c)
-    if name then choose(nil,'place:'..name) end
+    local i=request and request.ask and buttons.hit(w,h,request.ask,b,c,e)
+    if i then choose(i)
+    else
+     local name=renderer.hit(w,h,b,c)
+     if name then choose(nil,'place:'..name) end
+    end
    end
   elseif e=='disk' or e=='disk_eject' then nextCard=0
   elseif e=='term_resize' or e=='monitor_resize' then draw()
@@ -16090,6 +16251,18 @@ local function tile(t,r,v)
  elseif stake>0 then status={'BET '..stake,colors.black,colors.yellow} end
  if status then centre(t,r.x1,r.x2,r.y2,status[1],status[2],status[3]) end
 end
+-- With the controller (casino/buttons.lua pad), the computer's screen shows the six bets
+-- as buttons, then the game's own; the monitor keeps the board to show the chips.
+function M.padOptions(v)
+ local list={}
+ for _,bet in ipairs(rules.bets) do
+  local stake=(v.stakes or {})[bet.name] or 0; local won=v.wins and v.wins[bet.name]
+  list[#list+1]={name='place:'..bet.name,label=bet.label,colors=won and {colors.black,colors.lime} or M.tileTones[bet.name],
+   note=won and ('WON '..(won-stake)) or (v.wins and stake>0) and ('LOST '..stake) or stake>0 and ('BET '..stake) or ('PAYS '..rules.odds(bet))}
+ end
+ for _,o in ipairs(v.options or {}) do list[#list+1]=o end
+ return list
+end
 function M.new(t)
  assert(t.isColor(),'Pine Roulette requires an advanced colour computer or monitor')
  require('casino.palette').apply(t)
@@ -16147,7 +16320,8 @@ function M.new(t)
   message(t,L,v.message,v.highlight)
   for y=L.top,L.bottom do fill(t,L.left+2,w,y,colors.black) end
   for _,r in ipairs(L.tiles) do tile(t,r,v) end
-  buttons.draw(t,v.options or {})
+  buttons.status((v.message or ''):gsub('\n',' '),v.highlight)
+  buttons.draw(t,buttons.pad and M.padOptions(v) or v.options or {})
   term.redirect(previous)
  end
  return api
@@ -16614,8 +16788,10 @@ function M.run(opts)
   elseif e=='monitor_touch' or e=='mouse_click' then
    local w,h=t.getSize()
    -- A button does its job; a tap on the reels pulls the arm.
-   local i=require('casino.buttons').hit(w,h,renderer.options,b,c)
+   local buttons=require('casino.buttons')
+   local i=buttons.hit(w,h,renderer.options,b,c,e)
    if i then act(renderer.options[i].name)
+   elseif buttons.pad and e=='mouse_click' then -- a gap on the computer's screen
    elseif c>1 and c<h-require('casino.buttons').rows(h) then act('arm') end
   elseif e=='disk' or e=='disk_eject' then nextCard=0
   elseif e=='term_resize' or e=='monitor_resize' then draw(clock()) end
@@ -16741,7 +16917,7 @@ function M.new(t)
   local msg=v.message or ''
   local pad=math.max(0,math.floor((w-#msg)/2))
   line(t,h-buttons.rows(h),string.rep(' ',pad)..msg,v.highlight and colors.black or colors.yellow,v.highlight and colors.yellow or colors.black)
-  buttons.draw(t,M.options,v.pressed)
+  buttons.status(msg,v.highlight); buttons.draw(t,M.options,v.pressed)
   term.redirect(previous)
  end
  return api
