@@ -1,7 +1,5 @@
--- Pine Roulette screen: the Pine3D wheel on the left with what happened written under
--- it, the six-tile betting board on the right, then the shared touch buttons.
--- Everything a colour says is also said in words: the result reads "13 ODD", tiles
--- with chips say BET 10, and after a spin WON 12 or LOST 5.
+-- Pine Roulette screen: 3D wheel left, board right, buttons below. Colour is
+-- always also said in words ("13 ODD", BET 10, WON 12).
 local pine=require('derby.vendor.Pine3D')
 local scene=require('pineroulette.scene')
 local rules=require('pineroulette.rules')
@@ -133,9 +131,7 @@ function M.new(t)
  local wheel=f:newObject(scene.wheel(),0,0,0)
  local bowl=f:newObject(scene.bowl(),0,0,0)
  local ball=f:newObject(scene.ball(),0,0,0)
- -- While the wheel spins the view zooms in: the 3D frame takes the whole screen under
- -- the title and the camera swings up over the wheel, as if leaning over the table
- -- (Austen: players look down at the wheel). z runs 0 (beside the board) to 1.
+ -- Spinning zooms the wheel to full screen, seen from above (Austen). z: 0 to 1.
  local z,full=0,false
  local function lerp(a,b) return a+(b-a)*z end
  local function place()
@@ -152,8 +148,7 @@ function M.new(t)
  aim()
  term.redirect(old)
  local api={frame=f}
- -- v: wheel (rotation), ball={angle, radius, y}, spinning, stakes, wins, credits, bet,
- -- title, message, highlight, options
+ -- v: wheel, ball, spinning, stakes, wins, credits, bet, title, message
  function api:draw(v)
   local previous=term.redirect(t)
   local ww,hh=t.getSize()
