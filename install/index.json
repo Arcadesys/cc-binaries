@@ -306,9 +306,9 @@
    },
    {
     "dest": "/arcade/derby/cashier.lua",
-    "size": 10431,
+    "size": 10433,
     "src": "cc-arcade/derby/cashier.lua",
-    "sum": 423874436
+    "sum": 913494134
    },
    {
     "dest": "/arcade/derby/client.lua",
@@ -318,9 +318,9 @@
    },
    {
     "dest": "/arcade/derby/config.lua",
-    "size": 3667,
+    "size": 6444,
     "src": "cc-arcade/derby/config.lua",
-    "sum": 386783602
+    "sum": 2062127068
    },
    {
     "dest": "/arcade/derby/currency.lua",
@@ -560,9 +560,9 @@
    },
    {
     "dest": "/arcade/derby/config.lua",
-    "size": 3667,
+    "size": 6444,
     "src": "cc-arcade/derby/config.lua",
-    "sum": 386783602
+    "sum": 2062127068
    },
    {
     "dest": "/arcade/derby/currency.lua",
@@ -724,9 +724,9 @@
    },
    {
     "dest": "/arcade/derby/config.lua",
-    "size": 3667,
+    "size": 6444,
     "src": "cc-arcade/derby/config.lua",
-    "sum": 386783602
+    "sum": 2062127068
    },
    {
     "dest": "/arcade/derby/currency.lua",
@@ -954,9 +954,9 @@
    },
    {
     "dest": "/arcade/derby/config.lua",
-    "size": 3667,
+    "size": 6444,
     "src": "cc-arcade/derby/config.lua",
-    "sum": 386783602
+    "sum": 2062127068
    },
    {
     "dest": "/arcade/derby/currency.lua",
@@ -1124,9 +1124,9 @@
    },
    {
     "dest": "/arcade/derby/config.lua",
-    "size": 3667,
+    "size": 6444,
     "src": "cc-arcade/derby/config.lua",
-    "sum": 386783602
+    "sum": 2062127068
    },
    {
     "dest": "/arcade/derby/currency.lua",
@@ -1282,9 +1282,9 @@
    },
    {
     "dest": "/arcade/derby/config.lua",
-    "size": 3667,
+    "size": 6444,
     "src": "cc-arcade/derby/config.lua",
-    "sum": 386783602
+    "sum": 2062127068
    },
    {
     "dest": "/arcade/derby/currency.lua",
@@ -1500,9 +1500,9 @@
    },
    {
     "dest": "/arcade/derby/config.lua",
-    "size": 3667,
+    "size": 6444,
     "src": "cc-arcade/derby/config.lua",
-    "sum": 386783602
+    "sum": 2062127068
    },
    {
     "dest": "/arcade/derby/currency.lua",
@@ -1658,9 +1658,9 @@
    },
    {
     "dest": "/arcade/derby/config.lua",
-    "size": 3667,
+    "size": 6444,
     "src": "cc-arcade/derby/config.lua",
-    "sum": 386783602
+    "sum": 2062127068
    },
    {
     "dest": "/arcade/derby/currency.lua",
@@ -1852,9 +1852,9 @@
    },
    {
     "dest": "/arcade/derby/config.lua",
-    "size": 3667,
+    "size": 6444,
     "src": "cc-arcade/derby/config.lua",
-    "sum": 386783602
+    "sum": 2062127068
    },
    {
     "dest": "/arcade/derby/currency.lua",
@@ -2082,9 +2082,9 @@
    },
    {
     "dest": "/arcade/derby/config.lua",
-    "size": 3667,
+    "size": 6444,
     "src": "cc-arcade/derby/config.lua",
-    "sum": 386783602
+    "sum": 2062127068
    },
    {
     "dest": "/arcade/derby/currency.lua",
@@ -2276,9 +2276,9 @@
    },
    {
     "dest": "/arcade/derby/config.lua",
-    "size": 3667,
+    "size": 6444,
     "src": "cc-arcade/derby/config.lua",
-    "sum": 386783602
+    "sum": 2062127068
    },
    {
     "dest": "/arcade/derby/currency.lua",
@@ -2464,9 +2464,9 @@
    },
    {
     "dest": "/arcade/derby/cashier.lua",
-    "size": 10431,
+    "size": 10433,
     "src": "cc-arcade/derby/cashier.lua",
-    "sum": 423874436
+    "sum": 913494134
    },
    {
     "dest": "/arcade/derby/client.lua",
@@ -2476,9 +2476,9 @@
    },
    {
     "dest": "/arcade/derby/config.lua",
-    "size": 3667,
+    "size": 6444,
     "src": "cc-arcade/derby/config.lua",
-    "sum": 386783602
+    "sum": 2062127068
    },
    {
     "dest": "/arcade/derby/currency.lua",
@@ -2718,9 +2718,9 @@
    },
    {
     "dest": "/arcade/derby/config.lua",
-    "size": 3667,
+    "size": 6444,
     "src": "cc-arcade/derby/config.lua",
-    "sum": 386783602
+    "sum": 2062127068
    },
    {
     "dest": "/arcade/derby/currency.lua",
@@ -2824,9 +2824,9 @@
   "core": [
    {
     "dest": "/cc/install.lua",
-    "size": 43663,
+    "size": 43636,
     "src": "install.lua",
-    "sum": 242099668
+    "sum": 923474811
    }
   ],
   "factory": [
@@ -3524,5 +3524,5 @@
    "title": "ONE WALLPAPER"
   }
  },
- "version": "b8e899820953"
+ "version": "c175f0ce5a04"
 }

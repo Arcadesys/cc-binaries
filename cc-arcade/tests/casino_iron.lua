@@ -180,4 +180,28 @@ do
  check(same(limits.filter(jack,{minBet=60,maxBet=64}),{50}),'Nothing inside the limits: closest step')
  local d=limits.read(); eq(d.minBet,1,'Default minimum'); eq(d.maxBet,64,'Default maximum')
 end
+-- 5. The cashier finds its storage by itself.
+do
+ local config=require('derby.config')
+ local function box(items) return {list=function() return items or {} end,pushItems=function() return 0 end} end
+ local bridge={exportItem=function() end,importItem=function() end,getItem=function() end}
+ local function find(map)
+  local names={}; for n in pairs(map) do names[#names+1]=n end
+  local c={}; local ok,why=config.findCashier(c,names,function(n) return map[n] end)
+  return ok and c or nil,why
+ end
+ local c=find({rs_bridge_0=bridge,['mekanism:bin_1']=box()})
+ check(c and c.storage=='rs_bridge_0','RS Bridge is the storage')
+ check(c and c.intake=='mekanism:bin_1' and c.payout=='mekanism:bin_1','One bin: players put in and take out there')
+ c=find({rs_bridge_0=bridge,['mekanism:bin_1']=box(),['lootr:lootr_chest_0']=box()})
+ check(c and c.intake=='mekanism:bin_1' and c.payout=='lootr:lootr_chest_0','Bin takes iron in, the chest pays out')
+ c=find({['minecraft:chest_0']=box({{name='minecraft:iron_ingot',count=64}}),['minecraft:chest_1']=box(),['minecraft:chest_2']=box()})
+ check(c and c.storage=='minecraft:chest_0' and c.intake=='minecraft:chest_1' and c.payout=='minecraft:chest_2','No bridge: the chest with iron is storage')
+ local none,why=find({rs_bridge_0=bridge,left=box()})
+ check(not none and why:find('wired modem'),'A box only touching the computer needs a modem: '..tostring(why))
+ none,why=find({rs_bridge_0=bridge,a=box(),b=box(),c=box()})
+ check(not none and why:find('Too many'),'Too many chests: ask instead')
+ none,why=find({rs_bridge_0=bridge,rs_bridge_1=bridge,a=box()})
+ check(not none,'Two bridges: ask instead')
+end
 print('PASS casino iron and pay to play ('..count..' checks; fake chests and drives, not real Minecraft)')

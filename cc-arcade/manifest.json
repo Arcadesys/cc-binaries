@@ -51,7 +51,7 @@
     },
     {
      "path": "derby/config.lua",
-     "size": 3667
+     "size": 6444
     },
     {
      "path": "derby/currency.lua",
@@ -190,7 +190,7 @@
     },
     {
      "path": "derby/config.lua",
-     "size": 3667
+     "size": 6444
     },
     {
      "path": "derby/currency.lua",
@@ -333,7 +333,7 @@
     },
     {
      "path": "derby/config.lua",
-     "size": 3667
+     "size": 6444
     },
     {
      "path": "derby/currency.lua",
@@ -476,7 +476,7 @@
     },
     {
      "path": "derby/config.lua",
-     "size": 3667
+     "size": 6444
     },
     {
      "path": "derby/currency.lua",
@@ -627,7 +627,7 @@
     },
     {
      "path": "derby/config.lua",
-     "size": 3667
+     "size": 6444
     },
     {
      "path": "derby/currency.lua",
@@ -758,7 +758,7 @@
     },
     {
      "path": "derby/cashier.lua",
-     "size": 10431
+     "size": 10433
     },
     {
      "path": "derby/client.lua",
@@ -766,7 +766,7 @@
     },
     {
      "path": "derby/config.lua",
-     "size": 3667
+     "size": 6444
     },
     {
      "path": "derby/currency.lua",
@@ -934,7 +934,7 @@
     },
     {
      "path": "derby/config.lua",
-     "size": 3667
+     "size": 6444
     },
     {
      "path": "derby/currency.lua",
@@ -1064,7 +1064,7 @@
     },
     {
      "path": "derby/cashier.lua",
-     "size": 10431
+     "size": 10433
     },
     {
      "path": "derby/client.lua",
@@ -1072,7 +1072,7 @@
     },
     {
      "path": "derby/config.lua",
-     "size": 3667
+     "size": 6444
     },
     {
      "path": "derby/currency.lua",
@@ -1325,7 +1325,7 @@
     },
     {
      "path": "derby/config.lua",
-     "size": 3667
+     "size": 6444
     },
     {
      "path": "derby/currency.lua",
@@ -1463,7 +1463,7 @@
     },
     {
      "path": "derby/config.lua",
-     "size": 3667
+     "size": 6444
     },
     {
      "path": "derby/currency.lua",
@@ -1601,7 +1601,7 @@
     },
     {
      "path": "derby/config.lua",
-     "size": 3667
+     "size": 6444
     },
     {
      "path": "derby/currency.lua",
@@ -1749,7 +1749,7 @@
     },
     {
      "path": "derby/config.lua",
-     "size": 3667
+     "size": 6444
     },
     {
      "path": "derby/currency.lua",
@@ -1867,7 +1867,7 @@
     },
     {
      "path": "derby/config.lua",
-     "size": 3667
+     "size": 6444
     },
     {
      "path": "derby/currency.lua",
