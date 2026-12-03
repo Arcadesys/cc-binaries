@@ -41,20 +41,21 @@ function M.run(opts)
  local pressed={}
  local shown -- credit meter value while a win rolls up
  local idleSince=clock(); local nextCard=0
+ local timer -- the frame timer
  local function say(text,hi) message=text; highlight=hi or false end
  local function balance() local s=wallet:session(); return s and s.balance end
  local function welcome()
   local s=wallet:session()
   if s then say(('%s: PULL THE ARM OR PRESS SPIN'):format(s.name:upper()))
   elseif wallet.problem then say(wallet.problem:upper())
-  else say('INSERT YOUR HOUSE CARD TO PLAY') end
+  else say('WHO ARE YOU? TAP SIGN IN TO PLAY') end
  end
  local function start(stops,round,demo)
   local now=clock(); local total,wins=reels.evaluate(stops,bet)
   spin={start=now,plans={},stops=stops,total=total,wins=wins,demo=demo,round=round,stopped=0}
   for i=1,3 do spin.plans[i]=M.plan(positions[i],stops[i],M.stopAt[i]) end
   shown=balance(); result=nil
-  say(demo and 'INSERT YOUR HOUSE CARD TO PLAY' or 'GOOD LUCK!')
+  say(demo and 'TAP SIGN IN TO PLAY' or 'GOOD LUCK!')
   for n=0,math.floor(M.stopAt[3]*10) do sound:play(now+n/10,'hat',.6,18+n%3) end
  end
  local function pull()
@@ -66,7 +67,7 @@ function M.run(opts)
    return
   end
   local s=wallet:session()
-  if not s then say(wallet.problem and wallet.problem:upper() or 'INSERT YOUR HOUSE CARD TO PLAY'); return end
+  if not s then say(wallet.problem and wallet.problem:upper() or 'WHO ARE YOU? TAP SIGN IN TO PLAY'); return end
   if s.balance<bet then say(s.balance>0 and 'NOT ENOUGH CREDITS: PRESS BET ONE TO LOWER' or 'NO CREDITS: VISIT THE CASHIER'); return end
   local round,err=wallet:begin(bet,reels.maxReturn(bet))
   if not round then say(tostring(err):upper()); return end
@@ -82,7 +83,12 @@ function M.run(opts)
   if name=='arm' then return pull() end
   if spin and not spin.demo then return end
   if spin and spin.demo then spin=nil end
-  if name=='bet' then bet=bet%reels.maxBet+1; say(('BET %d: %d LINE%s'):format(bet,bet,bet>1 and 'S' or '')); sound:play(now,'pling',.6,8+bet*2)
+  if name=='bet' and wallet.signIn and not wallet:session() then
+   -- With nobody signed in, BET ONE is SIGN IN. The sign-in screen took this
+   -- loop's events, so the frame timer starts again afterwards.
+   if wallet:signIn(t) then welcome() end
+   timer=os.startTimer(0)
+  elseif name=='bet' then bet=bet%reels.maxBet+1; say(('BET %d: %d LINE%s'):format(bet,bet,bet>1 and 'S' or '')); sound:play(now,'pling',.6,8+bet*2)
   elseif name=='max' then bet=reels.maxBet; say('MAX BET: ALL 5 LINES'); sound:play(now,'pling',.6,20)
   elseif name=='cash' and wallet.practice and not wallet:session() then
    if wallet:practice() then say('PRACTICE: PLAY FOR FUN, NO IRON',true) end
@@ -92,8 +98,8 @@ function M.run(opts)
     wallet:cashout(); say('PRACTICE METER RESET TO 100')
    else
     local had=wallet:cashout()
-    if had then say(('CARD RETURNED: %d CREDITS ON YOUR ACCOUNT'):format(had),true); for n=0,4 do sound:play(now+n*.08,'chime',.8,12+n*2) end
-    else say('NO CARD TO RETURN') end
+    if had then say(('SIGNED OUT: %d CREDITS ON YOUR ACCOUNT'):format(had),true); for n=0,4 do sound:play(now+n*.08,'chime',.8,12+n*2) end
+    else say('NOBODY IS SIGNED IN') end
    end
   end
  end
@@ -160,15 +166,20 @@ function M.run(opts)
  end
  local function draw(now)
   local p={}; for k,v in pairs(pressed) do if v>now then p[k]=true end end
-  -- With no card in a cabinet, CASH OUT becomes PRACTICE.
+  if wallet.busy then return end -- "WHO ARE YOU?" is on the screen
+  -- With nobody signed in at a cabinet, BET ONE becomes SIGN IN and CASH OUT
+  -- becomes PRACTICE. A signed-in player's CASH OUT signs them out.
+  local nobody=not wallet:session()
   for _,o in ipairs(renderer.options or {}) do
-   if o.name=='cash' then o.label=(wallet.practice and not wallet:session()) and 'PRACTICE' or 'CASH OUT' end
+   if o.name=='cash' then o.label=(wallet.practice and nobody) and 'PRACTICE' or (wallet.mode=='live' and 'SIGN OUT' or 'CASH OUT') end
+   if o.name=='bet' then o.label=(wallet.signIn and nobody) and 'SIGN IN' or 'BET ONE'; o.icon=(wallet.signIn and nobody) and '?' or nil end
   end
   view:draw({positions=positions,bet=bet,credits=shown or balance(),title=wallet.title,
    lamps=lamps(now),lines=lines(now),pressed=p,message=message,highlight=highlight})
+  if wallet.mode~='exhibition' then require('casino.mascots').badge(t,wallet:session()) end
  end
  wallet:refresh(); welcome()
- local timer=os.startTimer(0)
+ timer=os.startTimer(0)
  while true do
   local e,a,b,c=os.pullEvent()
   host:event(e,a,b)

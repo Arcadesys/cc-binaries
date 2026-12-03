@@ -63,7 +63,7 @@ test('canonical requests execute across actual client and server',function()
    else
     -- NaN/infinity are Lua-level negative cases, not valid JSON wire packets.
     local db=h.host.require('derby.store').open('/house-bank/state',{})
-    local host=h.host.require('derby.service').new(db,{legacyCards=true},function() error('No transfer expected') end)
+    local host=h.host.require('derby.service').new(db,{},function() error('No transfer expected') end)
     result=host:request(case.request,case.role,case.owner); direct=direct+1
    end
    same(result,case.expected,case.name)
@@ -341,7 +341,7 @@ test('pay-to-play round charges once and returns no prize',function()
  check(h:call(c,'mutate',{op='settle',account='house-1',round='admission',amount=0}).offline,'Receipt lost')
  h.hook=nil; check(h:call(c,'retry').ok,'Admission receipt recovered'); eq(balance(h),95,'One entry fee, no prize'); sane(h)
 end)
-test('actual credits API crosses wire and preserves captured card account',function()
+test('actual credits API crosses wire and preserves captured player account',function()
  local h,c=setup()
  local state=h:state(); state.accounts['house-2']={name='Other Guest',balance=40}
  h.host.require('derby.store').open('/house-bank/state',{}):save(state); h:restartHost()
@@ -350,16 +350,16 @@ test('actual credits API crosses wire and preserves captured card account',funct
   f.write(c.platform.textutils.serializeJSON(value)); f.close()
  end
  write('/house-config.json',{modem='wired',host=1})
- write('/disk/house-card.json',{account='house-1'})
+ c.signIn('house-1')
  local credits=c.require('credits')
  h:task(c,function()
-  local round,err=credits.beginRound('fixture',5,20,'/disk'); check(round,err or 'Round acknowledged')
-  write('/disk/house-card.json',{account='house-2'})
+  local round,err=credits.beginRound('fixture',5,20); check(round,err or 'Round acknowledged')
+  c.signIn('house-2')
   check(credits.increaseRound(round,5,30),'Increase acknowledged')
   return credits.settleRound(round,25)
  end)
  h:pump(); check(c.finished,'Whole credits workflow completed'); eq(c.result,115,'Captured player balance')
- eq(balance(h),115,'Correct player credited'); eq(h:state().accounts['house-2'].balance,40,'Swapped card untouched')
+ eq(balance(h),115,'Correct player credited'); eq(h:state().accounts['house-2'].balance,40,'Next player untouched')
  sane(h)
 end)
 test('attraction consumer wallet contracts',function() require('tests.consumer_contracts')(check,eq) end)

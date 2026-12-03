@@ -104,11 +104,13 @@ function M.run(opts)
    if s then
     local any=rules.staked(stakes)>0
     options={{name='bet',label='CHIP '..chip()},{name='cancel',label=any and 'CLEAR' or ''},
-     {name='spin',label=any and 'SPIN' or ''},{name='cash',label=wallet.mode=='live' and 'CASH OUT' or 'RESET'}}
-    if message=='' or message:find('CARD') or message:find('PRACTICE') then say('TAP A BET\nTO PLACE A CHIP\nTHEN SPIN') end
+     {name='spin',label=any and 'SPIN' or ''},{name='cash',label=wallet.mode=='live' and 'SIGN OUT' or 'RESET'}}
+    if message=='' or message:find('SIGN') or message:find('PRACTICE') then say('TAP A BET\nTO PLACE A CHIP\nTHEN SPIN') end
    else
-    options=wallet.practice and {{name='practice',label='PRACTICE'}} or {}
-    say(wallet.problem and wallet.problem:upper() or 'INSERT YOUR HOUSE CARD TO PLAY')
+    options={}
+    if wallet.signIn then options[#options+1]={name='signin',label='SIGN IN',icon='?',tone='go'} end
+    if wallet.practice then options[#options+1]={name='practice',label='PRACTICE'} end
+    say(wallet.problem and wallet.problem:upper() or 'WHO ARE YOU?\nTAP SIGN IN\nTO PLAY')
    end
    local a=ask(options,true)
    local tile=type(a)=='string' and a:match('^place:(.+)$')
@@ -124,12 +126,14 @@ function M.run(opts)
     stakes={}; wins=nil
     if wallet.mode=='live' then
      local had=wallet:cashout()
-     if had then say(('CARD RETURNED: %d CREDITS ON YOUR ACCOUNT'):format(had),true) end
+     if had then say(('SIGNED OUT\n%d CREDITS\nON YOUR ACCOUNT'):format(had),true) end
     else wallet:cashout(); say('PRACTICE METER RESET TO 100') end
     wait(1.5); message=''
    elseif a=='practice' then
     if wallet:practice() then say('PRACTICE\nPLAY FOR FUN\nNO IRON',true) end
     wait(1)
+   elseif a=='signin' then
+    if wallet:signIn(t) then message='' end
    end
   end
  end
@@ -179,9 +183,23 @@ function M.run(opts)
   sound:tick(now); host:tick()
  end
  local function draw()
+  if wallet.busy then return end -- "WHO ARE YOU?" is on the screen
   view:draw({wheel=wheelAngle,ball=ball,stakes=stakes,wins=wins,credits=balance(),bet=rules.staked(stakes),
    title=wallet.title or 'PINE ROULETTE',
    message=message,highlight=highlight,options=request and request.ask})
+  -- The player's mascot and name. A small screen has no room beside the wheel, so
+  -- the name goes on the title bar, after the title.
+  if wallet.mode~='exhibition' then
+   local w=t.getSize()
+   if w>=60 then require('casino.mascots').badge(t,wallet:session())
+   else
+    local s=wallet:session()
+    if s and s.name then
+     local name=' '..tostring(s.name):upper()..' '
+     t.setCursorPos(#tostring(wallet.title or 'PINE ROULETTE')+4,1); t.setBackgroundColor(colors.white); t.setTextColor(colors.black); t.write(name)
+    end
+   end
+  end
  end
  wallet:refresh()
  resume()

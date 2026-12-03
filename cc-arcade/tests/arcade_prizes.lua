@@ -56,7 +56,7 @@ eq(rounds[1].game,'pinelanes-prize','Ledger shows it as a prize')
 iron,msg=award(50); eq(iron,0,'No prize for a low score'); check(msg==nil,'Nothing to say'); eq(#rounds,1,'No round opened')
 -- No card in the drive.
 local none=coin.prizer('pinelanes',{credits=credits,config=station,testmode=off,card=function() return nil end})
-iron,msg=none(300); eq(iron,0,'No card, no prize'); check(msg:find('INSERT YOUR HOUSE CARD'),'Says to insert the card')
+iron,msg=none(300); eq(iron,0,'Nobody signed in, no prize'); check(msg:find('SIGN IN TO COLLECT'),'Says to sign in')
 -- Free play pays nothing.
 local free=coin.prizer('pinelanes',{credits=credits,config={read=function() return nil end},testmode=off,card=function() return card end})
 iron,msg=free(300); eq(iron,0,'Free play pays nothing'); check(msg==nil,'Free play stays quiet')

@@ -25,9 +25,9 @@
 -- the new terms rather than assuming an interrupted client's local stake is current.
 -- Fixtures containing NaN/infinity are local adversarial inputs, not JSON files.
 local M={protocol='pine-derby-house-v1',maxCredits=1000000000}
-local reads={snapshot=true,lookup=true,status=true,roundStatus=true}
-local mutations={create=true,reserve=true,increase=true,settle=true,refund=true,deposit=true,withdraw=true,bet=true}
-M.operations={'snapshot','lookup','status','roundStatus','create','reserve','increase','settle','refund','deposit','withdraw','bet'}
+local reads={snapshot=true,lookup=true,status=true,roundStatus=true,players=true}
+local mutations={create=true,register=true,mascot=true,reserve=true,increase=true,settle=true,refund=true,deposit=true,withdraw=true,bet=true}
+M.operations={'snapshot','lookup','status','roundStatus','players','create','register','mascot','reserve','increase','settle','refund','deposit','withdraw','bet'}
 
 local function fail(reason) return false,reason end
 local function whole(n) return type(n)=='number' and n==n and n>=0 and n<math.huge and n%1==0 end
@@ -61,7 +61,9 @@ function M.validateRequest(q,auth)
   if q.account~=nil and not isString(q.account) then return fail('optional snapshot account must be a string') end
  elseif op=='status' then
   if not isString(q.id) then return fail('status id must be a string') end
- elseif op~='create' then
+ elseif op=='register' then
+  if not isString(q.word) then return fail('register needs a word') end
+ elseif op~='create' and op~='players' then
   if not isString(q.account) then return fail('account must be a string') end
  end
  if op=='roundStatus' or op=='reserve' or op=='increase' or op=='settle' or op=='refund' then
@@ -182,8 +184,15 @@ function M.validateResponse(q,r,originalRequest)
  elseif op=='snapshot' then return snapshot(r)
  elseif op=='lookup' then
   if not balance(r) or not isString(r.name) or not isString(r.account) or r.account~=q.account then return fail('invalid lookup response') end
-  -- Additive: false for a card from before card keys, true once the cashier secured it.
-  if r.secured~=nil and type(r.secured)~='boolean' then return fail('lookup secured must be boolean') end
+  -- Additive: the player's mascot id, when they picked one.
+  if r.mascot~=nil and not isString(r.mascot) then return fail('lookup mascot must be a string') end
+ elseif op=='players' then
+  if type(r.players)~='table' then return fail('players must be a list') end
+  for _,p in ipairs(r.players) do if type(p)~='table' or not isString(p.account) or not isString(p.name) then return fail('invalid player entry') end end
+ elseif op=='register' then
+  if not isString(r.account) or not isString(r.name) or r.balance~=0 then return fail('invalid register response') end
+ elseif op=='mascot' then
+  if not isString(r.account) or not isString(r.mascot) then return fail('invalid mascot response') end
  elseif op=='roundStatus' then
   if not credits(r.stake) or not credits(r.maximum) or r.maximum<r.stake then return fail('round status needs valid authoritative stake and maximum') end
   if r.status=='open' then
@@ -266,9 +275,9 @@ end
 valid('snapshot before first race',{op='snapshot'},{ok=true,paused=false})
 valid('snapshot active race',{op='snapshot'},{ok=true,id='race-1',phase='OPEN',waiting=true,paused=false,seconds=240,payouts=M.copy(payouts),positions={0,0,0,0},lanes={0,1,2,3},tick=0,order={},oddsVersion=oddsVersion},'race','display')
 valid('snapshot unknown account remains public',{op='snapshot',account='house-missing'},raceSnapshot(),'race')
-valid('lookup account',{op='lookup',account='house-1'},{ok=true,account='house-1',name='ALPHA',balance=100,secured=false})
-valid('lookup accumulated balance above request cap',{op='lookup',account='house-1'},{ok=true,account='house-1',name='ALPHA',balance=1000000001,secured=false},'largeBalance')
-valid('lookup from display',{op='lookup',account='house-2'},{ok=true,account='house-2',name='BETA',balance=30,secured=false},'funded','display')
+valid('lookup account',{op='lookup',account='house-1'},{ok=true,account='house-1',name='ALPHA',balance=100})
+valid('lookup accumulated balance above request cap',{op='lookup',account='house-1'},{ok=true,account='house-1',name='ALPHA',balance=1000000001},'largeBalance')
+valid('lookup from display',{op='lookup',account='house-2'},{ok=true,account='house-2',name='BETA',balance=30},'funded','display')
 valid('status returns original receipt',{op='status',id='42:receipt'},{ok=true,balance=120,paid=30},'receipt','display',9)
 valid('status pending receipt',{op='status',id='7:pending'},{ok=true,pending=true,id='7:pending'},'pending')
 valid('roundStatus open omits paid',{op='roundStatus',account='house-1',round='arcade:42:1'},{ok=true,status='open',stake=10,maximum=40},'open','display')
@@ -310,9 +319,9 @@ malformed('unknown operation',{op='future-v2',id='42:unknown'},'Operation not av
 malformed('missing mutation id',{op='reserve',account='house-1',round='x',game='test',stake=1,maximum=1},'Wrong transaction owner')
 malformed('numeric mutation id',{op='reserve',id=42,account='house-1',round='x',game='test',stake=1,maximum=1},'Wrong transaction owner')
 malformed('oversize mutation id',{op='reserve',id='42:'..string.rep('x',158),account='house-1',round='x',game='test',stake=1,maximum=1},'Transaction ID required')
-malformed('lookup missing account',{op='lookup'},'Insert a new house account card')
-malformed('lookup numeric account',{op='lookup',account=1},'Insert a new house account card')
-malformed('lookup table account',{op='lookup',account={}},'Insert a new house account card')
+malformed('lookup missing account',{op='lookup'},'Unknown player: sign in again')
+malformed('lookup numeric account',{op='lookup',account=1},'Unknown player: sign in again')
+malformed('lookup table account',{op='lookup',account={}},'Unknown player: sign in again')
 malformed('status missing id',{op='status'},'Unknown transaction')
 malformed('status boolean id',{op='status',id=false},'Unknown transaction')
 malformed('roundStatus missing round',{op='roundStatus',account='house-1'},'Unknown round','open')
@@ -354,7 +363,7 @@ M.stateRejections={}
 local function rejected(name,q,message,context)
  M.stateRejections[#M.stateRejections+1]={name=name,request=q,role='station',owner=42,context=context or 'funded',expected={ok=false,error=message}}
 end
-rejected('unknown account',{op='lookup',account='house-missing'},'Insert a new house account card')
+rejected('unknown account',{op='lookup',account='house-missing'},'Unknown player: sign in again')
 rejected('bet unknown account',{op='bet',id='42:unknown-account',account='missing',race='race-1',horse=1,stake=5},'Unknown account','race')
 rejected('unknown receipt',{op='status',id='42:missing'},'Unknown transaction')
 rejected('round belongs to another account',{op='roundStatus',account='house-2',round='arcade:42:1'},'Unknown round','open')
@@ -376,7 +385,7 @@ response('roundStatus zero-cost reward terms',{op='roundStatus'},{ok=true,status
 response('roundStatus zero-liability terms',{op='roundStatus'},{ok=true,status='open',stake=0,maximum=0})
 response('roundStatus maximum integer terms',{op='roundStatus'},{ok=true,status='open',stake=1000000000,maximum=1000000000})
 response('roundStatus settled loss retains reserved terms',{op='roundStatus'},{ok=true,status='settled',stake=10,maximum=40,paid=0})
-response('ordinary denial',{op='lookup',account='missing'},{ok=false,error='Insert a new house account card'})
+response('ordinary denial',{op='lookup',account='missing'},{ok=false,error='Unknown player: sign in again'})
 response('transport timeout',{op='lookup',account='house-1'},{ok=false,error='House offline; request retained for retry',offline=true})
 response('client pending reconciliation',{op='deposit',id='7:1',account='house-1',amount=5},{ok=false,error='Cashier transfer pending reconciliation',pending=true})
 response('transfer pending raw receipt',{op='deposit',id='7:1',account='house-1',amount=5},{ok=true,pending=true,id='7:1'})
@@ -403,7 +412,7 @@ local function badResponse(name,q,r) M.malformedResponses[#M.malformedResponses+
 local lookup={op='lookup',account='house-1'}
 badResponse('missing response',lookup,nil)
 badResponse('string response',lookup,'ok')
-badResponse('truthy numeric ok',lookup,{ok=1,account='house-1',name='ALPHA',balance=100,secured=false})
+badResponse('truthy numeric ok',lookup,{ok=1,account='house-1',name='ALPHA',balance=100})
 badResponse('false without error',lookup,{ok=false})
 badResponse('false with numeric error',lookup,{ok=false,error=1})
 badResponse('success flagged offline',lookup,{ok=true,account='house-1',name='ALPHA',balance=100,offline=true})

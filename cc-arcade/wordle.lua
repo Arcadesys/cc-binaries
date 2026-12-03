@@ -7,7 +7,7 @@ for i,a in ipairs(args) do
  if a=='--monitor' then t=assert(peripheral.wrap(args[i+1] or ''),'No monitor named '..tostring(args[i+1])); t.setTextScale(1) end
 end
 t=t or require('derby.ui').target()
--- On a house station each game costs one credit from the house card.
+-- On a house station each game costs one credit from the signed-in player.
 local coin=require('casino.coin')
 local pay=coin.new('wordle')
 local paid,why=pay()

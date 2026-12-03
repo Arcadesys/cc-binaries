@@ -41,7 +41,7 @@ do
  initial.paused=false
  initial.accounts['house-1']={name='Iron Guest',balance=0}; initial.nextAccount=1
  db:save(initial)
- local host=service.new(db,{legacyCards=true})
+ local host=service.new(db,{})
  -- The cashier's side: a till over fake chests, talking straight to the bank.
  local n=0
  local client={localState=function() return {} end,
@@ -112,10 +112,9 @@ end
 local h=Hub.new()
 local node=h:computer(3)
 node.require('derby.config').write({role='station',modem='wired',host=1})
+-- A player signs in (taps their name on WHO ARE YOU?).
 local function card(account,balance)
- node.env.fs.makeDir('/disk')
- local f=assert(node.env.fs.open('/disk/house-card.json','w'))
- f.write(node.env.textutils.serializeJSON({account=account})); f.close()
+ node.signIn(account)
  if balance then
   local s=h:state(); s.accounts[account]=s.accounts[account] or {name='Fixture',balance=0}; s.accounts[account].balance=balance
   h.host.require('derby.store').open('/house-bank/state',{}):save(s); h:restartHost()
@@ -124,7 +123,8 @@ end
 local queued={}
 node.env.os.queueEvent=function(...) queued[#queued+1]=table.pack(...) end
 local coin=node.require('casino.coin')
-local pay=coin.new('pineball',{path='/disk'})
+-- signIn=false: with nobody signed in, say so instead of showing WHO ARE YOU?.
+local pay=coin.new('pineball',{signIn=false})
 local function call(fn)
  h:task(node,fn); h:pump()
  if not node.finished then h:timeout(node); h:pump() end
@@ -134,7 +134,7 @@ card('house-1')
 local before=h:state(); local bankBefore=before.bank
 local ok,message
 call(function() ok,message=pay() end)
-check(ok,'House card pays for a game'); check(message:find('BALANCE 99'),'Player sees the new balance: '..tostring(message))
+check(ok,'Signed-in player pays for a game'); check(message:find('BALANCE 99'),'Player sees the new balance: '..tostring(message))
 local after=h:state()
 eq(after.accounts['house-1'].balance,99,'One credit taken')
 eq(after.bank,bankBefore,'Bank holds the same iron; the credit now belongs to the house')
@@ -144,10 +144,10 @@ call(function() ok,message=pay() end)
 check(ok,'A second game can be paid for'); eq(h:state().accounts['house-1'].balance,98,'Second credit taken')
 card('house-2',0)
 call(function() ok,message=pay() end)
-check(not ok and message:find('NOT ENOUGH'),'Empty card is refused: '..tostring(message))
-node.env.fs.delete('/disk/house-card.json')
+check(not ok and message:find('NOT ENOUGH'),'Empty account is refused: '..tostring(message))
+node.require('derby.players').signOut()
 call(function() ok,message=pay() end)
-check(not ok and message:find('INSERT HOUSE CARD'),'No card is refused: '..tostring(message))
+check(not ok and message:find('SIGN IN TO PLAY'),'Nobody signed in is refused: '..tostring(message))
 -- No house configuration: free play.
 local free=h:computer(6)
 local freePay=free.require('casino.coin').new('pinelanes')

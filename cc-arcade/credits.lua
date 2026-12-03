@@ -1,5 +1,5 @@
 -- Compatibility reads plus explicit, acknowledged house round transactions.
--- Disk files are identities only. No local balance is ever imported or written.
+-- Who plays comes from derby/players.lua. No local balance is ever imported or written.
 local config=require('derby.config')
 local ui=require('derby.ui')
 local M={}
@@ -25,12 +25,10 @@ local function network()
  if not client then client=require('derby.client').new() end
  return client
 end
+-- The player signed in on this computer (there are no floppy cards any more).
 local function cardAt(path)
- if not path then return ui.card() end
  if path=='freeplay' and demo() then return {account='exhibition',path=path} end
- if not fs.exists(path..'/house-card.json') then return nil end
- local f=fs.open(path..'/house-card.json','r'); local ok,c=pcall(textutils.unserializeJSON,f.readAll()); f.close()
- if ok and type(c)=='table' then return {account=c.account,path=path} end
+ return ui.card()
 end
 local function account(path)
  local bound=bindings[path or 'default']
@@ -41,19 +39,13 @@ local function checked(r)
  if not r.ok then error('HOUSE: '..tostring(r.error)..'. Funds remain at the host; use house station R to retry an unacknowledged request.',0) end
  return r
 end
+-- The house connection (derby/client.lua), for the player directory.
+function M.client() return network() end
 function M.findCards()
  if demo() then return {{path='freeplay',side='freeplay',name='EXHIBITION',credits=999}} end
- local cards={}
- for _,name in ipairs(peripheral.getNames()) do
-  if peripheral.getType(name)=='drive' then
-   local path=disk.getMountPath(name); local c=path and cardAt(path)
-   if c and c.account then
-    local r=checked(network():read({op='lookup',account=c.account}))
-    cards[#cards+1]={path=path,side=name,name=r.name,credits=r.balance,account=c.account}
-   end
-  end
- end
- return cards
+ local c=cardAt(); if not (c and c.account) then return {} end
+ local r=checked(network():read({op='lookup',account=c.account}))
+ return {{path=c.path,side='player',name=r.name,credits=r.balance,account=c.account}}
 end
 function M.get(path)
  if demo() then return 999 end
@@ -66,13 +58,13 @@ function M.getName(path)
  return checked(network():read({op='lookup',account=id})).name
 end
 function M.lock(path)
- local c=cardAt(path); assert(c and c.account,'Insert a house account card')
+ local c=cardAt(path); assert(c and c.account,'Sign in first')
  bindings[path or 'default']=c.account; return true
 end
 function M.unlock(path) bindings[path or 'default']=nil end
 function M.beginRound(game,stake,maximum,path)
  if demo() then return {demo=true,game=game,stake=stake,maximum=maximum,account='exhibition'} end
- local c=cardAt(path); if not c or not c.account then return nil,'Insert a house account card' end
+ local c=cardAt(path); if not c or not c.account then return nil,'Sign in first' end
  local cli=network(); local localState=cli:localState()
  local old=localState.rounds[c.account]
  -- A lost reservation reply may have been recovered from another house screen.
@@ -91,6 +83,7 @@ function M.beginRound(game,stake,maximum,path)
  local round={account=c.account,round=id,game=game,stake=stake,maximum=maximum}
  localState=cli:localState(); localState.rounds[c.account]=round; cli:saveLocal(localState)
  bindings[path or 'default']=c.account; remember(round)
+ require('derby.players').touch() -- still playing: keep them signed in
  return round
 end
 function M.increaseRound(round,stake,maximum)
