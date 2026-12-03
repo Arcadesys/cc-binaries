@@ -79,7 +79,7 @@ local function run(args)
   print('Sign in here: '..require('derby.players').mode()); print('Change: house players list | house players word'); return
  end
  local c=config.read()
- if not c then print('House is not configured. Free race demo: race'); print('Configure: house setup station <wired-modem>, then house pair'); return end
+ if not c then print('House is not configured. Free race demo: race'); print('Configure: house setup station (finds the modem and the bank by itself)'); return end
  if command=='host' then assert(c.role=='host','Configure this computer as the host'); return require('derby.server').run(c) end
  if command=='pair' then return require('derby.pair').run(c) end
  local client=require('derby.client').new(c)
