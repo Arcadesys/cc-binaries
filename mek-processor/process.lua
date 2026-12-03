@@ -107,7 +107,9 @@ local function draw(t, view)
         local detail = "  " .. (STATUS_WORDS[s] or s)
         if s == "WORKING" and (p.moved or 0) > 0 then detail = detail .. "  fed " .. p.moved end
         if p.machineCount and p.machineCount > 0 and s ~= "NO MACHINE" then
-            detail = detail .. "  " .. p.machineCount .. (p.machineCount == 1 and " machine" or " machines")
+            local more = "  " .. p.machineCount .. (p.machineCount == 1 and " machine" or " machines")
+            -- Only when it fits: a cut-off word is harder to read than none.
+            if #detail + #more <= w then detail = detail .. more end
         end
         line(t, y + 1, detail, STATUS_COLOR[s] or colors.white)
         rows[y], rows[y + 1] = i, i

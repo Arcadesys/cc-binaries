@@ -17,5 +17,5 @@ return {
       out = "minecraft:sand", stock = 1024, keep = 256,
       about = "Until 1,024 sand, keeps 256 gravel" },
     { name = "Logs to planks", machine = "sawmill", tag = "minecraft:logs", keep = 64,
-      about = "Saws logs into planks + sawdust, keeps 64 of each log" },
+      about = "Planks + sawdust, keeps 64 of each log" },
 }

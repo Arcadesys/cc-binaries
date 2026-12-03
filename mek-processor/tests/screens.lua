@@ -42,12 +42,28 @@ fs = {
 }
 
 local term_ = screen.new(51, 19)
-local mon = screen.new(36, 13)  -- a 3 x 2 monitor at text scale 1
+-- A 4 x 3 block monitor: its size in characters changes with the text scale, the
+-- way CC:Tweaked works it out, so the picture shows the scale the program picks.
+local function monitorSize(bw, bh, scale)
+    local edge = 2 * (2 + 0.5) / 16
+    return math.max(1, math.floor((bw - edge) / (scale * 6 / 64) + 0.5)),
+        math.max(1, math.floor((bh - edge) / (scale * 9 / 64) + 0.5))
+end
+local monScreen = screen.new(monitorSize(4, 3, 1))
+local mon = setmetatable({}, { __index = function(_, k)
+    return function(...) return monScreen[k](...) end
+end })
+rawset(mon, 'setTextScale', function(scale) monScreen = screen.new(monitorSize(4, 3, scale)) end)
+rawset(mon, 'dump', function() return monScreen.dump() end)
 term = { current = function() return term_ end, isColor = function() return true end,
     setTextColor = term_.setTextColor, setBackgroundColor = term_.setBackgroundColor,
     clear = term_.clear, setCursorPos = term_.setCursorPos }
-print = function() end
-read = function() return '' end
+-- print and read on the computer screen, for the command pictures.
+local function newline() local _, y = term_.getCursorPos(); term_.setCursorPos(1, y + 1) end
+print = function(text) term_.write(tostring(text or '')); newline() end
+local typed = ''
+read = function() term_.write(typed); newline(); return typed end
+write = function(text) term_.write(text) end
 
 -- The pretend network: an RS Bridge, two enrichment chambers, a crusher, a monitor.
 local store = { ['minecraft:raw_iron'] = 900, ['minecraft:raw_gold'] = 300, ['minecraft:cobblestone'] = 5000,
@@ -82,7 +98,7 @@ end
 -- Script: after the first round, add presets 1 and 4 and 6 with P, picture, quit.
 local script = {
     'timer', function() shot('process-empty', term_) end,
-    { 'char', 'p' }, { 'char', '1' }, { 'char', 'p' }, { 'char', '4' }, { 'char', 'p' }, { 'char', '3' },
+    { 'char', 'p' }, function() shot('process-presets', term_) end, { 'char', '1' }, { 'char', 'p' }, { 'char', '4' }, { 'char', 'p' }, { 'char', '3' },
     { 'char', 'p' }, { 'char', '6' },
     'timer', function() shot('process-computer', term_); shot('process-monitor', mon) end,
     { 'char', '2' }, 'timer', function() shot('process-one-off', term_) end,
@@ -107,4 +123,20 @@ assert(files['/process.json']:find('Cobblestone to gravel', 1, true), 'Saved the
 assert(store['minecraft:raw_iron'] < 900, 'Fed raw iron')
 assert(store['minecraft:cobblestone'] < 5000, 'Fed cobblestone')
 assert(store['minecraft:iron_ingot'] == 40, 'Infused alloy keeps 64 iron, so none fed')
+-- The commands: adding your own pattern by pasting JSON, then the list.
+local function command(name, ...)
+    term_.setBackgroundColor(colors.black); term_.clear(); term_.setCursorPos(1, 1)
+    term_.setTextColor(colors.white)
+    loadfile('process.lua')(...)
+    shot(name, term_)
+end
+term.setTextColor = term_.setTextColor
+term_.setBackgroundColor(colors.black); term_.clear(); term_.setCursorPos(1, 1)
+term_.write('> process add'); newline()
+typed = '{"name":"Iron dust","machine":"enrichment","in":["minecraft:raw_iron"],"out":"mekanism:dust_iron","stock":512}'
+loadfile('process.lua')('add')
+term_.write('> process list'); newline()
+loadfile('process.lua')('list')
+shot('process-add-command', term_)
+assert(files['/process.json']:find('Iron dust', 1, true), 'Custom pattern saved')
 io.write('screens ok\n')
