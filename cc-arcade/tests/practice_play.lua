@@ -38,7 +38,7 @@ local w=wallet.house('slots','PINE SLOTS',credits,card)
 -- No card: live, with a hint to tap PRACTICE.
 w:refresh()
 eq(w.mode,'live','Starts live'); check(w:session()==nil,'No session without a card')
-eq(w.problem,'INSERT YOUR HOUSE CARD, OR TAP PRACTICE','Hint mentions practice')
+eq(w.problem,'WHO ARE YOU? TAP SIGN IN, OR PRACTICE','Hint mentions practice')
 
 -- Practice: free meter, never calls the house.
 local calls=house.calls

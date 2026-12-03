@@ -77,28 +77,11 @@ function M.openReply(key,envelope,seq,allowUnsigned)
  if ok and type(r)=='table' then return r end
 end
 
--- Card proof: the station reads the card's key, turns it into the same fingerprint the
--- house bank already stores (card.hash), and signs this message's station and seq with
--- it. The key and the fingerprint never cross the cable.
-function M.cardProof(cardHash,station,seq,account)
- return M.hmac(cardHash,'card:'..tostring(station)..':'..string.format('%d',seq)..':'..tostring(account))
-end
-
 local function xorHex(a,b)
  local out={}
  for i=1,#a do out[i]=string.format('%x',xorByte(tonumber(a:sub(i,i),16),tonumber(b:sub(i,i),16))) end
  return table.concat(out)
 end
--- A new card's fingerprint (create, bindCard) is hidden the same way, with a pad made
--- from the station key and this message's seq, so it never crosses the cable readable.
-local function padHex(key,seq,length)
- local out,n='',0
- while #out<length do n=n+1; out=out..M.hmac(key,'box:'..string.format('%d',seq)..':'..n) end
- return out:sub(1,length)
-end
-function M.box(key,seq,hex) return xorHex(hex,padHex(key,seq,#hex)) end
-M.unbox=M.box
-
 -- Pairing. The station makes a key and shows a 6-digit code; the operator types the
 -- code at the house bank. The key crosses the cable once, hidden with a pad made from
 -- the code, and a check value lets the bank know it typed the right code.

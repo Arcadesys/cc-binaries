@@ -15,16 +15,10 @@ function M.button(t,y,label,focused,selected)
  for row=y,y+2 do M.line(t,row,row==y+1 and prefix..label or '',fg,bg) end
  return {y=y,height=3}
 end
+-- The signed-in player {account,name,mascot,path}, or nil.
 function M.card()
- for _,name in ipairs(peripheral.getNames()) do
-  if peripheral.getType(name)=='drive' then
-   local path=disk.getMountPath(name)
-   if path then
-    local c=require('derby.card').read(path) or {}
-    return {path=path,drive=name,diskID=disk.getID(name),account=c.account,key=c.key}
-   end
-  end
- end
+ local p=require('derby.players').current()
+ if p then p.path='player'; return p end
 end
 function M.target()
  local monitor=peripheral.find('monitor')

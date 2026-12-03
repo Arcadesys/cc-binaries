@@ -2686,9 +2686,8 @@ return M
 
 writeFile('casino/coin.lua', [=[
 -- Pay to play for the arcade (non-gambling) games: each new game costs M.price credits
--- from the house card in the drive. The house keeps the credit. A computer that is not
--- set up as a house station stays free to play, as do copies of a game installed
--- without the arcade.
+-- from the signed-in player; pay() asks WHO ARE YOU? first. The house keeps the
+-- credit. A computer that is not a house station plays free.
 --
 -- coin.new(game [, opts]) returns pay(). pay() returns true when the game may start,
 -- or false and a short message to show the player.
@@ -2723,13 +2722,20 @@ function M.new(game,opts)
  local credits=opts.credits or require('credits')
  local path=opts.path
  return function()
+  -- Nobody signed in on this cabinet: ask who is playing before taking a credit.
+  if opts.signIn~=false and type(credits.client)=='function' and not (opts.card or require('derby.ui').card)() then
+   local ok,p=pcall(function()
+    return require('casino.signin').run(M.screen(),require('derby.players').directory(credits.client()),{title='PINE ARCADE'})
+   end)
+   if not (ok and p) then return false,'SIGN IN TO PLAY: '..M.price..' CREDIT PER GAME' end
+  end
   return M.keepEvents(function()
    -- Finish any payment the house never acknowledged before taking another.
    pcall(credits.retry)
    local round,err=credits.beginRound(game,M.price,M.price,path)
    if not round then
     err=tostring(err or ''):gsub('^HOUSE: ','')
-    if err:find('Insert') or err=='' then return false,'INSERT HOUSE CARD: '..M.price..' CREDIT PER GAME' end
+    if err:find('Sign in') or err=='' then return false,'SIGN IN TO PLAY: '..M.price..' CREDIT PER GAME' end
     if err:find('Not enough') then return false,'NOT ENOUGH CREDITS: VISIT THE CASHIER' end
     return false,err
    end
@@ -2743,9 +2749,9 @@ function M.new(game,opts)
 end
 -- Prizes: coin.prizer(game [, opts]) returns award(value). Call it once when a game
 -- ends, with the number casino/prizes.lua measures for that game. It pays the prize
--- in credits to the card in the drive (the cashier turns each credit into an iron
+-- in credits to the signed-in player (the cashier turns each credit into an iron
 -- ingot) and returns iron, message. Free-play computers pay nothing and say nothing.
--- Wordle's prize is once a day per card on each computer (the word repeats all day).
+-- Wordle's prize is once a day per player on each computer (the word repeats all day).
 M.paidPath='/casino-prizes-paid.json'
 local function readPaid()
  local ok,v=pcall(function()
@@ -2773,7 +2779,7 @@ function M.prizer(game,opts)
   if not config.read() then return 0 end
   local credits=opts.credits or require('credits')
   local card=(opts.card or require('derby.ui').card)()
-  if not (card and card.account) then return 0,'INSERT YOUR HOUSE CARD TO COLLECT '..iron..' IRON' end
+  if not (card and card.account) then return 0,'SIGN IN TO COLLECT '..iron..' IRON' end
   local paid=readPaid()
   if prizes.daily(game) then
    paid[game]=paid[game] or {}
@@ -2791,10 +2797,15 @@ function M.prizer(game,opts)
 end
 -- A full-screen message for a game that can't start: big, yellow on black, on the
 -- first colour monitor (or this computer). Waits for a key or touch, or 10 seconds.
-function M.notice(message)
+-- The screen a cabinet plays on: the first colour monitor, else this computer.
+function M.screen()
  local t=term.current()
  pcall(function() local m=peripheral.find('monitor',function(_,mon) return mon.isColor() end); if m then t=m end end)
  if t.setTextScale then pcall(t.setTextScale,1) end
+ return t
+end
+function M.notice(message)
+ local t=M.screen()
  t.setBackgroundColor(colors.black); t.clear()
  local w,h=t.getSize()
  local lines={}
@@ -2896,6 +2907,137 @@ function M.filter(steps,limits)
   out[1]=best and best.s or limits.minBet
  end
  return out
+end
+return M
+]])
+
+writeFile('casino/mascots.lua', [[
+-- Player mascots: 7 x 5 pixel heads. The house bank keeps each player's choice.
+local M={}
+
+M.list={
+ {id='fox',name='FOX',primary=colors.orange,accent=colors.white,sprite={
+  'p     p','pp   pp','ppppppp','ppa app',' ppppp ',
+ }},
+ {id='cat',name='CAT',primary=colors.gray,accent=colors.pink,sprite={
+  'pp   pp','ppp ppp','ppppppp','ppk kpp',' ppaap ',
+ }},
+ {id='bunny',name='BUNNY',primary=colors.lightGray,accent=colors.pink,sprite={
+  ' pp pp ',' pp pp ','ppppppp','ppk kpp',' ppaap ',
+ }},
+ {id='wolf',name='WOLF',primary=colors.lightBlue,accent=colors.white,sprite={
+  'pp   pp','ppp ppp','ppppppp','ppk kpp',' ppaap ',
+ }},
+ {id='raccoon',name='RACCOON',primary=colors.gray,accent=colors.lightGray,sprite={
+  'pp   pp','ppppppp','paa aap','pkk kkp',' ppaap ',
+ }},
+ {id='bear',name='BEAR',primary=colors.brown,accent=colors.orange,sprite={
+  'pp   pp','ppppppp','ppppppp','ppk kpp',' ppaap ',
+ }},
+ {id='deer',name='DEER',primary=colors.brown,accent=colors.white,sprite={
+  'p p p p',' pp pp ','ppppppp','ppk kpp',' ppaap ',
+ }},
+ {id='otter',name='OTTER',primary=colors.brown,accent=colors.lightGray,sprite={
+  ' pp pp ','ppppppp','ppppppp','ppk kpp',' ppaap ',
+ }},
+}
+
+-- By list position (1..8, wraps) or by id ('fox').
+function M.get(i)
+ if type(i)=='table' then return i end
+ if not i then return nil end
+ if type(i)=='string' then for _,a in ipairs(M.list) do if a.id==i then return a end end return nil end
+ return M.list[(i-1)%#M.list+1]
+end
+function M.index(id)
+ for k,a in ipairs(M.list) do if a.id==id then return k end end
+end
+-- A mascot for a player with none yet: picked from their name, so it never changes.
+function M.default(name)
+ local n=0; for ch in tostring(name or ''):gmatch('.') do n=n+ch:byte() end
+ return M.list[n%#M.list+1].id
+end
+
+local function fill(t,x,y,w,h,bg)
+ t.setBackgroundColor(bg)
+ for r=0,h-1 do t.setCursorPos(x,y+r); t.write(string.rep(' ',w)) end
+end
+
+function M.draw(t,avatar,x,y,ready,phase,label)
+ local a=M.get(avatar); if not a then return end
+ local w,h=t.getSize()
+ if x+8>w or y+6>h then return end
+ local bob=ready and ((phase or 0)%2) or 0
+ fill(t,x,y,9,7,colors.black)
+ t.setTextColor(colors.lightGray); t.setBackgroundColor(colors.black)
+ t.setCursorPos(x,y); t.write(('+%s+'):format(string.rep('-',7)))
+ for r,row in ipairs(a.sprite) do
+  t.setCursorPos(x,y+r)
+  t.setBackgroundColor(colors.black); t.write('|')
+  for c=1,7 do
+   local ch=row:sub(c,c)
+   local col=colors.black
+   if ch=='p' then col=a.primary elseif ch=='a' then col=a.accent elseif ch=='k' then col=colors.black elseif ch=='w' then col=colors.white end
+   t.setBackgroundColor(col); t.write(' ')
+  end
+  t.setBackgroundColor(colors.black); t.setTextColor(colors.lightGray); t.write('|')
+ end
+ t.setCursorPos(x,y+6); t.setBackgroundColor(colors.black); t.setTextColor(ready and colors.yellow or colors.lightGray)
+ local text=ready and ' READY ' or (' '..tostring(label or a.name):upper()..' ')
+ if #text>7 then text=text:sub(1,7) end
+ t.write(('|%-7s|'):format(text))
+ if ready and bob==1 and y+7<=h then
+  t.setCursorPos(x+2,y+6); t.setTextColor(colors.black); t.setBackgroundColor(colors.yellow); t.write(' ROLL ')
+ end
+end
+
+local function cell(a,ch)
+ if ch=='p' then return a.primary elseif ch=='a' then return a.accent elseif ch=='w' then return colors.white end
+end
+-- A big head: every sprite cell is cw columns (default 2*scale) by scale rows, on bg.
+-- Takes 7*cw columns and 5*scale rows.
+function M.big(t,avatar,x,y,scale,bg,cw)
+ local a=M.get(avatar); if not a then return end
+ scale=scale or 1; bg=bg or colors.black; cw=cw or 2*scale
+ for r,row in ipairs(a.sprite) do
+  for sy=0,scale-1 do
+   t.setCursorPos(x,y+(r-1)*scale+sy)
+   for c=1,7 do
+    t.setBackgroundColor(cell(a,row:sub(c,c)) or (row:sub(c,c)=='k' and colors.black) or bg)
+    t.write(string.rep(' ',cw))
+   end
+  end
+ end
+end
+-- Mascot over a white name bar. Returns width, height.
+function M.plateSize(scale) scale=scale or 1; return 14*scale+2,5*scale+3 end
+function M.plate(t,player,x,y,scale)
+ if not player then return 0,0 end
+ local w,h=M.plateSize(scale)
+ t.setBackgroundColor(colors.gray)
+ for r=0,h-1 do t.setCursorPos(x,y+r); t.write(string.rep(' ',w)) end
+ M.big(t,player.mascot or M.default(player.name),x+1,y+1,scale,colors.gray)
+ local name=tostring(player.name or ''):upper():sub(1,w)
+ t.setCursorPos(x,y+h-1); t.setBackgroundColor(colors.white); t.setTextColor(colors.black)
+ local pad=math.floor((w-#name)/2)
+ t.write(string.rep(' ',pad)..name..string.rep(' ',w-pad-#name))
+ return w,h
+end
+-- The player's badge, top left in a game: 9 x 7, or 16 x 7 on big monitors.
+function M.badge(t,player,x,y)
+ if not (player and player.name) then return 0,0 end
+ local w,h=t.getSize()
+ local cw=(w>=60 and h>=30) and 2 or 1
+ local bw=7*cw+2
+ x=x or 1; y=y or 2
+ t.setBackgroundColor(colors.gray)
+ for r=0,5 do t.setCursorPos(x,y+r); t.write(string.rep(' ',bw)) end
+ M.big(t,player.mascot or M.default(player.name),x+1,y,1,colors.gray,cw)
+ local name=tostring(player.name):upper():sub(1,bw)
+ local pad=math.floor((bw-#name)/2)
+ t.setCursorPos(x,y+6); t.setBackgroundColor(colors.white); t.setTextColor(colors.black)
+ t.write(string.rep(' ',pad)..name..string.rep(' ',bw-pad-#name))
+ return bw,7
 end
 return M
 ]])
@@ -3038,6 +3180,306 @@ end
 return M
 ]=])
 
+writeFile('casino/signin.lua', [[
+-- "WHO ARE YOU?": the casino sign-in screen (see derby/README.md, Players).
+-- new(t,dir,opts) is the screen as an object for tests; run(t,dir,opts) returns the
+-- chosen {account,name,mascot} or nil. dir = derby/players.lua directory().
+-- opts: mode ('list'|'word'), title, cancel (default true), timeout (default 60 s).
+local bigtext=require('casino.bigtext')
+local buttons=require('casino.buttons')
+local mascots=require('casino.mascots')
+local players=require('derby.players')
+local M={}
+M.KEYS={'QWERTYUIOP','ASDFGHJKL','ZXCVBNM'}
+
+local function put(t,x,y,text,fg,bg) t.setCursorPos(x,y); t.setTextColor(fg); t.setBackgroundColor(bg); t.write(text) end
+local function box(t,x1,y1,x2,y2,bg) for y=y1,y2 do put(t,x1,y,string.rep(' ',math.max(0,x2-x1+1)),colors.white,bg) end end
+local function clean(text)
+ return (tostring(text):upper():gsub('.',function(ch) return bigtext.glyphs[ch] and ch or ' ' end))
+end
+local function say(t,x1,x2,y,text,fg,bg)
+ text=clean(text)
+ local bw=bigtext.width(text)
+ if bw and bw<=x2-x1+1 then bigtext.draw(t,x1+math.floor((x2-x1+1-bw)/2),y,text,fg,bg); return 2 end
+ text=text:sub(1,x2-x1+1)
+ put(t,x1+math.floor((x2-x1+1-#text)/2),y,text,fg,bg); return 1
+end
+
+function M.grid(w,h)
+ local big=h>=30
+ local top=big and 6 or 4
+ local bottom=h-buttons.rows(h)-1
+ -- 4 tiles a page on small screens, 9 on big ones.
+ local tw,th=big and 26 or 25,big and 7 or 5
+ local cols=math.max(1,math.floor((w+1)/(tw+1)))
+ local rows=math.max(1,math.floor((bottom-top+2)/(th+1)))
+ local left=math.floor((w-(cols*tw+(cols-1)))/2)+1
+ local out={}
+ for r=1,rows do for c=1,cols do
+  local x=left+(c-1)*(tw+1); local y=top+(r-1)*(th+1)
+  out[#out+1]={x1=x,y1=y,x2=x+tw-1,y2=y+th-1,cw=big and 2 or 1}
+ end end
+ return out,top
+end
+
+function M.new(t,dir,opts)
+ opts=opts or {}
+ local s={mode=opts.mode or players.mode(),page=1,word='',message='',list=nil,done=false}
+ s.screen=s.mode=='word' and 'type' or 'list'
+ local cancel=opts.cancel~=false
+ local function load()
+  local list,err=dir.list()
+  s.list=list; s.error=not list and (err or 'HOUSE OFFLINE') or nil
+ end
+ if s.screen=='list' then load() end
+ local function perPage() local w,h=t.getSize(); return #M.grid(w,h) end
+ local function pages() return math.max(1,math.ceil(#(s.list or {})/perPage())) end
+ local function finish(p) s.done=true; s.player=p end
+ local function go(screen,message) s.screen=screen; s.message=message or '' end
+
+ function s:options()
+  if s.screen=='list' then
+   return {s.page>1 and {name='prev',label='< BACK'} or (cancel and {name='quit',label='EXIT'} or {name='',label=''}),
+    {name='new',label='NEW PLAYER',icon='+',tone='go'},
+    s.page<pages() and {name='next',label='MORE >'} or {name='',label=''}}
+  elseif s.screen=='type' or s.screen=='new' then
+   local back=(s.screen=='new' or cancel) and {name='back',label='BACK'} or {name='',label=''}
+   return {back,{name='delete',label='DELETE',icon='<-'},{name='ok',label='OK',icon='>>',tone='go'}}
+  elseif s.screen=='hello' then
+   return {{name='back',label='NOT ME'},{name='mascot',label='MASCOT',icon='*',tone='special'},{name='play',label='PLAY',icon='>>',tone='go'}}
+  elseif s.screen=='mascot' then
+   return {{name='back',label='BACK'}}
+  elseif s.screen=='unknown' then
+   return {{name='back',label='TRY AGAIN'},{name='signup',label='NEW PLAYER',icon='+',tone='go'}}
+  end
+  return {}
+ end
+
+ local function submit()
+  local id,why=players.account(s.word)
+  if not id then s.message=why; return end
+  if s.screen=='new' then
+   if dir.find(s.word) then s.message='THAT WORD IS TAKEN: PICK ANOTHER'; return end
+   s.pending={name=players.name(s.word)}; s.pickFor='new'; go('mascot','PICK YOUR MASCOT')
+  else
+   local p=dir.find(s.word)
+   if p then s.chosen=p; go('hello') else go('unknown') end
+  end
+ end
+ local function pickMascot(id)
+  if s.pickFor=='new' then
+   local p,err=dir.register(s.pending.name,id)
+   if not p then s.word=''; go('new',err); return end
+   s.chosen=p; go('hello','WELCOME!')
+  else
+   local ok,err=dir.mascot(s.chosen.account,id)
+   if ok then s.chosen.mascot=id; go('hello','NEW MASCOT SAVED') else go('hello',err or 'MASCOT NOT SAVED') end
+  end
+ end
+
+ function s:choose(i)
+  local o=s:options()[i]; if not o or o.label=='' then return end
+  local n=o.name
+  if s.screen=='list' then
+   if n=='prev' then s.page=math.max(1,s.page-1)
+   elseif n=='next' then s.page=math.min(pages(),s.page+1)
+   elseif n=='new' then s.word=''; go('new')
+   elseif n=='quit' then finish(nil) end
+  elseif s.screen=='type' or s.screen=='new' then
+   if n=='back' then
+    s.word=''
+    if s.screen=='new' and s.mode=='list' then load(); go('list') elseif s.screen=='new' then go('type') else finish(nil) end
+   elseif n=='delete' then s.word=s.word:sub(1,-2); s.message=''
+   elseif n=='ok' then submit() end
+  elseif s.screen=='hello' then
+   if n=='play' then
+    if dir.signIn then dir.signIn(s.chosen) else players.signIn(s.chosen) end
+    finish(s.chosen)
+   elseif n=='mascot' then s.pickFor='change'; go('mascot','PICK YOUR MASCOT')
+   elseif n=='back' then s.chosen=nil; s.word=''; if s.mode=='list' then load(); go('list') else go('type') end end
+  elseif s.screen=='mascot' then
+   if s.pickFor=='new' then go('new') else go('hello') end
+  elseif s.screen=='unknown' then
+   if n=='signup' then s.pending={name=players.name(s.word)}; s.pickFor='new'; go('mascot','PICK YOUR MASCOT')
+   else s.word=''; go('type') end
+  end
+ end
+ function s:char(ch)
+  if (s.screen=='type' or s.screen=='new') and ch:match('^%a$') and #s.word<players.LETTERS then
+   s.word=s.word..ch:upper(); s.message=''
+  end
+ end
+ function s:key(code)
+  if s.screen=='type' or s.screen=='new' then
+   if code==keys.backspace then return s:choose(2) end
+   if code==keys.enter then return s:choose(3) end
+  end
+  if s.screen=='list' and code==keys.enter then return end
+  local i=buttons.key(code,s:options()); if i then s:choose(i) end
+ end
+
+ function s:keyboard()
+  local w,h=t.getSize()
+  local big=h>=30
+  local top=big and 13 or 8
+  local bottom=h-buttons.rows(h)-1
+  local kh=math.max(2,math.floor((bottom-top+1-2)/3))
+  local kw=math.min(big and 8 or 5,math.floor((w+1)/10)-1)
+  local out={}
+  for r,row in ipairs(M.KEYS) do
+   local width=#row*(kw+1)-1
+   local x=math.floor((w-width)/2)+1
+   local y=top+(r-1)*(kh+1)
+   for c=1,#row do out[#out+1]={ch=row:sub(c,c),x1=x,y1=y,x2=x+kw-1,y2=y+kh-1}; x=x+kw+1 end
+  end
+  return out
+ end
+ function s:mascotTiles()
+  local w,h=t.getSize()
+  local big=h>=30
+  local cw=big and 2 or 1
+  local tw,th=big and 16 or 12,big and 8 or 6
+  local cols=math.min(4,math.max(1,math.floor((w+1)/(tw+1))))
+  local top=big and 6 or 4
+  local left=math.floor((w-(cols*tw+(cols-1)))/2)+1
+  local out={}
+  for i,a in ipairs(mascots.list) do
+   local c=(i-1)%cols; local r=math.floor((i-1)/cols)
+   local x1,y1=left+c*(tw+1),top+r*(th+1)
+   out[i]={id=a.id,name=a.name,x1=x1,y1=y1,x2=x1+tw-1,y2=y1+th-1,cw=cw}
+  end
+  return out
+ end
+ function s:touch(x,y)
+  local w,h=t.getSize()
+  local i=buttons.hit(w,h,s:options(),x,y); if i then return s:choose(i) end
+  if s.screen=='list' then
+   local list=s.list or {}
+   for k,r in ipairs(M.grid(w,h)) do
+    local p=list[(s.page-1)*perPage()+k]
+    if p and x>=r.x1 and x<=r.x2 and y>=r.y1 and y<=r.y2 then s.chosen=p; go('hello'); return end
+   end
+  elseif s.screen=='type' or s.screen=='new' then
+   for _,k in ipairs(s:keyboard()) do if x>=k.x1 and x<=k.x2 and y>=k.y1 and y<=k.y2 then return s:char(k.ch) end end
+  elseif s.screen=='mascot' then
+   for _,m in ipairs(s:mascotTiles()) do
+    if x>=m.x1 and x<=m.x2 and y>=m.y1 and y<=m.y2 and m.y2<=h-buttons.rows(h) then return pickMascot(m.id) end
+   end
+  end
+ end
+
+ local function heading(text,y)
+  local w=t.getSize(); box(t,1,y,w,y+1,colors.black)
+  say(t,1,w,y,text,colors.yellow,colors.black)
+ end
+ function s:draw()
+  local w,h=t.getSize()
+  local big=h>=30
+  require('derby.palette').apply(t)
+  t.setBackgroundColor(colors.black); t.clear()
+  buttons.title(t,opts.title or 'PINE CASINO','')
+  local hy=big and 3 or 2
+  if s.screen=='list' then
+   heading('WHO ARE YOU?',hy)
+   local list=s.list or {}
+   if s.error then say(t,1,w,math.floor(h/2)-1,s.error,colors.orange,colors.black)
+   elseif #list==0 then
+    say(t,1,w,math.floor(h/2)-2,'NO PLAYERS YET',colors.white,colors.black)
+    say(t,1,w,math.floor(h/2)+1,'TAP NEW PLAYER',colors.lime,colors.black)
+   end
+   for k,r in ipairs(M.grid(w,h)) do
+    local p=list[(s.page-1)*perPage()+k]
+    if p then
+     box(t,r.x1,r.y1,r.x2,r.y2,colors.gray)
+     local mw=7*r.cw; local my=r.y1+math.floor((r.y2-r.y1+1-5)/2)
+     box(t,r.x1,r.y1,r.x1+mw+1,r.y2,colors.black)
+     mascots.big(t,p.mascot or mascots.default(p.name),r.x1+1,my,1,colors.black,r.cw)
+     say(t,r.x1+mw+2,r.x2,r.y1+math.floor((r.y2-r.y1-1)/2),p.name,colors.white,colors.gray)
+    end
+   end
+   if pages()>1 then put(t,2,h-buttons.rows(h),('PAGE %d OF %d'):format(s.page,pages()),colors.lightGray,colors.black) end
+  elseif s.screen=='type' or s.screen=='new' then
+   heading(s.screen=='new' and 'NEW PLAYER' or 'TYPE YOUR WORD',hy)
+   local sub=s.screen=='new' and 'PICK ANY 5 LETTER WORD. IT IS YOUR NAME.' or 'YOUR 5 LETTER WORD'
+   local bw=big and 7 or 5
+   local y1,y2=big and 6 or 4,big and 9 or 6
+   local x=math.floor((w-(5*bw+4))/2)+1
+   for i=1,5 do
+    local ch=s.word:sub(i,i)
+    box(t,x,y1,x+bw-1,y2,ch~='' and colors.white or colors.gray)
+    if ch~='' then bigtext.draw(t,x+math.floor((bw-2)/2),y1+math.floor((y2-y1-1)/2),ch,colors.black,colors.white) end
+    x=x+bw+1
+   end
+   local my=big and 11 or 7
+   local text=s.message~='' and s.message or sub
+   put(t,math.max(1,math.floor((w-#text)/2)+1),my,text:sub(1,w),s.message~='' and colors.orange or colors.lightGray,colors.black)
+   for _,k in ipairs(s:keyboard()) do
+    box(t,k.x1,k.y1,k.x2,k.y2,colors.white)
+    local kw=k.x2-k.x1+1; local kh=k.y2-k.y1+1
+    if kw>=3 and kh>=2 then bigtext.draw(t,k.x1+math.floor((kw-2)/2),k.y1+math.floor((kh-2)/2),k.ch,colors.black,colors.white)
+    else put(t,k.x1+math.floor(kw/2),k.y1+math.floor(kh/2),k.ch,colors.black,colors.white) end
+   end
+  elseif s.screen=='hello' then
+   local p=s.chosen
+   local scale=big and 2 or 1
+   local pw,ph=mascots.plateSize(scale)
+   heading(s.message~='' and s.message or ('HI '..p.name..'!'),hy)
+   local py=hy+3
+   if py+ph-1<=h-buttons.rows(h)-1 then
+    mascots.plate(t,p,math.floor((w-pw)/2)+1,py,scale)
+   else
+    mascots.big(t,p.mascot or mascots.default(p.name),math.floor((w-14)/2)+1,py,1,colors.black)
+   end
+   local hint=s.message~='' and ('PLAYING AS '..p.name) or 'TAP PLAY TO START'
+   put(t,math.max(1,math.floor((w-#hint)/2)+1),h-buttons.rows(h),hint,colors.lime,colors.black)
+  elseif s.screen=='mascot' then
+   heading('PICK YOUR MASCOT',hy)
+   for _,m in ipairs(s:mascotTiles()) do
+    if m.y2<=h-buttons.rows(h) then
+     local cur=s.chosen and s.chosen.mascot==m.id and s.pickFor~='new'
+     box(t,m.x1,m.y1,m.x2,m.y2,cur and colors.yellow or colors.gray)
+     mascots.big(t,m.id,m.x1+math.floor((m.x2-m.x1+1-7*m.cw)/2),m.y1+(m.y2-m.y1+1>6 and 1 or 0),1,colors.black,m.cw)
+     local label=(cur and '>' or '')..m.name
+     put(t,m.x1,m.y2,string.rep(' ',m.x2-m.x1+1),colors.black,colors.white)
+     put(t,m.x1+math.floor((m.x2-m.x1+1-#label)/2),m.y2,label,colors.black,colors.white)
+    end
+   end
+  elseif s.screen=='unknown' then
+   heading('NO PLAYER '..s.word,hy)
+   local lines={'CHECK YOUR WORD AND TRY AGAIN,','OR SIGN UP AS A NEW PLAYER.'}
+   for i,l in ipairs(lines) do put(t,math.max(1,math.floor((w-#l)/2)+1),hy+3+i,l,colors.white,colors.black) end
+  end
+  buttons.draw(t,s:options())
+ end
+ return s
+end
+
+function M.run(t,dir,opts)
+ opts=opts or {}
+ local restore=require('derby.palette').save(t)
+ local s=M.new(t,dir,opts)
+ local limit=opts.timeout or 60
+ local idle=os.startTimer(limit)
+ s:draw()
+ while not s.done do
+  local e,a,b,c=os.pullEvent()
+  local acted=true
+  if e=='timer' and a==idle then s.done=true
+  elseif e=='monitor_touch' or e=='mouse_click' then
+   s:touch(b,c)
+  elseif e=='char' then s:char(a)
+  elseif e=='key' then s:key(a)
+  else acted=false end
+  if acted and not s.done then os.cancelTimer(idle); idle=os.startTimer(limit); s:draw() end
+ end
+ os.cancelTimer(idle)
+ restore()
+ t.setBackgroundColor(colors.black); t.clear()
+ return s.player
+end
+return M
+]])
+
 writeFile('casino/sound.lua', [[
 -- Speaker notes scheduled ahead of time and played from the frame loop, so sound never
 -- sleeps (sleeping would swallow button and redstone events).
@@ -3056,8 +3498,8 @@ end
 ]])
 
 writeFile('casino/testmode.lua', [[
--- Test mode: try every game with a pretend house card, no host, cashier or floppy.
--- Turn it on with `house test on [credits]`. The pretend card's credits live in
+-- Test mode: try every game as a pretend player, no house bank or cashier.
+-- Turn it on with `house test on [credits]`. The pretend player's credits live in
 -- /casino-test.json on this computer, so they carry from game to game. Nothing here
 -- touches the house bank; these credits are not real and can't be cashed out.
 local M={path='/casino-test.json',STARTING=100}
@@ -3078,16 +3520,16 @@ function M.on(credits) M.save({balance=math.floor(tonumber(credits) or M.STARTIN
 function M.off() if fs.exists(M.path) then fs.delete(M.path) end end
 local function balance() return (M.read() or {balance=0}).balance end
 local function set(n) local v=M.read() or {}; v.balance=n; M.save(v) end
--- One credit per new arcade game, from the pretend card.
+-- One credit per new arcade game, from the pretend player.
 function M.pay(price)
  local b=balance()
  if b<price then return false,'TEST MODE: NOT ENOUGH CREDITS. RUN house test on' end
  set(b-price); return true,'TEST MODE: PAID '..price..'. BALANCE '..(b-price)
 end
--- The casino wallet, shaped like the live one: a card that is always inserted.
+-- The casino wallet, shaped like the live one: a player who is always signed in.
 function M.wallet(name)
  local w={mode='test',title=(name or 'PINE CASINO')..' | TEST MODE - PRETEND CREDITS'}
- local s={name='TEST CARD',account='test-card',balance=balance()}
+ local s={name='TESTS',account='test-card',mascot='fox',balance=balance()}
  local function sync() s.balance=balance() end
  function w:refresh() sync(); return false end
  function w:session() sync(); return s end
@@ -3102,7 +3544,7 @@ function M.wallet(name)
  function w:settle(_,amount) set(balance()+amount); sync(); return true,s.balance end
  function w:refund(round) set(balance()+round.stake); sync(); return true end
  function w:retry() return true end
- -- The pretend card stays in; its credits stay for the next game.
+ -- The pretend player stays signed in; their credits stay for the next game.
  function w:cashout() sync(); return s.balance end
  return w
 end
@@ -3360,8 +3802,8 @@ return {
 
 writeFile('casino/wallet.lua', [[
 -- Where credits come from, shared by the Pine3D casino games. Live play uses the house:
--- the card in the drive names an account, each round reserves its stake and largest
--- possible return, then settles.
+-- the signed-in player names an account, each round reserves its stake and largest
+-- return, then settles. w.busy is true while WHO ARE YOU? is up: don't draw.
 -- Exhibition play (the Arcade install, or any computer not in the house) is free play:
 -- a local practice meter that never touches the house and tops itself back up to 100
 -- whenever it runs low, so nobody is ever told to visit a cashier.
@@ -3389,17 +3831,16 @@ function M.exhibition(name)
  return w
 end
 -- game: ledger game id; name: title; credits: the arcade credits module;
--- card: returns the inserted disk, if any.
+-- card: returns the signed-in player, if any (derby/ui.card).
 function M.live(game,name,credits,card)
  credits=credits or require('credits')
  card=card or require('derby.ui').card
  local w={mode='live',title=name or 'PINE CASINO'}
- local current,ejecting,waiting
+ local current,waiting
  local function same(a,b) return a and b and a.path==b.path and a.account==b.account end
  -- Re-reads the drive. Returns true when the inserted card changed.
  function w:refresh()
   local c=card()
-  if ejecting then if c and c.drive==ejecting then c=nil else ejecting=nil end end
   if same(c,current) or (not c and not current) then return false end
   if current then credits.unlock(current.path) end
   current=nil; w.problem=nil
@@ -3408,12 +3849,23 @@ function M.live(game,name,credits,card)
     credits.lock(c.path); c.name=credits.getName(c.path) or 'PLAYER'; c.balance=credits.get(c.path)
    end)
    if ok then current=c else credits.unlock(c.path); w.problem=tostring(err):gsub('^HOUSE: ','') end
-  elseif c then w.problem='Not a house card. Visit the cashier.' end
+  end
   return true
+ end
+ -- "WHO ARE YOU?" on t. Returns true when someone signed in.
+ function w:signIn(t)
+  w.busy=true
+  local ok,p=pcall(function()
+   return require('casino.signin').run(t,require('derby.players').directory(credits.client()),{title=w.title})
+  end)
+  w.busy=false
+  w:refresh()
+  if not ok then w.problem=tostring(p); return false end
+  return p~=nil
  end
  function w:session() return current end
  function w:begin(stake,maximum)
-  if not current then return nil,'Insert your house card' end
+  if not current then return nil,'Sign in first' end
   local round,err,context=credits.beginRound(game,stake,maximum,current.path)
   if not round then waiting=context and context.request; return nil,err,context end
   waiting=nil
@@ -3468,18 +3920,17 @@ function M.live(game,name,credits,card)
   if ok or (context.status and context.status~='open' and not context.pending) then waiting=nil end
   return ok,r,context
  end
- -- Hands the card back. The balance stays on the account for the cashier or another game.
+ -- Signs the player out. The balance stays on the account for the cashier or another game.
  function w:cashout()
   local c=current; if not c then return nil end
-  credits.unlock(c.path); current=nil; ejecting=c.drive
-  if c.drive then pcall(disk.eject,c.drive) end
+  credits.unlock(c.path); current=nil
+  require('derby.players').signOut()
   return c.balance
  end
  return w
 end
--- A casino cabinet: live play with a house card, and a PRACTICE button when there is
--- none (or the house is offline). Practice is the free-play meter: it never talks to
--- the house and pays no iron. It ends when a card goes in, or after 3 minutes idle.
+-- A casino cabinet: live play for the signed-in player, else SIGN IN or PRACTICE (the
+-- free-play meter; no house, no iron; ends on sign-in or 3 minutes idle).
 -- Each round remembers which side it began on, so a round started in practice always
 -- settles in practice.
 M.IDLE=180000
@@ -3498,7 +3949,7 @@ function M.house(game,name,credits,card)
   local p=live.problem
   if p and tostring(p):lower():find('offline') then w.problem='HOUSE OFFLINE: TAP PRACTICE TO PLAY FOR FUN'
   elseif p then w.problem=p
-  elseif not live:session() then w.problem='INSERT YOUR HOUSE CARD, OR TAP PRACTICE'
+  elseif not live:session() then w.problem='WHO ARE YOU? TAP SIGN IN, OR PRACTICE'
   else w.problem=nil end
  end
  function w:refresh()
@@ -3513,7 +3964,12 @@ function M.house(game,name,credits,card)
   end
   return live:session()
  end
- -- Starts practice. Not while a house card is in and working.
+ function w:signIn(t)
+  w.busy=true; local ok=live:signIn(t); w.busy=false
+  if ok and w.practicing and open==0 then use(false) end
+  explain(); return ok
+ end
+ -- Starts practice. Not while a player is signed in and the house is working.
  function w:practice()
   if live:session() then return false end
   use(true); last=now(); return true
@@ -3627,7 +4083,7 @@ sleep(2)
 
 writeFile('credits.lua', [[
 -- Compatibility reads plus explicit, acknowledged house round transactions.
--- Disk files are identities only. No local balance is ever imported or written.
+-- Who plays comes from derby/players.lua. No local balance is ever imported or written.
 local config=require('derby.config')
 local ui=require('derby.ui')
 local M={}
@@ -3653,12 +4109,10 @@ local function network()
  if not client then client=require('derby.client').new() end
  return client
 end
+-- The player signed in on this computer (there are no floppy cards any more).
 local function cardAt(path)
- if not path then return ui.card() end
  if path=='freeplay' and demo() then return {account='exhibition',path=path} end
- if not fs.exists(path..'/house-card.json') then return nil end
- local f=fs.open(path..'/house-card.json','r'); local ok,c=pcall(textutils.unserializeJSON,f.readAll()); f.close()
- if ok and type(c)=='table' then return {account=c.account,path=path} end
+ return ui.card()
 end
 local function account(path)
  local bound=bindings[path or 'default']
@@ -3669,19 +4123,13 @@ local function checked(r)
  if not r.ok then error('HOUSE: '..tostring(r.error)..'. Funds remain at the host; use house station R to retry an unacknowledged request.',0) end
  return r
 end
+-- The house connection (derby/client.lua), for the player directory.
+function M.client() return network() end
 function M.findCards()
  if demo() then return {{path='freeplay',side='freeplay',name='EXHIBITION',credits=999}} end
- local cards={}
- for _,name in ipairs(peripheral.getNames()) do
-  if peripheral.getType(name)=='drive' then
-   local path=disk.getMountPath(name); local c=path and cardAt(path)
-   if c and c.account then
-    local r=checked(network():read({op='lookup',account=c.account}))
-    cards[#cards+1]={path=path,side=name,name=r.name,credits=r.balance,account=c.account}
-   end
-  end
- end
- return cards
+ local c=cardAt(); if not (c and c.account) then return {} end
+ local r=checked(network():read({op='lookup',account=c.account}))
+ return {{path=c.path,side='player',name=r.name,credits=r.balance,account=c.account}}
 end
 function M.get(path)
  if demo() then return 999 end
@@ -3694,13 +4142,13 @@ function M.getName(path)
  return checked(network():read({op='lookup',account=id})).name
 end
 function M.lock(path)
- local c=cardAt(path); assert(c and c.account,'Insert a house account card')
+ local c=cardAt(path); assert(c and c.account,'Sign in first')
  bindings[path or 'default']=c.account; return true
 end
 function M.unlock(path) bindings[path or 'default']=nil end
 function M.beginRound(game,stake,maximum,path)
  if demo() then return {demo=true,game=game,stake=stake,maximum=maximum,account='exhibition'} end
- local c=cardAt(path); if not c or not c.account then return nil,'Insert a house account card' end
+ local c=cardAt(path); if not c or not c.account then return nil,'Sign in first' end
  local cli=network(); local localState=cli:localState()
  local old=localState.rounds[c.account]
  -- A lost reservation reply may have been recovered from another house screen.
@@ -3719,6 +4167,7 @@ function M.beginRound(game,stake,maximum,path)
  local round={account=c.account,round=id,game=game,stake=stake,maximum=maximum}
  localState=cli:localState(); localState.rounds[c.account]=round; cli:saveLocal(localState)
  bindings[path or 'default']=c.account; remember(round)
+ require('derby.players').touch() -- still playing: keep them signed in
  return round
 end
 function M.increaseRound(round,stake,maximum)
@@ -4011,23 +4460,34 @@ local function run(args)
  -- With no house set up (no wired modem yet, or no bank), the race wall and kiosk show
  -- practice races instead of stopping: the title bar says PRACTICE and no money moves.
  if command=='--demo' or command=='demo' or ((command=='station' or command=='display') and not config.read()) then return M.display(nil,ui.target(),true,args[2]=='--verify') end
- -- The practice table: the kiosk with pretend player cards and a house on this computer,
- -- and the race on an attached monitor if there is one. No bank, cashier or floppy.
+ -- The practice table: the kiosk with pretend players and a house on this computer,
+ -- and the race on an attached monitor if there is one. No bank or cashier.
  if command=='practice' then
   local monitor=peripheral.find('monitor')
   return require('derby.practice').run(monitor and term.native() or ui.target(),monitor)
  end
  if command=='setup' then return config.setup(args[2],args[3],args[4]) end
  if command=='test' then
-  -- Test mode: every game uses a pretend house card. house test on [credits] | off
+  -- Test mode: every game uses a pretend player. house test on [credits] | off
   local test=require('casino.testmode')
-  if args[2]=='off' then test.off(); print('Test mode off. Games use real house cards again.'); return end
+  if args[2]=='off' then test.off(); print('Test mode off. Games use real players again.'); return end
   if args[2]=='on' or args[2]==nil then
-   test.on(args[3]); print('Test mode on: a pretend card with '..test.read().balance..' credits.')
-   print('Every game on this computer uses it. No host, cashier or floppy needed.')
+   test.on(args[3]); print('Test mode on: a pretend player with '..test.read().balance..' credits.')
+   print('Every game on this computer uses it. No bank or cashier needed.')
    print('Top up: house test on 500    Turn off: house test off'); return
   end
   error('Use: house test on [credits] | house test off',0)
+ end
+ if command=='players' then
+  -- How people sign in here: tap your name in a list, or type your word.
+  local c=config.read()
+  if (args[2]=='list' or args[2]=='word') and not c then error('Set this computer up first (house setup ...), then choose.',0) end
+  if args[2]=='list' or args[2]=='word' then
+   c.signIn=args[2]; config.write(c)
+   print(args[2]=='word' and 'Sign in by typing your 5 letter word (no names shown).' or 'Sign in by tapping your name (WHO ARE YOU? list).')
+   return
+  end
+  print('Sign in here: '..require('derby.players').mode()); print('Change: house players list | house players word'); return
  end
  local c=config.read()
  if not c then print('House is not configured. Free race demo: race'); print('Configure: house setup station <wired-modem>, then house pair'); return end
@@ -4038,7 +4498,7 @@ local function run(args)
  if command=='display' then return M.display(client,ui.target(),false)
  elseif command=='cashier' then assert(c.role=='cashier','Configure this computer as cashier'); return require('derby.cashier').run(client,ui.target())
  elseif command=='station' then return require('derby.station').run(client,ui.target()) end
- error('Use: house host|display|podium|station|cashier|pair|setup|test|practice or race --demo',0)
+ error('Use: house host|display|podium|station|cashier|pair|setup|test|players|practice or race --demo',0)
 end
 function M.run(args)
  local t=require('derby.ui').target()
@@ -4230,69 +4690,10 @@ end
 return M
 ]])
 
-writeFile('derby/card.lua', [[
--- House cards. A card is a floppy disk holding house-card.json: the account name and a
--- long random secret key. The host keeps only a hash of the key plus the disk's own ID
--- (the number Minecraft gives the floppy), so a card is accepted only when both match.
--- A hand-written card naming someone else's account has no key, and copying the file
--- onto another floppy changes the disk ID.
-local sha256=require('derby.sha256')
-local M={file='house-card.json'}
-local function cardPath(path) return path..'/'..M.file end
--- Returns {account=, key=} from a mounted disk, or nil.
-function M.read(path)
- if type(path)~='string' or not fs.exists(cardPath(path)) then return nil end
- local f=fs.open(cardPath(path),'r'); if not f then return nil end
- local ok,v=pcall(textutils.unserializeJSON,f.readAll()); f.close()
- if not ok or type(v)~='table' then return nil end
- return {account=type(v.account)=='string' and v.account or nil,key=type(v.key)=='string' and v.key or nil}
-end
-function M.write(path,data)
- local f=assert(fs.open(cardPath(path),'w'))
- f.write(textutils.serializeJSON({account=data.account,key=data.key})); f.close()
-end
--- 32 hex characters (128 bits) from the computer's random source.
-function M.newKey()
- local out={}
- for i=1,32 do out[i]=string.format('%x',math.random(0,15)) end
- return table.concat(out)
-end
-local hashes={} -- the same card is hashed once per run
-function M.hash(key)
- if not hashes[key] then hashes[key]=sha256.hex('pine-house-card:'..key) end
- return hashes[key]
-end
-function M.validHash(h) return type(h)=='string' and #h==64 and h:match('^[0-9a-f]+$')~=nil end
-function M.validDisk(id) return type(id)=='number' and id==id and id>=0 and id%1==0 end
--- Credentials are kept in this computer's memory only (never written to its disk), so a
--- round can still look up a balance after its card is pulled. A card in a drive always
--- wins over the memory, so a forged card naming a remembered account is still refused.
-local remembered={}
-function M.credential(account)
- if type(account)~='string' then return nil end
- local found
- pcall(function()
-  for _,name in ipairs(peripheral.getNames()) do
-   if peripheral.getType(name)=='drive' then
-    local path=disk.getMountPath(name)
-    local c=path and M.read(path)
-    if c and c.account==account then found={key=c.key,disk=disk.getID(name)}; return end
-   end
-  end
- end)
- if found then
-  if found.key then remembered[account]=found end
-  return found
- end
- return remembered[account]
-end
-return M
-]])
-
 writeFile('derby/cashier.lua', [=[
 local ui=require('derby.ui')
 local currency=require('derby.currency')
-local cards=require('derby.card')
+local players=require('derby.players')
 local M={}
 local slots=require('derby.cage').slots
 function M.run(client,t,till)
@@ -4309,7 +4710,8 @@ function M.run(client,t,till)
  local policy,entries,selected=nil,{},1
  local apiVersion
  local reviewItem,reviewUnits,reviewBalance
- local secure,count
+ local count,signIn
+ local restart -- WHO ARE YOU? used the loop's events: start its timer again
  local function refresh()
   local info=client:read({op='currency'})
   apiVersion=info.ok and info.apiVersion or nil
@@ -4320,7 +4722,6 @@ function M.run(client,t,till)
   card=ui.card(); balance=nil
   if card and card.account then
    local r=client:read({op='lookup',account=card.account}); balance=r.ok and r.balance or nil; if not r.ok then status=r.error end
-   if r.ok and r.secured==false then secure() end
   end
  end
  local function draw()
@@ -4336,7 +4737,7 @@ function M.run(client,t,till)
   local entry=policy and policy.entries[entries[selected]]
   local rate=entry and (currency.label(entry.itemId)..' = '..entry.unitsPerItem..' CREDIT'..(entry.unitsPerItem==1 and '' or 'S')) or nil
   local v={rate=rate,balance=balance,count=review and (review.amount or review.requestedItems) or amounts[index],dx=dx,hidePile=hide,status=status,
-   info=(card and (card.account or 'New card: issue an account') or 'Insert a floppy disk')..'  |  Balance: '..tostring(balance or 'UNAVAILABLE')}
+   info=(card and ('PLAYER '..tostring(card.name or card.account)) or 'WHO ARE YOU? Press S or tap to sign in')..'  |  Balance: '..tostring(balance or '--')}
   if review then
    if review.op=='exchange' then
     v.prompt=review.direction:upper()..' '..review.requestedItems..' '..currency.label(reviewItem)..'?'
@@ -4345,47 +4746,24 @@ function M.run(client,t,till)
    v.options={'CONFIRM','','CANCEL'}
   else
    v.prompt=(entry and (currency.label(entry.itemId)..'  [Up/Down]  ') or '')..'Amount: '..amounts[index]..'  [Left/Right]'
-   v.hint='[N] New card  [H] History  [R] Retry  [F] Count  [Q] Exit'
+   v.hint='[S] Sign in / new player  [O] Sign out  [H] History  [R] Retry  [F] Count  [Q] Exit'
    v.options={'DEPOSIT',tostring(amounts[index]),'WITHDRAW'}
   end
   cage:draw(v)
  end
- -- An old card (issued before keys) gets a key the first time it visits. The key is
- -- written to the disk before the host learns its hash, so a failure part way through
- -- is finished by the next visit using the same key.
- function secure()
-  local original=card
-  if not original.key then
-   original.key=cards.newKey()
-   local ok=pcall(cards.write,original.path,{account=original.account,key=original.key})
-   if not ok then status='Could not write to this card. Try another disk.'; return end
-  end
-  local r=client:mutate({op='bindCard',account=original.account,cardHash=cards.hash(original.key),diskID=original.diskID})
-  status=r.ok and 'Card secured. It now only works as this exact disk.' or r.error
- end
- local function create()
-  if not ui.usable(t) then return end
-  refresh()
-  if not card or card.account then status='Insert a disk without a house account'; return end
-  local original=card
-  local key=cards.newKey()
-  local ok=pcall(cards.write,original.path,{key=key})
-  if not ok then status='Could not write to this card. Try another disk.'; refresh(); return end
-  local r=client:mutate({op='create',name='Guest',cardHash=cards.hash(key),diskID=original.diskID})
-  if r.ok then
-   local current=ui.card()
-   if current and current.diskID==original.diskID and current.path==original.path and current.key==key then
-    cards.write(current.path,{account=r.account,key=key})
-    status='New card issued at zero. Old files preserved.'
-   else status='Card removed. New account is empty; issue again.' end
-  else status=r.error end
+ -- "WHO ARE YOU?": pick a name or sign up a new player (casino/signin.lua).
+ function signIn()
+  restart=true
+  local ok,p=pcall(require('casino.signin').run,t,players.directory(client),{title='PINE CASINO CASHIER'})
+  status=ok and (p and ('Hello '..p.name..'. Pick DEPOSIT or WITHDRAW.') or '') or tostring(p)
   refresh()
  end
  local function choose(op)
   if not ui.usable(t) then return end
   refresh()
   if apiVersion~=1 and apiVersion~=2 then status='Currency policy unavailable; retry when connected'; return end
-  if not (card and card.account and balance) then status='Insert an issued card and connect to house'; return end
+  if not (card and card.account) then signIn(); return end
+  if not balance then status='House bank unavailable; try again'; return end
   if policy then
    local id=entries[selected]; local e=id and policy.entries[id]
    local direction=op=='deposit' and 'deposit' or 'redeem'
@@ -4410,7 +4788,7 @@ function M.run(client,t,till)
  local function history()
   if not ui.usable(t) then return end
   refresh()
-  if not (card and card.account) then status='Insert a house card to see its history'; return end
+  if not (card and card.account) then status='Sign in first to see your history'; return end
   local r=client:read({op='history',account=card.account})
   if not r.ok then status=r.error; return end
   local w=t.getSize()
@@ -4445,8 +4823,9 @@ function M.run(client,t,till)
   if not ui.usable(t) then return end
   if not review then return end
   local current=ui.card()
-  if not current or current.account~=review.account then status='Card changed. Transfer not sent.'; review=nil; return end
+  if not current or current.account~=review.account then status='Player changed. Transfer not sent.'; review=nil; return end
   local r=till:cash(review)
+  players.touch()
   status=r.ok and ('Transferred '..tostring(r.confirmedItems or r.moved or 0)..' items; balance '..tostring(r.balance)) or r.error
   if r.ok and (r.confirmedItems or r.moved or 1)>0 then anim={op=(review.op=='exchange' and review.direction=='redeem') and 'withdraw' or (review.op=='exchange' and 'deposit' or review.op),t0=os.epoch('utc')/1000,dur=.9} end
   review=nil; refresh()
@@ -4466,17 +4845,22 @@ function M.run(client,t,till)
    elseif a==keys.f and not review then count()
    elseif not review then
     if policy and #entries>0 and a==keys.up then selected=(selected-2)%#entries+1 elseif policy and #entries>0 and a==keys.down then selected=selected%#entries+1 elseif a==keys.left then index=(index-2)%#amounts+1 elseif a==keys.right then index=index%#amounts+1
-    elseif a==keys.n then create() elseif a==keys.h then history() elseif a==keys.d then choose('deposit') elseif a==keys.w then choose('withdraw') end
+    elseif a==keys.s or a==keys.n then signIn()
+    elseif a==keys.o then players.signOut(); status='Signed out'; refresh()
+    elseif a==keys.h then history() elseif a==keys.d then choose('deposit') elseif a==keys.w then choose('withdraw') end
    end
   elseif e=='monitor_touch' or e=='mouse_click' then
    local w,h=t.getSize()
-   if c<=2 and not review then history()
+   -- Nobody signed in: any tap opens WHO ARE YOU?
+   if not (card and card.account) and not review then signIn()
+   elseif c<=2 and not review then history()
    elseif c>=h-1 then
     local slot; for i,s in ipairs(slots(w)) do if b>=s.x1 and b<=s.x2 then slot=i end end
     if review then if slot==1 then confirm() elseif slot==3 then review=nil end
     elseif slot==1 then choose('deposit') elseif slot==2 then index=index%#amounts+1 elseif slot==3 then choose('withdraw') end
    end
   end
+  if restart then restart=false; timer=os.startTimer(.1) end
   draw()
  end
 end
@@ -4486,7 +4870,6 @@ return M
 writeFile('derby/client.lua', [[
 local config=require('derby.config')
 local store=require('derby.store')
-local card=require('derby.card')
 local M={protocol='pine-derby-house-v1'}
 -- Finds the house bank by the name it advertises. Returns its computer ID or nil.
 -- A failed lookup waits 10 seconds before the next try (each lookup takes 2 seconds).
@@ -4513,21 +4896,10 @@ function M.new(c)
  local function nextSeq()
   lastSeq=math.max(os.epoch('utc'),lastSeq+1); return lastSeq
  end
- -- A paired computer signs with its station key and proves the card with a value made
- -- from the card's key. An unpaired one still uses the old protocol, which sends the key.
+ -- A paired computer signs every message with its station key.
  local function transport(q)
   local paired=sign.validKey(c.stationKey)
   local seq=paired and nextSeq() or nil
-  if type(q)=='table' and type(q.account)=='string' and q.card==nil then
-   local cred=card.credential(q.account)
-   if cred and paired then
-    q=store.copy(q)
-    q.card={disk=cred.disk,proof=cred.key and sign.cardProof(card.hash(cred.key),me,seq,q.account) or nil}
-   elseif cred then q=store.copy(q); q.card={key=cred.key,disk=cred.disk} end
-  end
-  if paired and type(q)=='table' and type(q.cardHash)=='string' then
-   q=store.copy(q); q.cardBox=sign.box(c.stationKey,seq,q.cardHash); q.cardHash=nil
-  end
   local protocol,token,message=M.protocol
   if paired then
    protocol=sign.protocol; message=sign.request(c.stationKey,me,seq,q)
@@ -5342,7 +5714,7 @@ writeFile('derby/ledger.lua', [[
 local M={}
 local currency=require('derby.currency')
 local copy=require('derby.store').copy
-local card=require('derby.card')
+local players=require('derby.players')
 local function canonical(v)
  if type(v)~='table' then return type(v)..':'..tostring(v) end
  local keys={}; for k in pairs(v) do keys[#keys+1]=k end
@@ -5368,8 +5740,16 @@ function M.apply(s,q)
  if type(q)~='table' or type(q.op)~='string' then return fail('Invalid request') end
  if q.op=='lookup' then
   local a=s.accounts[q.account]
-  if not a then return fail('Insert a new house account card') end
-  return {ok=true,balance=a.balance,name=a.name,account=q.account,secured=a.cardHash~=nil}
+  if not a then return fail('Unknown player: sign in again') end
+  return {ok=true,balance=a.balance,name=a.name,account=q.account,mascot=a.mascot}
+ elseif q.op=='players' then
+  -- Everyone who signed up with a word, A to Z, for the "WHO ARE YOU?" screen.
+  local list={}
+  for id,a in pairs(s.accounts) do
+   if a.player then list[#list+1]={account=id,name=a.name,mascot=a.mascot} end
+  end
+  table.sort(list,function(x,y) return x.name<y.name end)
+  return {ok=true,players=list}
  elseif q.op=='roundStatus' then
   local r=s.rounds[q.round]; if not r or r.account~=q.account then return fail('Unknown round') end
   -- Additive v1 fields let interrupted clients recover the actual reserved terms.
@@ -5390,24 +5770,28 @@ function M.apply(s,q)
  local result
  local a=q.account and s.accounts[q.account]
  if q.op=='create' then
-  -- A secured card arrives with the hash of its key and its disk ID.
-  if q.cardHash~=nil or q.diskID~=nil then
-   if not card.validHash(q.cardHash) or not card.validDisk(q.diskID) then return fail('Invalid card key or disk ID') end
-  end
+  -- An account with no word (from before players signed up with words).
   s.nextAccount=s.nextAccount+1
   local id='house-'..s.nextAccount
-  s.accounts[id]={name=tostring(q.name or 'Guest'):sub(1,24),balance=0,cardHash=q.cardHash,diskID=q.diskID}
+  s.accounts[id]={name=tostring(q.name or 'Guest'):sub(1,24),balance=0}
   result={ok=true,account=id,balance=0}
+ elseif q.op=='register' then
+  -- A new player: their five letter word is both their name and their account.
+  local id,why=players.account(q.word)
+  if not id then return fail(why) end
+  if s.accounts[id] then return fail('THAT WORD IS TAKEN: PICK ANOTHER') end
+  local mascot=players.validMascot(q.mascot) and q.mascot or nil
+  s.accounts[id]={name=players.name(q.word),balance=0,player=true,mascot=mascot}
+  result={ok=true,account=id,name=s.accounts[id].name,mascot=mascot,balance=0}
  elseif q.op=='fund' then
   if not integer(q.amount) or q.amount<M.liability(s) then return fail('Bank cannot cover outstanding balances and reservations') end
   s.bank=q.amount; result={ok=true,bank=s.bank}
  elseif not a then return fail('Unknown account')
- elseif q.op=='bindCard' then
-  -- One-time upgrade of a card issued before keys existed.
-  if a.cardHash then return fail('Card is already secured') end
-  if not card.validHash(q.cardHash) or not card.validDisk(q.diskID) then return fail('Invalid card key or disk ID') end
-  a.cardHash=q.cardHash; a.diskID=q.diskID
-  result={ok=true,account=q.account,secured=true,balance=a.balance}
+ elseif q.op=='mascot' then
+  -- The player picked a different mascot; every game shows it from now on.
+  if not players.validMascot(q.mascot) then return fail('Unknown mascot') end
+  a.mascot=q.mascot
+  result={ok=true,account=q.account,mascot=a.mascot}
  elseif next(s.pending) then return fail('Cashier transfer requires reconciliation')
  elseif q.op=='reserve' then
   if not integer(q.stake) or not integer(q.maximum) or q.maximum<q.stake then return fail('Invalid stake or maximum return') end
@@ -5601,6 +5985,90 @@ end
 return M
 ]])
 
+writeFile('derby/players.lua', [[
+-- Players: a five letter word is each player's name and account (no cards, no
+-- secret). Who is signed in on this computer is kept in /casino-player.json and
+-- ends after IDLE without play.
+local M={path='/casino-player.json',IDLE=180000}
+M.LETTERS=5
+
+-- 'CRANE' -> 'crane' (the account), or nil and why not.
+function M.account(word)
+ if type(word)~='string' then return nil,'TYPE A FIVE LETTER WORD' end
+ if #word~=M.LETTERS or not word:match('^%a+$') then return nil,'TYPE A FIVE LETTER WORD' end
+ return word:lower()
+end
+function M.name(word) return tostring(word):upper() end
+-- A mascot id such as 'fox' (casino/mascots.lua).
+function M.validMascot(id) return type(id)=='string' and #id>=1 and #id<=12 and id:match('^%l+$')~=nil end
+
+local function now() return os.epoch('utc') end
+local function read()
+ if not (fs and fs.exists(M.path)) then return nil end
+ local ok,v=pcall(function()
+  local f=fs.open(M.path,'r'); local text=f.readAll(); f.close()
+  return textutils.unserializeJSON(text)
+ end)
+ if ok and type(v)=='table' and type(v.account)=='string' then return v end
+end
+local function write(v)
+ pcall(function() local f=fs.open(M.path,'w'); f.write(textutils.serializeJSON(v)); f.close() end)
+end
+
+-- The player signed in here: {account=, name=, mascot=} or nil.
+function M.current()
+ local v=read(); if not v then return nil end
+ if type(v.at)~='number' or now()-v.at>M.IDLE then M.signOut(); return nil end
+ return {account=v.account,name=v.name or M.name(v.account),mascot=v.mascot}
+end
+function M.signIn(p)
+ write({account=p.account,name=p.name or M.name(p.account),mascot=p.mascot,at=now()})
+ return M.current()
+end
+-- Something happened (a bet, a cash in): restart the idle clock.
+function M.touch()
+ local v=read(); if v then v.at=now(); write(v) end
+end
+function M.setMascot(id)
+ local v=read(); if v then v.mascot=id; write(v) end
+end
+function M.signOut() if fs and fs.exists(M.path) then pcall(fs.delete,M.path) end end
+
+-- 'list' (tap your name, default) or 'word' (type it). `house players list|word`.
+function M.mode()
+ local ok,c=pcall(function() return require('derby.config').read() end)
+ if ok and type(c)=='table' and c.signIn=='word' then return 'word' end
+ return 'list'
+end
+
+-- The house bank (or practice table) as signin.lua's player directory.
+function M.directory(client)
+ local d={}
+ function d.list()
+  local r=client:read({op='players'})
+  if not (r and r.ok) then return nil,(r and r.error) or 'HOUSE OFFLINE' end
+  return r.players
+ end
+ function d.find(word)
+  local id=M.account(word); if not id then return nil end
+  local r=client:read({op='lookup',account=id})
+  if r and r.ok then return {account=id,name=r.name,mascot=r.mascot} end
+ end
+ function d.register(word,mascot)
+  local id,why=M.account(word); if not id then return nil,why end
+  local r=client:mutate({op='register',word=word,mascot=mascot})
+  if not (r and r.ok) then return nil,(r and r.error) or 'HOUSE OFFLINE' end
+  return {account=r.account,name=r.name,mascot=r.mascot}
+ end
+ function d.mascot(account,id)
+  local r=client:mutate({op='mascot',account=account,mascot=id})
+  return r and r.ok,(r and r.error)
+ end
+ return d
+end
+return M
+]])
+
 writeFile('derby/podium.lua', [[
 -- The podium: how the last race finished, and who bet on whom with what they won or
 -- lost. The race wall shows it after the finish; `race podium` shows it on a screen of
@@ -5768,9 +6236,8 @@ return M
 ]])
 
 writeFile('derby/practice.lua', [[
--- The practice table: the whole race house on this one computer, with pretend player
--- cards, so the betting kiosk can be tried in CraftOS-PC with no bank, cashier or
--- floppy. It talks like derby/client.lua (read, mutate, retry), so the kiosk and the
+-- The practice table: the race house on one computer with pretend players, for trying
+-- the kiosk with no bank. It talks like derby/client.lua (read, mutate, retry), so the kiosk and the
 -- race wall can't tell it apart from the real house. Nothing here is saved and none of
 -- it is real money: each pretend player starts with 100 credits and is topped back up
 -- between races.
@@ -5782,9 +6249,9 @@ local M={}
 M.STARTING=100
 M.BETTING=300 -- tenths: thirty seconds to bet once the first ticket is in
 M.players={
- {account='practice-1',name='GUEST 1'},
- {account='practice-2',name='GUEST 2'},
- {account='practice-3',name='GUEST 3'},
+ {account='alpha',name='ALPHA',mascot='fox'},
+ {account='bravo',name='BRAVO',mascot='bear'},
+ {account='delta',name='DELTA',mascot='wolf'},
 }
 
 -- options: clock() -> milliseconds, odds, players, seed.
@@ -5795,7 +6262,7 @@ function M.new(options)
  s.betting=options.betting or M.BETTING
  s.bank=10000000 -- the pretend house can always cover a ticket
  local players=options.players or M.players
- for _,p in ipairs(players) do s.accounts[p.account]={name=p.name,balance=M.STARTING} end
+ for _,p in ipairs(players) do s.accounts[p.account]={name=p.name,balance=M.STARTING,player=true,mascot=p.mascot} end
  local seed=options.seed or (clock()%100000)
  local last=clock()
  house.tick(s,seed) -- the first race opens straight away
@@ -5804,9 +6271,8 @@ function M.new(options)
  -- Pretend players never run dry: below the largest stake, between races, back to 100.
  local function topUp()
   local race=s.race
-  for _,p in ipairs(players) do
-   local a=s.accounts[p.account]
-   if a.balance<20 and not (race and race.tickets[p.account] and race.phase~='RESULT') then a.balance=M.STARTING end
+  for id,a in pairs(s.accounts) do
+   if a.balance<20 and not (race and race.tickets[id] and race.phase~='RESULT') then a.balance=M.STARTING end
   end
  end
  -- Run the house clock up to now, ten ticks a second (at most a minute at once).
@@ -5823,7 +6289,7 @@ function M.new(options)
   advance()
   if type(q)~='table' then return {ok=false,error='Invalid request'} end
   if q.op=='snapshot' then return house.snapshot(s,q.account) end
-  if q.op=='lookup' then return ledger.apply(s,q) end
+  if q.op=='lookup' or q.op=='players' then return ledger.apply(s,q) end
   return {ok=false,error='Practice table: no '..tostring(q.op)}
  end
  function api:mutate(q)
@@ -5833,6 +6299,11 @@ function M.new(options)
    if not s.race then house.tick(s,seed) end
    return house.bet(s,q)
   end
+  if q.op=='register' or q.op=='mascot' then
+   local r=ledger.apply(s,q)
+   if r.ok and q.op=='register' then s.accounts[r.account].balance=M.STARTING end
+   return r
+  end
   return {ok=false,error='Practice table: no '..tostring(q.op)}
  end
  function api:retry() return {ok=true} end
@@ -5840,23 +6311,21 @@ function M.new(options)
  return api
 end
 
--- The pretend card slot: which pretend player is "at the kiosk" right now.
-function M.cards(players)
- players=players or M.players
- local slot={index=1,players=players}
- function slot.card() local p=players[slot.index]; return p and {account=p.account} end
- function slot.next() slot.index=slot.index%#players+1; return players[slot.index] end
- return slot
+-- Who is at the practice kiosk: in memory only, never a real sign-in.
+function M.seat(table_)
+ local current
+ local dir=require('derby.players').directory(table_)
+ function dir.signIn(p) current=p end
+ return {directory=dir,card=function() return current end,practice=true}
 end
 
 -- Kiosk on t (the terminal), race on wall (a monitor) if there is one.
 function M.run(t,wall)
  local table_=M.new()
- local slot=M.cards()
+ local opts=M.seat(table_)
+ opts.ignoreMonitor=wall~=nil
  local station=require('derby.station')
- local kiosk=function()
-  station.run(table_,t,{card=slot.card,practice=slot,ignoreMonitor=wall~=nil})
- end
+ local kiosk=function() station.run(table_,t,opts) end
  if not wall then return kiosk() end
  local display=function() require('derby.app').display(table_,wall,false,false,{keepKeys=true}) end
  parallel.waitForAny(kiosk,display)
@@ -6758,10 +7227,6 @@ function M.run(c)
   local q=sign.openRequest(key,b)
   if not q or b.seq<=(lastSeq[id] or 0) or math.abs(b.seq-os.epoch('utc'))>sign.window then refused=refused+1; return end
   lastSeq[id]=b.seq
-  if type(q.cardBox)=='string' and #q.cardBox==64 and q.cardBox:match('^[0-9a-f]+$') then
-   q.cardHash=sign.unbox(key,b.seq,q.cardBox)
-  end
-  q.cardBox=nil
   local result=host:request(q,role,from,{seq=b.seq,station=from})
   rednet.send(from,sign.reply(key,b.seq,result,q.op=='snapshot'),sign.protocol)
  end
@@ -6844,18 +7309,13 @@ local store=require('derby.store')
 local ledger=require('derby.ledger')
 local house=require('derby.house')
 local currency=require('derby.currency')
-local card=require('derby.card')
-local sign=require('derby.sign')
 local records=require('derby.records')
 local M={}
 -- The house bank keeps numbers only: balances, rounds, records and how many items
 -- back the credits. It has no chests. For a cash in or out it answers with a
 -- transfer (what to take or give); the cashier moves the items with its own storage
 -- connection and reports the count with op 'complete'.
--- Requests that spend or reveal an account's credits must carry its card's key and disk ID.
--- Settle, refund, increase and roundStatus act on a round the requesting computer already
--- owns, so they keep working after a card is pulled mid-round.
-local CARD_CHECKED={history=true,lookup=true,reserve=true,bet=true,exchange=true,deposit=true,withdraw=true,snapshot=true,bindCard=true}
+-- Players sign in by name; only paired computers reach the bank (derby/sign.lua).
 function M.new(storage,config,wrap)
  local s=storage:get()
  assert(s.version==1 or s.version==2,'Unsupported saved ledger version; restore compatible runtime/state offline')
@@ -6894,50 +7354,19 @@ function M.new(storage,config,wrap)
  end
 
  local function denied(message) return {ok=false,error=message} end
- local hashes={} -- key -> hash, so a busy host hashes each card once per run
- local function hashOf(key)
-  if not hashes[key] then hashes[key]=card.hash(key) end
-  return hashes[key]
- end
- -- Returns nil when the card may act on the account, or the reason it may not.
- local function cardProblem(q,role,ctx)
-  local a=type(q.account)=='string' and s.accounts[q.account]
-  if not a then return nil end -- the ledger reports unknown accounts itself
-  if not a.cardHash then
-   -- The cashier may read an old card and secure it. Everywhere else an old card is
-   -- refused unless the operator has set legacyCards in the host configuration.
-   if role=='cashier' and (q.op=='lookup' or q.op=='bindCard') then return nil end
-   if config.legacyCards==true then return nil end
-   return 'Old card: visit the cashier once to secure it'
-  end
-  local c=q.card
-  local bad='Card not recognised. Use the card the cashier issued.'
-  if type(c)~='table' or c.disk~=a.diskID then return bad end
-  if ctx and ctx.seq then
-   -- Signed protocol: a proof made from the card's fingerprint and this message's seq.
-   if not sign.same(c.proof,sign.cardProof(a.cardHash,ctx.station,ctx.seq,q.account)) then return bad end
-  elseif type(c.key)~='string' or #c.key>128 or hashOf(c.key)~=a.cardHash then return bad end
- end
  function api:state() return store.copy(s) end
  -- ctx is set for signed (pine-casino-v2) messages: {seq=, station=}.
  function api:request(q,role,owner,ctx)
   if type(q)~='table' or type(q.op)~='string' then return denied('Invalid request') end
-  if CARD_CHECKED[q.op] then
-   local problem=cardProblem(q,role,ctx)
-   if problem and q.op=='snapshot' then q=store.copy(q); q.account=nil
-   elseif problem then return denied(problem) end
-  end
-  -- The key never reaches the ledger, its transaction log or idempotency fingerprints.
-  if q.card~=nil then q=store.copy(q); q.card=nil end
   if q.op=='currency' then return {ok=true,apiVersion=s.version,policy=s.version==2 and store.copy(s.currency) or nil} end
   if q.op=='snapshot' then return house.snapshot(s,q.account) end
-  if q.op=='lookup' or q.op=='status' or q.op=='roundStatus' then return ledger.apply(s,q) end
+  if q.op=='lookup' or q.op=='status' or q.op=='roundStatus' or q.op=='players' then return ledger.apply(s,q) end
   if q.op=='history' then return records.history(s,q.account) end
   if role=='display' then return denied('Display is read only') end
   if type(q.id)~='string' or not q.id:match('^'..tostring(owner)..':') then return denied('Wrong transaction owner') end
-  if q.op=='create' or q.op=='deposit' or q.op=='withdraw' or q.op=='exchange' or q.op=='bindCard' or q.op=='complete' or q.op=='fund' then
+  if q.op=='create' or q.op=='deposit' or q.op=='withdraw' or q.op=='exchange' or q.op=='complete' or q.op=='fund' then
    if role~='cashier' then return denied('Cashier operation') end
-  elseif q.op~='bet' and q.op~='reserve' and q.op~='increase' and q.op~='settle' and q.op~='refund' then return denied('Operation not available remotely') end
+  elseif q.op~='register' and q.op~='mascot' and q.op~='bet' and q.op~='reserve' and q.op~='increase' and q.op~='settle' and q.op~='refund' then return denied('Operation not available remotely') end
   if q.op=='complete' then
    -- The cashier moved the items: q.transfer is the cash in/out it was told to do and
    -- q.moved how many items really moved. Only the cashier that asked may finish it.
@@ -7310,28 +7739,11 @@ function M.openReply(key,envelope,seq,allowUnsigned)
  if ok and type(r)=='table' then return r end
 end
 
--- Card proof: the station reads the card's key, turns it into the same fingerprint the
--- house bank already stores (card.hash), and signs this message's station and seq with
--- it. The key and the fingerprint never cross the cable.
-function M.cardProof(cardHash,station,seq,account)
- return M.hmac(cardHash,'card:'..tostring(station)..':'..string.format('%d',seq)..':'..tostring(account))
-end
-
 local function xorHex(a,b)
  local out={}
  for i=1,#a do out[i]=string.format('%x',xorByte(tonumber(a:sub(i,i),16),tonumber(b:sub(i,i),16))) end
  return table.concat(out)
 end
--- A new card's fingerprint (create, bindCard) is hidden the same way, with a pad made
--- from the station key and this message's seq, so it never crosses the cable readable.
-local function padHex(key,seq,length)
- local out,n='',0
- while #out<length do n=n+1; out=out..M.hmac(key,'box:'..string.format('%d',seq)..':'..n) end
- return out:sub(1,length)
-end
-function M.box(key,seq,hex) return xorHex(hex,padHex(key,seq,#hex)) end
-M.unbox=M.box
-
 -- Pairing. The station makes a key and shows a 6-digit code; the operator types the
 -- code at the house bank. The key crosses the cable once, hidden with a pad made from
 -- the code, and a check value lets the bank know it typed the right code.
@@ -7534,17 +7946,17 @@ writeFile('derby/station.lua', [=[
 -- confirm. Everything is big: car tiles fill the screen, each with its number, name and
 -- what it pays, so colour is never the only cue. Number keys work too.
 --
--- Who is betting comes from the player card in the drive: the kiosk shows that player's
--- name in big letters, every ticket is placed on their account, and a winning ticket is
--- paid to their balance by the house. A new card mid-bet starts over for the new player.
+-- Bets go on the signed-in player's account (derby/players.lua). A different player
+-- mid-bet starts over.
 --
 -- options (all optional, for tests and screenshots): card() -> {account=} or nil,
--- clock() -> seconds, sfx, practice (a derby/practice.lua card slot: adds a NEXT
--- PLAYER button that swaps pretend cards), ignoreMonitor (only the terminal is ours).
+-- directory (players.directory, default: the house), clock() -> seconds, sfx,
+-- practice (true: the practice table), ignoreMonitor (only the terminal is ours).
 local ui=require('derby.ui')
 local sim=require('derby.sim')
 local buttons=require('casino.buttons')
 local bigtext=require('casino.bigtext')
+local mascots=require('casino.mascots')
 local M={}
 -- Time left to bet: 45S under a minute, 3:59 above. Before the first bet there is
 -- no clock yet.
@@ -7585,10 +7997,10 @@ end
 function M.layout(w,h)
  local big=h>=24 and w>=50
  local panel=buttons.rows(h)
- -- Title bar, the player's name, then the status line.
+ -- Title bar, the player's mascot and name, then the status line.
  local nameY=2
- local headY=big and 5 or 3
- local top=big and 8 or 4
+ local headY=big and 8 or 3
+ local top=big and 11 or 4
  return {big=big,panel=panel,top=top,nameY=nameY,headY=headY,bottom=h-panel-1,w=w,h=h}
 end
 -- The four car tiles while picking: y ranges, top to bottom.
@@ -7633,14 +8045,15 @@ function M.new(client,t,options)
   elseif self.step=='review' then
    return {{name='back',label='BACK'},{name='deal',label='CONFIRM',icon='OK'}}
   end
-  if self.practice then return {{name='swap',label='NEXT PLAYER',icon='SWAP CARD',tone='special'}} end
-  return {}
+  -- Signed in: no buttons, so the car tiles stay big. Tap the name to switch.
+  if self.account then return {} end
+  return {{name='signin',label='SIGN IN',icon='WHO ARE YOU?',tone='go'}}
  end
  -- Is a new ticket possible right now? Returns true or a reason.
  function self:canBet()
   local s=self.snapshot
   if not s.ok then return 'HOUSE OFFLINE' end
-  if not self.account then return 'INSERT YOUR CARD' end
+  if not self.account then return 'TAP SIGN IN' end
   if s.phase~='OPEN' or s.paused then return 'BETS CLOSED' end
   if s.ticket then return 'TICKET PLACED' end
   return true
@@ -7656,7 +8069,8 @@ function M.new(client,t,options)
    local a=client:read({op='lookup',account=self.account}) or {}
    self.balance=a.ok and a.balance or nil
    self.name=a.ok and a.name or nil
-  else self.balance=nil; self.name=nil end
+   self.mascot=a.ok and a.mascot or (card and card.mascot) or nil
+  else self.balance=nil; self.name=nil; self.mascot=nil end
   -- Betting closed or the card came out halfway through: start again.
   if self.step~='pick' and self:canBet()~=true then self.step='pick'; self.car=nil; self.stake=nil end
  end
@@ -7673,7 +8087,7 @@ function M.new(client,t,options)
  end
  function self:choose(index) -- an index into options()
   local o=self:options()[index]; if not o then return end
-  if o.name=='swap' then self.practice.next(); self:refresh(); return end
+  if o.name=='signin' then return self:signIn() end
   if o.name=='back' then
    if self.step=='review' then self.step='stake' else self.step='pick'; self.car=nil end
   elseif self.step=='stake' then
@@ -7682,16 +8096,28 @@ function M.new(client,t,options)
    self.stake=stake; self.step='review'; self.status=''
   elseif self.step=='review' then
    local card=readCard()
-   if not card or card.account~=self.account then self.status='CARD CHANGED: BET NOT SENT'; self.step='pick'; return end
+   if not card or card.account~=self.account then self.status='PLAYER CHANGED: BET NOT SENT'; self.step='pick'; return end
    local r=client:mutate({op='bet',account=self.account,race=self.snapshot.id,horse=self.car,stake=self.stake}) or {}
    self.status=r.ok and 'TICKET ACCEPTED' or clean(r.error or 'BET FAILED')
+   if r.ok and not options.directory then require('derby.players').touch() end
    if options.sfx then options.sfx:ticket(r.ok,(options.clock and options.clock() or 0)*1000) end
    self.step='pick'; self.car=nil; self.stake=nil
    self:refresh()
   end
  end
+ -- "WHO ARE YOU?" on this screen. It takes the kiosk's events while it is up.
+ function self:signIn()
+  local dir=options.directory or require('derby.players').directory(client)
+  local ok,p=pcall(require('casino.signin').run,t,dir,{title='PINE GRAND PRIX BETTING'})
+  self.restart=true
+  self.status=ok and (p and 'GOOD LUCK '..p.name or '') or clean(p)
+  self:refresh()
+ end
  function self:touch(x,y)
   local w,h=t.getSize()
+  -- A tap on the name strip opens WHO ARE YOU? too.
+  local L=M.layout(w,h)
+  if y>=L.nameY and y<L.headY then return self:signIn() end
   if self.step=='pick' then
    local i=#self:options()>0 and buttons.hit(w,h,self:options(),x,y); if i then return self:choose(i) end
    if self.snapshot.ticket or self:canBet()~=true then return end
@@ -7707,7 +8133,7 @@ function M.new(client,t,options)
   end
   if self.step=='pick' then
    for i,name in ipairs({'one','two','three','four'}) do if code==keys[name] then return self:pick(i) end end
-   if self.practice and code==keys.n then return self:choose(1) end
+   if code==keys.n then return self:choose(1) end
   else
    local i=buttons.key(code,self:options()); if i then self:choose(i) end
   end
@@ -7717,11 +8143,18 @@ function M.new(client,t,options)
   require('derby.palette').apply(t)
   local w,h=t.getSize(); local L=M.layout(w,h); local s=self.snapshot
   t.setBackgroundColor(colors.black); t.clear()
-  buttons.title(t,'PINE GRAND PRIX BETTING'..(self.practice and ' | PRACTICE' or ''),self.account and ('CREDITS '..tostring(self.balance or '--')) or 'NO CARD')
-  -- Whose card is in: white on blue, the biggest letters that fit.
-  local who=self.account and ('PLAYER: '..tostring(self.name or self.account)) or 'NO CARD IN THE DRIVE'
+  buttons.title(t,'PINE GRAND PRIX BETTING'..(self.practice and ' | PRACTICE' or ''),self.account and ('CREDITS '..tostring(self.balance or '--')) or 'NOBODY SIGNED IN')
+  -- Who is betting, in the biggest letters that fit.
+  local who=self.account and ('PLAYER: '..tostring(self.name or self.account)) or 'WHO ARE YOU? TAP HERE'
   fill(t,L.nameY,L.headY-1,colors.blue)
-  centred(t,L.nameY+(L.big and 1 or 0),who,colors.white,colors.blue,L.big)
+  if L.big and self.account then
+   mascots.big(t,self.mascot or mascots.default(self.name),2,L.nameY+1,1,colors.blue,2)
+   local x=18; local bw=bigtext.width(clean(who))
+   if bw and x+bw<=w then bigtext.draw(t,x+math.floor((w-x-bw)/2),L.nameY+2,clean(who),colors.white,colors.blue)
+   else put(t,x,L.nameY+2,clean(who):sub(1,w-x),colors.white,colors.blue) end
+  else
+   centred(t,L.nameY+(L.big and 2 or 0),who,colors.white,colors.blue,L.big)
+  end
   -- Status: what you can do now, in the biggest letters that fit.
   local headline
   local can=self:canBet()
@@ -7820,6 +8253,8 @@ function M.run(client,t,options)
    elseif a==keys.r then local r=client:retry(); k.status=r.ok and 'REQUEST ACKNOWLEDGED' or clean(r.error or ''); k:refresh()
    else k:key(a); options.sfx:move(os.epoch('utc')) end
   elseif e=='mouse_click' or (e=='monitor_touch' and not options.ignoreMonitor) then k:touch(b,c); options.sfx:move(os.epoch('utc')) end
+  -- WHO ARE YOU? used this loop's events: start its timers again.
+  if k.restart then k.restart=nil; timer=os.startTimer(0); tone=os.startTimer(.1) end
   k:draw()
  end
 end
@@ -8093,16 +8528,10 @@ function M.button(t,y,label,focused,selected)
  for row=y,y+2 do M.line(t,row,row==y+1 and prefix..label or '',fg,bg) end
  return {y=y,height=3}
 end
+-- The signed-in player {account,name,mascot,path}, or nil.
 function M.card()
- for _,name in ipairs(peripheral.getNames()) do
-  if peripheral.getType(name)=='drive' then
-   local path=disk.getMountPath(name)
-   if path then
-    local c=require('derby.card').read(path) or {}
-    return {path=path,drive=name,diskID=disk.getID(name),account=c.account,key=c.key}
-   end
-  end
- end
+ local p=require('derby.players').current()
+ if p then p.path='player'; return p end
 end
 function M.target()
  local monitor=peripheral.find('monitor')
@@ -13754,78 +14183,8 @@ return M
 ]])
 
 writeFile('pinebox/avatars.lua', [[
--- Pixel mascot heads for Pine Shut the Box.
--- Sprites are intentionally tiny: seven cells wide by five high, readable on the
--- minimum 39x19 display and chunky enough to feel native to ComputerCraft.
-local M={}
-
-M.list={
- {id='fox',name='FOX',primary=colors.orange,accent=colors.white,sprite={
-  'p     p','pp   pp','ppppppp','ppa app',' ppppp ',
- }},
- {id='cat',name='CAT',primary=colors.gray,accent=colors.pink,sprite={
-  'pp   pp','ppp ppp','ppppppp','ppk kpp',' ppaap ',
- }},
- {id='bunny',name='BUNNY',primary=colors.lightGray,accent=colors.pink,sprite={
-  ' pp pp ',' pp pp ','ppppppp','ppk kpp',' ppaap ',
- }},
- {id='wolf',name='WOLF',primary=colors.lightBlue,accent=colors.white,sprite={
-  'pp   pp','ppp ppp','ppppppp','ppk kpp',' ppaap ',
- }},
- {id='raccoon',name='RACCOON',primary=colors.gray,accent=colors.lightGray,sprite={
-  'pp   pp','ppppppp','paa aap','pkk kkp',' ppaap ',
- }},
- {id='bear',name='BEAR',primary=colors.brown,accent=colors.orange,sprite={
-  'pp   pp','ppppppp','ppppppp','ppk kpp',' ppaap ',
- }},
- {id='deer',name='DEER',primary=colors.brown,accent=colors.white,sprite={
-  'p p p p',' pp pp ','ppppppp','ppk kpp',' ppaap ',
- }},
- {id='otter',name='OTTER',primary=colors.brown,accent=colors.lightGray,sprite={
-  ' pp pp ','ppppppp','ppppppp','ppk kpp',' ppaap ',
- }},
-}
-
-function M.get(i)
- if type(i)=='table' then return i end
- if not i then return nil end
- return M.list[(i-1)%#M.list+1]
-end
-
-local function fill(t,x,y,w,h,bg)
- t.setBackgroundColor(bg)
- for r=0,h-1 do t.setCursorPos(x,y+r); t.write(string.rep(' ',w)) end
-end
-
-function M.draw(t,avatar,x,y,ready,phase,label)
- local a=M.get(avatar); if not a then return end
- local w,h=t.getSize()
- if x+8>w or y+6>h then return end
- local bob=ready and ((phase or 0)%2) or 0
- fill(t,x,y,9,7,colors.black)
- t.setTextColor(colors.lightGray); t.setBackgroundColor(colors.black)
- t.setCursorPos(x,y); t.write(('+%s+'):format(string.rep('-',7)))
- for r,row in ipairs(a.sprite) do
-  t.setCursorPos(x,y+r)
-  t.setBackgroundColor(colors.black); t.write('|')
-  for c=1,7 do
-   local ch=row:sub(c,c)
-   local col=colors.black
-   if ch=='p' then col=a.primary elseif ch=='a' then col=a.accent elseif ch=='k' then col=colors.black elseif ch=='w' then col=colors.white end
-   t.setBackgroundColor(col); t.write(' ')
-  end
-  t.setBackgroundColor(colors.black); t.setTextColor(colors.lightGray); t.write('|')
- end
- t.setCursorPos(x,y+6); t.setBackgroundColor(colors.black); t.setTextColor(ready and colors.yellow or colors.lightGray)
- local text=ready and ' READY ' or (' '..a.name..' ')
- if #text>7 then text=text:sub(1,7) end
- t.write(('|%-7s|'):format(text))
- if ready and bob==1 and y+7<=h then
-  t.setCursorPos(x+2,y+6); t.setTextColor(colors.black); t.setBackgroundColor(colors.yellow); t.write(' ROLL ')
- end
-end
-
-return M
+-- Pine Box's mascot heads are the casino's player mascots now: casino/mascots.lua.
+return require('casino.mascots')
 ]])
 
 writeFile('pinebox/dice.lua', [=[
@@ -14174,10 +14533,17 @@ function M.run(opts)
   while players.current<=n do
    local p=players.current; local s=wallet:session()
    info=('ANTE %d EACH. LOW SCORE TAKES THE POT OF %d'):format(stake,pot)
+   -- A signed-in player's own mascot sits at their seat.
+   local own=wallet.mode=='live' and s and avatars.index(s.mascot or avatars.default(s.name))
+   if own then players.avatars[p]=own end
    local mascot=avatarName(players.avatars[p])
-   say(s and ('PLAYER %d [%s]: ANTE %d AS %s?'):format(p,mascot,stake,(s.name or 'PLAYER'):upper()) or ('PLAYER %d [%s]: INSERT YOUR HOUSE CARD'):format(p,mascot),true)
-   local a=ask({{name='cancel',label='CANCEL'},s and {name='ante',label='ANTE '..stake} or {name='',label=''},{name='mascot',label=mascot..' >'}},'ante')
-   if a=='cancel' then
+   say(s and ('PLAYER %d [%s]: ANTE %d AS %s?'):format(p,mascot,stake,(s.name or 'PLAYER'):upper()) or ('PLAYER %d: WHO ARE YOU? TAP SIGN IN'):format(p),true)
+   local third=own and {name='',label=''} or {name='mascot',label=mascot..' >'}
+   -- The next player taps SWITCH (or SIGN IN) and picks their own name.
+   if wallet.signIn then third={name='signin',label=s and 'SWITCH' or 'SIGN IN',icon='?',tone=s and 'special' or 'go'} end
+   local a=ask({{name='cancel',label='CANCEL'},s and {name='ante',label='ANTE '..stake} or {name='',label=''},third},'ante')
+   if a=='signin' then wallet:signIn(t)
+   elseif a=='cancel' then
     for _,r in pairs(players.rounds) do settle(r,0,'refund') end
     players=nil; say('MATCH CANCELLED: ANTES RETURNED'); wait(1.5); return false
    elseif a=='mascot' then
@@ -14242,6 +14608,9 @@ function M.run(opts)
  -- Before a match: LEFT/RIGHT set how many play, CENTER starts.
  local function pickSoloMascot()
   soloShowing=true
+  -- A signed-in player already has a mascot: it follows them from game to game.
+  local s=wallet.mode=='live' and wallet:session()
+  if s and avatars.index(s.mascot or avatars.default(s.name)) then soloAvatar=avatars.index(s.mascot or avatars.default(s.name)); return end
   while true do
    local mascot=avatarName(soloAvatar)
    say(('YOUR MASCOT: %s'):format(mascot),true)
@@ -14259,7 +14628,7 @@ function M.run(opts)
     info='ONE PLAYER PLAYS FOR THE GRAND PRIZE'
    else
     say(('%d PLAYERS: ANTE %d EACH, POT %d'):format(seats,bet(),bet()*seats))
-    info='EVERYONE ANTES FROM THEIR CARD. LOW SCORE TAKES THE POT'
+    info='EVERYONE SIGNS IN AND ANTES. LOW SCORE TAKES THE POT'
    end
    local a=ask({{name='fewer',label='< FEWER'},{name='start',label=('START %dP'):format(seats)},{name='more',label='MORE >'}})
    if a=='fewer' then seats=(seats-2)%4+1; sound:play(clock(),'hat',.5,14)
@@ -14272,24 +14641,26 @@ function M.run(opts)
    local s=wallet:session()
    local options={}
    if s then
-    options={{name='bet',label='BET '..bet()},{name='play',label='PLAY'},{name='cash',label=wallet.mode=='live' and 'CASH OUT' or 'RESET'}}
+    options={{name='bet',label='BET '..bet()},{name='play',label='PLAY'},{name='cash',label=wallet.mode=='live' and 'SIGN OUT' or 'RESET'}}
     say(('CLEAR ALL NINE TO WIN %dx: BET %d WINS %d'):format(rules.prize,bet(),bet()*rules.prize))
     info=('BOARD %s   BEST-PLAY CHANCE %.1f%%'):format(boardText(),rules.chance(rules.full)*100)
    else
-    if wallet.practice then options={{name='practice',label='PRACTICE'}} end
-    say(wallet.problem and wallet.problem:upper() or 'INSERT YOUR HOUSE CARD TO PLAY')
+    if wallet.signIn then options[#options+1]={name='signin',label='SIGN IN',icon='?',tone='go'} end
+    if wallet.practice then options[#options+1]={name='practice',label='PRACTICE'} end
+    say(wallet.problem and wallet.problem:upper() or 'WHO ARE YOU? TAP SIGN IN TO PLAY')
    end
    local a=ask(options,true)
    if a=='bet' then betIndex=betIndex%#bets+1; sound:play(clock(),'pling',.6,6+betIndex*3)
    elseif a=='cash' then
     if wallet.mode=='live' then
      local had=wallet:cashout()
-     if had then say(('CARD RETURNED: %d CREDITS ON YOUR ACCOUNT'):format(had),true) end
+     if had then say(('SIGNED OUT: %d CREDITS ON YOUR ACCOUNT'):format(had),true) end
     else wallet:cashout(); say('PRACTICE METER RESET TO 100') end
     wait(1.5)
    elseif a=='practice' then
     if wallet:practice() then say('PRACTICE: PLAY FOR FUN, NO IRON',true) end
     wait(1)
+   elseif a=='signin' then wallet:signIn(t)
    elseif a=='play' then
     local n=seat()
     if n>1 then match(n)
@@ -14336,6 +14707,7 @@ function M.run(opts)
   sound:tick(now); host:tick()
  end
  local function draw(now)
+  if wallet.busy then return end -- "WHO ARE YOU?" is on the screen
   local view_tiles={}
   for n=1,9 do
    local s=tiles[n]; local u=math.max(0,math.min(1,(now-s.t0)/.45))
@@ -14354,11 +14726,17 @@ function M.run(opts)
   local party=now<celebrate
   local phase=math.floor(now*(party and 12 or 4))
   local avatar=players and players.current and players.avatars and players.avatars[players.current] or (soloShowing and soloAvatar or nil)
+  -- Under the mascot: the player's name when we know it, else the mascot's.
+  local label
+  if players and players.current and players.names then label=players.names[players.current] end
+  local s=wallet.mode~='exhibition' and wallet:session()
+  if not label and s then label=s.name end
+  if not avatar and s then avatar=avatars.index(s.mascot or avatars.default(s.name)) end
   local ready=false
   if request and request.ask then for _,o in ipairs(request.ask) do if o.name=='roll' then ready=true break end end end
   view:draw({tiles=view_tiles,players=players,dice=d,camera=camera,credits=balance(),bet=bet(),title=wallet.title,info=info,
    message=message,highlight=highlight or (party and phase%2==0),options=request and request.ask,
-   avatar=avatar,avatarReady=ready,avatarPhase=math.floor(now*2),
+   avatar=avatar,avatarReady=ready,avatarPhase=math.floor(now*2),avatarLabel=label,
    lamps=function(i) if party then return (i+phase)%2==0 end return (i+phase)%4==0 end})
  end
  wallet:refresh()
@@ -14523,7 +14901,7 @@ function M.new(t)
    if p then d:setModel(scene.dieModel(base,p.matrix)); d:setPos(p.pos[1],p.pos[2],p.pos[3]); objects[#objects+1]=d end
   end
   f:drawObjects(objects); f:drawBuffer()
-  if v.avatar then avatars.draw(t,v.avatar,2,3,v.avatarReady,v.avatarPhase) end
+  if v.avatar then avatars.draw(t,v.avatar,2,3,v.avatarReady,v.avatarPhase,v.avatarLabel) end
   buttons.title(t,v.title or 'PINE SHUT THE BOX',('CREDITS %s  BET %d'):format(tostring(v.credits or '--'),v.bet or 0))
   local below=M.below(h)
   local info,msgRow=h-below+1,h-below+2
@@ -14786,6 +15164,7 @@ local function actors(clock)
 end
 local sounds=require('casino.sound')
 local buttons=require('casino.buttons')
+local mascots=require('casino.mascots')
 local ARROWS={[keys.left]=1,[keys.up]=2,[keys.right]=3}
 local HOTKEYS={[keys.h]='hit',[keys.s]='stand',[keys.d]='double',[keys.p]='split',[keys.b]='bet',[keys.c]='cash'}
 -- opts: target, wallet, clock(), random(lo,hi), button(event,p1)->'LEFT'|'CENTER'|'RIGHT',
@@ -14979,10 +15358,12 @@ function M.run(opts)
    if rules.needsShuffle(shoe) then shoe=newShoe(); say('SHUFFLING A FRESH SHOE'); wait(1) end
    local s=wallet:session()
    local options
-   if s then options={{name='bet',label='BET '..bet()},{name='deal',label='DEAL'},{name='cash',label=wallet.mode=='live' and 'CASH OUT' or 'RESET'}}
+   if s then options={{name='bet',label='BET '..bet()},{name='deal',label='DEAL'},{name='cash',label=wallet.mode=='live' and 'SIGN OUT' or 'RESET'}}
    else
-    options=wallet.practice and {{name='practice',label='PRACTICE'}} or {}
-    if #hands==0 then say(wallet.problem and wallet.problem:upper() or 'INSERT YOUR HOUSE CARD TO PLAY') end
+    options={}
+    if wallet.signIn then options[#options+1]={name='signin',label='SIGN IN',icon='?',tone='go'} end
+    if wallet.practice then options[#options+1]={name='practice',label='PRACTICE'} end
+    if #hands==0 then say(wallet.problem and wallet.problem:upper() or 'WHO ARE YOU? TAP SIGN IN TO PLAY') end
    end
    if s and #hands==0 then say(('%s: CHOOSE A BET, THEN DEAL'):format(s.name:upper())) end
    local a=ask(options,true)
@@ -14991,12 +15372,14 @@ function M.run(opts)
     if #hands>0 then sweep() end
     if wallet.mode=='live' then
      local had=wallet:cashout()
-     if had then say(('CARD RETURNED: %d CREDITS ON YOUR ACCOUNT'):format(had),true) end
+     if had then say(('SIGNED OUT: %d CREDITS ON YOUR ACCOUNT'):format(had),true) end
     else wallet:cashout(); say('PRACTICE METER RESET TO 100') end
     wait(1.5)
    elseif a=='practice' then
     if wallet:practice() then say('PRACTICE: PLAY FOR FUN, NO IRON',true) end
     wait(1)
+   elseif a=='signin' then
+    if wallet:signIn(t) then local p=wallet:session(); say(('WELCOME %s!'):format(p and p.name:upper() or ''),true); wait(1) end
    elseif a=='deal' then
     if (balance() or 0)<bet() then say('NOT ENOUGH CREDITS: LOWER THE BET'); wait(1)
     else if #hands>0 then sweep() end; round() end
@@ -15028,6 +15411,7 @@ function M.run(opts)
   sound:tick(now); host:tick()
  end
  local function draw(now)
+  if wallet.busy then return end -- "WHO ARE YOU?" is on the screen
   local hide=dealer.hidden
   local p={}
   for h,hand in ipairs(hands) do
@@ -15039,6 +15423,7 @@ function M.run(opts)
    dealer=up and ('DEALER  '..describe(dealer.cards,hide)..'  '..(hide and '' or totalText(dealer.cards))) or 'DEALER',
    player=#p>0 and table.concat(p,' | ') or '',message=message,highlight=highlight,
    options=request and request.ask})
+  if wallet.mode~='exhibition' then mascots.badge(t,wallet:session()) end
  end
  wallet:refresh()
  resume()
@@ -15446,11 +15831,13 @@ function M.run(opts)
    if s then
     local any=rules.staked(stakes)>0
     options={{name='bet',label='CHIP '..chip()},{name='cancel',label=any and 'CLEAR' or ''},
-     {name='spin',label=any and 'SPIN' or ''},{name='cash',label=wallet.mode=='live' and 'CASH OUT' or 'RESET'}}
-    if message=='' or message:find('CARD') or message:find('PRACTICE') then say('TAP A BET\nTO PLACE A CHIP\nTHEN SPIN') end
+     {name='spin',label=any and 'SPIN' or ''},{name='cash',label=wallet.mode=='live' and 'SIGN OUT' or 'RESET'}}
+    if message=='' or message:find('SIGN') or message:find('PRACTICE') then say('TAP A BET\nTO PLACE A CHIP\nTHEN SPIN') end
    else
-    options=wallet.practice and {{name='practice',label='PRACTICE'}} or {}
-    say(wallet.problem and wallet.problem:upper() or 'INSERT YOUR HOUSE CARD TO PLAY')
+    options={}
+    if wallet.signIn then options[#options+1]={name='signin',label='SIGN IN',icon='?',tone='go'} end
+    if wallet.practice then options[#options+1]={name='practice',label='PRACTICE'} end
+    say(wallet.problem and wallet.problem:upper() or 'WHO ARE YOU?\nTAP SIGN IN\nTO PLAY')
    end
    local a=ask(options,true)
    local tile=type(a)=='string' and a:match('^place:(.+)$')
@@ -15466,12 +15853,14 @@ function M.run(opts)
     stakes={}; wins=nil
     if wallet.mode=='live' then
      local had=wallet:cashout()
-     if had then say(('CARD RETURNED: %d CREDITS ON YOUR ACCOUNT'):format(had),true) end
+     if had then say(('SIGNED OUT\n%d CREDITS\nON YOUR ACCOUNT'):format(had),true) end
     else wallet:cashout(); say('PRACTICE METER RESET TO 100') end
     wait(1.5); message=''
    elseif a=='practice' then
     if wallet:practice() then say('PRACTICE\nPLAY FOR FUN\nNO IRON',true) end
     wait(1)
+   elseif a=='signin' then
+    if wallet:signIn(t) then message='' end
    end
   end
  end
@@ -15521,9 +15910,23 @@ function M.run(opts)
   sound:tick(now); host:tick()
  end
  local function draw()
+  if wallet.busy then return end -- "WHO ARE YOU?" is on the screen
   view:draw({wheel=wheelAngle,ball=ball,stakes=stakes,wins=wins,credits=balance(),bet=rules.staked(stakes),
    title=wallet.title or 'PINE ROULETTE',spinning=spin~=nil,
    message=message,highlight=highlight,options=request and request.ask})
+  -- The player's mascot and name. A small screen has no room beside the wheel, so
+  -- the name goes on the title bar, after the title.
+  if wallet.mode~='exhibition' then
+   local w=t.getSize()
+   if w>=60 then require('casino.mascots').badge(t,wallet:session())
+   else
+    local s=wallet:session()
+    if s and s.name then
+     local name=' '..tostring(s.name):upper()..' '
+     t.setCursorPos(#tostring(wallet.title or 'PINE ROULETTE')+4,1); t.setBackgroundColor(colors.white); t.setTextColor(colors.black); t.write(name)
+    end
+   end
+  end
  end
  wallet:refresh()
  resume()
@@ -16070,20 +16473,21 @@ function M.run(opts)
  local pressed={}
  local shown -- credit meter value while a win rolls up
  local idleSince=clock(); local nextCard=0
+ local timer -- the frame timer
  local function say(text,hi) message=text; highlight=hi or false end
  local function balance() local s=wallet:session(); return s and s.balance end
  local function welcome()
   local s=wallet:session()
   if s then say(('%s: PULL THE ARM OR PRESS SPIN'):format(s.name:upper()))
   elseif wallet.problem then say(wallet.problem:upper())
-  else say('INSERT YOUR HOUSE CARD TO PLAY') end
+  else say('WHO ARE YOU? TAP SIGN IN TO PLAY') end
  end
  local function start(stops,round,demo)
   local now=clock(); local total,wins=reels.evaluate(stops,bet)
   spin={start=now,plans={},stops=stops,total=total,wins=wins,demo=demo,round=round,stopped=0}
   for i=1,3 do spin.plans[i]=M.plan(positions[i],stops[i],M.stopAt[i]) end
   shown=balance(); result=nil
-  say(demo and 'INSERT YOUR HOUSE CARD TO PLAY' or 'GOOD LUCK!')
+  say(demo and 'TAP SIGN IN TO PLAY' or 'GOOD LUCK!')
   for n=0,math.floor(M.stopAt[3]*10) do sound:play(now+n/10,'hat',.6,18+n%3) end
  end
  local function pull()
@@ -16095,7 +16499,7 @@ function M.run(opts)
    return
   end
   local s=wallet:session()
-  if not s then say(wallet.problem and wallet.problem:upper() or 'INSERT YOUR HOUSE CARD TO PLAY'); return end
+  if not s then say(wallet.problem and wallet.problem:upper() or 'WHO ARE YOU? TAP SIGN IN TO PLAY'); return end
   if s.balance<bet then say(s.balance>0 and 'NOT ENOUGH CREDITS: PRESS BET ONE TO LOWER' or 'NO CREDITS: VISIT THE CASHIER'); return end
   local round,err=wallet:begin(bet,reels.maxReturn(bet))
   if not round then say(tostring(err):upper()); return end
@@ -16111,7 +16515,12 @@ function M.run(opts)
   if name=='arm' then return pull() end
   if spin and not spin.demo then return end
   if spin and spin.demo then spin=nil end
-  if name=='bet' then bet=bet%reels.maxBet+1; say(('BET %d: %d LINE%s'):format(bet,bet,bet>1 and 'S' or '')); sound:play(now,'pling',.6,8+bet*2)
+  if name=='bet' and wallet.signIn and not wallet:session() then
+   -- With nobody signed in, BET ONE is SIGN IN. The sign-in screen took this
+   -- loop's events, so the frame timer starts again afterwards.
+   if wallet:signIn(t) then welcome() end
+   timer=os.startTimer(0)
+  elseif name=='bet' then bet=bet%reels.maxBet+1; say(('BET %d: %d LINE%s'):format(bet,bet,bet>1 and 'S' or '')); sound:play(now,'pling',.6,8+bet*2)
   elseif name=='max' then bet=reels.maxBet; say('MAX BET: ALL 5 LINES'); sound:play(now,'pling',.6,20)
   elseif name=='cash' and wallet.practice and not wallet:session() then
    if wallet:practice() then say('PRACTICE: PLAY FOR FUN, NO IRON',true) end
@@ -16121,8 +16530,8 @@ function M.run(opts)
     wallet:cashout(); say('PRACTICE METER RESET TO 100')
    else
     local had=wallet:cashout()
-    if had then say(('CARD RETURNED: %d CREDITS ON YOUR ACCOUNT'):format(had),true); for n=0,4 do sound:play(now+n*.08,'chime',.8,12+n*2) end
-    else say('NO CARD TO RETURN') end
+    if had then say(('SIGNED OUT: %d CREDITS ON YOUR ACCOUNT'):format(had),true); for n=0,4 do sound:play(now+n*.08,'chime',.8,12+n*2) end
+    else say('NOBODY IS SIGNED IN') end
    end
   end
  end
@@ -16189,15 +16598,20 @@ function M.run(opts)
  end
  local function draw(now)
   local p={}; for k,v in pairs(pressed) do if v>now then p[k]=true end end
-  -- With no card in a cabinet, CASH OUT becomes PRACTICE.
+  if wallet.busy then return end -- "WHO ARE YOU?" is on the screen
+  -- With nobody signed in at a cabinet, BET ONE becomes SIGN IN and CASH OUT
+  -- becomes PRACTICE. A signed-in player's CASH OUT signs them out.
+  local nobody=not wallet:session()
   for _,o in ipairs(renderer.options or {}) do
-   if o.name=='cash' then o.label=(wallet.practice and not wallet:session()) and 'PRACTICE' or 'CASH OUT' end
+   if o.name=='cash' then o.label=(wallet.practice and nobody) and 'PRACTICE' or (wallet.mode=='live' and 'SIGN OUT' or 'CASH OUT') end
+   if o.name=='bet' then o.label=(wallet.signIn and nobody) and 'SIGN IN' or 'BET ONE'; o.icon=(wallet.signIn and nobody) and '?' or nil end
   end
   view:draw({positions=positions,bet=bet,credits=shown or balance(),title=wallet.title,
    lamps=lamps(now),lines=lines(now),pressed=p,message=message,highlight=highlight})
+  if wallet.mode~='exhibition' then require('casino.mascots').badge(t,wallet:session()) end
  end
  wallet:refresh(); welcome()
- local timer=os.startTimer(0)
+ timer=os.startTimer(0)
  while true do
   local e,a,b,c=os.pullEvent()
   host:event(e,a,b)
@@ -16465,7 +16879,7 @@ require('pineslots.app').run({...})
 
 writeFile('race.lua', [[
 -- Pine Grand Prix. On a computer with no house set up, `race` runs the free demo:
--- practice races back to back on the attached monitor, no host or cards.
+-- practice races back to back on the attached monitor, no host or players.
 require('derby.app').run({...})
 ]])
 
@@ -20315,7 +20729,7 @@ for i,a in ipairs(args) do
  if a=='--monitor' then t=assert(peripheral.wrap(args[i+1] or ''),'No monitor named '..tostring(args[i+1])); t.setTextScale(1) end
 end
 t=t or require('derby.ui').target()
--- On a house station each game costs one credit from the house card.
+-- On a house station each game costs one credit from the signed-in player.
 local coin=require('casino.coin')
 local pay=coin.new('wordle')
 local paid,why=pay()

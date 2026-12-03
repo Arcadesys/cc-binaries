@@ -40,6 +40,7 @@ local function actors(clock)
 end
 local sounds=require('casino.sound')
 local buttons=require('casino.buttons')
+local mascots=require('casino.mascots')
 local ARROWS={[keys.left]=1,[keys.up]=2,[keys.right]=3}
 local HOTKEYS={[keys.h]='hit',[keys.s]='stand',[keys.d]='double',[keys.p]='split',[keys.b]='bet',[keys.c]='cash'}
 -- opts: target, wallet, clock(), random(lo,hi), button(event,p1)->'LEFT'|'CENTER'|'RIGHT',
@@ -233,10 +234,12 @@ function M.run(opts)
    if rules.needsShuffle(shoe) then shoe=newShoe(); say('SHUFFLING A FRESH SHOE'); wait(1) end
    local s=wallet:session()
    local options
-   if s then options={{name='bet',label='BET '..bet()},{name='deal',label='DEAL'},{name='cash',label=wallet.mode=='live' and 'CASH OUT' or 'RESET'}}
+   if s then options={{name='bet',label='BET '..bet()},{name='deal',label='DEAL'},{name='cash',label=wallet.mode=='live' and 'SIGN OUT' or 'RESET'}}
    else
-    options=wallet.practice and {{name='practice',label='PRACTICE'}} or {}
-    if #hands==0 then say(wallet.problem and wallet.problem:upper() or 'INSERT YOUR HOUSE CARD TO PLAY') end
+    options={}
+    if wallet.signIn then options[#options+1]={name='signin',label='SIGN IN',icon='?',tone='go'} end
+    if wallet.practice then options[#options+1]={name='practice',label='PRACTICE'} end
+    if #hands==0 then say(wallet.problem and wallet.problem:upper() or 'WHO ARE YOU? TAP SIGN IN TO PLAY') end
    end
    if s and #hands==0 then say(('%s: CHOOSE A BET, THEN DEAL'):format(s.name:upper())) end
    local a=ask(options,true)
@@ -245,12 +248,14 @@ function M.run(opts)
     if #hands>0 then sweep() end
     if wallet.mode=='live' then
      local had=wallet:cashout()
-     if had then say(('CARD RETURNED: %d CREDITS ON YOUR ACCOUNT'):format(had),true) end
+     if had then say(('SIGNED OUT: %d CREDITS ON YOUR ACCOUNT'):format(had),true) end
     else wallet:cashout(); say('PRACTICE METER RESET TO 100') end
     wait(1.5)
    elseif a=='practice' then
     if wallet:practice() then say('PRACTICE: PLAY FOR FUN, NO IRON',true) end
     wait(1)
+   elseif a=='signin' then
+    if wallet:signIn(t) then local p=wallet:session(); say(('WELCOME %s!'):format(p and p.name:upper() or ''),true); wait(1) end
    elseif a=='deal' then
     if (balance() or 0)<bet() then say('NOT ENOUGH CREDITS: LOWER THE BET'); wait(1)
     else if #hands>0 then sweep() end; round() end
@@ -282,6 +287,7 @@ function M.run(opts)
   sound:tick(now); host:tick()
  end
  local function draw(now)
+  if wallet.busy then return end -- "WHO ARE YOU?" is on the screen
   local hide=dealer.hidden
   local p={}
   for h,hand in ipairs(hands) do
@@ -293,6 +299,7 @@ function M.run(opts)
    dealer=up and ('DEALER  '..describe(dealer.cards,hide)..'  '..(hide and '' or totalText(dealer.cards))) or 'DEALER',
    player=#p>0 and table.concat(p,' | ') or '',message=message,highlight=highlight,
    options=request and request.ask})
+  if wallet.mode~='exhibition' then mascots.badge(t,wallet:session()) end
  end
  wallet:refresh()
  resume()

@@ -14,8 +14,16 @@
      "size": 3280
     },
     {
+     "path": "casino/buttons.lua",
+     "size": 5447
+    },
+    {
      "path": "casino/font.lua",
      "size": 1708
+    },
+    {
+     "path": "casino/mascots.lua",
+     "size": 5226
     },
     {
      "path": "casino/mesh.lua",
@@ -26,28 +34,28 @@
      "size": 642
     },
     {
+     "path": "casino/signin.lua",
+     "size": 12289
+    },
+    {
      "path": "casino/sound.lua",
      "size": 564
     },
     {
      "path": "casino/testmode.lua",
-     "size": 2593
+     "size": 2611
     },
     {
      "path": "casino/wallet.lua",
-     "size": 8454
+     "size": 8756
     },
     {
      "path": "credits.lua",
-     "size": 8592
-    },
-    {
-     "path": "derby/card.lua",
-     "size": 2490
+     "size": 8380
     },
     {
      "path": "derby/client.lua",
-     "size": 4216
+     "size": 3558
     },
     {
      "path": "derby/config.lua",
@@ -62,12 +70,16 @@
      "size": 432
     },
     {
+     "path": "derby/players.lua",
+     "size": 3156
+    },
+    {
      "path": "derby/sha256.lua",
      "size": 3708
     },
     {
      "path": "derby/sign.lua",
-     "size": 6429
+     "size": 5591
     },
     {
      "path": "derby/store.lua",
@@ -75,7 +87,7 @@
     },
     {
      "path": "derby/ui.lua",
-     "size": 1686
+     "size": 1530
     },
     {
      "path": "derby/vendor/LICENSE",
@@ -153,6 +165,10 @@
      "size": 5447
     },
     {
+     "path": "casino/mascots.lua",
+     "size": 5226
+    },
+    {
      "path": "casino/mesh.lua",
      "size": 1551
     },
@@ -161,12 +177,16 @@
      "size": 642
     },
     {
+     "path": "casino/signin.lua",
+     "size": 12289
+    },
+    {
      "path": "casino/sound.lua",
      "size": 564
     },
     {
      "path": "casino/testmode.lua",
-     "size": 2593
+     "size": 2611
     },
     {
      "path": "casino/voice.lua",
@@ -174,19 +194,15 @@
     },
     {
      "path": "casino/wallet.lua",
-     "size": 8454
+     "size": 8756
     },
     {
      "path": "credits.lua",
-     "size": 8592
-    },
-    {
-     "path": "derby/card.lua",
-     "size": 2490
+     "size": 8380
     },
     {
      "path": "derby/client.lua",
-     "size": 4216
+     "size": 3558
     },
     {
      "path": "derby/config.lua",
@@ -201,12 +217,16 @@
      "size": 432
     },
     {
+     "path": "derby/players.lua",
+     "size": 3156
+    },
+    {
      "path": "derby/sha256.lua",
      "size": 3708
     },
     {
      "path": "derby/sign.lua",
-     "size": 6429
+     "size": 5591
     },
     {
      "path": "derby/store.lua",
@@ -214,7 +234,7 @@
     },
     {
      "path": "derby/ui.lua",
-     "size": 1686
+     "size": 1530
     },
     {
      "path": "derby/vendor/LICENSE",
@@ -246,7 +266,7 @@
     },
     {
      "path": "pineslots/machine.lua",
-     "size": 8627
+     "size": 9376
     },
     {
      "path": "pineslots/reels.lua",
@@ -296,6 +316,10 @@
      "size": 1546
     },
     {
+     "path": "casino/mascots.lua",
+     "size": 5226
+    },
+    {
      "path": "casino/mesh.lua",
      "size": 1551
     },
@@ -304,12 +328,16 @@
      "size": 642
     },
     {
+     "path": "casino/signin.lua",
+     "size": 12289
+    },
+    {
      "path": "casino/sound.lua",
      "size": 564
     },
     {
      "path": "casino/testmode.lua",
-     "size": 2593
+     "size": 2611
     },
     {
      "path": "casino/voice.lua",
@@ -317,19 +345,15 @@
     },
     {
      "path": "casino/wallet.lua",
-     "size": 8454
+     "size": 8756
     },
     {
      "path": "credits.lua",
-     "size": 8592
-    },
-    {
-     "path": "derby/card.lua",
-     "size": 2490
+     "size": 8380
     },
     {
      "path": "derby/client.lua",
-     "size": 4216
+     "size": 3558
     },
     {
      "path": "derby/config.lua",
@@ -344,12 +368,16 @@
      "size": 432
     },
     {
+     "path": "derby/players.lua",
+     "size": 3156
+    },
+    {
      "path": "derby/sha256.lua",
      "size": 3708
     },
     {
      "path": "derby/sign.lua",
-     "size": 6429
+     "size": 5591
     },
     {
      "path": "derby/store.lua",
@@ -357,7 +385,7 @@
     },
     {
      "path": "derby/ui.lua",
-     "size": 1686
+     "size": 1530
     },
     {
      "path": "derby/vendor/LICENSE",
@@ -389,7 +417,7 @@
     },
     {
      "path": "pinejack/game.lua",
-     "size": 15144
+     "size": 15609
     },
     {
      "path": "pinejack/render.lua",
@@ -439,6 +467,10 @@
      "size": 1546
     },
     {
+     "path": "casino/mascots.lua",
+     "size": 5226
+    },
+    {
      "path": "casino/mesh.lua",
      "size": 1551
     },
@@ -447,12 +479,16 @@
      "size": 642
     },
     {
+     "path": "casino/signin.lua",
+     "size": 12289
+    },
+    {
      "path": "casino/sound.lua",
      "size": 564
     },
     {
      "path": "casino/testmode.lua",
-     "size": 2593
+     "size": 2611
     },
     {
      "path": "casino/voice.lua",
@@ -460,19 +496,15 @@
     },
     {
      "path": "casino/wallet.lua",
-     "size": 8454
+     "size": 8756
     },
     {
      "path": "credits.lua",
-     "size": 8592
-    },
-    {
-     "path": "derby/card.lua",
-     "size": 2490
+     "size": 8380
     },
     {
      "path": "derby/client.lua",
-     "size": 4216
+     "size": 3558
     },
     {
      "path": "derby/config.lua",
@@ -487,12 +519,16 @@
      "size": 432
     },
     {
+     "path": "derby/players.lua",
+     "size": 3156
+    },
+    {
      "path": "derby/sha256.lua",
      "size": 3708
     },
     {
      "path": "derby/sign.lua",
-     "size": 6429
+     "size": 5591
     },
     {
      "path": "derby/store.lua",
@@ -500,7 +536,7 @@
     },
     {
      "path": "derby/ui.lua",
-     "size": 1686
+     "size": 1530
     },
     {
      "path": "derby/vendor/LICENSE",
@@ -532,7 +568,7 @@
     },
     {
      "path": "pinebox/avatars.lua",
-     "size": 2800
+     "size": 117
     },
     {
      "path": "pinebox/dice.lua",
@@ -540,11 +576,11 @@
     },
     {
      "path": "pinebox/game.lua",
-     "size": 18660
+     "size": 20022
     },
     {
      "path": "pinebox/render.lua",
-     "size": 8432
+     "size": 8446
     },
     {
      "path": "pinebox/rules.lua",
@@ -590,6 +626,10 @@
      "size": 1546
     },
     {
+     "path": "casino/mascots.lua",
+     "size": 5226
+    },
+    {
      "path": "casino/mesh.lua",
      "size": 1551
     },
@@ -598,12 +638,16 @@
      "size": 642
     },
     {
+     "path": "casino/signin.lua",
+     "size": 12289
+    },
+    {
      "path": "casino/sound.lua",
      "size": 564
     },
     {
      "path": "casino/testmode.lua",
-     "size": 2593
+     "size": 2611
     },
     {
      "path": "casino/voice.lua",
@@ -611,19 +655,15 @@
     },
     {
      "path": "casino/wallet.lua",
-     "size": 8454
+     "size": 8756
     },
     {
      "path": "credits.lua",
-     "size": 8592
-    },
-    {
-     "path": "derby/card.lua",
-     "size": 2490
+     "size": 8380
     },
     {
      "path": "derby/client.lua",
-     "size": 4216
+     "size": 3558
     },
     {
      "path": "derby/config.lua",
@@ -638,12 +678,16 @@
      "size": 432
     },
     {
+     "path": "derby/players.lua",
+     "size": 3156
+    },
+    {
      "path": "derby/sha256.lua",
      "size": 3708
     },
     {
      "path": "derby/sign.lua",
-     "size": 6429
+     "size": 5591
     },
     {
      "path": "derby/store.lua",
@@ -651,7 +695,7 @@
     },
     {
      "path": "derby/ui.lua",
-     "size": 1686
+     "size": 1530
     },
     {
      "path": "derby/vendor/LICENSE",
@@ -683,7 +727,7 @@
     },
     {
      "path": "pineroulette/game.lua",
-     "size": 10015
+     "size": 10832
     },
     {
      "path": "pineroulette/render.lua",
@@ -725,8 +769,16 @@
      "size": 1708
     },
     {
+     "path": "casino/mascots.lua",
+     "size": 5226
+    },
+    {
      "path": "casino/mesh.lua",
      "size": 1551
+    },
+    {
+     "path": "casino/signin.lua",
+     "size": 12289
     },
     {
      "path": "casino/sound.lua",
@@ -734,7 +786,7 @@
     },
     {
      "path": "casino/testmode.lua",
-     "size": 2593
+     "size": 2611
     },
     {
      "path": "casino/voice.lua",
@@ -746,23 +798,19 @@
     },
     {
      "path": "derby/app.lua",
-     "size": 5179
+     "size": 5787
     },
     {
      "path": "derby/cage.lua",
      "size": 8177
     },
     {
-     "path": "derby/card.lua",
-     "size": 2490
-    },
-    {
      "path": "derby/cashier.lua",
-     "size": 10433
+     "size": 9574
     },
     {
      "path": "derby/client.lua",
-     "size": 4216
+     "size": 3558
     },
     {
      "path": "derby/config.lua",
@@ -786,7 +834,7 @@
     },
     {
      "path": "derby/ledger.lua",
-     "size": 11205
+     "size": 11692
     },
     {
      "path": "derby/odds.json",
@@ -805,12 +853,16 @@
      "size": 432
     },
     {
+     "path": "derby/players.lua",
+     "size": 3156
+    },
+    {
      "path": "derby/podium.lua",
      "size": 6995
     },
     {
      "path": "derby/practice.lua",
-     "size": 3616
+     "size": 3653
     },
     {
      "path": "derby/records.lua",
@@ -826,11 +878,11 @@
     },
     {
      "path": "derby/server.lua",
-     "size": 7333
+     "size": 7175
     },
     {
      "path": "derby/service.lua",
-     "size": 11698
+     "size": 9727
     },
     {
      "path": "derby/sfx.lua",
@@ -842,7 +894,7 @@
     },
     {
      "path": "derby/sign.lua",
-     "size": 6429
+     "size": 5591
     },
     {
      "path": "derby/sim.lua",
@@ -850,7 +902,7 @@
     },
     {
      "path": "derby/station.lua",
-     "size": 14355
+     "size": 15474
     },
     {
      "path": "derby/store.lua",
@@ -862,7 +914,7 @@
     },
     {
      "path": "derby/ui.lua",
-     "size": 1686
+     "size": 1530
     },
     {
      "path": "derby/vendor/LICENSE",
@@ -882,7 +934,7 @@
     },
     {
      "path": "race.lua",
-     "size": 189
+     "size": 191
     }
    ],
    "monitor": false
@@ -901,12 +953,28 @@
      "size": 1918
     },
     {
+     "path": "casino/bigtext.lua",
+     "size": 3280
+    },
+    {
+     "path": "casino/buttons.lua",
+     "size": 5447
+    },
+    {
      "path": "casino/coin.lua",
-     "size": 6218
+     "size": 6749
+    },
+    {
+     "path": "casino/mascots.lua",
+     "size": 5226
     },
     {
      "path": "casino/prizes.lua",
      "size": 2963
+    },
+    {
+     "path": "casino/signin.lua",
+     "size": 12289
     },
     {
      "path": "casino/sound.lua",
@@ -914,7 +982,7 @@
     },
     {
      "path": "casino/testmode.lua",
-     "size": 2593
+     "size": 2611
     },
     {
      "path": "casino/voice.lua",
@@ -922,15 +990,11 @@
     },
     {
      "path": "credits.lua",
-     "size": 8592
-    },
-    {
-     "path": "derby/card.lua",
-     "size": 2490
+     "size": 8380
     },
     {
      "path": "derby/client.lua",
-     "size": 4216
+     "size": 3558
     },
     {
      "path": "derby/config.lua",
@@ -945,12 +1009,16 @@
      "size": 432
     },
     {
+     "path": "derby/players.lua",
+     "size": 3156
+    },
+    {
      "path": "derby/sha256.lua",
      "size": 3708
     },
     {
      "path": "derby/sign.lua",
-     "size": 6429
+     "size": 5591
     },
     {
      "path": "derby/store.lua",
@@ -958,7 +1026,7 @@
     },
     {
      "path": "derby/ui.lua",
-     "size": 1686
+     "size": 1530
     },
     {
      "path": "derby/vendor/betterblittle.lua",
@@ -970,7 +1038,7 @@
     },
     {
      "path": "wordle.lua",
-     "size": 879
+     "size": 885
     },
     {
      "path": "wordle/app.lua",
@@ -1031,8 +1099,16 @@
      "size": 1708
     },
     {
+     "path": "casino/mascots.lua",
+     "size": 5226
+    },
+    {
      "path": "casino/mesh.lua",
      "size": 1551
+    },
+    {
+     "path": "casino/signin.lua",
+     "size": 12289
     },
     {
      "path": "casino/sound.lua",
@@ -1040,7 +1116,7 @@
     },
     {
      "path": "casino/testmode.lua",
-     "size": 2593
+     "size": 2611
     },
     {
      "path": "casino/voice.lua",
@@ -1052,23 +1128,19 @@
     },
     {
      "path": "derby/app.lua",
-     "size": 5179
+     "size": 5787
     },
     {
      "path": "derby/cage.lua",
      "size": 8177
     },
     {
-     "path": "derby/card.lua",
-     "size": 2490
-    },
-    {
      "path": "derby/cashier.lua",
-     "size": 10433
+     "size": 9574
     },
     {
      "path": "derby/client.lua",
-     "size": 4216
+     "size": 3558
     },
     {
      "path": "derby/config.lua",
@@ -1092,7 +1164,7 @@
     },
     {
      "path": "derby/ledger.lua",
-     "size": 11205
+     "size": 11692
     },
     {
      "path": "derby/odds.lua",
@@ -1107,12 +1179,16 @@
      "size": 432
     },
     {
+     "path": "derby/players.lua",
+     "size": 3156
+    },
+    {
      "path": "derby/podium.lua",
      "size": 6995
     },
     {
      "path": "derby/practice.lua",
-     "size": 3616
+     "size": 3653
     },
     {
      "path": "derby/records.lua",
@@ -1128,11 +1204,11 @@
     },
     {
      "path": "derby/server.lua",
-     "size": 7333
+     "size": 7175
     },
     {
      "path": "derby/service.lua",
-     "size": 11698
+     "size": 9727
     },
     {
      "path": "derby/sfx.lua",
@@ -1144,7 +1220,7 @@
     },
     {
      "path": "derby/sign.lua",
-     "size": 6429
+     "size": 5591
     },
     {
      "path": "derby/sim.lua",
@@ -1152,7 +1228,7 @@
     },
     {
      "path": "derby/station.lua",
-     "size": 14355
+     "size": 15474
     },
     {
      "path": "derby/store.lua",
@@ -1164,7 +1240,7 @@
     },
     {
      "path": "derby/ui.lua",
-     "size": 1686
+     "size": 1530
     },
     {
      "path": "derby/vendor/LICENSE",
@@ -1245,20 +1321,24 @@
      "size": 642
     },
     {
-     "path": "derby/card.lua",
-     "size": 2490
+     "path": "derby/config.lua",
+     "size": 6444
+    },
+    {
+     "path": "derby/currency.lua",
+     "size": 9615
     },
     {
      "path": "derby/palette.lua",
      "size": 432
     },
     {
-     "path": "derby/sha256.lua",
-     "size": 3708
+     "path": "derby/players.lua",
+     "size": 3156
     },
     {
      "path": "derby/ui.lua",
-     "size": 1686
+     "size": 1530
     },
     {
      "path": "derby/vendor/LICENSE",
@@ -1300,28 +1380,40 @@
      "size": 1100
     },
     {
+     "path": "casino/bigtext.lua",
+     "size": 3280
+    },
+    {
+     "path": "casino/buttons.lua",
+     "size": 5447
+    },
+    {
      "path": "casino/coin.lua",
-     "size": 6218
+     "size": 6749
+    },
+    {
+     "path": "casino/mascots.lua",
+     "size": 5226
     },
     {
      "path": "casino/prizes.lua",
      "size": 2963
     },
     {
+     "path": "casino/signin.lua",
+     "size": 12289
+    },
+    {
      "path": "casino/testmode.lua",
-     "size": 2593
+     "size": 2611
     },
     {
      "path": "credits.lua",
-     "size": 8592
-    },
-    {
-     "path": "derby/card.lua",
-     "size": 2490
+     "size": 8380
     },
     {
      "path": "derby/client.lua",
-     "size": 4216
+     "size": 3558
     },
     {
      "path": "derby/config.lua",
@@ -1336,12 +1428,16 @@
      "size": 432
     },
     {
+     "path": "derby/players.lua",
+     "size": 3156
+    },
+    {
      "path": "derby/sha256.lua",
      "size": 3708
     },
     {
      "path": "derby/sign.lua",
-     "size": 6429
+     "size": 5591
     },
     {
      "path": "derby/store.lua",
@@ -1349,7 +1445,7 @@
     },
     {
      "path": "derby/ui.lua",
-     "size": 1686
+     "size": 1530
     },
     {
      "path": "derby/vendor/LICENSE",
@@ -1438,28 +1534,40 @@
      "size": 778
     },
     {
+     "path": "casino/bigtext.lua",
+     "size": 3280
+    },
+    {
+     "path": "casino/buttons.lua",
+     "size": 5447
+    },
+    {
      "path": "casino/coin.lua",
-     "size": 6218
+     "size": 6749
+    },
+    {
+     "path": "casino/mascots.lua",
+     "size": 5226
     },
     {
      "path": "casino/prizes.lua",
      "size": 2963
     },
     {
+     "path": "casino/signin.lua",
+     "size": 12289
+    },
+    {
      "path": "casino/testmode.lua",
-     "size": 2593
+     "size": 2611
     },
     {
      "path": "credits.lua",
-     "size": 8592
-    },
-    {
-     "path": "derby/card.lua",
-     "size": 2490
+     "size": 8380
     },
     {
      "path": "derby/client.lua",
-     "size": 4216
+     "size": 3558
     },
     {
      "path": "derby/config.lua",
@@ -1474,12 +1582,16 @@
      "size": 432
     },
     {
+     "path": "derby/players.lua",
+     "size": 3156
+    },
+    {
      "path": "derby/sha256.lua",
      "size": 3708
     },
     {
      "path": "derby/sign.lua",
-     "size": 6429
+     "size": 5591
     },
     {
      "path": "derby/store.lua",
@@ -1487,7 +1599,7 @@
     },
     {
      "path": "derby/ui.lua",
-     "size": 1686
+     "size": 1530
     },
     {
      "path": "derby/vendor/LICENSE",
@@ -1576,28 +1688,40 @@
      "size": 1228
     },
     {
+     "path": "casino/bigtext.lua",
+     "size": 3280
+    },
+    {
+     "path": "casino/buttons.lua",
+     "size": 5447
+    },
+    {
      "path": "casino/coin.lua",
-     "size": 6218
+     "size": 6749
+    },
+    {
+     "path": "casino/mascots.lua",
+     "size": 5226
     },
     {
      "path": "casino/prizes.lua",
      "size": 2963
     },
     {
+     "path": "casino/signin.lua",
+     "size": 12289
+    },
+    {
      "path": "casino/testmode.lua",
-     "size": 2593
+     "size": 2611
     },
     {
      "path": "credits.lua",
-     "size": 8592
-    },
-    {
-     "path": "derby/card.lua",
-     "size": 2490
+     "size": 8380
     },
     {
      "path": "derby/client.lua",
-     "size": 4216
+     "size": 3558
     },
     {
      "path": "derby/config.lua",
@@ -1612,12 +1736,16 @@
      "size": 432
     },
     {
+     "path": "derby/players.lua",
+     "size": 3156
+    },
+    {
      "path": "derby/sha256.lua",
      "size": 3708
     },
     {
      "path": "derby/sign.lua",
-     "size": 6429
+     "size": 5591
     },
     {
      "path": "derby/store.lua",
@@ -1625,7 +1753,7 @@
     },
     {
      "path": "derby/ui.lua",
-     "size": 1686
+     "size": 1530
     },
     {
      "path": "derby/vendor/LICENSE",
@@ -1724,28 +1852,40 @@
      "size": 1227
     },
     {
+     "path": "casino/bigtext.lua",
+     "size": 3280
+    },
+    {
+     "path": "casino/buttons.lua",
+     "size": 5447
+    },
+    {
      "path": "casino/coin.lua",
-     "size": 6218
+     "size": 6749
+    },
+    {
+     "path": "casino/mascots.lua",
+     "size": 5226
     },
     {
      "path": "casino/prizes.lua",
      "size": 2963
     },
     {
+     "path": "casino/signin.lua",
+     "size": 12289
+    },
+    {
      "path": "casino/testmode.lua",
-     "size": 2593
+     "size": 2611
     },
     {
      "path": "credits.lua",
-     "size": 8592
-    },
-    {
-     "path": "derby/card.lua",
-     "size": 2490
+     "size": 8380
     },
     {
      "path": "derby/client.lua",
-     "size": 4216
+     "size": 3558
     },
     {
      "path": "derby/config.lua",
@@ -1760,12 +1900,16 @@
      "size": 432
     },
     {
+     "path": "derby/players.lua",
+     "size": 3156
+    },
+    {
      "path": "derby/sha256.lua",
      "size": 3708
     },
     {
      "path": "derby/sign.lua",
-     "size": 6429
+     "size": 5591
     },
     {
      "path": "derby/store.lua",
@@ -1773,7 +1917,7 @@
     },
     {
      "path": "derby/ui.lua",
-     "size": 1686
+     "size": 1530
     },
     {
      "path": "derby/vendor/LICENSE",
@@ -1842,28 +1986,40 @@
      "size": 1107
     },
     {
+     "path": "casino/bigtext.lua",
+     "size": 3280
+    },
+    {
+     "path": "casino/buttons.lua",
+     "size": 5447
+    },
+    {
      "path": "casino/coin.lua",
-     "size": 6218
+     "size": 6749
+    },
+    {
+     "path": "casino/mascots.lua",
+     "size": 5226
     },
     {
      "path": "casino/prizes.lua",
      "size": 2963
     },
     {
+     "path": "casino/signin.lua",
+     "size": 12289
+    },
+    {
      "path": "casino/testmode.lua",
-     "size": 2593
+     "size": 2611
     },
     {
      "path": "credits.lua",
-     "size": 8592
-    },
-    {
-     "path": "derby/card.lua",
-     "size": 2490
+     "size": 8380
     },
     {
      "path": "derby/client.lua",
-     "size": 4216
+     "size": 3558
     },
     {
      "path": "derby/config.lua",
@@ -1878,12 +2034,16 @@
      "size": 432
     },
     {
+     "path": "derby/players.lua",
+     "size": 3156
+    },
+    {
      "path": "derby/sha256.lua",
      "size": 3708
     },
     {
      "path": "derby/sign.lua",
-     "size": 6429
+     "size": 5591
     },
     {
      "path": "derby/store.lua",
@@ -1891,7 +2051,7 @@
     },
     {
      "path": "derby/ui.lua",
-     "size": 1686
+     "size": 1530
     },
     {
      "path": "derby/vendor/LICENSE",

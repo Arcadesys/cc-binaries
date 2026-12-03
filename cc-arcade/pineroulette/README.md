@@ -26,13 +26,13 @@ Tap a tile to put a chip of the current size on it; tap again to add another. Th
 | CHIP 5 | Steps the chip size: 5, 10, 20, 25, 50 (inside the casino's `/casino-limits.json`) |
 | CLEAR | Takes every chip back off the board (shown when there are chips) |
 | SPIN | Spins (shown when there are chips) |
-| CASH OUT | Ejects the house card (RESET on the practice meter) |
+| SIGN OUT | Signs the player out (RESET on the practice meter). With nobody signed in, SIGN IN opens WHO ARE YOU? |
 
 Bets stay on the board after a spin, so SPIN again repeats them. The whole board is capped at the casino's `maxBet` (64 by default). Keyboard: Z X C G for 1-5, 6-10, 11-15 and 0; E and O for EVEN and ODD; S or Space to spin; 1 to 4 for the buttons; Q to leave between spins.
 
 ## Money
 
-Pine Roulette uses the same house wallet as Pine Jack and Pine Slots: on a house station it plays from the card's house account, with PRACTICE when no card is in or the house is offline; elsewhere, or with `--demo`, it uses a 100-credit practice meter. SPIN reserves the chips on the board plus the most the board could pay on any pocket, and settles once when the wheel stops. If the house misses the settlement, the table holds on RETRY until the payout is confirmed.
+Pine Roulette uses the same house wallet as Pine Jack and Pine Slots: on a house station it plays from the signed-in player's account, with PRACTICE when nobody is signed in or the house is offline; elsewhere, or with `--demo`, it uses a 100-credit practice meter. SPIN reserves the chips on the board plus the most the board could pay on any pocket, and settles once when the wheel stops. If the house misses the settlement, the table holds on RETRY until the payout is confirmed.
 
 ## Development
 

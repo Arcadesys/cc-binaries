@@ -14,7 +14,7 @@ The values are drawn first (uniform 1–6 each). When physics leaves a face on t
 
 ## Player mascots
 
-Every player gets a chunky pixel animal head: **Fox, Cat, Bunny, Wolf, Raccoon, Bear, Deer, or Otter**. In multiplayer, each seat starts with a different mascot and can cycle through all eight with the RIGHT button while they are at the ante screen. The portrait stays on screen during that player's turn, and flashes **READY / ROLL** while the dice are waiting for them. Two seats using the same house card can still choose different characters.
+Every player gets a chunky pixel animal head: **Fox, Cat, Bunny, Wolf, Raccoon, Bear, Deer, or Otter**. In multiplayer, each seat starts with a different mascot and can cycle through all eight with the RIGHT button while they are at the ante screen. The portrait stays on screen during that player's turn, and flashes **READY / ROLL** while the dice are waiting for them. On a casino cabinet the signed-in player's own mascot (chosen on WHO ARE YOU?) is used, so solo play skips the pick.
 
 Solo play gets a mascot picker after the seat screen: LEFT/RIGHT cycles the eight characters and CENTER locks one in for the round.
 
@@ -22,7 +22,7 @@ Solo play gets a mascot picker after the seat screen: LEFT/RIGHT cycles the eigh
 
 PLAY opens the seat screen: < FEWER and MORE > set 1–4 players (two by default), and START begins.
 
-A 2–4 player match is played for a pot. Each player in turn inserts their house card and presses ANTE (the bet). Then they pass the slot to the next player. CANCEL before everyone has anted returns every ante. Each player then takes one turn on a fresh board. When a roll can't be made, the tiles still standing are that player's score; shutting the box scores 0. When everyone has played, the lowest score takes the whole pot. A tie splits it, with any odd credit going to the first tied seat. The house takes no cut and pays no grand prize in a match. The info row shows every player's score, with the player whose turn it is lit in their colour (cyan, orange, lime, pink). Banners use the names on the cards.
+A 2–4 player match is played for a pot. Each player in turn signs in (SWITCH or SIGN IN on the ante screen) and presses ANTE (the bet). CANCEL before everyone has anted returns every ante. Each player then takes one turn on a fresh board. When a roll can't be made, the tiles still standing are that player's score; shutting the box scores 0. When everyone has played, the lowest score takes the whole pot. A tie splits it, with any odd credit going to the first tied seat. The house takes no cut and pays no grand prize in a match. The info row shows every player's score, with the player whose turn it is lit in their colour (cyan, orange, lime, pink). Banners use the player names.
 
 One player plays the solo grand prize round described below.
 
@@ -41,7 +41,7 @@ The arcade's three cabinet buttons (LEFT, CENTER, RIGHT from `.button_config`):
 
 | When | LEFT | CENTER | RIGHT |
 |---|---|---|---|
-| Between rounds | BET (1 → 2 → 5 → 10) | PLAY | CASH OUT (eject card) |
+| Between rounds | BET (1 → 2 → 5 → 10) | PLAY | SIGN OUT |
 | Seat screen | < FEWER players | START | MORE > players |
 | Antes (match) | CANCEL (refund antes) | ANTE | NEXT MASCOT > |
 | Solo mascot picker | < MASCOT | LOCK MASCOT | MASCOT > |
@@ -52,8 +52,8 @@ Keyboard: 1/2/3 or ←/↑/→, Space/Enter for CENTER, plus R (roll), T (take),
 
 ## Money
 
-On a house station, a solo round reserves the stake plus the grand prize with the house, using the same accounts as Pine Slots, Pine Jack and the Derby. It settles once: the prize on a clear, nothing on a dead roll. In a match, each card's ante reserves the whole pot as its maximum return. When the match ends, every card's round settles: the winner's with the pot and the others' with nothing. A match pays out to the accounts that anted even if a different card is in the drive at the end. Two seats on the same card share one round. If the host misses the settlement, the table holds on RETRY until the payout is confirmed. Without a house configuration, or with `--demo`, it uses a 100-credit practice meter.
+On a house station, a solo round reserves the stake plus the grand prize with the house, using the same accounts as Pine Slots, Pine Jack and the Derby. It settles once: the prize on a clear, nothing on a dead roll. In a match, each player's ante reserves the whole pot as its maximum return. When the match ends, every player's round settles: the winner's with the pot and the others' with nothing. A match pays out to the accounts that anted even if a different player is signed in at the end. Two seats by the same player share one round. If the host misses the settlement, the table holds on RETRY until the payout is confirmed. Without a house configuration, or with `--demo`, it uses a 100-credit practice meter.
 
 ## Development
 
-`python3 derby/tools/run.py pinebox.tests.run` checks the eight mascot definitions, the solver against the known 7.14%, and plays a forced grand prize, a dead roll, an OTHER pick, a 2-card pot match, a split pot and a cancelled ante through the real event loop. `pinebox.tests.physics` throws 200 dice pairs and checks every one settles flat inside the tray showing the drawn value. `pinebox.tests.rendered` dumps the throw frame by frame for `casino/tools/screens.py`.
+`python3 derby/tools/run.py pinebox.tests.run` checks the eight mascot definitions, the solver against the known 7.14%, and plays a forced grand prize, a dead roll, an OTHER pick, a 2-player pot match, a split pot and a cancelled ante through the real event loop. `pinebox.tests.physics` throws 200 dice pairs and checks every one settles flat inside the tray showing the drawn value. `pinebox.tests.rendered` dumps the throw frame by frame for `casino/tools/screens.py`.

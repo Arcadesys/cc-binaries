@@ -1,6 +1,6 @@
 -- Where credits come from, shared by the Pine3D casino games. Live play uses the house:
--- the card in the drive names an account, each round reserves its stake and largest
--- possible return, then settles.
+-- the signed-in player names an account, each round reserves its stake and largest
+-- return, then settles. w.busy is true while WHO ARE YOU? is up: don't draw.
 -- Exhibition play (the Arcade install, or any computer not in the house) is free play:
 -- a local practice meter that never touches the house and tops itself back up to 100
 -- whenever it runs low, so nobody is ever told to visit a cashier.
@@ -28,17 +28,16 @@ function M.exhibition(name)
  return w
 end
 -- game: ledger game id; name: title; credits: the arcade credits module;
--- card: returns the inserted disk, if any.
+-- card: returns the signed-in player, if any (derby/ui.card).
 function M.live(game,name,credits,card)
  credits=credits or require('credits')
  card=card or require('derby.ui').card
  local w={mode='live',title=name or 'PINE CASINO'}
- local current,ejecting,waiting
+ local current,waiting
  local function same(a,b) return a and b and a.path==b.path and a.account==b.account end
  -- Re-reads the drive. Returns true when the inserted card changed.
  function w:refresh()
   local c=card()
-  if ejecting then if c and c.drive==ejecting then c=nil else ejecting=nil end end
   if same(c,current) or (not c and not current) then return false end
   if current then credits.unlock(current.path) end
   current=nil; w.problem=nil
@@ -47,12 +46,23 @@ function M.live(game,name,credits,card)
     credits.lock(c.path); c.name=credits.getName(c.path) or 'PLAYER'; c.balance=credits.get(c.path)
    end)
    if ok then current=c else credits.unlock(c.path); w.problem=tostring(err):gsub('^HOUSE: ','') end
-  elseif c then w.problem='Not a house card. Visit the cashier.' end
+  end
   return true
+ end
+ -- "WHO ARE YOU?" on t. Returns true when someone signed in.
+ function w:signIn(t)
+  w.busy=true
+  local ok,p=pcall(function()
+   return require('casino.signin').run(t,require('derby.players').directory(credits.client()),{title=w.title})
+  end)
+  w.busy=false
+  w:refresh()
+  if not ok then w.problem=tostring(p); return false end
+  return p~=nil
  end
  function w:session() return current end
  function w:begin(stake,maximum)
-  if not current then return nil,'Insert your house card' end
+  if not current then return nil,'Sign in first' end
   local round,err,context=credits.beginRound(game,stake,maximum,current.path)
   if not round then waiting=context and context.request; return nil,err,context end
   waiting=nil
@@ -107,18 +117,17 @@ function M.live(game,name,credits,card)
   if ok or (context.status and context.status~='open' and not context.pending) then waiting=nil end
   return ok,r,context
  end
- -- Hands the card back. The balance stays on the account for the cashier or another game.
+ -- Signs the player out. The balance stays on the account for the cashier or another game.
  function w:cashout()
   local c=current; if not c then return nil end
-  credits.unlock(c.path); current=nil; ejecting=c.drive
-  if c.drive then pcall(disk.eject,c.drive) end
+  credits.unlock(c.path); current=nil
+  require('derby.players').signOut()
   return c.balance
  end
  return w
 end
--- A casino cabinet: live play with a house card, and a PRACTICE button when there is
--- none (or the house is offline). Practice is the free-play meter: it never talks to
--- the house and pays no iron. It ends when a card goes in, or after 3 minutes idle.
+-- A casino cabinet: live play for the signed-in player, else SIGN IN or PRACTICE (the
+-- free-play meter; no house, no iron; ends on sign-in or 3 minutes idle).
 -- Each round remembers which side it began on, so a round started in practice always
 -- settles in practice.
 M.IDLE=180000
@@ -137,7 +146,7 @@ function M.house(game,name,credits,card)
   local p=live.problem
   if p and tostring(p):lower():find('offline') then w.problem='HOUSE OFFLINE: TAP PRACTICE TO PLAY FOR FUN'
   elseif p then w.problem=p
-  elseif not live:session() then w.problem='INSERT YOUR HOUSE CARD, OR TAP PRACTICE'
+  elseif not live:session() then w.problem='WHO ARE YOU? TAP SIGN IN, OR PRACTICE'
   else w.problem=nil end
  end
  function w:refresh()
@@ -152,7 +161,12 @@ function M.house(game,name,credits,card)
   end
   return live:session()
  end
- -- Starts practice. Not while a house card is in and working.
+ function w:signIn(t)
+  w.busy=true; local ok=live:signIn(t); w.busy=false
+  if ok and w.practicing and open==0 then use(false) end
+  explain(); return ok
+ end
+ -- Starts practice. Not while a player is signed in and the house is working.
  function w:practice()
   if live:session() then return false end
   use(true); last=now(); return true

@@ -16,7 +16,7 @@ A big menu asks what the computer is for. Tap a choice or type its number:
 | --- | --- | --- |
 | 1 | **FACTORY** | Factory Manager: the *Hackers*-style Refined Storage vault, the FIND search, and the genie, which hands any item out of storage into a chest. |
 | 2 | **TURTLE** | TurtleOS farming, mining and crafting jobs. Turtles only. |
-| 3 | **ARCADE** | Pine Arcade and its games (Ball, Links, Lanes, Dungeon, Face, Wordle). Free to play, no house card. |
+| 3 | **ARCADE** | Pine Arcade and its games (Ball, Links, Lanes, Dungeon, Face, Wordle). Free to play, no sign-in. |
 | 4 | **CASINO** | Asks which casino computer this is: game cabinet, race wall, betting kiosk, cashier or house bank. Every game costs credits; every game pays out in iron. |
 | 5 | **DISCO** | Pine Wallpapers in disco mode: one computer drives every colour monitor attached to it. |
 | 6 | **THEATER** | Pine Tube: YouTube videos redrawn as a 3D cinema on the biggest colour monitor, sound on every speaker. Needs the converter running on a real computer; the installer asks for its address. See [pinetube/README.md](../pinetube/README.md). |
@@ -54,7 +54,7 @@ wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/install.lu
 
 **Casino set-up.** A game cabinet, race wall, kiosk or cashier joins the house through its wired modem; the installer finds the modem and asks once for the house bank's computer ID (type `id` on the bank computer to see it). The house bank asks for its chests and the IDs of the other computers. See [the house guide](../cc-arcade/derby/README.md).
 
-**Arcade prizes in the casino.** On a house station each arcade game costs 1 credit, and a good game pays iron back as credits on the card (the cashier turns each credit into an iron ingot):
+**Arcade prizes in the casino.** On a house station each arcade game costs 1 credit, and a good game pays iron back as credits to the signed-in player (the cashier turns each credit into an iron ingot):
 
 | Game | Prize |
 | --- | --- |
@@ -63,7 +63,7 @@ wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/install.lu
 | Pine Ball | 2 runs an inning: 1 iron, 3: 2, 5: 4 |
 | Pine Dungeon | reach the End Portal: 3 iron |
 | Pine Face | win the match: 2 iron |
-| Daily Wordle | solved with guesses to spare: 1 to 5 iron, once a day per card on each computer |
+| Daily Wordle | solved with guesses to spare: 1 to 5 iron, once a day per player on each computer |
 
 Change them on a game computer with `/casino-prizes.json`, for example `{"pinelanes": [[150,2],[220,6]]}` (each step is `[score, iron]`; `[]` turns a game's prizes off). The table lives in [`cc-arcade/casino/prizes.lua`](../cc-arcade/casino/prizes.lua).
 
@@ -91,7 +91,7 @@ wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/cc-arcade/
 | `pinejack` | [Pine Jack](../cc-arcade/pinejack/README.md): blackjack |
 | `pinebox` | [Pine Shut the Box](../cc-arcade/pinebox/README.md): High Rollers–style grand prize round with thrown dice |
 | `pineroulette` | [Pine Roulette](../cc-arcade/pineroulette/README.md): touchscreen roulette, wheel 0 to 15 |
-| `race` | Pine Grand Prix: four-car race wall, touch betting kiosk or exhibition. `race practice` runs the kiosk with pretend player cards and a pretend house (derby/practice.lua); `race podium` shows the last race's podium and bets (derby/podium.lua) |
+| `race` | Pine Grand Prix: four-car race wall, touch betting kiosk or exhibition. `race practice` runs the kiosk with pretend players (ALPHA, BRAVO, DELTA) and a pretend house (derby/practice.lua); `race podium` shows the last race's podium and bets (derby/podium.lua) |
 | `pineball` | [Pine Ball](../computercraft_scripts/pine-ball/README.md): baseball |
 | `pinelinks` | [Pine Links](../computercraft_scripts/pine-links/README.md): mini golf |
 | `pinelanes` | [Pine Lanes](../computercraft_scripts/pine-lanes/README.md): bowling |

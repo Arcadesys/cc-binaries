@@ -48,7 +48,8 @@ local function gameRuntime()
  stubs['casino.sound']=function() return {play=noop,tick=noop} end
  function runtime:run(module,wallet,options)
   options=options or {}; options.wallet=wallet
-  options.target={getSize=function() return 51,19 end}
+  local noop=function() end
+  options.target={getSize=function() return 51,19 end,setBackgroundColor=noop,setTextColor=noop,setCursorPos=noop,write=noop}
   options.clock=function() return self.now end
   options.sound={play=noop,tick=noop}
   options.button=function(event,button) if event=='redstone' then return button end end
@@ -146,10 +147,9 @@ local function wireFixture(game)
  local current
  local f={hub=hub,node=node}
  function f:card(account)
-  current=account and {path='/disk',drive='drive_0',account=account} or nil
-  node.env.fs.makeDir('/disk')
-  local file=assert(node.env.fs.open('/disk/house-card.json','w'))
-  file.write(node.env.textutils.serializeJSON({account=account})); file.close()
+  current=account and {path='player',account=account} or nil
+  -- The player taps their name on WHO ARE YOU? (or walks away).
+  if account then node.signIn(account) else node.require('derby.players').signOut() end
  end
  function f:call(fn)
   hub:task(node,fn); hub:pump()
@@ -404,8 +404,7 @@ return function(check,eq)
   local other=assert(w:begin(1,13)); f:card(nil); w:refresh()
   check(w:refund(other),'Refund still works after card removal'); eq(f.balances.bo,100,'Removed card gets its refund')
   f:card('ann'); w:refresh(); eq(w:cashout(),103,'Cashout reports persisted account balance')
-  eq(f.runtime.ejections[1],'drive_0','Cashout ejects original drive')
-  check(not w:refresh() and not w:session(),'Ejecting card is not immediately rebound')
+  eq(w:session(),nil,'Cashout signs the player out')
  end
  do
   local f=liveFixture('pineslots',{rejectBegin=true}); f.wallet:refresh()
@@ -450,10 +449,8 @@ return function(check,eq)
   local function call(fn) return hub:call(node,'call',fn) end
   local current
   local function card(account)
-   current={path='/disk',drive='drive_0',account=account}
-   node.env.fs.makeDir('/disk')
-   local file=assert(node.env.fs.open('/disk/house-card.json','w'))
-   file.write(node.env.textutils.serializeJSON({account=account})); file.close()
+   current={path='player',account=account}
+   node.signIn(account)
   end
   local credits=node.require('credits')
   local w=node.require('casino.wallet').live('pinebox','TEST',credits,function() return current end)
@@ -519,13 +516,13 @@ return function(check,eq)
   eq(calls[2].op,'settle','Slots settles immediately before animation time advances')
   eq(rt.now,0,'Settlement attempted before first animation frame')
   rt:key('space'); eq(#f:money(),2,'Spinning slots ignores repeated pull')
-  rt:tick(4); rt:key('c'); eq(#rt.ejections,0,'Slots blocks cashout while payout pending')
+  rt:tick(4); rt:key('c'); check(f.wallet:session()~=nil,'Slots blocks cashout while payout pending')
   rt:key('space'); eq(f:money()[3].op,'retry','Next pull retries the original request')
-  rt:key('c'); eq(#rt.ejections,0,'Failed retry keeps cashout blocked')
+  rt:key('c'); check(f.wallet:session()~=nil,'Failed retry keeps cashout blocked')
   f.options.failSettle=false; f.options.failRetry=false; rt:key('space')
   eq(f:money()[4].op,'retry','A second retry does not reserve again')
   eq(f.wallet:session().balance,f.balances.ann,'Confirmed retry refreshes visible balance')
-  rt:key('c'); eq(#rt.ejections,1,'Cashout becomes available after acknowledgement'); check(rt:quit(),'Slots exits after settlement')
+  rt:key('c'); eq(f.wallet:session(),nil,'Cashout becomes available after acknowledgement'); check(rt:quit(),'Slots exits after settlement')
  end
  -- Actual Jack loop: open, double and split reservations use total worst-case
  -- return, and a denied raise rolls back the hand before normal settlement.
@@ -561,7 +558,8 @@ return function(check,eq)
  do
   local f=liveFixture('pinebox'); local rt=f.runtime
   rt:run('pinebox.game',f.wallet,boxOptions({1,1,1,1})); rt:tick()
-  for _,key in ipairs({'space','left','space','space','space','space','space'}) do rt:key(key,9) end
+  -- No mascot step: a signed-in player's own mascot sits at the table.
+  for _,key in ipairs({'space','left','space','space','space','space'}) do rt:key(key,9) end
   local calls=f:money(); eq(#calls,2,'Box solo reserves and settles once')
   eq(calls[1].game,'pinebox','Box game ID'); eq(calls[1].stake,1,'Box solo stake'); eq(calls[1].maximum,13,'Box reserves 13x grand prize')
   eq(calls[2].amount,0,'Dead roll settles zero'); eq(f.balances.ann,99,'Box solo loss debited once'); check(rt:quit(),'Solo Box returns to idle')
