@@ -114,7 +114,8 @@ if want('pineroulette') then
   {name='1-empty',steps={}},
   {name='2-bets',steps={'o','o','c','g','one','e'}},
   {name='3-spinning',steps={'s',1.5}},
-  {name='4-result',steps={4}},
+  {name='4-landing',steps={3}},
+  {name='5-result',steps={2}},
  })
 end
 if want('pineslots') then

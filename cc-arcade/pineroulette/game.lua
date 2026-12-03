@@ -180,7 +180,7 @@ function M.run(opts)
  end
  local function draw()
   view:draw({wheel=wheelAngle,ball=ball,stakes=stakes,wins=wins,credits=balance(),bet=rules.staked(stakes),
-   title=wallet.title or 'PINE ROULETTE',
+   title=wallet.title or 'PINE ROULETTE',spinning=spin~=nil,
    message=message,highlight=highlight,options=request and request.ask})
  end
  wallet:refresh()
