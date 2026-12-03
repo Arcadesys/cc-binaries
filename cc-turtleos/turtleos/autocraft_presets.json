@@ -425,5 +425,11 @@
       {"name":"Zinc block","compress":"alltheores:zinc_block","into":"allthecompressed:zinc_block","tiers":4,"for":"zinc_block"},
       {"name":"Refined obsidian","pattern":"NNN|NNN|NNN","key":{"N":"mekanism:nugget_refined_obsidian"},"for":"refined_obsidian"}
     ]
+  },
+  "storage": {
+    "about": "Refined Storage parts, made only until there are enough in the network: load storage",
+    "patterns": [
+      {"name":"64k storage part","pattern":"PEP|SRS|PSP","key":{"P":"refinedstorage:advanced_processor","E":"refinedstorage:quartz_enriched_iron","S":"refinedstorage:16k_storage_part","R":"minecraft:redstone"},"makes":"refinedstorage:64k_storage_part","stock":7,"for":"64k"}
+    ]
   }
 }

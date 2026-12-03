@@ -245,7 +245,12 @@ local function expand(p)
         end
     end
     if #cells == 0 then return nil, name .. ": the pattern is empty" end
-    return { { name = name, cells = cells, key = p.key, keep = type(p.keep) == "string" and p.keep or "" } }
+    -- "stock": N with "makes": item crafts only until N are in the system.
+    local stock = tonumber(p.stock)
+    if stock and type(p.makes) ~= "string" then return nil, name .. ": stock needs \"makes\"" end
+    return { { name = name, cells = cells, key = p.key, keep = type(p.keep) == "string" and p.keep or "",
+        makes = p.makes, stock = stock and math.max(0, math.floor(stock)),
+        yields = math.max(1, math.floor(tonumber(p.yields) or 1)) } }
 end
 
 local function kept(recipe, letter)
@@ -351,6 +356,7 @@ end
 -- A crafter for one layout (see layout). ctx: the TurtleOS job context.
 local function newCrafter(L, cfg, recipes, ctx)
     local input = peripheral.wrap(L.input)
+    local output = L.output ~= L.input and not L.bridge and peripheral.wrap(L.output)
     local buffer = L.buffer and peripheral.wrap(L.buffer)
     local bridge = L.bridge and input
     local keep = math.max(0, tonumber(cfg.keep) or 64)
@@ -515,8 +521,28 @@ local function newCrafter(L, cfg, recipes, ctx)
         return out, total
     end
 
+    -- How many of an item are in the system: the network, or the chests.
+    local function stocked(name, items)
+        local n = 0
+        for _, it in pairs(items) do
+            if it.name == name then n = n + it.count end
+        end
+        if output then
+            for _, it in pairs(output.list()) do
+                if it.name == name then n = n + it.count end
+            end
+        end
+        return n
+    end
+
     -- How many crafts the input chest has room for right now.
     local function possible(r, items, tagCache)
+        local limit = math.huge
+        if r.stock then
+            local short = r.stock - stocked(r.makes, items)
+            if short <= 0 then return 0 end
+            limit = math.ceil(short / r.yields)
+        end
         local uses = {}
         for _, c in ipairs(r.cells) do uses[c.key] = (uses[c.key] or 0) + 1 end
         local n = math.huge
@@ -529,7 +555,7 @@ local function newCrafter(L, cfg, recipes, ctx)
                 n = math.min(n, math.floor(total / count))
             end
         end
-        return n == math.huge and 0 or n
+        return n == math.huge and 0 or math.min(n, limit)
     end
 
     -- Fill the grid for `n` crafts. Returns how many every cell has.
@@ -725,7 +751,8 @@ local function listCmd()
     local _, problems = recipesOf(cfg)
     local lines = {}
     for i, p in ipairs(cfg.patterns) do
-        local extra = p.compress and (" 1x-" .. (p.tiers or 4) .. "x") or ""
+        local extra = p.compress and (" 1x-" .. (p.tiers or 4) .. "x")
+            or (tonumber(p.stock) and (" (until " .. p.stock .. ")")) or ""
         lines[#lines + 1] = ("%2d %s%s"):format(i, tostring(p.name or "?"), extra)
     end
     textutils.pagedPrint(table.concat(lines, "\n"))
@@ -833,7 +860,7 @@ local function loadCmd(args)
     local set = args[2]
     if not set or not sets[set] then
         local lines = { { "autocraft load SET [words] [4x]", colors.yellow } }
-        for _, k in ipairs({ "tiers", "obsidian", "essence", "compress" }) do
+        for _, k in ipairs({ "tiers", "obsidian", "essence", "compress", "storage" }) do
             if sets[k] then lines[#lines + 1] = { k .. ": " .. sets[k].about, colors.white } end
         end
         show("AUTOCRAFT: LOAD", lines)

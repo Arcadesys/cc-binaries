@@ -253,6 +253,12 @@ nine(ATC .. "cobblestone_1x", ATC .. "cobblestone_2x")
 GAME[#GAME + 1] = { cells = { [1] = "minecraft:stick", [5] = "minecraft:coal" }, out = "minecraft:torch", count = 4 }
 GAME[#GAME + 1] = { cells = { [1] = MA .. "water_essence", [2] = MA .. "dirt_essence", [5] = MA .. "dirt_essence",
     [6] = MA .. "water_essence" }, out = "minecraft:clay_ball", count = 24 }
+do -- Refined Storage 64k storage part: PEP / SRS / PSP
+    local RS = "refinedstorage:"
+    local P, E, S = RS .. "advanced_processor", RS .. "quartz_enriched_iron", RS .. "16k_storage_part"
+    GAME[#GAME + 1] = { cells = { [1] = P, [2] = E, [3] = P, [5] = S, [6] = "minecraft:redstone", [7] = S,
+        [9] = P, [10] = S, [11] = P }, out = RS .. "64k_storage_part", count = 1 }
+end
 
 local crafts = 0
 local function craft(limit)
@@ -532,6 +538,27 @@ check(network[ATC .. "cobblestone_2x"] == 1 and network["minecraft:cobblestone"]
     "compressed 81 cobblestone to 2x, kept 64 singles: " .. tostring(network["minecraft:cobblestone"]))
 check(turtleEmpty(), "turtle empty after")
 check(total("left", MA .. "obsidian_essence") == 8, "the chest beside wasn't touched")
+bridgeSide, network = nil, nil
+
+-- 17. 64k storage parts until there are 7 in the network (load storage).
+files = {} tslots = {}
+command(nil, "load", "storage")
+check(config().patterns[#config().patterns].stock == 7, "load storage adds the 64k part, stock 7")
+local RS = "refinedstorage:"
+files["/autocraft.json"] = '{"patterns":[' ..
+    textutils.serializeJSON(config().patterns[#config().patterns]) .. ']}'
+chests = { left = newChest() }
+bridgeSide = "bottom"
+network = { [RS .. "advanced_processor"] = 100, [RS .. "quartz_enriched_iron"] = 100,
+    [RS .. "16k_storage_part"] = 100, ["minecraft:redstone"] = 100, [RS .. "64k_storage_part"] = 4 }
+ok, err = runJob(3)
+check(ok, "storage parts: runs " .. tostring(err))
+check(network[RS .. "64k_storage_part"] == 7, "made 64k parts up to 7: " .. tostring(network[RS .. "64k_storage_part"]))
+check(network[RS .. "16k_storage_part"] == 100 - 3 * 3, "used 3 crafts' worth of 16k parts")
+network[RS .. "64k_storage_part"] = 7
+ok, err = runJob(2)
+check(ok and network[RS .. "64k_storage_part"] == 7 and network[RS .. "16k_storage_part"] == 91, "7 already: makes none")
+check(turtleEmpty(), "turtle empty after")
 bridgeSide, network = nil, nil
 
 -- 14. No chest at all: a plain message.
