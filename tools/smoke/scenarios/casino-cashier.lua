@@ -10,11 +10,9 @@ local function setup(T)
     T.chest("minecraft:chest_2")
 end
 
-local answers = {
-    { "House storage", function(T) T.answer("minecraft:chest_0") end },
-    { "Intake chest", function(T) T.answer("minecraft:chest_1") end },
-    { "Payout chest", function(T) T.answer("minecraft:chest_2") end },
-}
+-- No storage questions: the cashier finds chest_0 (it holds the iron) as storage,
+-- chest_1 as intake and chest_2 as payout by itself.
+local answers = {}
 
 local function cashier(T)
     T.boot("CASINO")

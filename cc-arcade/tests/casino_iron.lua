@@ -72,6 +72,39 @@ do
  r=till:count(policy); check(r.ok,'Count accepted'); eq(host:state().stock.iron,72,'Counted 72 iron'); eq(host:state().bank,72,'Backing follows the count')
  inventories.storage.items={}
  r=till:count(policy); check(not r.ok,'A count below what players are owed is refused')
+ -- Storage can be a drawer (Functional Storage / Storage Drawers): one slot holding
+ -- hundreds, which may hand over only a few per call.
+ local drawer={items={[1]={name='minecraft:iron_ingot',count=447}}}; inventories.drawer=drawer
+ function drawer.list() return store.copy(drawer.items) end
+ function drawer.getItemDetail(slot) return store.copy(drawer.items[slot]) end
+ function drawer.pushItems(dest,slot,limit)
+  local item=drawer.items[slot]; local n=math.min(limit,item.count,8)
+  local target=inventories[dest]; local key=1; while target.items[key] do key=key+1 end
+  target.items[key]={name=item.name,count=n}; item.count=item.count-n
+  return n
+ end
+ -- Items pushed in land in the drawer's one slot.
+ local plainPush=inventories.intake.pushItems
+ inventories.intake.pushItems=function(dest,slot,limit)
+  if dest~='drawer' then return plainPush(dest,slot,limit) end
+  local item=inventories.intake.items[slot]; local n=math.min(limit,item.count)
+  drawer.items[1].count=drawer.items[1].count+n
+  item.count=item.count-n; if item.count==0 then inventories.intake.items[slot]=nil end
+  return n
+ end
+ local dtill=require('derby.till').new(client,{storage='drawer',intake='intake',payout='output'},function(name) return inventories[name] end,'/till-drawer')
+ eq(dtill:storageCount(policy.entries.iron),447,'Drawer count read: 447 iron')
+ r=dtill:count(policy); check(r.ok,'Drawer count backs the credits: '..tostring(r.error)); eq(host:state().stock.iron,447,'Bank backing = 447')
+ inventories.output.items={}
+ r=dtill:cash({op='exchange',apiVersion=2,account='house-1',direction='redeem',entryId='iron',requestedItems=20,policyId=policy.policyId,policyRevision=policy.revision})
+ check(r.ok,'Cash out from a drawer: '..tostring(r.error)); eq(r.balance,2,'Balance after cashing out 20')
+ paid=0; for _,item in pairs(inventories.output.items) do paid=paid+item.count end
+ eq(paid,20,'All 20 reach the payout chest, 8 at a time')
+ eq(drawer.items[1].count,427,'Drawer gave exactly 20')
+ inventories.intake.items={[1]={name='minecraft:iron_ingot',count=10}}
+ r=dtill:cash({op='exchange',apiVersion=2,account='house-1',direction='deposit',entryId='iron',requestedItems=10,policyId=policy.policyId,policyRevision=policy.revision})
+ check(r.ok,'Cash in to a drawer: '..tostring(r.error)); eq(r.balance,12,'Balance after cashing in 10')
+ eq(drawer.items[1].count,437,'Drawer took the 10')
  fs,textutils,os.epoch=saved.fs,saved.textutils,saved.epoch
 end
 
@@ -146,5 +179,29 @@ do
  check(same(limits.filter(jack,{minBet=4,maxBet=20}),{4,10,20}),'Limits trim both ends')
  check(same(limits.filter(jack,{minBet=60,maxBet=64}),{50}),'Nothing inside the limits: closest step')
  local d=limits.read(); eq(d.minBet,1,'Default minimum'); eq(d.maxBet,64,'Default maximum')
+end
+-- 5. The cashier finds its storage by itself.
+do
+ local config=require('derby.config')
+ local function box(items) return {list=function() return items or {} end,pushItems=function() return 0 end} end
+ local bridge={exportItem=function() end,importItem=function() end,getItem=function() end}
+ local function find(map)
+  local names={}; for n in pairs(map) do names[#names+1]=n end
+  local c={}; local ok,why=config.findCashier(c,names,function(n) return map[n] end)
+  return ok and c or nil,why
+ end
+ local c=find({rs_bridge_0=bridge,['mekanism:bin_1']=box()})
+ check(c and c.storage=='rs_bridge_0','RS Bridge is the storage')
+ check(c and c.intake=='mekanism:bin_1' and c.payout=='mekanism:bin_1','One bin: players put in and take out there')
+ c=find({rs_bridge_0=bridge,['mekanism:bin_1']=box(),['lootr:lootr_chest_0']=box()})
+ check(c and c.intake=='mekanism:bin_1' and c.payout=='lootr:lootr_chest_0','Bin takes iron in, the chest pays out')
+ c=find({['minecraft:chest_0']=box({{name='minecraft:iron_ingot',count=64}}),['minecraft:chest_1']=box(),['minecraft:chest_2']=box()})
+ check(c and c.storage=='minecraft:chest_0' and c.intake=='minecraft:chest_1' and c.payout=='minecraft:chest_2','No bridge: the chest with iron is storage')
+ local none,why=find({rs_bridge_0=bridge,left=box()})
+ check(not none and why:find('wired modem'),'A box only touching the computer needs a modem: '..tostring(why))
+ none,why=find({rs_bridge_0=bridge,a=box(),b=box(),c=box()})
+ check(not none and why:find('Too many'),'Too many chests: ask instead')
+ none,why=find({rs_bridge_0=bridge,rs_bridge_1=bridge,a=box()})
+ check(not none,'Two bridges: ask instead')
 end
 print('PASS casino iron and pay to play ('..count..' checks; fake chests and drives, not real Minecraft)')

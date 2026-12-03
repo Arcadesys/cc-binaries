@@ -8,7 +8,7 @@ function M.run(client,t,till)
  local c=client.config
  if c and not c.storage and not till then
   print('This cashier needs its own storage now (the house bank has no chests).')
-  require('derby.config').askCashier(c); require('derby.config').write(c)
+  require('derby.config').setupCashier(c); require('derby.config').write(c)
  end
  till=till or require('derby.till').new(client,c)
  local amounts={5,10,20,64}; local index=1; local status=''; local review
