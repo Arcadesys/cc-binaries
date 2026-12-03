@@ -123,6 +123,7 @@ local function inv(items)
   obj.calls[#obj.calls+1]={destination=destination,slot=slot,limit=limit}
   local moved=math.min(limit,obj.items[slot].count,obj.capacity or limit)
   obj.items[slot].count=obj.items[slot].count-moved
+  if obj.capacity then obj.capacity=obj.capacity-moved end -- room left in the destination
   if obj.items[slot].count==0 then obj.items[slot]=nil end
   return moved
  end

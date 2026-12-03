@@ -404,8 +404,8 @@ local function houseSetup(role, saved)
     -- Setup finds it now if it is running, or the computer finds it at first use.
     local host = role ~= "host" and saved and saved.host or nil
     if role == "cashier" then
-        say("The cashier moves the iron itself. Next it asks for its storage", colors.yellow)
-        say("(RS Bridge, ME Bridge or chest), the intake chest and the payout chest.", colors.yellow)
+        say("The cashier finds its RS Bridge and the bin or chest", colors.yellow)
+        say("players use by itself. Put a wired modem on each.", colors.yellow)
     end
     local old = shell.dir(); shell.setDir(ARCADE)
     local ok, err = run("house", "setup", role, modem, host and tostring(host) or nil)

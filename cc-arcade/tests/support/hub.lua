@@ -16,6 +16,7 @@ function M.new()
    inv.moves=inv.moves+1
    local target=assert(hub.inventories[destination]); local moved=math.min(inv.count,amount,target.capacity or amount)
    inv.count=inv.count-moved; target.count=target.count+moved
+   if target.capacity then target.capacity=target.capacity-moved end -- room left
    if inv.failAfterMove then error('Simulated unplug after movement') end
    return moved
   end
