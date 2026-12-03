@@ -151,6 +151,15 @@ local function loadConfig()
     local list = {}
     for _, pat in ipairs(type(cfg.patterns) == "table" and cfg.patterns or {}) do list[#list + 1] = pat end
     cfg.patterns = list
+    -- Dirt essence is for clay and sand, never plain dirt (Austen): drop
+    -- the old ESSENCE preset's Dirt pattern from turtles that have it.
+    for i = #list, 1, -1 do
+        local p = list[i]
+        if type(p) == "table" and p.name == "Dirt" and type(p.key) == "table"
+            and p.key.E == "mysticalagriculture:dirt_essence" then
+            table.remove(list, i)
+        end
+    end
     -- Sides are found by looking around, unless "autocraft sides" fixed them.
     cfg.fixed = cfg.fixed == true and SIDES[cfg.input] and SIDES[cfg.output] and true or nil
     if not cfg.fixed then cfg.input, cfg.output, cfg.buffer = nil, nil, nil end
