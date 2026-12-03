@@ -8,6 +8,7 @@ local director=require('derby.director')
 local bigtext=require('casino.bigtext')
 local M={}
 M.minW,M.minH=39,19
+M.podiumAfter=6 -- seconds of finish-line pictures before the podium
 M.shotNames={grid='STARTING GRID',heli='HELICOPTER',overhead='WHOLE TRACK',chase='CHASE CAM',battle='BATTLE CAM',incar='IN CAR',headon='HEAD ON',trackside='TRACKSIDE',finish='FINISH LINE'}
 M.ordinal={'1ST','2ND','3RD','4TH'}
 local function line(t,y,text,fg,bg)
@@ -134,6 +135,7 @@ function M.new(t)
  end
  term.redirect(old)
  local direct=director.new()
+ local resultAt -- when this wall first saw the result (seconds)
  local shown -- smoothed positions and lanes
  local api={frame=f}
  local function look(c)
@@ -149,6 +151,14 @@ function M.new(t)
   if ww~=w or hh~=h then w,h=ww,hh; L=M.layout(w,h); f:setSize(1,L.viewTop,w,L.viewH) end
   if w<M.minW or h<M.minH then
    t.setBackgroundColor(colors.black); t.clear(); line(t,2,'RACE: display needs 39 x 19'); line(t,4,'Resize or use a larger monitor.'); term.redirect(previous); return
+  end
+  -- After the finish: a few seconds of the cars crossing the line, then the podium
+  -- with who bet on whom (from the house) until the next race opens.
+  if v.phase=='RESULT' then resultAt=resultAt or (now or 0) else resultAt=nil end
+  if v.phase=='RESULT' and v.podium and v.podium.id==v.id and (now or 0)-resultAt>=M.podiumAfter then
+   line(t,1,(' PINE GRAND PRIX | '..tostring(v.id):upper()..' | RESULT'):sub(1,math.max(0,w-6)),colors.yellow,colors.blue)
+   require('derby.podium').draw(t,v.podium,2)
+   term.redirect(previous); return 'podium'
   end
   -- Ease toward the host's numbers so cars glide between its 10-a-second updates.
   local target={positions={},lanes={}}
