@@ -17,7 +17,7 @@ Wire each control to a redstone input, then run `pineslots setup` and use each o
 
 ## Money
 
-On a computer configured as a house station (`house setup station <modem>, then house pair`), Pine Slots uses the same house accounts as the Derby and the other arcade games. Sign in on WHO ARE YOU? first. Each pull reserves the stake plus the largest possible return for that bet (200–206 credits), picks the stops, and settles with the host before the reels start. The animation only reveals a result that is already settled, so signing out or losing power mid-spin cannot change a payout. If the host misses the settlement, the machine holds. Cash out is refused until a later pull confirms the payout. CASH OUT signs the player out, and the balance stays on the account for the cashier or another game. With nobody signed in, the cabinet runs free attract spins.
+On a computer configured as a house station (`house setup station`; it finds the bank by itself), Pine Slots uses the same house accounts as the Derby and the other arcade games. Sign in on WHO ARE YOU? first. Each pull reserves the stake plus the largest possible return for that bet (200–206 credits), picks the stops, and settles with the host before the reels start. The animation only reveals a result that is already settled, so signing out or losing power mid-spin cannot change a payout. If the host misses the settlement, the machine holds. Cash out is refused until a later pull confirms the payout. CASH OUT signs the player out, and the balance stays on the account for the cashier or another game. With nobody signed in, the cabinet runs free attract spins.
 
 Without a house configuration, or with `--demo`, it runs in exhibition mode with a 100-credit practice meter and no money.
 

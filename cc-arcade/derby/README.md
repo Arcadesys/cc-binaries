@@ -77,16 +77,16 @@ Run setup on each computer from its installed arcade directory:
 
 | Computer | Setup | Run |
 | --- | --- | --- |
-| House bank | `house setup host <wired-modem>` | `house host` |
-| Overhead display | `house setup display <wired-modem>` | `house display` |
-| Betting kiosk (one or more) | `house setup station <wired-modem>` | `house station` or `race` |
-| Cashier | `house setup cashier <wired-modem>` | `house cashier` |
+| House bank | `house setup host` | `house host` |
+| Overhead display | `house setup display` | `house display` |
+| Betting kiosk (one or more) | `house setup station` | `house station` or `race` |
+| Cashier | `house setup cashier` | `house cashier` |
 
-Bank setup asks for nothing but the modem. Cashier setup lists the storage on the
-network and asks for the storage, intake and payout names. Then pair each
-computer: `house pair` (or admin menu, PAIR WITH HOUSE BANK) finds the bank by
-name, shows a 6-digit code, and you press **K** on the bank and type it. Pairing
-saves the bank's ID; an unpaired computer sends nothing. Configuration is stored
+The modem name is optional: every computer finds any wired modem attached to it.
+There is only one casino network, so there is no pairing step: each cabinet, kiosk,
+race wall and cashier looks the bank up by name (`house-bank`) and joins it by
+itself the first time it needs it. If the bank moves to another computer, or loses
+its keys, they find it and join again. `house pair` forces a fresh join. Configuration is stored
 at `/house-config.json`. The bank and client journals live at `/house-bank/state.*`
 and `/house-client/state.*`, the cashier's transfer note at `/house-cashier/till.*`;
 retain those files and the config when updating.
@@ -127,19 +127,17 @@ not a secret: this is a private server.
 Old `house-N` card accounts stay in the ledger with their balances, but are not
 listed. Moving one to a word is an operator job for now.
 
-## Pairing and signed messages
+## Joining and signed messages
 
 The old protocol trusts the computer ID a message claims, and sends the card key
 in plain text. Anyone who puts their own computer on the casino cable could fake a
-cabinet or copy a key. Paired computers use `pine-casino-v2` instead:
+cabinet or copy a key. Joined computers use `pine-casino-v2` instead:
 
-1. On the cabinet, kiosk, race wall or cashier: admin menu, **PAIR WITH HOUSE
-   BANK** (or type `house pair`). It shows a 6-digit code.
-2. On the house bank: press **K** and type that code. The bank saves the
-   computer's key and role, so you no longer list computer IDs by hand.
-3. When the bank shows `Paired N of N`, press **O** to turn the old protocol off.
+Each computer makes its own key and hands it to the bank the first time it
+connects. Joining needs no code, so the key is only as private as the cable at
+that moment; after that every message is signed.
 
-What changes once paired:
+What changes once joined:
 
 - Every request is signed with the computer's own key (HMAC-SHA256). The bank
   drops anything unsigned, wrongly signed, or with a `seq` it has already seen.
@@ -186,8 +184,8 @@ The iron stays in the bank chest and backs every credit in play.
 Arcade games (Pine Ball, Links, Lanes, Dungeon, Face and Wordle) charge 1
 credit from the signed-in player each time a new game starts, through
 `casino/coin.lua`. The house keeps the credit. Set up each arcade computer as a
-house station (`house setup station <wired-modem>`) and paired with the bank
-(pairing adds it to the bank's list); a computer that is not a house station plays free.
+house station (`house setup station`); it joins the bank by itself
+(joining adds it to the bank's list); a computer that is not a house station plays free.
 
 A good game pays iron back: the prize lands on the player's account as credits, which the
 cashier turns into iron. The steps per game live in `casino/prizes.lua`; change
