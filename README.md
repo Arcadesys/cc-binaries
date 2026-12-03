@@ -85,9 +85,7 @@ TurtleOS is a menu of turtle jobs: farms, a branch miner, and crafting turtles. 
 | Sugar cane farm | Cuts cane or cactus so it regrows |
 | Tree farm | Chops and replants a 4 x 4 grid of trees |
 | Branch miner | Tunnels, follows ore veins, places torches, unloads at a chest |
-| Autocrafter | Crafts any saved JSON pattern from a chest (also its own installer choice, AUTOCRAFTER) |
-| Compressor | Compresses about 200 blocks, 1x up to 9x, with an RS Bridge |
-| Essence crafter | Turns Mystical Agriculture essence into items and Supremium |
+| Autocrafter | Crafts any saved JSON recipe from a chest or RS Bridge, with a menu to turn recipes on and off (also its own installer choice, AUTOCRAFTER) |
 | Arcade console | Builds a 5 x 4 monitor arcade cabinet with three buttons |
 
 Set-up steps for every job are in the [TurtleOS README](./cc-turtleos/README.md).
