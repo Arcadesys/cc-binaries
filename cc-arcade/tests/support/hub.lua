@@ -94,7 +94,7 @@ function M.new()
  function hub:startHost(files)
   local node=self:computer(1,files)
   self.roles=self.roles or {['2']='cashier',['3']='station',['4']='station',['5']='display'}
-  local config={modem='wired',clients=self.roles}
+  local config={modem='wired',clients=self.roles,acceptV1=self.acceptV1}
   if not files then
    local state=node.require('derby.house').new(node.require('derby.odds'))
    state.bank=1000; state.accounts['house-1']={name='Fixture Guest',balance=100}; state.nextAccount=1

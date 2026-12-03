@@ -6,7 +6,8 @@ local count=0
 local function check(v,msg) count=count+1; assert(v,msg) end
 local function eq(a,b,msg) check(a==b,(msg or '')..': expected '..tostring(b)..', got '..tostring(a)) end
 
-local h=Hub.new(); h:restartHost()
+-- A bank set up today has the old unsigned protocol off (config.setup).
+local h=Hub.new(); h.acceptV1=false; h:restartHost()
 local function hostConfig()
  local f=h.host.env.fs.open('/house-config.json','r'); if not f then return {} end
  local c=h.host.env.textutils.unserializeJSON(f.readAll()); f.close(); return c
@@ -81,7 +82,7 @@ eq(#h.trace,before,'Tampered message gets no reply'); check(not h:state().rounds
 h.packets={{from=3,to=1,message={token='x',request={op='lookup',account='house-1'}},protocol='pine-derby-house-v1'}}
 h:pump()
 local last=h.trace[#h.trace]
-check(last.from==1 and last.message.result.ok==false and last.message.result.error:find('paired'),'Old protocol refused for a paired ID')
+check(last.from==1 and last.message.result.ok==false and last.message.result.join,'Old protocol refused for a joined ID')
 
 -- 7. A reply changed on the way is ignored, so the station treats the house as offline.
 h.hook=function(packet)
@@ -114,7 +115,7 @@ r=h:call(cashier,'read',{op='players'})
 eq(r.players[1].name,'AMBER','Players come A to Z'); eq(r.players[2].name,'CRANE','Then the next')
 
 -- 10. The bank forgot its keys (reset): the station is told, joins again, carries on.
-local hc=hostConfig(); hc.keys={}; hc.clients={}
+local hc=hostConfig(); hc.keys={}; hc.clients={}; hc.acceptV1=false
 h.host.env.fs.delete('/house-config.json')
 h.host.co=coroutine.create(function() h.host.require('derby.server').run(hc) end); coroutine.resume(h.host.co)
 local oldKey=signedClient(station).stationKey

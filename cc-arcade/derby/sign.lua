@@ -54,14 +54,14 @@ function M.request(key,station,seq,request)
  local body=textutils.serializeJSON(request)
  return {v=2,station=station,seq=seq,body=body,sig=M.hmac(key,requestText(station,seq,body))}
 end
--- Returns the request table, or nil and why it was refused.
+-- Returns the request (any JSON value: the bank judges it), or nil and why it was refused.
 function M.openRequest(key,envelope)
  if type(envelope)~='table' or envelope.v~=2 or type(envelope.body)~='string' or #envelope.body>16000 then return nil,'Bad message' end
  if type(envelope.seq)~='number' or envelope.seq%1~=0 then return nil,'Bad message' end
  if not M.same(envelope.sig,M.hmac(key,requestText(envelope.station,envelope.seq,envelope.body))) then return nil,'Bad signature' end
  local ok,q=pcall(textutils.unserializeJSON,envelope.body)
- if not ok or type(q)~='table' then return nil,'Bad message' end
- return q
+ if not ok then return nil,'Bad message' end
+ return q,nil,true
 end
 -- Race pictures (snapshot) are large and only shown on screen, so they go unsigned:
 -- hashing them on every frame would stall the house bank. Every money reply is signed.
@@ -82,25 +82,19 @@ local function xorHex(a,b)
  for i=1,#a do out[i]=string.format('%x',xorByte(tonumber(a:sub(i,i),16),tonumber(b:sub(i,i),16))) end
  return table.concat(out)
 end
--- Pairing. The station makes a key and shows a 6-digit code; the operator types the
--- code at the house bank. The key crosses the cable once, hidden with a pad made from
--- the code, and a check value lets the bank know it typed the right code.
 local function pad(code,station,nonce)
  return sha256.hex('pine-pair:'..tostring(code)..':'..tostring(station)..':'..tostring(nonce)):sub(1,32)
 end
-function M.newCode() return string.format('%06d',math.random(0,999999)) end
 function M.pairOffer(key,code,station,role,nonce)
  return {pair='offer',v=2,station=station,role=role,nonce=nonce,box=xorHex(key,pad(code,station,nonce)),
   check=M.hmac(key,'pair:'..tostring(station)..':'..tostring(role)..':'..tostring(nonce))}
 end
--- Joining without a code: there is only one casino network, so the bank takes any
--- computer on the cable. The key is hidden with a pad anyone could work out, so it is
--- only as private as the cable while it crosses once.
+-- Joining needs no code (one casino network), so the key is only as private as the
+-- cable while it crosses once.
 M.autoCode='auto'
 function M.autoOffer(key,station,role,nonce)
  local o=M.pairOffer(key,M.autoCode,station,role,nonce); o.auto=true; return o
 end
--- Returns the station key when code is the code that station is showing.
 function M.openOffer(offer,code)
  if type(offer)~='table' or type(offer.box)~='string' or #offer.box~=32 or not offer.box:match('^[0-9a-f]+$') then return nil end
  local key=xorHex(offer.box,pad(code,offer.station,offer.nonce))

@@ -4871,10 +4871,7 @@ writeFile('derby/client.lua', [[
 local config=require('derby.config')
 local store=require('derby.store')
 local M={protocol='pine-derby-house-v1'}
--- Finds the house bank by the name it advertises. Returns its computer ID or nil.
--- There is only ever one casino network, so whatever computer answers to the name is
--- the bank, wherever it sits on the cable. A failed lookup waits 10 seconds before the
--- next try (each lookup takes 2 seconds).
+-- Finds the bank by its advertised name, anywhere on the cable. A miss waits 10 s.
 local lastMiss
 function M.find(c,fresh)
  if c.host and not fresh then return c.host end
@@ -4883,14 +4880,12 @@ function M.find(c,fresh)
  if lastMiss and now-lastMiss<10000 then return c.host end
  local ok,id=pcall(rednet.lookup,require('derby.sign').protocol,c.bankName or 'house-bank')
  if ok and type(id)=='number' then
-  -- A different computer is the bank now: the old key means nothing to it.
   if c.host and c.host~=id then c.stationKey=nil end
   c.host=id; lastMiss=nil; return id
  end
  lastMiss=now; return c.host
 end
--- Joins the house bank on its own: makes a station key and hands it over. No code to
--- type: the bank takes any computer on the casino cable. Returns true once it agrees.
+-- Joins the bank: makes a key and hands it over, no code (one casino network).
 function M.join(c)
  local sign=require('derby.sign')
  if not M.find(c) then return false end
@@ -4922,41 +4917,41 @@ function M.new(c)
   lastSeq=math.max(os.epoch('utc'),lastSeq+1); return lastSeq
  end
  local function send(q)
-  local key=c.stationKey
-  local seq=nextSeq()
-  rednet.send(c.host,sign.request(key,me,seq,q),sign.protocol)
+  local key=sign.validKey(c.stationKey) and c.stationKey
+  local seq,token,msg,proto=nextSeq(),nil,nil,sign.protocol
+  if key then msg=sign.request(key,me,seq,q)
+  else proto=M.protocol; token=me..':'..seq..':'..math.random(1,999999); msg={token=token,request=q} end
+  rednet.send(c.host,msg,proto)
   local timer=os.startTimer(2)
   while true do
    local e,a,b,p=os.pullEvent()
    if e=='timer' and a==timer then return {ok=false,error='House offline; request retained for retry',offline=true} end
-   if e=='rednet_message' and a==c.host and p==sign.protocol and type(b)=='table' then
-    if b.pair=='unknown' and b.seq==seq then
-     -- The bank has no key for this computer (it was reset): join again.
-     os.cancelTimer(timer); c.stationKey=nil; return {ok=false,offline=true,rejoin=true}
+   if e=='rednet_message' and a==c.host and p==proto and type(b)=='table' then
+    local r
+    if not key then r=b.token==token and type(b.result)=='table' and b.result
     elseif b.seq==seq then
-     -- A reply that fails its signature is ignored, as if it never came.
-     local r=sign.openReply(key,b,seq,type(q)=='table' and q.op=='snapshot')
-     if r then os.cancelTimer(timer); return r end
+     -- The bank lost this key (reset): join again. A badly signed reply is ignored.
+     if b.pair=='unknown' then c.stationKey=nil; r={ok=false,offline=true,join=true}
+     else r=sign.openReply(key,b,seq,type(q)=='table' and q.op=='snapshot') end
     end
+    if r then os.cancelTimer(timer); return r end
    end
   end
  end
- -- Every message is signed with this computer's station key. The bank is found by name
- -- and joined automatically the first time, so there is no pairing step.
+ -- Signed with this computer's key. No key yet: the bank says join, and it joins by
+ -- itself. No answer: the bank may be on another computer now, so look it up once.
  local function transport(q)
-  for attempt=1,2 do
-   if not sign.validKey(c.stationKey) and not M.join(c) then
-    return {ok=false,error=c.host and 'House bank did not answer' or 'No house bank on the network',offline=true}
-   end
-   local r=send(q)
-   if not r.offline then return r end
-   -- No answer: the bank may have moved to another computer. Look again once.
-   if attempt==1 and not r.rejoin then
-    local was=c.host; M.find(c,true)
-    if c.host==was then return r end
-   end
-   if attempt==2 then return r end
+  local r
+  for _=1,3 do
+   if not M.find(c) then return {ok=false,error='No house bank on the network',offline=true} end
+   if r and r.join and not M.join(c) then return {ok=false,error='House bank did not answer',offline=true} end
+   r=send(q)
+   if r.offline and not r.join then
+    local was=c.host; M.find(c,true); if c.host==was then return r end
+    r.join=true
+   elseif not r.join then return r end
   end
+  return r
  end
  function api:read(q) return transport(q) end
  local function deliver(q)
@@ -4990,8 +4985,7 @@ end
 function M.write(c)
  local f=assert(fs.open(M.path,'w')); f.write(textutils.serializeJSON(c)); f.close()
 end
--- Every wired modem on this computer (cable side or full block), so nobody types a
--- modem name. A wireless modem is never used: the casino is one wired network.
+-- Wired modems on this computer (never wireless): nobody types a modem name.
 function M.wiredModems()
  local out={}
  for _,name in ipairs(peripheral.getNames and peripheral.getNames() or {}) do
@@ -5000,8 +4994,7 @@ function M.wiredModems()
  end
  return out
 end
--- Opens rednet on the wired modem(s). A saved name that is gone or wrong is ignored:
--- any wired modem attached reaches the same network.
+-- Opens rednet on every wired modem; a wrong saved name is ignored.
 function M.network(c)
  assert(c,'Run house setup first')
  local saved=c.modem and peripheral.wrap(c.modem)
@@ -5120,16 +5113,13 @@ end
 function M.setup(role,modem,host)
  assert(role=='host' or role=='station' or role=='display' or role=='cashier','Role: host, station, display or cashier')
  assert(not M.read(),'Configuration exists; back up and remove /house-config.json to reconfigure')
- -- The modem name is optional: network() finds any wired modem by itself.
  local c={role=role,modem=modem}
  M.network(c)
  if role=='host' then
-  -- The bank keeps data only. Computers on the cable join it by themselves.
   c.clients={}; c.keys={}
   c.enabled=false; c.acceptV1=false
   c.currency=require('derby.currency').iron()
  else
-  -- The bank advertises itself and computers find it by name, so the ID here is optional.
   c.host=tonumber(host)
   if role=='cashier' then M.setupCashier(c) end
  end
@@ -7225,7 +7215,7 @@ function M.run(c)
  local advertised,whyNot=M.advertise(c)
  -- Signed protocol state. Station keys live in this computer's /house-config.json.
  c.keys=c.keys or {}; c.clients=c.clients or {}
- local lastSeq,offers,refused={}, {}, 0
+ local lastSeq,refused={},0
  local function pairedCounts()
   local paired,total=0,0
   for id in pairs(c.clients) do total=total+1; if sign.validKey(c.keys[id]) then paired=paired+1 end end
@@ -7244,8 +7234,6 @@ function M.run(c)
      rednet.send(from,sign.pairDone(key,from,b.nonce),sign.protocol)
      return new and ('Computer '..from..' joined as '..b.role) or nil
     end
-    offers[tostring(from)..':'..b.nonce]={offer=b,at=os.epoch('utc'),id=tostring(from)}
-    return 'Computer '..from..' wants to pair. Press K, type its code.'
    end
    return
   end
@@ -7255,28 +7243,11 @@ function M.run(c)
   if not sign.validKey(key) or not role then
    refused=refused+1; rednet.send(from,{pair='unknown',seq=b.seq},sign.protocol); return
   end
-  local q=sign.openRequest(key,b)
-  if not q or b.seq<=(lastSeq[id] or 0) or math.abs(b.seq-os.epoch('utc'))>sign.window then refused=refused+1; return end
+  local q,_,good=sign.openRequest(key,b)
+  if not good or b.seq<=(lastSeq[id] or 0) or math.abs(b.seq-os.epoch('utc'))>sign.window then refused=refused+1; return end
   lastSeq[id]=b.seq
   local result=host:request(q,role,from,{seq=b.seq,station=from})
-  rednet.send(from,sign.reply(key,b.seq,result,q.op=='snapshot'),sign.protocol)
- end
- -- The operator typed the code a station is showing: find the offer it opens.
- local function pair(code)
-  local now=os.epoch('utc')
-  for k,o in pairs(offers) do
-   if now-o.at>300000 then offers[k]=nil
-   else
-    local key=sign.openOffer(o.offer,code)
-    if key then
-     c.keys[o.id]=key; c.clients[o.id]=o.offer.role; lastSeq[o.id]=nil; saveConfig()
-     for other,p in pairs(offers) do if p.id==o.id then offers[other]=nil end end
-     rednet.send(tonumber(o.id),sign.pairDone(key,tonumber(o.id),o.offer.nonce),sign.protocol)
-     return {ok=true,message='Paired computer '..o.id..' as '..o.offer.role}
-    end
-   end
-  end
-  return {ok=false,error='No computer is showing that code. Start pairing on it first.'}
+  rednet.send(from,sign.reply(key,b.seq,result,type(q)=='table' and q.op=='snapshot'),sign.protocol)
  end
  local t=term.current(); local message=advertised and 'P: open the casino. Count iron with F at the cashier.' or ('Not on the network: '..tostring(whyNot))
  local function draw()
@@ -7302,11 +7273,10 @@ function M.run(c)
    local note=signed(a,b)
    if note then message=note; draw() end
   elseif e=='rednet_message' and p=='pine-derby-house-v1' and type(b)=='table' and type(b.token)=='string' then
-   -- The old protocol trusts the sender's ID, which anyone on the cable can fake. A
-   -- paired computer never uses it, so its ID is refused here.
+   -- The old protocol trusts the sender's ID (fakeable): refused once a computer joins.
    local id=tostring(a); local role=c.clients[id]; local result
-   if sign.validKey(c.keys[id]) then result={ok=false,error='This computer is paired; update its software'}
-   elseif c.acceptV1==false then result={ok=false,error='Old protocol is off. Pair this computer at the house bank'}
+   if sign.validKey(c.keys[id]) then result={ok=false,error='This computer has joined; sign messages',join=true}
+   elseif c.acceptV1==false then result={ok=false,error='Join the house bank first',join=true}
    else result=role and host:request(b.request,role,a) or {ok=false,error='Computer not registered at house host'} end
    rednet.send(a,{token=b.token,result=result},p)
   elseif e=='key' then
@@ -7316,9 +7286,6 @@ function M.run(c)
    elseif a==keys.c then result=host:operator('cancel')
    elseif a==keys.m then result=host:operator('currency')
    elseif a==keys.f then result=host:operator('fund')
-   elseif a==keys.k then
-    t.setCursorPos(1,15); t.clearLine(); write('Code shown on the computer: '); result=pair((read() or ''):gsub('%s',''))
-    if result.ok then message=result.message; draw(); result=nil end
    elseif a==keys.o then
     local paired,total=pairedCounts()
     if c.acceptV1~=false and paired<total then result={ok=false,error='Pair all '..total..' computers first ('..paired..' done)'}
@@ -7747,14 +7714,14 @@ function M.request(key,station,seq,request)
  local body=textutils.serializeJSON(request)
  return {v=2,station=station,seq=seq,body=body,sig=M.hmac(key,requestText(station,seq,body))}
 end
--- Returns the request table, or nil and why it was refused.
+-- Returns the request (any JSON value: the bank judges it), or nil and why it was refused.
 function M.openRequest(key,envelope)
  if type(envelope)~='table' or envelope.v~=2 or type(envelope.body)~='string' or #envelope.body>16000 then return nil,'Bad message' end
  if type(envelope.seq)~='number' or envelope.seq%1~=0 then return nil,'Bad message' end
  if not M.same(envelope.sig,M.hmac(key,requestText(envelope.station,envelope.seq,envelope.body))) then return nil,'Bad signature' end
  local ok,q=pcall(textutils.unserializeJSON,envelope.body)
- if not ok or type(q)~='table' then return nil,'Bad message' end
- return q
+ if not ok then return nil,'Bad message' end
+ return q,nil,true
 end
 -- Race pictures (snapshot) are large and only shown on screen, so they go unsigned:
 -- hashing them on every frame would stall the house bank. Every money reply is signed.
@@ -7775,25 +7742,19 @@ local function xorHex(a,b)
  for i=1,#a do out[i]=string.format('%x',xorByte(tonumber(a:sub(i,i),16),tonumber(b:sub(i,i),16))) end
  return table.concat(out)
 end
--- Pairing. The station makes a key and shows a 6-digit code; the operator types the
--- code at the house bank. The key crosses the cable once, hidden with a pad made from
--- the code, and a check value lets the bank know it typed the right code.
 local function pad(code,station,nonce)
  return sha256.hex('pine-pair:'..tostring(code)..':'..tostring(station)..':'..tostring(nonce)):sub(1,32)
 end
-function M.newCode() return string.format('%06d',math.random(0,999999)) end
 function M.pairOffer(key,code,station,role,nonce)
  return {pair='offer',v=2,station=station,role=role,nonce=nonce,box=xorHex(key,pad(code,station,nonce)),
   check=M.hmac(key,'pair:'..tostring(station)..':'..tostring(role)..':'..tostring(nonce))}
 end
--- Joining without a code: there is only one casino network, so the bank takes any
--- computer on the cable. The key is hidden with a pad anyone could work out, so it is
--- only as private as the cable while it crosses once.
+-- Joining needs no code (one casino network), so the key is only as private as the
+-- cable while it crosses once.
 M.autoCode='auto'
 function M.autoOffer(key,station,role,nonce)
  local o=M.pairOffer(key,M.autoCode,station,role,nonce); o.auto=true; return o
 end
--- Returns the station key when code is the code that station is showing.
 function M.openOffer(offer,code)
  if type(offer)~='table' or type(offer.box)~='string' or #offer.box~=32 or not offer.box:match('^[0-9a-f]+$') then return nil end
  local key=xorHex(offer.box,pad(code,offer.station,offer.nonce))

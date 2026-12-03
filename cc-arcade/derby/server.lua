@@ -32,7 +32,7 @@ function M.run(c)
  local advertised,whyNot=M.advertise(c)
  -- Signed protocol state. Station keys live in this computer's /house-config.json.
  c.keys=c.keys or {}; c.clients=c.clients or {}
- local lastSeq,offers,refused={}, {}, 0
+ local lastSeq,refused={},0
  local function pairedCounts()
   local paired,total=0,0
   for id in pairs(c.clients) do total=total+1; if sign.validKey(c.keys[id]) then paired=paired+1 end end
@@ -51,8 +51,6 @@ function M.run(c)
      rednet.send(from,sign.pairDone(key,from,b.nonce),sign.protocol)
      return new and ('Computer '..from..' joined as '..b.role) or nil
     end
-    offers[tostring(from)..':'..b.nonce]={offer=b,at=os.epoch('utc'),id=tostring(from)}
-    return 'Computer '..from..' wants to pair. Press K, type its code.'
    end
    return
   end
@@ -62,28 +60,11 @@ function M.run(c)
   if not sign.validKey(key) or not role then
    refused=refused+1; rednet.send(from,{pair='unknown',seq=b.seq},sign.protocol); return
   end
-  local q=sign.openRequest(key,b)
-  if not q or b.seq<=(lastSeq[id] or 0) or math.abs(b.seq-os.epoch('utc'))>sign.window then refused=refused+1; return end
+  local q,_,good=sign.openRequest(key,b)
+  if not good or b.seq<=(lastSeq[id] or 0) or math.abs(b.seq-os.epoch('utc'))>sign.window then refused=refused+1; return end
   lastSeq[id]=b.seq
   local result=host:request(q,role,from,{seq=b.seq,station=from})
-  rednet.send(from,sign.reply(key,b.seq,result,q.op=='snapshot'),sign.protocol)
- end
- -- The operator typed the code a station is showing: find the offer it opens.
- local function pair(code)
-  local now=os.epoch('utc')
-  for k,o in pairs(offers) do
-   if now-o.at>300000 then offers[k]=nil
-   else
-    local key=sign.openOffer(o.offer,code)
-    if key then
-     c.keys[o.id]=key; c.clients[o.id]=o.offer.role; lastSeq[o.id]=nil; saveConfig()
-     for other,p in pairs(offers) do if p.id==o.id then offers[other]=nil end end
-     rednet.send(tonumber(o.id),sign.pairDone(key,tonumber(o.id),o.offer.nonce),sign.protocol)
-     return {ok=true,message='Paired computer '..o.id..' as '..o.offer.role}
-    end
-   end
-  end
-  return {ok=false,error='No computer is showing that code. Start pairing on it first.'}
+  rednet.send(from,sign.reply(key,b.seq,result,type(q)=='table' and q.op=='snapshot'),sign.protocol)
  end
  local t=term.current(); local message=advertised and 'P: open the casino. Count iron with F at the cashier.' or ('Not on the network: '..tostring(whyNot))
  local function draw()
@@ -109,11 +90,10 @@ function M.run(c)
    local note=signed(a,b)
    if note then message=note; draw() end
   elseif e=='rednet_message' and p=='pine-derby-house-v1' and type(b)=='table' and type(b.token)=='string' then
-   -- The old protocol trusts the sender's ID, which anyone on the cable can fake. A
-   -- paired computer never uses it, so its ID is refused here.
+   -- The old protocol trusts the sender's ID (fakeable): refused once a computer joins.
    local id=tostring(a); local role=c.clients[id]; local result
-   if sign.validKey(c.keys[id]) then result={ok=false,error='This computer is paired; update its software'}
-   elseif c.acceptV1==false then result={ok=false,error='Old protocol is off. Pair this computer at the house bank'}
+   if sign.validKey(c.keys[id]) then result={ok=false,error='This computer has joined; sign messages',join=true}
+   elseif c.acceptV1==false then result={ok=false,error='Join the house bank first',join=true}
    else result=role and host:request(b.request,role,a) or {ok=false,error='Computer not registered at house host'} end
    rednet.send(a,{token=b.token,result=result},p)
   elseif e=='key' then
@@ -123,9 +103,6 @@ function M.run(c)
    elseif a==keys.c then result=host:operator('cancel')
    elseif a==keys.m then result=host:operator('currency')
    elseif a==keys.f then result=host:operator('fund')
-   elseif a==keys.k then
-    t.setCursorPos(1,15); t.clearLine(); write('Code shown on the computer: '); result=pair((read() or ''):gsub('%s',''))
-    if result.ok then message=result.message; draw(); result=nil end
    elseif a==keys.o then
     local paired,total=pairedCounts()
     if c.acceptV1~=false and paired<total then result={ok=false,error='Pair all '..total..' computers first ('..paired..' done)'}

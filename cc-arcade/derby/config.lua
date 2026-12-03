@@ -6,8 +6,7 @@ end
 function M.write(c)
  local f=assert(fs.open(M.path,'w')); f.write(textutils.serializeJSON(c)); f.close()
 end
--- Every wired modem on this computer (cable side or full block), so nobody types a
--- modem name. A wireless modem is never used: the casino is one wired network.
+-- Wired modems on this computer (never wireless): nobody types a modem name.
 function M.wiredModems()
  local out={}
  for _,name in ipairs(peripheral.getNames and peripheral.getNames() or {}) do
@@ -16,8 +15,7 @@ function M.wiredModems()
  end
  return out
 end
--- Opens rednet on the wired modem(s). A saved name that is gone or wrong is ignored:
--- any wired modem attached reaches the same network.
+-- Opens rednet on every wired modem; a wrong saved name is ignored.
 function M.network(c)
  assert(c,'Run house setup first')
  local saved=c.modem and peripheral.wrap(c.modem)
@@ -136,16 +134,13 @@ end
 function M.setup(role,modem,host)
  assert(role=='host' or role=='station' or role=='display' or role=='cashier','Role: host, station, display or cashier')
  assert(not M.read(),'Configuration exists; back up and remove /house-config.json to reconfigure')
- -- The modem name is optional: network() finds any wired modem by itself.
  local c={role=role,modem=modem}
  M.network(c)
  if role=='host' then
-  -- The bank keeps data only. Computers on the cable join it by themselves.
   c.clients={}; c.keys={}
   c.enabled=false; c.acceptV1=false
   c.currency=require('derby.currency').iron()
  else
-  -- The bank advertises itself and computers find it by name, so the ID here is optional.
   c.host=tonumber(host)
   if role=='cashier' then M.setupCashier(c) end
  end
