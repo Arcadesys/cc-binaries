@@ -1,8 +1,6 @@
 -- Pay to play for the arcade (non-gambling) games: each new game costs M.price credits
--- from the signed-in player (derby/players.lua). Nobody signed in? pay() shows "WHO ARE
--- YOU?" first (casino/signin.lua). The house keeps the credit. A computer that is not
--- set up as a house station stays free to play, as do copies of a game installed
--- without the arcade.
+-- from the signed-in player; pay() asks WHO ARE YOU? first. The house keeps the
+-- credit. A computer that is not a house station plays free.
 --
 -- coin.new(game [, opts]) returns pay(). pay() returns true when the game may start,
 -- or false and a short message to show the player.

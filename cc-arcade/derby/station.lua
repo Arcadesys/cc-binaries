@@ -2,10 +2,8 @@
 -- confirm. Everything is big: car tiles fill the screen, each with its number, name and
 -- what it pays, so colour is never the only cue. Number keys work too.
 --
--- Who is betting is the signed-in player (derby/players.lua): SIGN IN shows "WHO ARE
--- YOU?" (casino/signin.lua), the kiosk shows that player's mascot and name in big
--- letters, every ticket is placed on their account, and a winning ticket is paid to
--- their balance by the house. A different player mid-bet starts over for them.
+-- Bets go on the signed-in player's account (derby/players.lua). A different player
+-- mid-bet starts over.
 --
 -- options (all optional, for tests and screenshots): card() -> {account=} or nil,
 -- directory (players.directory, default: the house), clock() -> seconds, sfx,
@@ -103,8 +101,7 @@ function M.new(client,t,options)
   elseif self.step=='review' then
    return {{name='back',label='BACK'},{name='deal',label='CONFIRM',icon='OK'}}
   end
-  -- Signed in: no buttons, so the car tiles stay as big as they can be. Tapping the
-  -- name strip switches player; nobody stays signed in once they walk away.
+  -- Signed in: no buttons, so the car tiles stay big. Tap the name to switch.
   if self.account then return {} end
   return {{name='signin',label='SIGN IN',icon='WHO ARE YOU?',tone='go'}}
  end
@@ -203,8 +200,7 @@ function M.new(client,t,options)
   local w,h=t.getSize(); local L=M.layout(w,h); local s=self.snapshot
   t.setBackgroundColor(colors.black); t.clear()
   buttons.title(t,'PINE GRAND PRIX BETTING'..(self.practice and ' | PRACTICE' or ''),self.account and ('CREDITS '..tostring(self.balance or '--')) or 'NOBODY SIGNED IN')
-  -- Who is betting: white on blue, the biggest letters that fit, with their mascot on
-  -- big kiosks.
+  -- Who is betting, in the biggest letters that fit.
   local who=self.account and ('PLAYER: '..tostring(self.name or self.account)) or 'WHO ARE YOU? TAP HERE'
   fill(t,L.nameY,L.headY-1,colors.blue)
   if L.big and self.account then

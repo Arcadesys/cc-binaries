@@ -1,6 +1,5 @@
--- The practice table: the whole race house on this one computer, with pretend
--- players, so the betting kiosk and its "WHO ARE YOU?" screen can be tried in
--- CraftOS-PC with no bank or cashier. NEW PLAYER works too (kept in memory only). It talks like derby/client.lua (read, mutate, retry), so the kiosk and the
+-- The practice table: the race house on one computer with pretend players, for trying
+-- the kiosk with no bank. It talks like derby/client.lua (read, mutate, retry), so the kiosk and the
 -- race wall can't tell it apart from the real house. Nothing here is saved and none of
 -- it is real money: each pretend player starts with 100 credits and is topped back up
 -- between races.
@@ -74,8 +73,7 @@ function M.new(options)
  return api
 end
 
--- Who is at the practice kiosk: kept in memory, never in /casino-player.json, so
--- practice never signs anyone in for real. Returns the kiosk options.
+-- Who is at the practice kiosk: in memory only, never a real sign-in.
 function M.seat(table_)
  local current
  local dir=require('derby.players').directory(table_)

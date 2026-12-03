@@ -1,8 +1,4 @@
--- Player mascots: pixel heads, seven cells wide by five high. Each player picks one
--- when they sign up (casino/signin.lua) and the house bank keeps it with their name,
--- so the same mascot and name plate follow them to every casino game. Pine Shut the
--- Box seats show them too. draw() is the small framed head; big() and plate() scale a
--- head up for low vision (each cell becomes a solid block, never fine detail).
+-- Player mascots: 7 x 5 pixel heads. The house bank keeps each player's choice.
 local M={}
 
 M.list={
@@ -99,8 +95,7 @@ function M.big(t,avatar,x,y,scale,bg,cw)
   end
  end
 end
--- The player's name plate: their mascot head with their name on a white bar under
--- it. Returns the width and height used. scale 1 = 14 x 7.
+-- Mascot over a white name bar. Returns width, height.
 function M.plateSize(scale) scale=scale or 1; return 14*scale+2,5*scale+3 end
 function M.plate(t,player,x,y,scale)
  if not player then return 0,0 end
@@ -114,9 +109,7 @@ function M.plate(t,player,x,y,scale)
  t.write(string.rep(' ',pad)..name..string.rep(' ',w-pad-#name))
  return w,h
 end
--- The badge a game shows in its top-left corner while someone plays: their mascot
--- over their name, on dark grey. 9 x 7 on small screens, 16 x 7 on big monitors.
--- player: {name=, mascot=}; nothing is drawn without one. Returns width, height.
+-- The player's badge, top left in a game: 9 x 7, or 16 x 7 on big monitors.
 function M.badge(t,player,x,y)
  if not (player and player.name) then return 0,0 end
  local w,h=t.getSize()

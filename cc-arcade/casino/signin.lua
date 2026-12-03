@@ -1,22 +1,7 @@
--- "WHO ARE YOU?" The casino's sign-in screen, used by every game, the betting kiosk
--- and the cashier. There are no cards: each player has a five letter word (like
--- Wordle) that is both their name and their account at the house bank.
---
---   list mode (the default): every player is a big tile with their mascot and name,
---     A to Z, a few to a page. Tap yours, then PLAY. NEW PLAYER signs someone up.
---   word mode (`house players word`): nobody's name is shown; type your word.
---
--- Everything is big and high contrast: names in big letters, white on dark grey,
--- mascots as solid blocks, and every step has words on its buttons (never colour
--- alone). Keyboards work too: type letters, Enter, Backspace, number keys for buttons.
---
--- signin.new(t, directory, opts) is the screen as an object (draw, touch, char, key)
--- for tests and screenshots; signin.run(t, directory, opts) shows it until someone
--- is chosen and returns {account=, name=, mascot=}, or nil when they back out or walk
--- away. directory is derby/players.lua directory(): list, find, register, mascot, and
--- optionally signIn(player) (the practice table keeps its sign-in in memory).
--- opts: mode ('list'|'word'), title, cancel (show BACK on the first screen, default
--- true), timeout seconds (default 60).
+-- "WHO ARE YOU?": the casino sign-in screen (see derby/README.md, Players).
+-- new(t,dir,opts) is the screen as an object for tests; run(t,dir,opts) returns the
+-- chosen {account,name,mascot} or nil. dir = derby/players.lua directory().
+-- opts: mode ('list'|'word'), title, cancel (default true), timeout (default 60 s).
 local bigtext=require('casino.bigtext')
 local buttons=require('casino.buttons')
 local mascots=require('casino.mascots')
@@ -29,7 +14,6 @@ local function box(t,x1,y1,x2,y2,bg) for y=y1,y2 do put(t,x1,y,string.rep(' ',ma
 local function clean(text)
  return (tostring(text):upper():gsub('.',function(ch) return bigtext.glyphs[ch] and ch or ' ' end))
 end
--- Big letters centred between x1 and x2 when they fit, else plain text. Rows used.
 local function say(t,x1,x2,y,text,fg,bg)
  text=clean(text)
  local bw=bigtext.width(text)
@@ -38,13 +22,11 @@ local function say(t,x1,x2,y,text,fg,bg)
  put(t,x1+math.floor((x2-x1+1-#text)/2),y,text,fg,bg); return 1
 end
 
--- Tile grid for the player list on a w x h screen.
 function M.grid(w,h)
  local big=h>=30
  local top=big and 6 or 4
  local bottom=h-buttons.rows(h)-1
- -- A mascot and a big five-letter name: 7 x 5 mascot on small screens, 14 x 5 and a
- -- roomier tile on big ones. Big screens show 9 to a page, small ones 4.
+ -- 4 tiles a page on small screens, 9 on big ones.
  local tw,th=big and 26 or 25,big and 7 or 5
  local cols=math.max(1,math.floor((w+1)/(tw+1)))
  local rows=math.max(1,math.floor((bottom-top+2)/(th+1)))
@@ -72,7 +54,6 @@ function M.new(t,dir,opts)
  local function finish(p) s.done=true; s.player=p end
  local function go(screen,message) s.screen=screen; s.message=message or '' end
 
- -- The buttons along the bottom for this step.
  function s:options()
   if s.screen=='list' then
    return {s.page>1 and {name='prev',label='< BACK'} or (cancel and {name='quit',label='EXIT'} or {name='',label=''}),
@@ -91,7 +72,6 @@ function M.new(t,dir,opts)
   return {}
  end
 
- -- Typed a word on the keyboard screen.
  local function submit()
   local id,why=players.account(s.word)
   if not id then s.message=why; return end
@@ -155,7 +135,6 @@ function M.new(t,dir,opts)
   local i=buttons.key(code,s:options()); if i then s:choose(i) end
  end
 
- -- Where the on-screen keys are: {ch=, x1,y1,x2,y2}.
  function s:keyboard()
   local w,h=t.getSize()
   local big=h>=30
@@ -172,8 +151,6 @@ function M.new(t,dir,opts)
   end
   return out
  end
- -- The eight mascots in two rows of four.
- -- The eight mascots in two rows of four.
  function s:mascotTiles()
   local w,h=t.getSize()
   local big=h>=30
@@ -241,7 +218,6 @@ function M.new(t,dir,opts)
   elseif s.screen=='type' or s.screen=='new' then
    heading(s.screen=='new' and 'NEW PLAYER' or 'TYPE YOUR WORD',hy)
    local sub=s.screen=='new' and 'PICK ANY 5 LETTER WORD. IT IS YOUR NAME.' or 'YOUR 5 LETTER WORD'
-   -- Five letter boxes, Wordle style.
    local bw=big and 7 or 5
    local y1,y2=big and 6 or 4,big and 9 or 6
    local x=math.floor((w-(5*bw+4))/2)+1

@@ -1,11 +1,6 @@
--- Players. There are no cards any more: each player picks a five letter word (like
--- Wordle) when they first sign up. The word is their name at every table and their
--- account at the house bank. It is not a secret: this is a private server, and any
--- casino screen can list every player so you just tap your own name.
---
--- Who is playing on this computer is kept in /casino-player.json, so it carries from
--- game to game on a cabinet. Nobody stays signed in for ever: after IDLE without a
--- bet, a cash in or a cash out, the next person sees "WHO ARE YOU?" again.
+-- Players: a five letter word is each player's name and account (no cards, no
+-- secret). Who is signed in on this computer is kept in /casino-player.json and
+-- ends after IDLE without play.
 local M={path='/casino-player.json',IDLE=180000}
 M.LETTERS=5
 
@@ -16,7 +11,7 @@ function M.account(word)
  return word:lower()
 end
 function M.name(word) return tostring(word):upper() end
--- A mascot id: short lowercase letters ('fox'). The list itself is casino/mascots.lua.
+-- A mascot id such as 'fox' (casino/mascots.lua).
 function M.validMascot(id) return type(id)=='string' and #id>=1 and #id<=12 and id:match('^%l+$')~=nil end
 
 local function now() return os.epoch('utc') end
@@ -51,17 +46,14 @@ function M.setMascot(id)
 end
 function M.signOut() if fs and fs.exists(M.path) then pcall(fs.delete,M.path) end end
 
--- How this computer signs people in: 'list' (tap your name, the default) or 'word'
--- (type your word; nobody's name is shown). Set it with `house players list|word`.
+-- 'list' (tap your name, default) or 'word' (type it). `house players list|word`.
 function M.mode()
  local ok,c=pcall(function() return require('derby.config').read() end)
  if ok and type(c)=='table' and c.signIn=='word' then return 'word' end
  return 'list'
 end
 
--- The house bank as a player directory for casino/signin.lua: list(), register(word,
--- mascot), find(word), mascot(account,id). client is derby/client.lua (or the
--- practice table, which answers the same calls).
+-- The house bank (or practice table) as signin.lua's player directory.
 function M.directory(client)
  local d={}
  function d.list()

@@ -8,8 +8,7 @@ local M={}
 -- back the credits. It has no chests. For a cash in or out it answers with a
 -- transfer (what to take or give); the cashier moves the items with its own storage
 -- connection and reports the count with op 'complete'.
--- Players sign in by name (derby/players.lua): there is no card to check. Only paired
--- casino computers can reach the bank at all (derby/sign.lua).
+-- Players sign in by name; only paired computers reach the bank (derby/sign.lua).
 function M.new(storage,config,wrap)
  local s=storage:get()
  assert(s.version==1 or s.version==2,'Unsupported saved ledger version; restore compatible runtime/state offline')

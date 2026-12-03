@@ -1,7 +1,6 @@
 -- Where credits come from, shared by the Pine3D casino games. Live play uses the house:
--- the signed-in player (derby/players.lua) names an account, each round reserves its
--- stake and largest possible return, then settles. w:signIn(t) shows "WHO ARE YOU?"
--- (casino/signin.lua); w.busy is true while it is up, so the game must not draw.
+-- the signed-in player names an account, each round reserves its stake and largest
+-- return, then settles. w.busy is true while WHO ARE YOU? is up: don't draw.
 -- Exhibition play (the Arcade install, or any computer not in the house) is free play:
 -- a local practice meter that never touches the house and tops itself back up to 100
 -- whenever it runs low, so nobody is ever told to visit a cashier.
@@ -127,10 +126,8 @@ function M.live(game,name,credits,card)
  end
  return w
 end
--- A casino cabinet: live play for the signed-in player, and SIGN IN and PRACTICE
--- buttons when nobody is (or the house is offline). Practice is the free-play meter: it
--- never talks to the house and pays no iron. It ends when someone signs in, or after
--- 3 minutes idle.
+-- A casino cabinet: live play for the signed-in player, else SIGN IN or PRACTICE (the
+-- free-play meter; no house, no iron; ends on sign-in or 3 minutes idle).
 -- Each round remembers which side it began on, so a round started in practice always
 -- settles in practice.
 M.IDLE=180000
