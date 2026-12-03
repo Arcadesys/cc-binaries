@@ -1,49 +1,45 @@
 -- Mekanism Processing: the part that decides and moves. No screen, no keys.
 --
--- A pattern says what to put into which kind of machine:
---   { "name": "Infused alloy", "machine": "infuser",
---     "in": { "minecraft:iron_ingot": 1, "minecraft:redstone": 1 },
---     "out": "mekanism:alloy_infused", "stock": 256, "keep": 64 }
--- or, for "anything with this tag" (one item at a time):
---   { "name": "Raw ores to dust", "machine": "enrichment", "tag": "c:raw_materials" }
+-- The network always has at least one of each Mekanism factory, so a pattern is
+-- just an item and what to do with it:
+--   { "item": "minecraft:raw_iron", "process": "enriching", "keep": 64 }
+--   { "tag": "c:raw_materials", "process": "enriching" }    -- anything with the tag
 --
---   machine  a kind from KINDS below (enrichment, crusher, smelter, ...), or any part of
---            a peripheral name ("mekanism:crusher", "furnace") for other machines.
---   in       item -> how many per operation. The first one is the main item; the
---            others follow it in that ratio. A list of names means 1 of each.
---   tag      instead of "in": any item in storage carrying this tag.
---   out      optional; with "stock" it stops once storage holds that many.
---   keep     leave this many of each input in storage (default 0).
+--   process  smelting, enriching, crushing, compressing, combining, purifying,
+--            injecting, infusing or sawing (the nine Mekanism factories).
+--   keep     leave this many in storage (default 0); the rest is processed.
+--   name     what the screen calls it (default: the item's name).
 --   off      true = saved but not running.
 --
--- The machines send their results back into storage themselves (Mekanism's
--- auto-eject, pipes, an RS Importer, ...). This program only feeds them, from the
--- RS Bridge, straight into each machine by its wired-modem name. A machine that is
--- full, busy with something else, or has no recipe for the item takes nothing, and
--- the bridge reports 0 moved, so feeding is safe to repeat.
+-- Two-input machines get each input from its own pattern: iron ingots AND
+-- redstone into infusing makes infused alloy; the factory takes what it needs.
+--
+-- The factories send their results back into storage themselves (auto-eject into
+-- pipes or an RS Importer). This program only feeds them, from the RS Bridge,
+-- straight into each factory by its wired-modem name. A factory that is full, busy
+-- with something else, or has no recipe for the item takes nothing, and the bridge
+-- reports 0 moved, so feeding is safe to repeat.
 local M = {}
 
--- Kinds of machine. Each matches peripheral names and types once they are
--- lowercased with the mod name, tier words, "_", spaces and numbers removed:
--- "mekanism:elite_enriching_factory_3" and "enrichmentChamber_0" both become
--- words that match "enrichment".
-M.KINDS = {
-    { key = "enrichment", label = "Enrichment Chamber", match = { "enrichmentchamber", "enrichingfactory" } },
-    { key = "crusher", label = "Crusher", match = { "crusher", "crushingfactory" } },
-    { key = "smelter", label = "Energized Smelter", match = { "energizedsmelter", "smeltingfactory" } },
-    { key = "compressor", label = "Osmium Compressor", match = { "osmiumcompressor", "compressingfactory" } },
-    { key = "combiner", label = "Combiner", match = { "combiner", "combiningfactory" } },
-    { key = "infuser", label = "Metallurgic Infuser", match = { "metallurgicinfuser", "infusingfactory" } },
-    { key = "purifier", label = "Purification Chamber", match = { "purificationchamber", "purifyingfactory" } },
-    { key = "injector", label = "Chemical Injection Chamber", match = { "chemicalinjectionchamber", "injectingfactory" } },
-    { key = "sawmill", label = "Precision Sawmill", match = { "precisionsawmill", "sawingfactory" } },
-    { key = "pigment", label = "Pigment Extractor", match = { "pigmentextractor" } },
-    { key = "dissolution", label = "Chemical Dissolution Chamber", match = { "chemicaldissolutionchamber" } },
-    { key = "oxidizer", label = "Chemical Oxidizer", match = { "chemicaloxidizer" } },
+-- The nine factories, in the order the menu shows them. Each also matches the
+-- single machine that does the same job, so a lone Crusher works too.
+M.PROCESSES = {
+    { key = "smelting", label = "SMELT", machine = "Smelting Factory", match = { "smeltingfactory", "energizedsmelter" } },
+    { key = "enriching", label = "ENRICH", machine = "Enriching Factory", match = { "enrichingfactory", "enrichmentchamber" } },
+    { key = "crushing", label = "CRUSH", machine = "Crushing Factory", match = { "crushingfactory", "crusher" } },
+    { key = "compressing", label = "COMPRESS", machine = "Compressing Factory", match = { "compressingfactory", "osmiumcompressor" } },
+    { key = "combining", label = "COMBINE", machine = "Combining Factory", match = { "combiningfactory", "combiner" } },
+    { key = "purifying", label = "PURIFY", machine = "Purifying Factory", match = { "purifyingfactory", "purificationchamber" } },
+    { key = "injecting", label = "INJECT", machine = "Injecting Factory", match = { "injectingfactory", "chemicalinjectionchamber" } },
+    { key = "infusing", label = "INFUSE", machine = "Infusing Factory", match = { "infusingfactory", "metallurgicinfuser" } },
+    { key = "sawing", label = "SAW", machine = "Sawing Factory", match = { "sawingfactory", "precisionsawmill" } },
 }
-local KIND = {}
-for _, k in ipairs(M.KINDS) do KIND[k.key] = k end
-M.KIND = KIND
+local BY_KEY = {}
+for _, p in ipairs(M.PROCESSES) do BY_KEY[p.key] = p end
+M.BY_KEY = BY_KEY
+-- Words from the first version (PR #111), so saved patterns keep working.
+local OLD = { enrichment = "enriching", crusher = "crushing", smelter = "smelting", compressor = "compressing",
+    combiner = "combining", infuser = "infusing", purifier = "purifying", injector = "injecting", sawmill = "sawing" }
 
 local TIERS = { "basic", "advanced", "elite", "ultimate" }
 
@@ -57,14 +53,14 @@ function M.squash(s)
     return s
 end
 
--- Which kind of machine a peripheral is, from its name and types. nil if none.
-function M.kindOf(name, types)
+-- Which process a peripheral does, from its name and types. nil if none.
+function M.processOf(name, types)
     local words = { M.squash(name) }
     for _, t in ipairs(types or {}) do words[#words + 1] = M.squash(t) end
-    for _, k in ipairs(M.KINDS) do
-        for _, m in ipairs(k.match) do
+    for _, p in ipairs(M.PROCESSES) do
+        for _, m in ipairs(p.match) do
             for _, w in ipairs(words) do
-                if w:find(m, 1, true) then return k.key end
+                if w:find(m, 1, true) then return p.key end
             end
         end
     end
@@ -85,30 +81,25 @@ function M.isBridge(types, p)
     return false
 end
 
-local SKIP = { monitor = true, modem = true, computer = true, turtle = true, speaker = true,
-    printer = true, drive = true, command = true }
-
 -- Looks at every peripheral (sides and wired modems). P is the peripheral API (or a
--- fake one). Returns { bridge = name or nil, count = Mekanism machines,
--- machines = { {name, kind}, ... } } (kind nil for peripherals of other mods).
+-- fake one). Returns { bridge = name or nil, factories = { process = {names} }, count }.
 function M.discover(P)
-    local found = { machines = {}, count = 0 }
+    local found = { factories = {}, count = 0 }
     local names = P.getNames()
     table.sort(names)
     for _, name in ipairs(names) do
         local types = { P.getType(name) }
-        local skip = false
-        for _, t in ipairs(types) do if SKIP[t] then skip = true end end
-        if not skip then
-            local p = P.wrap(name)
-            if M.isBridge(types, p) then
+        if types[1] ~= "monitor" and types[1] ~= "modem" then
+            if M.isBridge(types, P.wrap(name)) then
                 found.bridge = found.bridge or name
             else
-                -- Unknown peripherals are kept too (kind nil), so a pattern can name
-                -- another mod's machine; only Mekanism ones count as machines.
-                local kind = M.kindOf(name, types)
-                found.machines[#found.machines + 1] = { name = name, kind = kind }
-                if kind then found.count = found.count + 1 end
+                local key = M.processOf(name, types)
+                if key then
+                    local list = found.factories[key] or {}
+                    found.factories[key] = list
+                    list[#list + 1] = name
+                    found.count = found.count + 1
+                end
             end
         end
     end
@@ -117,68 +108,46 @@ end
 
 ---------------------------------------------------------------- patterns
 
--- Inputs of a pattern as an ordered list { {name, count}, ... }.
-function M.inputs(pat)
-    local list = {}
-    local inn = pat["in"]
-    if type(inn) == "string" then
-        list[1] = { name = inn, count = 1 }
-    elseif type(inn) == "table" then
-        if #inn > 0 then
-            for _, v in ipairs(inn) do
-                if type(v) == "string" then list[#list + 1] = { name = v, count = 1 }
-                elseif type(v) == "table" and v.name then
-                    list[#list + 1] = { name = v.name, count = math.max(1, tonumber(v.count) or 1) }
-                end
-            end
-        else
-            -- An object has no order, so the main item is the one with the smallest
-            -- count, then by name. Use a list ([{"name":..,"count":..}, ...]) to choose.
-            for k, v in pairs(inn) do list[#list + 1] = { name = k, count = math.max(1, tonumber(v) or 1) } end
-            table.sort(list, function(a, b)
-                if a.count ~= b.count then return a.count < b.count end
-                return a.name < b.name
-            end)
-        end
-    end
-    return list
-end
-
--- Checks a pattern; returns it tidied, or nil and why.
+-- Checks a pattern; returns it tidied, or nil and why. Also reads the first
+-- version's { machine, in = {...} } patterns.
 function M.check(pat)
     if type(pat) ~= "table" then return nil, "A pattern is { ... }" end
-    if type(pat.machine) ~= "string" or pat.machine == "" then
-        return nil, "Pattern needs \"machine\" (enrichment, crusher, smelter, ...)"
+    local proc = pat.process or pat.machine
+    proc = type(proc) == "string" and proc:lower() or nil
+    proc = proc and (OLD[proc] or proc)
+    if not BY_KEY[proc] then
+        return nil, "\"process\" is one of: smelting, enriching, crushing, compressing, combining, purifying, injecting, infusing, sawing"
     end
-    if pat.tag == nil and #M.inputs(pat) == 0 then
-        return nil, "Pattern needs \"in\" (items) or \"tag\""
-    end
-    if pat.tag ~= nil and type(pat.tag) ~= "string" then return nil, "\"tag\" is text like c:raw_materials" end
-    if pat.stock ~= nil and not tonumber(pat.stock) then return nil, "\"stock\" is a number" end
-    if pat.stock ~= nil and type(pat.out) ~= "string" then return nil, "\"stock\" needs \"out\" (the item to count)" end
-    if not pat.name then
-        local first = M.inputs(pat)[1]
-        pat.name = pat.tag or (first and first.name:gsub("^.-:", ""):gsub("_", " ")) or pat.machine
-    end
-    return pat
-end
-
--- Machines a pattern can use.
-function M.machinesFor(pat, machines)
-    local want = tostring(pat.machine):lower()
-    local list = {}
-    for _, m in ipairs(machines) do
-        if m.kind == want or (not KIND[want] and (m.name:lower():find(want, 1, true)
-            or M.squash(m.name):find(M.squash(want), 1, true))) then
-            list[#list + 1] = m
+    local item = pat.item
+    if not item and pat["in"] ~= nil then
+        local inn = pat["in"]
+        if type(inn) == "string" then item = inn
+        elseif type(inn) == "table" then
+            local first = inn[1]
+            if type(first) == "table" then item = first.name else item = first end
+            if not item then item = next(inn) end
         end
     end
-    return list
+    if item ~= nil and type(item) ~= "string" then return nil, "\"item\" is an item ID like minecraft:raw_iron" end
+    if pat.tag ~= nil and type(pat.tag) ~= "string" then return nil, "\"tag\" is text like c:raw_materials" end
+    if not item and not pat.tag then return nil, "Pattern needs \"item\" or \"tag\"" end
+    if pat.keep ~= nil and not tonumber(pat.keep) then return nil, "\"keep\" is a number" end
+    local clean = { process = proc, item = item, tag = (not item) and pat.tag or nil,
+        keep = math.max(0, math.floor(tonumber(pat.keep) or 0)), off = pat.off and true or nil }
+    clean.name = type(pat.name) == "string" and pat.name or M.pretty(item or pat.tag)
+    return clean
+end
+
+-- "minecraft:raw_iron" -> "Raw Iron"
+function M.pretty(id)
+    local s = tostring(id):gsub("^#", ""):gsub("^[%w_%.%-]+:", ""):gsub("_", " ")
+    return (s:gsub("(%a)([%w]*)", function(a, rest) return a:upper() .. rest end))
 end
 
 ---------------------------------------------------------------- storage
 
--- One look at the whole RS network: { counts = {name = n}, tags = {tag = {names}} }.
+-- One look at the whole RS network:
+-- { counts = {name = n}, labels = {name = display name}, tags = {tag = {names}} }.
 function M.snapshot(bridge)
     local items
     if has(bridge, "getItems") then
@@ -194,12 +163,13 @@ function M.snapshot(bridge)
         if ok and type(v) == "table" then items = v end
     end
     if not items then return nil end
-    local snap = { counts = {}, tags = {} }
+    local snap = { counts = {}, labels = {}, tags = {} }
     for _, it in ipairs(items) do
         local name = it.name
         if name then
             local n = tonumber(it.count) or tonumber(it.amount) or 0
             snap.counts[name] = (snap.counts[name] or 0) + n
+            if type(it.displayName) == "string" then snap.labels[name] = it.displayName:gsub("^%[(.*)%]$", "%1") end
             if type(it.tags) == "table" then
                 for k, v in pairs(it.tags) do
                     local tag = type(k) == "string" and k or v
@@ -216,7 +186,7 @@ function M.snapshot(bridge)
 end
 
 -- Names of items in storage carrying a tag ("c:raw_materials" also matches
--- "#c:raw_materials" and "minecraft:item/c:raw_materials" spellings).
+-- "#c:raw_materials" and "minecraft:item/c:raw_materials" spellings), most first.
 function M.tagged(snap, tag)
     tag = tostring(tag):gsub("^#", "")
     local seen, list = {}, {}
@@ -233,6 +203,24 @@ function M.tagged(snap, tag)
         if ca ~= cb then return ca > cb end
         return a < b
     end)
+    return list
+end
+
+-- Items in storage whose ID or display name contains text, most first (for the menu).
+function M.search(snap, text, limit)
+    text = tostring(text or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
+    local list = {}
+    for name, n in pairs(snap.counts) do
+        local label = (snap.labels[name] or M.pretty(name)):lower()
+        if n > 0 and (text == "" or name:lower():find(text, 1, true) or label:find(text, 1, true)) then
+            list[#list + 1] = name
+        end
+    end
+    table.sort(list, function(a, b)
+        if snap.counts[a] ~= snap.counts[b] then return snap.counts[a] > snap.counts[b] end
+        return a < b
+    end)
+    while limit and #list > limit do table.remove(list) end
     return list
 end
 
@@ -281,101 +269,55 @@ function M.mover(bridge, log)
     return self
 end
 
--- How many of an item a machine already holds in its input, when the machine
--- says (Mekanism's getInput). nil = it doesn't say.
-function M.inputCount(P, name)
-    local p = P.wrap(name)
-    if not has(p, "getInput") then return nil end
-    local ok, v = pcall(p.getInput)
-    if ok and type(v) == "table" then return tonumber(v.count or v.amount) or 0 end
-    return nil
-end
-
 ---------------------------------------------------------------- one round
 
--- One round of feeding. state = { patterns, machines, P, mover, snap, batch }.
--- Sets pat.status (WORKING, STOCKED, NO INPUT, NO MACHINE, BUSY, OFF) and
--- pat.moved (items sent this round), and returns the total sent.
+-- One round of feeding. state = { patterns, factories, mover, snap, batch }.
+-- Sets pat.status (WORKING, NOTHING, FULL, NO FACTORY, OFF) and pat.moved, and
+-- returns the total sent.
 function M.round(state)
     local snap, total = state.snap, 0
     local batch = math.max(1, tonumber(state.batch) or 16)
     state.turn = state.turn or {}
     for i, pat in ipairs(state.patterns) do
-        pat.moved, pat.machineCount = 0, 0
-        local machines = M.machinesFor(pat, state.machines)
-        pat.machineCount = #machines
-        local keep = math.max(0, tonumber(pat.keep) or 0)
+        pat.moved = 0
+        local names = state.factories[pat.process] or {}
+        local keep = pat.keep or 0
         if pat.off then
             pat.status = "OFF"
-        elseif #machines == 0 then
-            pat.status = "NO MACHINE"
-        elseif pat.stock and pat.out and (snap.counts[pat.out] or 0) >= tonumber(pat.stock) then
-            pat.status = "STOCKED"
+        elseif #names == 0 then
+            pat.status = "NO FACTORY"
         else
-            -- What to feed: the inputs, or for a tag the tagged items in storage.
-            local choices = {}
-            if pat.tag then
-                for _, name in ipairs(M.tagged(snap, pat.tag)) do
-                    if (snap.counts[name] or 0) > keep then choices[#choices + 1] = { { name = name, count = 1 } } end
-                end
-            else
-                local ins = M.inputs(pat)
-                local ok = true
-                for _, it in ipairs(ins) do
-                    if (snap.counts[it.name] or 0) - keep < it.count then ok = false end
-                end
-                if ok then choices[1] = ins end
+            local items = pat.item and { pat.item } or M.tagged(snap, pat.tag)
+            local ready = {}
+            for _, name in ipairs(items) do
+                if (snap.counts[name] or 0) > keep then ready[#ready + 1] = name end
             end
-            if #choices == 0 then
-                pat.status = "NO INPUT"
+            if #ready == 0 then
+                pat.status = "NOTHING"
             else
-                -- Round robin over this pattern's machines.
                 local start = state.turn[i] or 0
-                for step = 1, #machines do
-                    local m = machines[(start + step - 1) % #machines + 1]
-                    local held = M.inputCount(state.P, m.name)
-                    if held == nil or held < batch then
-                        for c = 1, math.min(#choices, 3) do
-                            local ins = choices[c]
-                            local main = ins[1]
-                            local sets = math.floor(((snap.counts[main.name] or 0) - keep) / main.count)
-                            for k = 2, #ins do
-                                sets = math.min(sets, math.floor(((snap.counts[ins[k].name] or 0) - keep) / ins[k].count))
-                            end
-                            -- Room left before the stock target.
-                            if pat.stock and pat.out then
-                                local per = tonumber(pat.makes) or 1
-                                local short = tonumber(pat.stock) - (snap.counts[pat.out] or 0)
-                                sets = math.min(sets, math.ceil(short / per))
-                            end
-                            sets = math.min(sets, math.max(1, math.floor(batch / main.count)))
-                            if sets > 0 then
-                                local moved = state.mover.send(main.name, sets * main.count, m.name)
-                                if moved > 0 then
-                                    snap.counts[main.name] = (snap.counts[main.name] or 0) - moved
-                                    local done = math.floor(moved / main.count)
-                                    for k = 2, #ins do
-                                        local want = math.max(0, done * ins[k].count)
-                                        local extra = state.mover.send(ins[k].name, want, m.name)
-                                        snap.counts[ins[k].name] = (snap.counts[ins[k].name] or 0) - extra
-                                        moved = moved + extra
-                                    end
-                                    if pat.out then
-                                        snap.counts[pat.out] = (snap.counts[pat.out] or 0) + done * (tonumber(pat.makes) or 1)
-                                    end
-                                    pat.moved = pat.moved + moved
-                                    total = total + moved
-                                    break
-                                end
+                for step = 1, #names do
+                    local target = names[(start + step - 1) % #names + 1]
+                    -- For a tag, try the three biggest piles: a factory refuses
+                    -- items it has no recipe for.
+                    for c = 1, math.min(#ready, 3) do
+                        local name = ready[c]
+                        local spare = (snap.counts[name] or 0) - keep
+                        if spare > 0 then
+                            local moved = state.mover.send(name, math.min(batch, spare), target)
+                            if moved > 0 then
+                                snap.counts[name] = snap.counts[name] - moved
+                                pat.moved = pat.moved + moved
+                                total = total + moved
+                                break
                             end
                         end
                     end
                 end
-                state.turn[i] = (start + 1) % #machines
-                pat.status = pat.moved > 0 and "WORKING" or "BUSY"
+                state.turn[i] = (start + 1) % #names
+                pat.status = pat.moved > 0 and "WORKING" or "FULL"
             end
         end
-        pat.lastMoved = (pat.lastMoved or 0) + pat.moved
     end
     return total
 end
