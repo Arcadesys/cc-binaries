@@ -17,11 +17,11 @@ for _,name in ipairs(manifest.order) do
  check(state.catalog[name],name..' in the catalog')
  for _,f in ipairs(manifest.programs[name].files) do check(fs.exists(fs.combine(dir,f.path)),name..' missing '..f.path) end
 end
-check(not fs.exists(dir..'/pine-ball/vendor'),'Furball games share the derby Pine3D')
+check(not fs.exists(dir..'/pine-links/vendor'),'Furball games share the derby Pine3D')
 local boot=read('/startup.lua')
 check(boot:find('pinearcade.lua',1,true) and boot:find(dir,1,true),'Startup runs the menu')
 -- Each Furball game loads its renderer (and so Pine3D) the way its entry file sets up require.
-for _,name in ipairs({'pineball','pinelinks','pinelanes','pinedungeon','pineface'}) do
+for _,name in ipairs({'pinelinks','pinelanes','pineface'}) do
  local entry=fs.combine(dir,state.catalog[name].entry)
  local src=read(entry)
  check(src:find('derby',1,true),name..' entry falls back to the shared Pine3D')

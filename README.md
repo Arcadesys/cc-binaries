@@ -111,12 +111,6 @@ When you install, the installer asks **WHAT DOES THIS CABINET PLAY?** Pick EVERY
 
 Every game is in the arcade. In the casino, every game costs credits.
 
-### Pine Ball: baseball
-
-Play the computer, or a friend on the same screen.
-
-![Pine Ball: the batter at home plate in a full stadium, a SKIP INTRO button below](docs/img/game-ball.png)
-
 ### Pine Links: mini golf
 
 Aim, set the power, swing. Par 3.
@@ -128,12 +122,6 @@ Aim, set the power, swing. Par 3.
 Ten frames, one to four players.
 
 ![Pine Lanes: a bowling lane with the pins at the end, ROLL, VIEW and MENU buttons](docs/img/game-lanes.png)
-
-### Pine Dungeon: dungeon crawler
-
-Four floors. Keys, doors, traps, creepers, and the Warden at the bottom.
-
-![Pine Dungeon: a stone corridor with a map on the right, ATTACK, EAT, WAIT, MAP and MENU buttons](docs/img/game-dungeon.png)
 
 ### Pine Face: maze tag
 
@@ -183,7 +171,7 @@ A cabinet can sit on one game. It shows a title card, then the game plays itself
 
 ![Attract mode title card: PINE LANES in big yellow letters, a bowling pin and ball, TOUCH TO PLAY](docs/img/attract-title.png)
 
-![Attract mode demo: Pine Ball playing itself, with TOUCH TO PLAY along the bottom](docs/img/attract-demo.png)
+![Attract mode demo: Pine Lanes bowling by itself, with TOUCH TO PLAY along the bottom](docs/img/attract-demo.png)
 
 - It is silent until someone touches it.
 - A tap starts the real game.
@@ -232,8 +220,6 @@ Each arcade game costs 1 credit. The cashier turns each credit into one iron ing
 | --- | --- |
 | Pine Lanes | Score 120: 1 iron. 160: 2. 200: 4. 250: 8. A perfect 300: 25 |
 | Pine Links | Par: 1 iron. Birdie: 3. Hole in one: 10 |
-| Pine Ball | 2 runs in an inning: 1 iron. 3: 2. 5: 4 |
-| Pine Dungeon | Reach the End Portal: 3 iron |
 | Pine Face | Win the match: 2 iron |
 | Daily Wordle | 1 to 5 iron, once a day per player |
 
@@ -355,7 +341,7 @@ Install one game. `--startup` makes the computer start straight into it.
 wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/cc-arcade/get.lua pineslots --startup
 ```
 
-The game names are `pineball`, `pinelinks`, `pinelanes`, `pinedungeon`, `pineface`, `wordle`, `pineslots`, `pinejack`, `pinebox`, `pineroulette` and `race`. Use `all` for every game.
+The game names are `pinelinks`, `pinelanes`, `pineface`, `wordle`, `pineslots`, `pinejack`, `pinebox`, `pineroulette` and `race`. Use `all` for every game.
 
 ### Pine Software: games on floppy disks
 

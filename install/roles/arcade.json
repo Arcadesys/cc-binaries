@@ -4,7 +4,7 @@
   "line": "Free play games. Tiny screens OK",
   "color": "yellow",
   "needs": "computer",
-  "arcade": ["pinearcade", "pineball", "pinelinks", "pinelanes", "pinedungeon", "pineface", "wordle",
+  "arcade": ["pinearcade", "pinelinks", "pinelanes", "pineface", "wordle",
              "pinejack", "pinebox"],
   "_why": "Slots and the Grand Prix live in the Casino role only, and the house tool (which carries the race engine) is left out, so the Arcade fits a 1 MB computer.",
   "tools": ["config", "attract"],

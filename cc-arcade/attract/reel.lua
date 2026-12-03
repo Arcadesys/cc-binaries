@@ -6,7 +6,7 @@
 local harness=require('attract.harness')
 local M={}
 -- Furball games need this much screen for their demo; smaller screens show the title card.
-M.minimum={pineball={39,19},pinelinks={39,19},pinelanes={39,19},pinedungeon={39,19},pineface={39,19}}
+M.minimum={pinelinks={39,19},pinelanes={39,19},pineface={39,19}}
 -- The demo spec for a game, or nil when it has none.
 function M.spec(name)
  local found,spec=pcall(require,'attract.demos.'..name)

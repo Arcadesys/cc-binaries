@@ -24,23 +24,11 @@
    "kind": "launcher",
    "title": "Pine Arcade"
   },
-  "pineball": {
-   "description": "Baseball against the CPU or a two-player duel",
-   "entry": "pine-ball/ball.lua",
-   "kind": "game",
-   "title": "Pine Ball"
-  },
   "pinebox": {
    "description": "Pine3D grand prize round with physically thrown dice",
    "entry": "pinebox.lua",
    "kind": "game",
    "title": "Pine Shut the Box"
-  },
-  "pinedungeon": {
-   "description": "First-person dungeon crawler with a map",
-   "entry": "pine-dungeon/dungeon.lua",
-   "kind": "game",
-   "title": "Pine Dungeon"
   },
   "pineface": {
    "description": "Faceball-style Smiley tag for four players over rednet",
@@ -108,9 +96,9 @@
    },
    {
     "dest": "/arcade/attract/app.lua",
-    "size": 5830,
+    "size": 5567,
     "src": "cc-arcade/attract/app.lua",
-    "sum": 2642862242
+    "sum": 450265422
    },
    {
     "dest": "/arcade/attract/harness.lua",
@@ -120,15 +108,15 @@
    },
    {
     "dest": "/arcade/attract/pine.lua",
-    "size": 2325,
+    "size": 2327,
     "src": "cc-arcade/attract/pine.lua",
-    "sum": 2057509038
+    "sum": 2677610937
    },
    {
     "dest": "/arcade/attract/reel.lua",
-    "size": 3930,
+    "size": 3893,
     "src": "cc-arcade/attract/reel.lua",
-    "sum": 2216835287
+    "sum": 3496553518
    },
    {
     "dest": "/arcade/attract/title.lua",
@@ -216,9 +204,9 @@
    },
    {
     "dest": "/arcade/pinearcade/emblems.lua",
-    "size": 11030,
+    "size": 9463,
     "src": "cc-arcade/pinearcade/emblems.lua",
-    "sum": 3836940841
+    "sum": 1704676574
    },
    {
     "dest": "/arcade/pinearcade/exit.lua",
@@ -686,9 +674,9 @@
    },
    {
     "dest": "/arcade/pinearcade/emblems.lua",
-    "size": 11030,
+    "size": 9463,
     "src": "cc-arcade/pinearcade/emblems.lua",
-    "sum": 3836940841
+    "sum": 1704676574
    },
    {
     "dest": "/arcade/pinearcade/exit.lua",
@@ -707,212 +695,6 @@
     "size": 6574,
     "src": "cc-arcade/pinearcade/render.lua",
     "sum": 2854518991
-   }
-  ],
-  "arcade/pineball": [
-   {
-    "dest": "/arcade/attract/clips/pineball.txt",
-    "size": 2316,
-    "src": "cc-arcade/attract/clips/pineball.txt",
-    "sum": 4257380070
-   },
-   {
-    "dest": "/arcade/attract/demos/pineball.lua",
-    "size": 1100,
-    "src": "cc-arcade/attract/demos/pineball.lua",
-    "sum": 852781424
-   },
-   {
-    "dest": "/arcade/casino/bigtext.lua",
-    "size": 3280,
-    "src": "cc-arcade/casino/bigtext.lua",
-    "sum": 1506755766
-   },
-   {
-    "dest": "/arcade/casino/buttons.lua",
-    "size": 5447,
-    "src": "cc-arcade/casino/buttons.lua",
-    "sum": 2947885961
-   },
-   {
-    "dest": "/arcade/casino/coin.lua",
-    "size": 6749,
-    "src": "cc-arcade/casino/coin.lua",
-    "sum": 3496467689
-   },
-   {
-    "dest": "/arcade/casino/mascots.lua",
-    "size": 5226,
-    "src": "cc-arcade/casino/mascots.lua",
-    "sum": 63750553
-   },
-   {
-    "dest": "/arcade/casino/prizes.lua",
-    "size": 2963,
-    "src": "cc-arcade/casino/prizes.lua",
-    "sum": 440590704
-   },
-   {
-    "dest": "/arcade/casino/signin.lua",
-    "size": 12289,
-    "src": "cc-arcade/casino/signin.lua",
-    "sum": 1987338381
-   },
-   {
-    "dest": "/arcade/casino/testmode.lua",
-    "size": 2611,
-    "src": "cc-arcade/casino/testmode.lua",
-    "sum": 4083578881
-   },
-   {
-    "dest": "/arcade/credits.lua",
-    "size": 8380,
-    "src": "cc-arcade/credits.lua",
-    "sum": 1014277427
-   },
-   {
-    "dest": "/arcade/derby/client.lua",
-    "size": 3558,
-    "src": "cc-arcade/derby/client.lua",
-    "sum": 3655586357
-   },
-   {
-    "dest": "/arcade/derby/config.lua",
-    "size": 6444,
-    "src": "cc-arcade/derby/config.lua",
-    "sum": 2062127068
-   },
-   {
-    "dest": "/arcade/derby/currency.lua",
-    "size": 9615,
-    "src": "cc-arcade/derby/currency.lua",
-    "sum": 490293520
-   },
-   {
-    "dest": "/arcade/derby/palette.lua",
-    "size": 432,
-    "src": "cc-arcade/derby/palette.lua",
-    "sum": 783911058
-   },
-   {
-    "dest": "/arcade/derby/players.lua",
-    "size": 3156,
-    "src": "cc-arcade/derby/players.lua",
-    "sum": 1836329185
-   },
-   {
-    "dest": "/arcade/derby/sha256.lua",
-    "size": 3708,
-    "src": "cc-arcade/derby/sha256.lua",
-    "sum": 3117572894
-   },
-   {
-    "dest": "/arcade/derby/sign.lua",
-    "size": 5591,
-    "src": "cc-arcade/derby/sign.lua",
-    "sum": 3242690416
-   },
-   {
-    "dest": "/arcade/derby/store.lua",
-    "size": 4531,
-    "src": "cc-arcade/derby/store.lua",
-    "sum": 3264221523
-   },
-   {
-    "dest": "/arcade/derby/ui.lua",
-    "size": 1530,
-    "src": "cc-arcade/derby/ui.lua",
-    "sum": 2758477756
-   },
-   {
-    "dest": "/arcade/derby/vendor/LICENSE",
-    "size": 1062,
-    "src": "cc-arcade/derby/vendor/LICENSE",
-    "sum": 3067892184
-   },
-   {
-    "dest": "/arcade/derby/vendor/Pine3D.lua",
-    "size": 69417,
-    "src": "cc-arcade/derby/vendor/Pine3D.lua",
-    "sum": 3801559646
-   },
-   {
-    "dest": "/arcade/derby/vendor/REVISION.txt",
-    "size": 422,
-    "src": "cc-arcade/derby/vendor/REVISION.txt",
-    "sum": 3262549384
-   },
-   {
-    "dest": "/arcade/derby/vendor/betterblittle.lua",
-    "size": 6135,
-    "src": "cc-arcade/derby/vendor/betterblittle.lua",
-    "sum": 2116493240
-   },
-   {
-    "dest": "/arcade/pine-ball/ball.lua",
-    "size": 2044,
-    "src": "computercraft_scripts/pine-ball/ball.lua",
-    "sum": 1309260163
-   },
-   {
-    "dest": "/arcade/pine-ball/lib/app.lua",
-    "size": 22788,
-    "src": "computercraft_scripts/pine-ball/lib/app.lua",
-    "sum": 926395624
-   },
-   {
-    "dest": "/arcade/pine-ball/lib/baseball.lua",
-    "size": 13076,
-    "src": "computercraft_scripts/pine-ball/lib/baseball.lua",
-    "sum": 3212710047
-   },
-   {
-    "dest": "/arcade/pine-ball/lib/input.lua",
-    "size": 2160,
-    "src": "computercraft_scripts/pine-ball/lib/input.lua",
-    "sum": 1368959653
-   },
-   {
-    "dest": "/arcade/pine-ball/lib/plays.lua",
-    "size": 9888,
-    "src": "computercraft_scripts/pine-ball/lib/plays.lua",
-    "sum": 223546650
-   },
-   {
-    "dest": "/arcade/pine-ball/lib/render.lua",
-    "size": 6614,
-    "src": "computercraft_scripts/pine-ball/lib/render.lua",
-    "sum": 322766112
-   },
-   {
-    "dest": "/arcade/pine-ball/lib/rng.lua",
-    "size": 1540,
-    "src": "computercraft_scripts/pine-ball/lib/rng.lua",
-    "sum": 1378740733
-   },
-   {
-    "dest": "/arcade/pine-ball/lib/roster.lua",
-    "size": 1058,
-    "src": "computercraft_scripts/pine-ball/lib/roster.lua",
-    "sum": 4162927962
-   },
-   {
-    "dest": "/arcade/pine-ball/lib/sound.lua",
-    "size": 5453,
-    "src": "computercraft_scripts/pine-ball/lib/sound.lua",
-    "sum": 3102117559
-   },
-   {
-    "dest": "/arcade/pine-ball/lib/stadium.lua",
-    "size": 11791,
-    "src": "computercraft_scripts/pine-ball/lib/stadium.lua",
-    "sum": 3294763463
-   },
-   {
-    "dest": "/arcade/pine-ball/lib/ui.lua",
-    "size": 7753,
-    "src": "computercraft_scripts/pine-ball/lib/ui.lua",
-    "sum": 4149549766
    }
   ],
   "arcade/pinebox": [
@@ -1145,188 +927,6 @@
     "sum": 2953378084
    }
   ],
-  "arcade/pinedungeon": [
-   {
-    "dest": "/arcade/attract/clips/pinedungeon.txt",
-    "size": 1562,
-    "src": "cc-arcade/attract/clips/pinedungeon.txt",
-    "sum": 1427665551
-   },
-   {
-    "dest": "/arcade/attract/demos/pinedungeon.lua",
-    "size": 1227,
-    "src": "cc-arcade/attract/demos/pinedungeon.lua",
-    "sum": 1032427194
-   },
-   {
-    "dest": "/arcade/casino/bigtext.lua",
-    "size": 3280,
-    "src": "cc-arcade/casino/bigtext.lua",
-    "sum": 1506755766
-   },
-   {
-    "dest": "/arcade/casino/buttons.lua",
-    "size": 5447,
-    "src": "cc-arcade/casino/buttons.lua",
-    "sum": 2947885961
-   },
-   {
-    "dest": "/arcade/casino/coin.lua",
-    "size": 6749,
-    "src": "cc-arcade/casino/coin.lua",
-    "sum": 3496467689
-   },
-   {
-    "dest": "/arcade/casino/mascots.lua",
-    "size": 5226,
-    "src": "cc-arcade/casino/mascots.lua",
-    "sum": 63750553
-   },
-   {
-    "dest": "/arcade/casino/prizes.lua",
-    "size": 2963,
-    "src": "cc-arcade/casino/prizes.lua",
-    "sum": 440590704
-   },
-   {
-    "dest": "/arcade/casino/signin.lua",
-    "size": 12289,
-    "src": "cc-arcade/casino/signin.lua",
-    "sum": 1987338381
-   },
-   {
-    "dest": "/arcade/casino/testmode.lua",
-    "size": 2611,
-    "src": "cc-arcade/casino/testmode.lua",
-    "sum": 4083578881
-   },
-   {
-    "dest": "/arcade/credits.lua",
-    "size": 8380,
-    "src": "cc-arcade/credits.lua",
-    "sum": 1014277427
-   },
-   {
-    "dest": "/arcade/derby/client.lua",
-    "size": 3558,
-    "src": "cc-arcade/derby/client.lua",
-    "sum": 3655586357
-   },
-   {
-    "dest": "/arcade/derby/config.lua",
-    "size": 6444,
-    "src": "cc-arcade/derby/config.lua",
-    "sum": 2062127068
-   },
-   {
-    "dest": "/arcade/derby/currency.lua",
-    "size": 9615,
-    "src": "cc-arcade/derby/currency.lua",
-    "sum": 490293520
-   },
-   {
-    "dest": "/arcade/derby/palette.lua",
-    "size": 432,
-    "src": "cc-arcade/derby/palette.lua",
-    "sum": 783911058
-   },
-   {
-    "dest": "/arcade/derby/players.lua",
-    "size": 3156,
-    "src": "cc-arcade/derby/players.lua",
-    "sum": 1836329185
-   },
-   {
-    "dest": "/arcade/derby/sha256.lua",
-    "size": 3708,
-    "src": "cc-arcade/derby/sha256.lua",
-    "sum": 3117572894
-   },
-   {
-    "dest": "/arcade/derby/sign.lua",
-    "size": 5591,
-    "src": "cc-arcade/derby/sign.lua",
-    "sum": 3242690416
-   },
-   {
-    "dest": "/arcade/derby/store.lua",
-    "size": 4531,
-    "src": "cc-arcade/derby/store.lua",
-    "sum": 3264221523
-   },
-   {
-    "dest": "/arcade/derby/ui.lua",
-    "size": 1530,
-    "src": "cc-arcade/derby/ui.lua",
-    "sum": 2758477756
-   },
-   {
-    "dest": "/arcade/derby/vendor/LICENSE",
-    "size": 1062,
-    "src": "cc-arcade/derby/vendor/LICENSE",
-    "sum": 3067892184
-   },
-   {
-    "dest": "/arcade/derby/vendor/Pine3D.lua",
-    "size": 69417,
-    "src": "cc-arcade/derby/vendor/Pine3D.lua",
-    "sum": 3801559646
-   },
-   {
-    "dest": "/arcade/derby/vendor/REVISION.txt",
-    "size": 422,
-    "src": "cc-arcade/derby/vendor/REVISION.txt",
-    "sum": 3262549384
-   },
-   {
-    "dest": "/arcade/derby/vendor/betterblittle.lua",
-    "size": 6135,
-    "src": "cc-arcade/derby/vendor/betterblittle.lua",
-    "sum": 2116493240
-   },
-   {
-    "dest": "/arcade/pine-dungeon/dungeon.lua",
-    "size": 1993,
-    "src": "computercraft_scripts/pine-dungeon/dungeon.lua",
-    "sum": 4002128939
-   },
-   {
-    "dest": "/arcade/pine-dungeon/lib/app.lua",
-    "size": 8040,
-    "src": "computercraft_scripts/pine-dungeon/lib/app.lua",
-    "sum": 2431696570
-   },
-   {
-    "dest": "/arcade/pine-dungeon/lib/input.lua",
-    "size": 1160,
-    "src": "computercraft_scripts/pine-dungeon/lib/input.lua",
-    "sum": 697401471
-   },
-   {
-    "dest": "/arcade/pine-dungeon/lib/render.lua",
-    "size": 10512,
-    "src": "computercraft_scripts/pine-dungeon/lib/render.lua",
-    "sum": 2471470533
-   },
-   {
-    "dest": "/arcade/pine-dungeon/lib/sound.lua",
-    "size": 9129,
-    "src": "computercraft_scripts/pine-dungeon/lib/sound.lua",
-    "sum": 685032804
-   },
-   {
-    "dest": "/arcade/pine-dungeon/lib/ui.lua",
-    "size": 7050,
-    "src": "computercraft_scripts/pine-dungeon/lib/ui.lua",
-    "sum": 3847013442
-   },
-   {
-    "dest": "/arcade/pine-dungeon/lib/world.lua",
-    "size": 14168,
-    "src": "computercraft_scripts/pine-dungeon/lib/world.lua",
-    "sum": 1899277174
-   }
-  ],
   "arcade/pineface": [
    {
     "dest": "/arcade/attract/clips/pineface.txt",
@@ -1366,9 +966,9 @@
    },
    {
     "dest": "/arcade/casino/prizes.lua",
-    "size": 2963,
+    "size": 2750,
     "src": "cc-arcade/casino/prizes.lua",
-    "sum": 440590704
+    "sum": 797612267
    },
    {
     "dest": "/arcade/casino/signin.lua",
@@ -1778,9 +1378,9 @@
    },
    {
     "dest": "/arcade/casino/prizes.lua",
-    "size": 2963,
+    "size": 2750,
     "src": "cc-arcade/casino/prizes.lua",
-    "sum": 440590704
+    "sum": 797612267
    },
    {
     "dest": "/arcade/casino/signin.lua",
@@ -1996,9 +1596,9 @@
    },
    {
     "dest": "/arcade/casino/prizes.lua",
-    "size": 2963,
+    "size": 2750,
     "src": "cc-arcade/casino/prizes.lua",
-    "sum": 440590704
+    "sum": 797612267
    },
    {
     "dest": "/arcade/casino/signin.lua",
@@ -2910,9 +2510,9 @@
    },
    {
     "dest": "/arcade/casino/prizes.lua",
-    "size": 2963,
+    "size": 2750,
     "src": "cc-arcade/casino/prizes.lua",
-    "sum": 440590704
+    "sum": 797612267
    },
    {
     "dest": "/arcade/casino/signin.lua",
@@ -3391,10 +2991,8 @@
    "_why": "Slots and the Grand Prix live in the Casino role only, and the house tool (which carries the race engine) is left out, so the Arcade fits a 1 MB computer.",
    "arcade": [
     "pinearcade",
-    "pineball",
     "pinelinks",
     "pinelanes",
-    "pinedungeon",
     "pineface",
     "wordle",
     "pinejack",
@@ -3408,10 +3006,8 @@
    "packages": [
     "core",
     "arcade/pinearcade",
-    "arcade/pineball",
     "arcade/pinelinks",
     "arcade/pinelanes",
-    "arcade/pinedungeon",
     "arcade/pineface",
     "arcade/wordle",
     "arcade/pinejack",
@@ -3453,7 +3049,7 @@
    "color": "lime",
    "jobs": [
     {
-     "_why": "Lanes, Links and Dungeon are left out so the cabinet fits a 1 MB computer (Austen, 2026-12-01). They are on Arcade computers.",
+     "_why": "Lanes and Links are left out so the cabinet fits a 1 MB computer (Austen, 2026-12-01). They are on Arcade computers. Pine Ball and Pine Dungeon were removed from the repo (Austen, 2026-12-03).",
      "arcade": [
       "pinearcade",
       "pineslots",
@@ -3461,7 +3057,6 @@
       "pinebox",
       "pineroulette",
       "race",
-      "pineball",
       "pineface",
       "wordle"
      ],
@@ -3469,7 +3064,7 @@
      "done": "Each game costs credits from the signed-in player. Good games pay iron.",
      "house": "station",
      "key": "cabinet",
-     "line": "Slots, Jack, Box, Roulette, race, Ball, Face, Wordle",
+     "line": "Slots, Jack, Box, Roulette, race, Face, Wordle",
      "packages": [
       "core",
       "arcade/pinearcade",
@@ -3478,7 +3073,6 @@
       "arcade/pinebox",
       "arcade/pineroulette",
       "arcade/race",
-      "arcade/pineball",
       "arcade/pineface",
       "arcade/wordle",
       "arcade/house",
@@ -3764,5 +3358,5 @@
    "title": "ONE WALLPAPER"
   }
  },
- "version": "8f0c01bd56f1"
+ "version": "7ce52cac1ead"
 }

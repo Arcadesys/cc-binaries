@@ -123,7 +123,7 @@
     },
     {
      "path": "pinearcade/emblems.lua",
-     "size": 11030
+     "size": 9463
     },
     {
      "path": "pinearcade/exit.lua",
@@ -970,7 +970,7 @@
     },
     {
      "path": "casino/prizes.lua",
-     "size": 2963
+     "size": 2750
     },
     {
      "path": "casino/signin.lua",
@@ -1286,7 +1286,7 @@
     },
     {
      "path": "attract/app.lua",
-     "size": 5830
+     "size": 5567
     },
     {
      "path": "attract/harness.lua",
@@ -1294,11 +1294,11 @@
     },
     {
      "path": "attract/pine.lua",
-     "size": 2325
+     "size": 2327
     },
     {
      "path": "attract/reel.lua",
-     "size": 3930
+     "size": 3893
     },
     {
      "path": "attract/title.lua",
@@ -1358,165 +1358,11 @@
     },
     {
      "path": "pinearcade/emblems.lua",
-     "size": 11030
+     "size": 9463
     },
     {
      "path": "pinearcade/exit.lua",
      "size": 9938
-    }
-   ]
-  },
-  "pineball": {
-   "title": "Pine Ball",
-   "entry": "pine-ball/ball.lua",
-   "description": "Baseball against the CPU or a two-player duel",
-   "files": [
-    {
-     "path": "attract/clips/pineball.txt",
-     "size": 2316
-    },
-    {
-     "path": "attract/demos/pineball.lua",
-     "size": 1100
-    },
-    {
-     "path": "casino/bigtext.lua",
-     "size": 3280
-    },
-    {
-     "path": "casino/buttons.lua",
-     "size": 5447
-    },
-    {
-     "path": "casino/coin.lua",
-     "size": 6749
-    },
-    {
-     "path": "casino/mascots.lua",
-     "size": 5226
-    },
-    {
-     "path": "casino/prizes.lua",
-     "size": 2963
-    },
-    {
-     "path": "casino/signin.lua",
-     "size": 12289
-    },
-    {
-     "path": "casino/testmode.lua",
-     "size": 2611
-    },
-    {
-     "path": "credits.lua",
-     "size": 8380
-    },
-    {
-     "path": "derby/client.lua",
-     "size": 3558
-    },
-    {
-     "path": "derby/config.lua",
-     "size": 6444
-    },
-    {
-     "path": "derby/currency.lua",
-     "size": 9615
-    },
-    {
-     "path": "derby/palette.lua",
-     "size": 432
-    },
-    {
-     "path": "derby/players.lua",
-     "size": 3156
-    },
-    {
-     "path": "derby/sha256.lua",
-     "size": 3708
-    },
-    {
-     "path": "derby/sign.lua",
-     "size": 5591
-    },
-    {
-     "path": "derby/store.lua",
-     "size": 4531
-    },
-    {
-     "path": "derby/ui.lua",
-     "size": 1530
-    },
-    {
-     "path": "derby/vendor/LICENSE",
-     "size": 1062
-    },
-    {
-     "path": "derby/vendor/Pine3D.lua",
-     "size": 69417
-    },
-    {
-     "path": "derby/vendor/REVISION.txt",
-     "size": 422
-    },
-    {
-     "path": "derby/vendor/betterblittle.lua",
-     "size": 6135
-    },
-    {
-     "path": "pine-ball/ball.lua",
-     "size": 2044,
-     "src": "computercraft_scripts/pine-ball/ball.lua"
-    },
-    {
-     "path": "pine-ball/lib/app.lua",
-     "size": 22788,
-     "src": "computercraft_scripts/pine-ball/lib/app.lua"
-    },
-    {
-     "path": "pine-ball/lib/baseball.lua",
-     "size": 13076,
-     "src": "computercraft_scripts/pine-ball/lib/baseball.lua"
-    },
-    {
-     "path": "pine-ball/lib/input.lua",
-     "size": 2160,
-     "src": "computercraft_scripts/pine-ball/lib/input.lua"
-    },
-    {
-     "path": "pine-ball/lib/plays.lua",
-     "size": 9888,
-     "src": "computercraft_scripts/pine-ball/lib/plays.lua"
-    },
-    {
-     "path": "pine-ball/lib/render.lua",
-     "size": 6614,
-     "src": "computercraft_scripts/pine-ball/lib/render.lua"
-    },
-    {
-     "path": "pine-ball/lib/rng.lua",
-     "size": 1540,
-     "src": "computercraft_scripts/pine-ball/lib/rng.lua"
-    },
-    {
-     "path": "pine-ball/lib/roster.lua",
-     "size": 1058,
-     "src": "computercraft_scripts/pine-ball/lib/roster.lua"
-    },
-    {
-     "path": "pine-ball/lib/sound.lua",
-     "size": 5453,
-     "src": "computercraft_scripts/pine-ball/lib/sound.lua"
-    },
-    {
-     "path": "pine-ball/lib/stadium.lua",
-     "size": 11791,
-     "src": "computercraft_scripts/pine-ball/lib/stadium.lua"
-    },
-    {
-     "path": "pine-ball/lib/ui.lua",
-     "size": 7753,
-     "src": "computercraft_scripts/pine-ball/lib/ui.lua"
     }
    ]
   },
@@ -1551,7 +1397,7 @@
     },
     {
      "path": "casino/prizes.lua",
-     "size": 2963
+     "size": 2750
     },
     {
      "path": "casino/signin.lua",
@@ -1705,7 +1551,7 @@
     },
     {
      "path": "casino/prizes.lua",
-     "size": 2963
+     "size": 2750
     },
     {
      "path": "casino/signin.lua",
@@ -1838,140 +1684,6 @@
     }
    ]
   },
-  "pinedungeon": {
-   "title": "Pine Dungeon",
-   "entry": "pine-dungeon/dungeon.lua",
-   "description": "First-person dungeon crawler with a map",
-   "files": [
-    {
-     "path": "attract/clips/pinedungeon.txt",
-     "size": 1562
-    },
-    {
-     "path": "attract/demos/pinedungeon.lua",
-     "size": 1227
-    },
-    {
-     "path": "casino/bigtext.lua",
-     "size": 3280
-    },
-    {
-     "path": "casino/buttons.lua",
-     "size": 5447
-    },
-    {
-     "path": "casino/coin.lua",
-     "size": 6749
-    },
-    {
-     "path": "casino/mascots.lua",
-     "size": 5226
-    },
-    {
-     "path": "casino/prizes.lua",
-     "size": 2963
-    },
-    {
-     "path": "casino/signin.lua",
-     "size": 12289
-    },
-    {
-     "path": "casino/testmode.lua",
-     "size": 2611
-    },
-    {
-     "path": "credits.lua",
-     "size": 8380
-    },
-    {
-     "path": "derby/client.lua",
-     "size": 3558
-    },
-    {
-     "path": "derby/config.lua",
-     "size": 6444
-    },
-    {
-     "path": "derby/currency.lua",
-     "size": 9615
-    },
-    {
-     "path": "derby/palette.lua",
-     "size": 432
-    },
-    {
-     "path": "derby/players.lua",
-     "size": 3156
-    },
-    {
-     "path": "derby/sha256.lua",
-     "size": 3708
-    },
-    {
-     "path": "derby/sign.lua",
-     "size": 5591
-    },
-    {
-     "path": "derby/store.lua",
-     "size": 4531
-    },
-    {
-     "path": "derby/ui.lua",
-     "size": 1530
-    },
-    {
-     "path": "derby/vendor/LICENSE",
-     "size": 1062
-    },
-    {
-     "path": "derby/vendor/Pine3D.lua",
-     "size": 69417
-    },
-    {
-     "path": "derby/vendor/REVISION.txt",
-     "size": 422
-    },
-    {
-     "path": "derby/vendor/betterblittle.lua",
-     "size": 6135
-    },
-    {
-     "path": "pine-dungeon/dungeon.lua",
-     "size": 1993,
-     "src": "computercraft_scripts/pine-dungeon/dungeon.lua"
-    },
-    {
-     "path": "pine-dungeon/lib/app.lua",
-     "size": 8040,
-     "src": "computercraft_scripts/pine-dungeon/lib/app.lua"
-    },
-    {
-     "path": "pine-dungeon/lib/input.lua",
-     "size": 1160,
-     "src": "computercraft_scripts/pine-dungeon/lib/input.lua"
-    },
-    {
-     "path": "pine-dungeon/lib/render.lua",
-     "size": 10512,
-     "src": "computercraft_scripts/pine-dungeon/lib/render.lua"
-    },
-    {
-     "path": "pine-dungeon/lib/sound.lua",
-     "size": 9129,
-     "src": "computercraft_scripts/pine-dungeon/lib/sound.lua"
-    },
-    {
-     "path": "pine-dungeon/lib/ui.lua",
-     "size": 7050,
-     "src": "computercraft_scripts/pine-dungeon/lib/ui.lua"
-    },
-    {
-     "path": "pine-dungeon/lib/world.lua",
-     "size": 14168,
-     "src": "computercraft_scripts/pine-dungeon/lib/world.lua"
-    }
-   ]
-  },
   "pineface": {
    "title": "Pine Face",
    "entry": "pine-face/face.lua",
@@ -2003,7 +1715,7 @@
     },
     {
      "path": "casino/prizes.lua",
-     "size": 2963
+     "size": 2750
     },
     {
      "path": "casino/signin.lua",
@@ -2133,10 +1845,8 @@
   "pinebox",
   "pineroulette",
   "race",
-  "pineball",
   "pinelinks",
   "pinelanes",
-  "pinedungeon",
   "pineface",
   "wordle",
   "softstore",

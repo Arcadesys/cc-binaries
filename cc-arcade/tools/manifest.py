@@ -30,10 +30,8 @@ PROGRAMS = {
 # of the same name. Their vendored Pine3D is the derby's copy byte for byte, so the
 # arcade installs it once and the games fall back to derby/vendor when theirs is absent.
 FURBALL = {
-    'pineball': ('Pine Ball', 'pine-ball', 'ball.lua', 'Baseball against the CPU or a two-player duel'),
     'pinelinks': ('Pine Links', 'pine-links', 'golf.lua', 'Mini golf: a par 3 with a swing meter'),
     'pinelanes': ('Pine Lanes', 'pine-lanes', 'bowl.lua', 'Ten-frame bowling for one to four players'),
-    'pinedungeon': ('Pine Dungeon', 'pine-dungeon', 'dungeon.lua', 'First-person dungeon crawler with a map'),
     'pineface': ('Pine Face', 'pine-face', 'face.lua', 'Faceball-style Smiley tag for four players over rednet'),
 }
 TOOLS = ['house', 'config', 'attract']

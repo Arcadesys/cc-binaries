@@ -37,10 +37,8 @@ local M={}
 local STATE='.get.json'
 -- Games attract mode knows when no .get.json says otherwise (a copy of the repository).
 M.games={
- pineball={title='Pine Ball',entry='pine-ball/ball.lua',description='Baseball against the CPU or a two-player duel'},
  pinelinks={title='Pine Links',entry='pine-links/golf.lua',description='Mini golf: a par 3 with a swing meter'},
  pinelanes={title='Pine Lanes',entry='pine-lanes/bowl.lua',description='Ten-frame bowling for one to four players'},
- pinedungeon={title='Pine Dungeon',entry='pine-dungeon/dungeon.lua',description='First-person dungeon crawler with a map'},
  pineface={title='Pine Face',entry='pine-face/face.lua',description='Smiley tag for four players'},
  pineslots={title='Pine Slots',entry='pineslots.lua',description='Pull the arm and line up the reels'},
  pinejack={title='Pine Jack',entry='pinejack.lua',description='Blackjack against the house'},
@@ -73,7 +71,7 @@ function M.run(opts)
  local name=opts.game
  if not name or name=='' then
   print('Usage: attract <game> [--terminal | --monitor NAME]')
-  print('Games: pineball pinelinks pinelanes pinedungeon pineface pineslots pinejack pinebox pineroulette race wordle')
+  print('Games: pinelinks pinelanes pineface pineslots pinejack pinebox pineroulette race wordle')
   return
  end
  local item=assert(M.item(dir,name),'No game called '..name..' here. Install it first (get '..name..').')
@@ -130,34 +128,6 @@ end
 return M
 ]])
 
-writeFile('attract/demos/pineball.lua', [[
--- Pine Ball attract demo: a game against the CPU where the bot swings at most pitches,
--- sometimes early, sometimes late, and lets a few go by.
-local pine=require('attract.pine')
-local M={}
-function M.run(ctx)
- pine.run(ctx,{folder='pine-ball',options={mode='cpu',innings=3},
-  step=function(app,dt) app:advance(dt*1000) end,
-  brain=function(app,now,m,req)
-   local phase=app.phase
-   local waited=pine.waited(m,phase,now)
-   if phase=='SETUP' then if waited>1.5 then app:action('start') end
-   elseif phase=='INTRO' then if waited>1.5 then app:action('swing') end
-   elseif phase=='FINAL' then if waited>6 then app:action('restart') end
-   elseif (phase=='WINDUP' or phase=='PITCH') and app.pitch and not app.swing then
-    if m.pitch~=app.pitch then
-     m.pitch=app.pitch; m.take=math.random()<.2
-     -- Timing off by up to 90 ms either way: perfect, good, weak or a miss.
-     m.off=(math.random()*2-1)*90
-    end
-    local drive=req('lib.baseball').SWING_DRIVE_MS or 0
-    if not m.take and app.clock>=app.pitch.arrivesAt-drive+m.off then app:action('swing') end
-   end
-  end})
-end
-return M
-]])
-
 writeFile('attract/demos/pinebox.lua', [[
 -- Pine Shut the Box attract demo: a practice round (free play wallet) where the bot rolls
 -- and takes the game's suggested tiles.
@@ -174,40 +144,6 @@ function M.bot(ctx,now)
  ctx.next=now+1.3+math.random()*.5
  ctx.step=(ctx.step or 0)%#STEPS+1
  return {{'key',STEPS[ctx.step],false}}
-end
-return M
-]])
-
-writeFile('attract/demos/pinedungeon.lua', [[
--- Pine Dungeon attract demo: the bot wanders the dungeon, fights what it meets and drinks
--- a potion when it is hurt. Only the player's own actions are used (forward, turn_left,
--- turn_right, attack, heal, new), so the demo keeps working as the dungeon changes.
-local pine=require('attract.pine')
-local M={}
-function M.run(ctx)
- pine.run(ctx,{folder='pine-dungeon',frame=.45,
-  brain=function(app,now,m)
-   local state=app.state
-   local playing=state.phase=='play' and not app.overlay
-   if not playing then
-    m.over=m.over or now
-    if now-m.over>5 then m.over=nil; app.overlay=nil; app:action('new') end
-    return
-   end
-   m.over=nil
-   local p=state.player or {}
-   if p.hp and p.maxHp and p.hp<p.maxHp*.4 and (p.potions or 0)>0 and math.random()<.5 then app:action('heal'); return end
-   local x,z,hp=p.x,p.z,p.hp
-   local r=math.random()
-   if m.blocked or r<.12 then
-    app:action(math.random()<.5 and 'turn_left' or 'turn_right'); m.blocked=false
-   elseif r<.22 then app:action('attack')
-   else
-    app:action('forward')
-    -- Didn't move (a wall or a monster): fight once, then turn next time.
-    if p.x==x and p.z==z and hp==p.hp then app:action('attack'); m.blocked=true end
-   end
-  end})
 end
 return M
 ]])
@@ -596,11 +532,11 @@ return M
 ]])
 
 writeFile('attract/pine.lua', [[
--- Attract demos for the furball Pine3D games (pine-ball, pine-links, ...): the game's own
+-- Attract demos for the furball Pine3D games (pine-links, pine-lanes, ...): the game's own
 -- App and renderer, with a small "brain" pressing its buttons instead of a player. The
 -- game's code is not changed; the demo only calls the same actions a player's taps make.
 local M={}
--- The game's own require, as its entry script (e.g. pine-ball/ball.lua) builds it: its
+-- The game's own require, as its entry script (e.g. pine-links/golf.lua) builds it: its
 -- folder first, then the arcade's shared Pine3D (derby/vendor) and modules.
 function M.loader(dir,folder)
  local base='/'..fs.combine(dir,folder)
@@ -663,7 +599,7 @@ writeFile('attract/reel.lua', [[
 local harness=require('attract.harness')
 local M={}
 -- Furball games need this much screen for their demo; smaller screens show the title card.
-M.minimum={pineball={39,19},pinelinks={39,19},pinelanes={39,19},pinedungeon={39,19},pineface={39,19}}
+M.minimum={pinelinks={39,19},pinelanes={39,19},pineface={39,19}}
 -- The demo spec for a game, or nil when it has none.
 function M.spec(name)
  local found,spec=pcall(require,'attract.demos.'..name)
@@ -3115,14 +3051,10 @@ local M={path='/casino-prizes.json'}
 
 -- value: what the game reports. Steps are {at least this value, iron}.
 M.games={
- -- Runs per inning. You bat for both teams, so it is all your runs.
- pineball={what='runs per inning',steps={{2,1},{3,2},{5,4}}},
  -- Strokes under par on the hole: par gets your iron back, birdie 3, ace 10.
  pinelinks={what='strokes under par',steps={{0,1},{1,3},{2,10}}},
  -- The best score in the match.
  pinelanes={what='best score',steps={{120,1},{160,2},{200,4},{250,8},{300,25}}},
- -- 1 when you reach the End Portal.
- pinedungeon={what='escaped',steps={{1,3}}},
  -- 1 when you win the match.
  pineface={what='won',steps={{1,2}}},
  -- Guesses left over (solved in 2 = 4 left). Once a day per card on each computer.
@@ -13479,25 +13411,6 @@ function E.race()
  end
  return m
 end
-function E.pineball()
- local m={}
- -- Bat leaning across the back, then the ball in front with red stitching.
- local function bat(y,z) return {.35,y,z} end
- for k=0,5 do
-  local y1,y2=.1+k*.4,.1+(k+1)*.4
-  local w1,w2=.07+k*.03,.07+(k+1)*.03
-  local z1,z2=1.1-y1*.55,1.1-y2*.55
-  quad(m,bat(y1,z1-w1),bat(y1,z1+w1),bat(y2,z2+w2),bat(y2,z2-w2),colors.brown,nil)
- end
- ball(m,.8,-.2,.85,-.1,colors.white,10)
- for k=0,7 do
-  local a=k/8*math.pi*2
-  local y,z=.85+math.cos(a)*.62,-.1+math.sin(a)*.62
-  local x=-.2-math.sqrt(math.max(0,.64-(y-.85)^2-(z+.1)^2))-.01
-  quad(m,{x,y-.05,z-.08},{x,y-.05,z+.08},{x,y+.05,z+.08},{x,y+.05,z-.08},colors.red,{-1,0,0})
- end
- return m
-end
 function E.pinelinks()
  local m={}
  lathe(m,{{0,0},{1.15,0},{1.15,.15},{0,.15}},10,colors.lime)
@@ -13517,24 +13430,6 @@ function E.pinelanes()
   local y,z=h[1],h[2]+.15
   quad(m,{-.86,y-.06,z-.06},{-.86,y-.06,z+.06},{-.86,y+.06,z+.06},{-.86,y+.06,z-.06},colors.black,{-1,0,0})
  end
- return m
-end
-function E.pinedungeon()
- local m={}
- -- Sword point up, then a shield leaning in front.
- box(m,-.05,.95,-.12,.1,1.35,.24,colors.lightGray)
- tri(m,{-.05,2.3,-.12},{-.05,2.3,.12},{-.05,2.55,0},colors.lightGray,{-1,0,0})
- tri(m,{.05,2.3,-.12},{.05,2.3,.12},{.05,2.55,0},colors.lightGray,{1,0,0})
- box(m,-.1,.82,-.55,.2,.13,1.1,colors.yellow)
- box(m,-.06,.4,-.07,.12,.42,.14,colors.brown)
- box(m,-.09,.26,-.1,.18,.15,.2,colors.yellow)
- local s={}
- for k=0,10 do local a=k/10*math.pi; s[#s+1]={math.cos(a)*.6,.95+math.sin(a)*.25} end
- local x=-.4
- for k=1,#s-1 do tri(m,{x,.15,0},{x,s[k][2],s[k][1]},{x,s[k+1][2],s[k+1][1]},colors.purple,{-1,0,0}) end
- tri(m,{x,.95,-.6},{x,.95,.6},{x,.15,0},colors.purple,{-1,0,0})
- tri(m,{x-.01,.95,-.1},{x-.01,.95,.1},{x-.01,.35,0},colors.yellow,{-1,0,0})
- quad(m,{x-.01,.8,-.4},{x-.01,.8,.4},{x-.01,.7,.35},{x-.01,.7,-.35},colors.yellow,{-1,0,0})
  return m
 end
 function E.pineface()

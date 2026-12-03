@@ -132,25 +132,6 @@ function E.race()
  end
  return m
 end
-function E.pineball()
- local m={}
- -- Bat leaning across the back, then the ball in front with red stitching.
- local function bat(y,z) return {.35,y,z} end
- for k=0,5 do
-  local y1,y2=.1+k*.4,.1+(k+1)*.4
-  local w1,w2=.07+k*.03,.07+(k+1)*.03
-  local z1,z2=1.1-y1*.55,1.1-y2*.55
-  quad(m,bat(y1,z1-w1),bat(y1,z1+w1),bat(y2,z2+w2),bat(y2,z2-w2),colors.brown,nil)
- end
- ball(m,.8,-.2,.85,-.1,colors.white,10)
- for k=0,7 do
-  local a=k/8*math.pi*2
-  local y,z=.85+math.cos(a)*.62,-.1+math.sin(a)*.62
-  local x=-.2-math.sqrt(math.max(0,.64-(y-.85)^2-(z+.1)^2))-.01
-  quad(m,{x,y-.05,z-.08},{x,y-.05,z+.08},{x,y+.05,z+.08},{x,y+.05,z-.08},colors.red,{-1,0,0})
- end
- return m
-end
 function E.pinelinks()
  local m={}
  lathe(m,{{0,0},{1.15,0},{1.15,.15},{0,.15}},10,colors.lime)
@@ -170,24 +151,6 @@ function E.pinelanes()
   local y,z=h[1],h[2]+.15
   quad(m,{-.86,y-.06,z-.06},{-.86,y-.06,z+.06},{-.86,y+.06,z+.06},{-.86,y+.06,z-.06},colors.black,{-1,0,0})
  end
- return m
-end
-function E.pinedungeon()
- local m={}
- -- Sword point up, then a shield leaning in front.
- box(m,-.05,.95,-.12,.1,1.35,.24,colors.lightGray)
- tri(m,{-.05,2.3,-.12},{-.05,2.3,.12},{-.05,2.55,0},colors.lightGray,{-1,0,0})
- tri(m,{.05,2.3,-.12},{.05,2.3,.12},{.05,2.55,0},colors.lightGray,{1,0,0})
- box(m,-.1,.82,-.55,.2,.13,1.1,colors.yellow)
- box(m,-.06,.4,-.07,.12,.42,.14,colors.brown)
- box(m,-.09,.26,-.1,.18,.15,.2,colors.yellow)
- local s={}
- for k=0,10 do local a=k/10*math.pi; s[#s+1]={math.cos(a)*.6,.95+math.sin(a)*.25} end
- local x=-.4
- for k=1,#s-1 do tri(m,{x,.15,0},{x,s[k][2],s[k][1]},{x,s[k+1][2],s[k+1][1]},colors.purple,{-1,0,0}) end
- tri(m,{x,.95,-.6},{x,.95,.6},{x,.15,0},colors.purple,{-1,0,0})
- tri(m,{x-.01,.95,-.1},{x-.01,.95,.1},{x-.01,.35,0},colors.yellow,{-1,0,0})
- quad(m,{x-.01,.8,-.4},{x-.01,.8,.4},{x-.01,.7,.35},{x-.01,.7,-.35},colors.yellow,{-1,0,0})
  return m
 end
 function E.pineface()

@@ -124,7 +124,7 @@ local queued={}
 node.env.os.queueEvent=function(...) queued[#queued+1]=table.pack(...) end
 local coin=node.require('casino.coin')
 -- signIn=false: with nobody signed in, say so instead of showing WHO ARE YOU?.
-local pay=coin.new('pineball',{signIn=false})
+local pay=coin.new('pinelanes',{signIn=false})
 local function call(fn)
  h:task(node,fn); h:pump()
  if not node.finished then h:timeout(node); h:pump() end
@@ -138,7 +138,7 @@ check(ok,'Signed-in player pays for a game'); check(message:find('BALANCE 99'),'
 local after=h:state()
 eq(after.accounts['house-1'].balance,99,'One credit taken')
 eq(after.bank,bankBefore,'Bank holds the same iron; the credit now belongs to the house')
-local settled=0; for _,round in pairs(after.rounds) do if round.game=='pineball' and round.status=='settled' and round.paid==0 then settled=settled+1 end end
+local settled=0; for _,round in pairs(after.rounds) do if round.game=='pinelanes' and round.status=='settled' and round.paid==0 then settled=settled+1 end end
 eq(settled,1,'Payment is a settled round that paid nothing back')
 call(function() ok,message=pay() end)
 check(ok,'A second game can be paid for'); eq(h:state().accounts['house-1'].balance,98,'Second credit taken')
