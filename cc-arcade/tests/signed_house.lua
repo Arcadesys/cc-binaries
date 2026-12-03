@@ -19,34 +19,40 @@ local function sent(id,protocol)
 end
 local function wire(id) local t={}; for _,p in ipairs(sent(id)) do t[#t+1]=h.host.env.textutils.serializeJSON(p.message) end; return table.concat(t,'\n') end
 
--- Pair a computer: it shows a code, the operator types it at the host (K).
-local function pair(node,role,code,typed)
- local sign=node.require('derby.sign'); sign.newCode=function() return code end
- h:task(node,function() return node.require('derby.pair').run({role=role,modem='wired',host=1}) end)
- h:pump()
- h.typed={typed or code}; h:operator('k'); h:pump()
- return node
-end
-local function signedClient(node)
- local f=assert(node.env.fs.open('/house-config.json','r'))
- local c=node.env.textutils.unserializeJSON(f.readAll()); f.close()
- node.client=node.require('derby.client').new(c)
- return c
-end
+local function signedClient(node) return node.client.config end
 
 local cashier=h:client(2); local station=h:client(3)
 
--- 2. Pairing: the wrong code does nothing, the right code pairs.
-pair(station,'station','482913','111111')
-check(not station.finished,'Wrong code: station still waiting')
-check(not (hostConfig().keys or {})['3'],'Wrong code: no key saved at the host')
-h.typed={'482913'}; h:operator('k'); h:pump()
-check(station.finished and station.result==true,'Right code: station paired')
+-- 1. A wrong or missing modem name never stops a computer: any wired modem will do.
+do
+ local opened={}
+ local node=h:computer(9)
+ node.env.peripheral={getNames=function() return {'left','back','top'} end,wrap=function(name)
+  if name=='left' then return {isWireless=function() return true end,transmit=function() end} end
+  if name=='back' then return {isWireless=function() return false end,transmit=function() end} end
+  if name=='top' then return {list=function() return {} end} end
+ end}
+ node.env.rednet.open=function(name) opened[#opened+1]=name end
+ local c={role='station',modem='race-1'}
+ node.require('derby.config').network(c)
+ eq(c.modem,'back','Wired modem found by itself'); eq(#opened,1,'Only the wired modem opened'); eq(opened[1],'back','Opened the wired one')
+ node.env.peripheral={getNames=function() return {} end,wrap=function() end}
+ local ok,err=pcall(node.require('derby.config').network,{role='station'})
+ check(not ok and tostring(err):find('No wired modem'),'No modem at all: a plain message, not a crash')
+end
+
+-- 2. No pairing step: the first request finds the bank and joins by itself.
+local r=h:call(station,'read',{op='lookup',account='house-1'})
+check(r.ok and r.balance==100,'First request works without pairing')
 local sc=signedClient(station)
-check(#sc.stationKey==32,'Station saved its key')
-eq(hostConfig().keys['3'],sc.stationKey,'Host saved the same key')
-eq(hostConfig().clients['3'],'station','Host lists the role')
-check(not wire(3):find(sc.stationKey,1,true),'The station key never crossed the cable in the clear')
+check(type(sc.stationKey)=='string' and #sc.stationKey==32,'Station made its key')
+eq(hostConfig().keys['3'],sc.stationKey,'Bank saved the same key')
+eq(hostConfig().clients['3'],'station','Bank lists the role')
+
+-- A computer with no saved bank ID finds the bank by its advertised name.
+local roamer=h:computer(4); roamer.client=roamer.require('derby.client').new({modem='wired',role='station'})
+r=h:call(roamer,'read',{op='lookup',account='house-1'})
+check(r.ok,'Found the bank by name'); eq(roamer.client.config.host,1,'Saved the bank it found')
 
 -- 3. Signed play for a signed-in player.
 h.trace={}
@@ -101,18 +107,19 @@ check(r.ok,'Player changes mascot'); eq(h:state().accounts.crane.mascot,'otter',
 r=h:call(station,'read',{op='players'})
 check(r.ok and #r.players==1 and r.players[1].name=='CRANE' and r.players[1].mascot=='otter','WHO ARE YOU? lists signed-up players only')
 
--- 9. A paired cashier signs players up too.
-pair(cashier,'cashier','777000')
-check(cashier.finished and cashier.result==true,'Cashier paired')
-signedClient(cashier)
+-- 9. The cashier joins by itself and signs players up too.
 r=h:call(cashier,'mutate',{op='register',word='amber',mascot='deer'})
 check(r.ok,'Cashier signs up a player')
 r=h:call(cashier,'read',{op='players'})
 eq(r.players[1].name,'AMBER','Players come A to Z'); eq(r.players[2].name,'CRANE','Then the next')
 
--- 10. The old protocol can be turned off only once every computer is paired.
-h:operator('o'); check(hostConfig().acceptV1~=false,'O refused while 2 of 4 are paired')
-pair(h:client(4),'station','100200'); pair(h:client(5),'display','300400')
-h:operator('o'); eq(hostConfig().acceptV1,false,'Old protocol off once all are paired')
+-- 10. The bank forgot its keys (reset): the station is told, joins again, carries on.
+local hc=hostConfig(); hc.keys={}; hc.clients={}
+h.host.env.fs.delete('/house-config.json')
+h.host.co=coroutine.create(function() h.host.require('derby.server').run(hc) end); coroutine.resume(h.host.co)
+local oldKey=signedClient(station).stationKey
+r=h:call(station,'read',{op='lookup',account='crane'})
+check(r.ok,'Station joined again after the bank reset')
+check(signedClient(station).stationKey~=oldKey,'With a new key')
 
 print('PASS signed house messages ('..count..' checks)')

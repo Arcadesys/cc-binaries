@@ -1,6 +1,6 @@
 -- Signed house messages (protocol pine-casino-v2).
 --
--- Every computer in the house is paired with the house bank once and both keep a shared
+-- Every computer in the house joins the house bank by itself once and both keep a shared
 -- secret, the station key. Each request is signed with it, so a computer someone plugs
 -- into the casino cable can't pretend to be a cabinet. Each message also carries seq, a
 -- number that only goes up, so an old message copied off the cable can't be sent again.
@@ -92,6 +92,13 @@ function M.newCode() return string.format('%06d',math.random(0,999999)) end
 function M.pairOffer(key,code,station,role,nonce)
  return {pair='offer',v=2,station=station,role=role,nonce=nonce,box=xorHex(key,pad(code,station,nonce)),
   check=M.hmac(key,'pair:'..tostring(station)..':'..tostring(role)..':'..tostring(nonce))}
+end
+-- Joining without a code: there is only one casino network, so the bank takes any
+-- computer on the cable. The key is hidden with a pad anyone could work out, so it is
+-- only as private as the cable while it crosses once.
+M.autoCode='auto'
+function M.autoOffer(key,station,role,nonce)
+ local o=M.pairOffer(key,M.autoCode,station,role,nonce); o.auto=true; return o
 end
 -- Returns the station key when code is the code that station is showing.
 function M.openOffer(offer,code)

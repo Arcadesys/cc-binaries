@@ -28,7 +28,7 @@ function M.run(c)
  end
  local host=service.new(db,c)
  -- Advertise on the wired network so cabinets, kiosks and the cashier find the bank
- -- by name instead of by computer ID. Paired computers keep the ID they paired with.
+ -- by name instead of by computer ID, and join it by themselves.
  local advertised,whyNot=M.advertise(c)
  -- Signed protocol state. Station keys live in this computer's /house-config.json.
  c.keys=c.keys or {}; c.clients=c.clients or {}
@@ -43,13 +43,25 @@ function M.run(c)
  local function signed(from,b)
   if b.pair=='offer' then
    if b.station==from and (b.role=='station' or b.role=='display' or b.role=='cashier') and type(b.nonce)=='string' then
+    -- One casino network: any computer on the cable joins by itself, no code typed.
+    local key=b.auto and sign.openOffer(b,sign.autoCode)
+    if key then
+     local id=tostring(from); local new=not c.keys[id]
+     c.keys[id]=key; c.clients[id]=b.role; lastSeq[id]=nil; saveConfig()
+     rednet.send(from,sign.pairDone(key,from,b.nonce),sign.protocol)
+     return new and ('Computer '..from..' joined as '..b.role) or nil
+    end
     offers[tostring(from)..':'..b.nonce]={offer=b,at=os.epoch('utc'),id=tostring(from)}
     return 'Computer '..from..' wants to pair. Press K, type its code.'
    end
    return
   end
   local id=tostring(from); local key=c.keys[id]; local role=c.clients[id]
-  if b.station~=from or not sign.validKey(key) or not role then refused=refused+1; return end
+  if b.station~=from then refused=refused+1; return end
+  -- No key for this computer (the bank was reset or moved): tell it to join again.
+  if not sign.validKey(key) or not role then
+   refused=refused+1; rednet.send(from,{pair='unknown',seq=b.seq},sign.protocol); return
+  end
   local q=sign.openRequest(key,b)
   if not q or b.seq<=(lastSeq[id] or 0) or math.abs(b.seq-os.epoch('utc'))>sign.window then refused=refused+1; return end
   lastSeq[id]=b.seq
@@ -78,11 +90,11 @@ function M.run(c)
   local s=host:state(); ui.clear(t,'HOUSE BANK | ID '..os.getComputerID()..' | '..(advertised and ('ON NETWORK AS '..advertised) or 'NOT ADVERTISED'))
   ui.line(t,3,' Backing: '..s.bank..' credits (counted at cashier) | Free: '..ledger.available(s))
   ui.line(t,5,' '..(s.paused and 'PAUSED' or 'RUNNING')..' | '..(s.race and s.race.id..' '..s.race.phase or 'Awaiting first race'))
-  ui.line(t,7,' [P] Pause/start  [C] Cancel race  [K] Pair')
+  ui.line(t,7,' [P] Pause/start  [C] Cancel race')
   ui.line(t,9,' Data only: the cashier moves items  [M] Currency config')
   ui.line(t,11,' [R] Reconcile transfer  [U] Refund interrupted game')
   local paired,total=pairedCounts()
-  ui.line(t,12,' Paired '..paired..' of '..total..' | Old protocol '..(c.acceptV1==false and 'OFF' or 'ON')..' [O]'..(refused>0 and (' | '..refused..' refused') or ''))
+  ui.line(t,12,' Joined: '..paired..' computers'..(refused>0 and (' | '..refused..' refused') or ''))
   local y=13
   for id,p in pairs(s.pending) do ui.line(t,y,' PENDING '..id..' '..p.kind..' '..tostring(p.requestedItems or p.amount)); y=y+1 end
   for id,r in pairs(s.rounds) do if r.status=='open' and r.game~='derby' then ui.line(t,y,' OPEN '..id..' '..r.game); y=y+1 end end

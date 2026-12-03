@@ -6,11 +6,27 @@ end
 function M.write(c)
  local f=assert(fs.open(M.path,'w')); f.write(textutils.serializeJSON(c)); f.close()
 end
+-- Every wired modem on this computer (cable side or full block), so nobody types a
+-- modem name. A wireless modem is never used: the casino is one wired network.
+function M.wiredModems()
+ local out={}
+ for _,name in ipairs(peripheral.getNames and peripheral.getNames() or {}) do
+  local m=peripheral.wrap(name)
+  if m and type(m.isWireless)=='function' and not m.isWireless() and type(m.transmit)=='function' then out[#out+1]=name end
+ end
+ return out
+end
+-- Opens rednet on the wired modem(s). A saved name that is gone or wrong is ignored:
+-- any wired modem attached reaches the same network.
 function M.network(c)
- assert(c and c.modem,'Run house setup first')
- local modem=assert(peripheral.wrap(c.modem),'Configured modem missing')
- assert(modem.isWireless and not modem.isWireless(),'Use the house wired modem')
- rednet.open(c.modem)
+ assert(c,'Run house setup first')
+ local saved=c.modem and peripheral.wrap(c.modem)
+ local opened=false
+ if saved and type(saved.isWireless)=='function' and not saved.isWireless() then pcall(rednet.open,c.modem); opened=true end
+ for _,name in ipairs(M.wiredModems()) do
+  if pcall(rednet.open,name) then if not opened then c.modem=name end; opened=true end
+ end
+ assert(opened,'No wired modem on this computer. Put one on any side and connect it to the casino cable.')
 end
 -- The cashier's own items: a storage connection (RS Bridge, ME Bridge, a chest or a
 -- drawer) and the two chests players use. The house bank never touches items.
@@ -120,16 +136,16 @@ end
 function M.setup(role,modem,host)
  assert(role=='host' or role=='station' or role=='display' or role=='cashier','Role: host, station, display or cashier')
  assert(not M.read(),'Configuration exists; back up and remove /house-config.json to reconfigure')
- local c={role=role,modem=modem or (write('Wired modem name: ') and read())}
+ -- The modem name is optional: network() finds any wired modem by itself.
+ local c={role=role,modem=modem}
  M.network(c)
  if role=='host' then
-  -- The bank keeps data only. Computers join it by pairing (K on the bank).
+  -- The bank keeps data only. Computers on the cable join it by themselves.
   c.clients={}; c.keys={}
   c.enabled=false; c.acceptV1=false
   c.currency=require('derby.currency').iron()
  else
-  -- The bank advertises itself: pairing finds it by name and saves its ID, so the ID
-  -- here is optional.
+  -- The bank advertises itself and computers find it by name, so the ID here is optional.
   c.host=tonumber(host)
   if role=='cashier' then M.setupCashier(c) end
  end

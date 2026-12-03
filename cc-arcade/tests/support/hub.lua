@@ -105,7 +105,7 @@ function M.new()
  end
  function hub:client(id,files)
   local node=self:computer(id,files)
-  node.client=node.require('derby.client').new({modem='wired',host=1})
+  node.client=node.require('derby.client').new({modem='wired',host=1,role=(self.roles or {})[tostring(id)]})
   return node
  end
  function hub:task(node,fn)
@@ -149,10 +149,10 @@ function M.new()
  end
  function hub:restartHost() return self:startHost(self.host.files) end
  function hub:restartClient(node) return self:client(node.id,node.files) end
- -- Drops the n-th reply from the house bank (1 = the next one).
+ -- Drops the n-th reply from the house bank (1 = the next one). Joining replies don't count.
  function hub:dropReply(n)
   local seen=0
-  self.hook=function(p) if p.from==1 then seen=seen+1; if seen==n then return false end end end
+  self.hook=function(p) if p.from==1 and not (type(p.message)=='table' and p.message.pair) then seen=seen+1; if seen==n then return false end end end
  end
  function hub:operator(key)
   resume(self.host,'key',self.host.env.keys[key])

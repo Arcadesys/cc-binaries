@@ -107,7 +107,7 @@ wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/cc-arcade/
 
 That boots into [Pine Arcade](../cc-arcade/pinearcade/README.md), a Pine3D carousel of the installed games (about 665 KiB in all; the games share one copy of Pine3D). Pick a game to play it, or to make it what the computer starts into; the STARTUP tile switches back to the menu or turns autostart off.
 
-Run it with no program name to choose from a menu. Every install also includes `house`, which joins the computer to the house bank (`house setup station <modem>, then house pair`), and `config`, which teaches the three cabinet buttons. Games run on a practice meter until the computer is a house station.
+Run it with no program name to choose from a menu. Every install also includes `house`, which joins the computer to the house bank (`house setup station`; it finds the bank by itself), and `config`, which teaches the three cabinet buttons. Games run on a practice meter until the computer is a house station.
 
 - `get update`, run in `/arcade`, re-downloads everything for that cabinet from the same source.
 - `get boot <program|off>` changes what the computer starts into (the same thing the Pine Arcade menu does).
