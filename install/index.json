@@ -2656,9 +2656,9 @@
    },
    {
     "dest": "/turtleos/strategies/crafter/autocraft.lua",
-    "size": 42200,
+    "size": 54676,
     "src": "cc-turtleos/turtleos/strategies/crafter/autocraft.lua",
-    "sum": 3514102399
+    "sum": 3518746698
    }
   ],
   "core": [
@@ -2862,21 +2862,9 @@
    },
    {
     "dest": "/turtleos/strategies/crafter/autocraft.lua",
-    "size": 42200,
+    "size": 54676,
     "src": "cc-turtleos/turtleos/strategies/crafter/autocraft.lua",
-    "sum": 3514102399
-   },
-   {
-    "dest": "/turtleos/strategies/crafter/compress.lua",
-    "size": 75560,
-    "src": "cc-turtleos/turtleos/strategies/crafter/compress.lua",
-    "sum": 3266080796
-   },
-   {
-    "dest": "/turtleos/strategies/crafter/essence.lua",
-    "size": 49853,
-    "src": "cc-turtleos/turtleos/strategies/crafter/essence.lua",
-    "sum": 2950232782
+    "sum": 3518746698
    },
    {
     "dest": "/turtleos/strategies/farmer/crops.lua",
@@ -3314,6 +3302,8 @@
    ],
    "remove": [
     "/turtleos/strategies/farmer/potato.lua",
+    "/turtleos/strategies/crafter/compress.lua",
+    "/turtleos/strategies/crafter/essence.lua",
     "/turtleos/roles",
     "/turtleos/lib/schema.lua",
     "/turtle_schema.json"
@@ -3358,5 +3348,5 @@
    "title": "ONE WALLPAPER"
   }
  },
- "version": "2e096fc99e3a"
+ "version": "81ad40ac47b6"
 }

@@ -33,8 +33,6 @@ local FILES = {
     "turtleos/strategies/builder/arcade_console.lua",
     "turtleos/autocraft_presets.json",
     "turtleos/strategies/crafter/autocraft.lua",
-    "turtleos/strategies/crafter/compress.lua",
-    "turtleos/strategies/crafter/essence.lua",
     "turtleos/strategies/farmer/crops.lua",
     "turtleos/strategies/farmer/sugarcane.lua",
     "turtleos/strategies/farmer/tree.lua",
@@ -44,6 +42,8 @@ local FILES = {
 -- Files from older TurtleOS versions that would show up as broken jobs.
 local REMOVED = {
     "turtleos/strategies/farmer/potato.lua",
+    "turtleos/strategies/crafter/compress.lua",
+    "turtleos/strategies/crafter/essence.lua",
     "turtleos/roles",
     "turtleos/lib/schema.lua",
     "turtle_schema.json",
