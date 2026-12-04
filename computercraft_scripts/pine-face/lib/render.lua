@@ -42,23 +42,56 @@ render.seatColor=seatColor
 local smileys,shielded={},{}
 for i,c in ipairs(seatColor) do smileys[i]=smiley(c);shielded[i]=smiley(C.white) end
 local bulletModel=cube({},-.07,render.EYE-.07,-.07,.07,render.EYE+.07,.07,C.white)
+local rapidBulletModel=cube({},-.06,render.EYE-.06,-.06,.06,render.EYE+.06,.06,C.orange)
+-- The rapid-fire pickup: a spinning orange diamond with a white cap, floating at eye height.
+local function diamond(top,bottom)
+  local m={};local cy=render.EYE;local r=.2;local h=.24
+  local ring={{r,cy,0},{0,cy,r},{-r,cy,0},{0,cy,-r}}
+  for i=1,4 do
+    local a,b=ring[i],ring[i%4+1]
+    m[#m+1]=tri(a,b,{0,cy+h,0},i%2==0 and C.white or top)
+    m[#m+1]=tri(b,a,{0,cy-h,0},bottom)
+  end
+  return m
+end
+local pickupModel=diamond(C.yellow,C.orange)
+-- A health pack: a white box with a red cross on every side, sitting on the floor.
+local function healthPack()
+  local m=cube({},-.16,0,-.16,.16,.3,.16,C.white)
+  -- A cross on each side: bars just proud of the faces, and one on the lid.
+  cube(m,-.12,.11,-.165,.12,.19,.165,C.red);cube(m,-.04,.03,-.165,.04,.27,.165,C.red)
+  cube(m,-.165,.11,-.12,.165,.19,.12,C.red);cube(m,-.165,.03,-.04,.165,.27,.04,C.red)
+  cube(m,-.12,.3,-.04,.12,.305,.04,C.red);cube(m,-.04,.3,-.12,.04,.305,.12,C.red)
+  return m
+end
+local healthModel=healthPack()
 -- Wall face on the shared edge between a wall tile and the open tile (ox,oz) beside it.
-local function wallFace(dx,dz)
+-- Wall styles: blue tech, tan stone and hot rust, each a base strip, a body and a trim.
+-- Stone and rust are taller-looking because their trim is thin.
+local wallStyles={
+  ["#"]={{0,.08,C.purple},{.08,.82,C.blue},{.82,1,C.lightBlue}},
+  ["%"]={{0,.12,C.brown},{.12,.92,C.magenta},{.92,1,C.lightGray}},
+  ["&"]={{0,.1,C.pink},{.1,.9,C.green},{.9,1,C.orange}},
+}
+local function wallFace(dx,dz,bands)
   local m={}
   local function pt(s,y)
     if dx~=0 then return {dx*.5,y,s} else return {s,y,dz*.5} end
   end
-  for _,band in ipairs({{0,.08,C.purple},{.08,.82,C.blue},{.82,1,C.lightBlue}}) do
+  for _,band in ipairs(bands) do
     quad(m,pt(-.5,band[1]),pt(.5,band[1]),pt(.5,band[2]),pt(-.5,band[2]),band[3])
   end
   return m
 end
 local faceModels={}
-for _,d in ipairs({{1,0},{-1,0},{0,1},{0,-1}}) do faceModels[d[1]..","..d[2]]=wallFace(d[1],d[2]) end
+for style,bands in pairs(wallStyles) do
+  for _,d in ipairs({{1,0},{-1,0},{0,1},{0,-1}}) do faceModels[style..d[1]..","..d[2]]=wallFace(d[1],d[2],bands) end
+end
 local function floorTile(color)
   local m={};quad(m,{-.5,0,-.5},{.5,0,-.5},{.5,0,.5},{-.5,0,.5},color);return m
 end
-local floorA,floorB=floorTile(C.gray),floorTile(C.brown)
+-- Plain floors are a grey checker; hot floors a dark red and rust checker.
+local floorModels={["."]={floorTile(C.gray),floorTile(C.brown)},[","]={floorTile(C.pink),floorTile(C.green)}}
 local function savePalette(t)
   local saved={}
   if t.getPaletteColor then for i=0,15 do
@@ -73,6 +106,7 @@ render.palette={
   [C.gray]={.24,.25,.3},[C.brown]={.32,.33,.4},[C.lightGray]={.6,.62,.68},
   [C.blue]={.16,.28,.78},[C.lightBlue]={.45,.65,1},[C.purple]={.3,.16,.55},
   [C.orange]={1,.55,.15},[C.pink]={.55,.08,.12},
+  [C.magenta]={.62,.5,.34},[C.green]={.5,.17,.08},
 }
 local VIEW=8
 function render.new(target)
@@ -86,25 +120,32 @@ function render.new(target)
   local closed=false;local api={buttons={}}
   -- Static geometry is built once; each frame only picks what is near and in front.
   local walls,floors,players,bullets=nil,nil,{},{}
-  local builtArena
+  local builtArena,pickup,packs
   local function build(state)
     walls,floors={},{}
     for z=1,state.height do for x=1,state.width do
       if world.tile(state,x,z)=="#" then
         for _,d in ipairs({{1,0},{-1,0},{0,1},{0,-1}}) do
           if world.tile(state,x+d[1],z+d[2])~="#" then
+            local style=world.look(state,x,z);if not wallStyles[style] then style="#" end
             walls[#walls+1]={x=x+d[1]*.5,z=z+d[2]*.5,nx=d[1],nz=d[2],
-              obj=frame:newObject(faceModels[d[1]..","..d[2]],x,0,z)}
+              obj=frame:newObject(faceModels[style..d[1]..","..d[2]],x,0,z)}
           end
         end
       else
-        floors[#floors+1]={x=x,z=z,obj=frame:newObject((x+z)%2==0 and floorA or floorB,x,0,z)}
+        local pair=floorModels[world.look(state,x,z)] or floorModels["."]
+        floors[#floors+1]={x=x,z=z,obj=frame:newObject(pair[(x+z)%2+1],x,0,z)}
       end
     end end
     for i=1,world.SEATS do
       players[i]={normal=frame:newObject(smileys[i],0,0,0),shield=frame:newObject(shielded[i],0,0,0)}
-      bullets[i]=frame:newObject(bulletModel,0,0,0)
     end
+    for i=1,world.SEATS*world.RAPID_SHOTS do
+      bullets[i]={normal=frame:newObject(bulletModel,0,0,0),rapid=frame:newObject(rapidBulletModel,0,0,0)}
+    end
+    pickup=state.pickup and frame:newObject(pickupModel,state.pickup.x,0,state.pickup.z)
+    packs={}
+    for i,h in ipairs(state.health or {}) do packs[i]=frame:newObject(healthModel,h.x,0,h.z) end
   end
   local function drawScene(view)
     local s=view.state;local me=s.players[view.mySeat or 1]
@@ -127,8 +168,22 @@ function render.new(target)
         objects[#objects+1]=o
       end
     end
-    for seat,b in pairs(s.bullets) do
-      if ahead(b.x,b.z,.2) then bullets[seat]:setPos(b.x,0,b.z);objects[#objects+1]=bullets[seat] end
+    local used=0
+    for _,b in ipairs(s.bullets) do
+      if used<#bullets and ahead(b.x,b.z,.2) then
+        used=used+1
+        local owner=s.players[b.owner]
+        local o=owner and (owner.rapid or 0)>0 and bullets[used].rapid or bullets[used].normal
+        o:setPos(b.x,0,b.z);objects[#objects+1]=o
+      end
+    end
+    local pk=s.pickup
+    if pickup and pk and pk.ready and ahead(pk.x,pk.z,.4) then
+      pickup:setPos(pk.x,math.sin(s.tick*.4)*.05,pk.z);pickup:setRot(0,s.tick*.35,0)
+      objects[#objects+1]=pickup
+    end
+    for i,h in ipairs(s.health or {}) do
+      if h.ready and packs[i] and ahead(h.x,h.z,.4) then packs[i]:setRot(0,s.tick*.2,0);objects[#objects+1]=packs[i] end
     end
     local flash=false
     for _,e in ipairs(s.events or {}) do if e.seat==view.mySeat and (e.kind=="hit" or e.kind=="tag") then flash=true end end

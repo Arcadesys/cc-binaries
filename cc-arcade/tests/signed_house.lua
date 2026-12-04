@@ -123,4 +123,19 @@ r=h:call(station,'read',{op='lookup',account='crane'})
 check(r.ok,'Station joined again after the bank reset')
 check(signedClient(station).stationKey~=oldKey,'With a new key')
 
+-- Events that arrive while a request waits for the bank are handed on, not lost: the
+-- race wall's voice clip downloads land here (the announcer was silent in the casino).
+do
+ local seen={}
+ station.client.onEvent=function(e,a) seen[#seen+1]=e..':'..tostring(a) end
+ h:start(station,'read',{op='lookup',account='house-1'})
+ assert(coroutine.resume(station.co,'http_success','http://x/race/go.dfpwm',{}))
+ assert(coroutine.resume(station.co,'speaker_audio_empty','left'))
+ h:pump()
+ check(station.finished and station.result.ok,'The request still completes')
+ eq(seen[1],'http_success:http://x/race/go.dfpwm','Clip download handed on')
+ eq(seen[2],'speaker_audio_empty:left','Speaker event handed on')
+ station.client.onEvent=nil
+end
+
 print('PASS signed house messages ('..count..' checks)')

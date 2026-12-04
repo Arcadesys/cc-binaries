@@ -253,7 +253,7 @@ Four cars race on the race wall. Players bet at the kiosk.
 
 ![Race wall: BETS CLOSE IN 42S in giant letters over the starting grid, with the four cars and their odds below](docs/img/race-betting.png)
 
-**The betting clock.** The wall shows PLACE YOUR BETS. The first bet starts a 4-minute clock. Then the race starts.
+**The betting clock.** The wall shows PLACE YOUR BETS. The first bet starts a 2-minute clock. Then the race starts.
 
 ![Race wall during the race: a helicopter shot of the cars, with the running order at the bottom](docs/img/race-racing.png)
 
