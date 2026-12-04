@@ -58,21 +58,16 @@ end
 
 -- Its commands, from the shell (no boot, so nothing else is running).
 local function commands(T)
+    -- One add with a list: a Mekanism pattern and a Crafter pattern in the turtle
+    -- Autocrafter's format. (A second add would match the first one's words
+    -- still on screen and type before the program reads.)
     T.start("/mek-processor/process.lua add")
     T.waitFor("Paste one pattern", { timeout = 10 })
-    T.answer('{"item":"minecraft:raw_iron","process":"enriching","keep":64}')
-    T.waitFor("Added 1 patterns", { timeout = 10 })
+    T.answer('[{"item":"minecraft:raw_iron","process":"enriching","keep":64},{"name":"Clay ball","process":"crafting","pattern":"EF |FE ","key":{"E":"mysticalagriculture:water_essence","F":"mysticalagriculture:dirt_essence"}}]')
+    T.waitFor("Added 2 patterns", { timeout = 10 })
     T.waitExit()
     T.start("/mek-processor/process.lua list")
     T.waitFor("1 Raw Iron  ENRICH  keep 64", { timeout = 10 })
-    T.waitExit()
-    -- A Crafter pattern in the turtle Autocrafter's format.
-    T.start("/mek-processor/process.lua add")
-    T.waitFor("Paste one pattern", { timeout = 10 })
-    T.answer('{"name":"Clay ball","process":"crafting","pattern":"EF |FE ","key":{"E":"mysticalagriculture:water_essence","F":"mysticalagriculture:dirt_essence"}}')
-    T.waitFor("Added 1 patterns", { timeout = 10 })
-    T.waitExit()
-    T.start("/mek-processor/process.lua list")
     T.waitFor("2 Clay ball  CRAFT", { timeout = 10 })
     T.waitExit()
     T.start("/mek-processor/process.lua factories")
