@@ -103,6 +103,8 @@ Feeds the Mekanism factories from your Refined Storage network. A pattern is an 
 3. Install it: **MORE**, then **PROCESSING** (or add `processing` to the end of the install line).
 4. Press **P**, pick an item from storage, pick what the factory does, and say how many to keep. Or pick a ready-made pattern.
 
+A vanilla **Crafter** on the network can craft too (**0 CRAFT** after picking an item, or an Autocrafter recipe). It needs to touch the computer or a Redstone Relay.
+
 Press a pattern's number (or tap it on a monitor) to turn it off and on. **D** deletes one. More in the [Mekanism Processing README](./mek-processor/README.md).
 
 ---

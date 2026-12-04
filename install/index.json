@@ -2789,10 +2789,16 @@
   ],
   "process": [
    {
+    "dest": "/mek-processor/autocraft_presets.json",
+    "size": 56212,
+    "src": "cc-turtleos/turtleos/autocraft_presets.json",
+    "sum": 2391603576
+   },
+   {
     "dest": "/mek-processor/engine.lua",
-    "size": 14360,
+    "size": 24000,
     "src": "mek-processor/engine.lua",
-    "sum": 2745677886
+    "sum": 3207332352
    },
    {
     "dest": "/mek-processor/presets.lua",
@@ -2802,9 +2808,9 @@
    },
    {
     "dest": "/mek-processor/process.lua",
-    "size": 16710,
+    "size": 20457,
     "src": "mek-processor/process.lua",
-    "sum": 43873411
+    "sum": 4053852791
    }
   ],
   "turtleos": [
@@ -3386,5 +3392,5 @@
    "title": "ONE WALLPAPER"
   }
  },
- "version": "bc4e3b073f58"
+ "version": "57c3c0d49419"
 }

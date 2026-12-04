@@ -145,6 +145,112 @@ do
     eq(#engine.search(snap, 'zzz', 9), 0, 'Nothing matches')
 end
 
+-- The Crafter: grid patterns, filling by slot, pulsing, sending back what it can't craft.
+eq(engine.grid('EF |FE ')[5], 'E', 'Slot 5 is the middle'); eq(engine.grid('EF |FE ')[3], nil, 'Spaces are empty slots')
+check(not engine.grid('AAAA'), 'Rows are 3 at most')
+do
+    local store = { ['minecraft:iron_ingot'] = 100, ['minecraft:dirt'] = 50, ['mysticalagriculture:water_essence'] = 10,
+        ['mysticalagriculture:dirt_essence'] = 10, ['minecraft:cobblestone'] = 5 }
+    local slots = {}
+    local crafter = { list = function() local l = {} for k, v in pairs(slots) do l[k] = { name = v.name, count = v.count } end return l end }
+    local bridge = {
+        getItems = function() local l = {} for n, c in pairs(store) do l[#l + 1] = { name = n, count = c } end return l end,
+        exportItem = function(f, t)
+            assert(t == 'back', 'Into the Crafter')
+            local s = slots[f.toSlot]
+            if s and s.name ~= f.name then return 0 end
+            local n = math.min(f.count, store[f.name] or 0, 64 - (s and s.count or 0))
+            store[f.name] = store[f.name] - n
+            slots[f.toSlot] = { name = f.name, count = (s and s.count or 0) + n }
+            return n
+        end,
+        importItem = function(f, t)
+            local n = 0
+            for k, v in pairs(slots) do
+                if v.name == f.name then n = n + v.count; slots[k] = nil end
+            end
+            store[f.name] = (store[f.name] or 0) + n
+            return n
+        end,
+    }
+    -- Recipes the pretend Crafter knows: 9 iron, and the clay ball's essences.
+    local function recipe()
+        local key = {}
+        for k = 1, 9 do key[k] = slots[k] and slots[k].name or '-' end
+        key = table.concat(key, ',')
+        local iron = 'minecraft:iron_ingot'
+        local w, d = 'mysticalagriculture:water_essence', 'mysticalagriculture:dirt_essence'
+        return key == table.concat({ iron, iron, iron, iron, iron, iron, iron, iron, iron }, ',')
+            or key == table.concat({ w, d, '-', d, w, '-', '-', '-', '-' }, ',')
+    end
+    local pulses = 0
+    local function pulse(name, n)
+        if name ~= 'back' then return false end
+        for _ = 1, n do
+            pulses = pulses + 1
+            if recipe() then
+                for k, v in pairs(slots) do v.count = v.count - 1; if v.count == 0 then slots[k] = nil end end
+            end
+        end
+        return true
+    end
+    local mover = engine.mover(bridge)
+    local function round(pats, crafters)
+        local state = { patterns = pats, factories = {}, crafters = crafters or { 'back' }, mover = mover,
+            snap = engine.snapshot(bridge), batch = 4, pulse = pulse, wrap = function() return crafter end }
+        engine.round(state)
+    end
+    local block = engine.check({ process = 'crafting', item = 'minecraft:iron_ingot', shape = '3x3', keep = 10 })
+    eq(block.name, 'Iron Ingot', 'Named after the item')
+    round({ block })
+    eq(block.status, 'WORKING', 'Crafted iron blocks'); eq(block.moved, 4, 'One batch of 4 crafts')
+    eq(store['minecraft:iron_ingot'], 64, '36 iron used'); eq(next(slots), nil, 'Grid empty after crafting')
+    -- Autocrafter format, with spaces: clay ball.
+    local clay = engine.check({ name = 'Clay ball', process = 'crafting', pattern = 'EF |FE ',
+        key = { E = 'mysticalagriculture:water_essence', F = 'mysticalagriculture:dirt_essence' } })
+    round({ clay })
+    eq(clay.status, 'WORKING', 'Clay ball crafted'); eq(store['mysticalagriculture:water_essence'], 2, 'Two water essence each, four times')
+    -- Something the Crafter can't craft goes back into storage.
+    local junk = engine.check({ process = 'crafting', item = 'minecraft:dirt', shape = '1' })
+    round({ junk })
+    eq(junk.status, 'CANT', 'No recipe'); eq(store['minecraft:dirt'], 50, 'Dirt back in storage'); eq(next(slots), nil, 'Grid cleared')
+    -- Leftovers of another recipe are sent back first.
+    slots[1] = { name = 'minecraft:cobblestone', count = 3 }; store['minecraft:cobblestone'] = 2
+    round({ block })
+    eq(block.status, 'CLEARED', 'Other items cleared'); eq(store['minecraft:cobblestone'], 5, 'Cobblestone back in storage')
+    -- No Crafter, no redstone.
+    round({ block }, {})
+    eq(block.status, 'NO CRAFTER', 'No Crafter on the network')
+    round({ block }, { 'minecraft:crafter_0' })
+    eq(block.status, 'NO REDSTONE', 'Crafter out of redstone reach')
+    -- A recipe that keeps a tool in the grid is refused.
+    check(not engine.check({ process = 'crafting', pattern = ' E |EXE| E ', key = { E = 'a', X = 'b' }, keep = 'X' }), 'Keep-in-grid recipes refused')
+end
+
+-- Finding the Crafter and a Redstone Relay.
+do
+    local devices = { back = { 'minecraft:crafter', 'inventory' }, redstone_relay_0 = { 'redstone_relay' },
+        ['mekanism:crushing_factory_0'] = { 'inventory' } }
+    local P = { getNames = function() local l = {} for k in pairs(devices) do l[#l + 1] = k end return l end,
+        getType = function(n) return table.unpack(devices[n]) end, wrap = function() return {} end }
+    local found = engine.discover(P)
+    eq(found.crafters[1], 'back', 'Crafter beside the computer'); eq(found.relays[1], 'redstone_relay_0', 'Relay found')
+    eq(found.count, 1, 'The Crafter is not a factory')
+end
+
+-- The pulser: the computer's own side, or every Redstone Relay.
+do
+    local log = {}
+    local rs = { setOutput = function(side, on) log[#log + 1] = side .. tostring(on) end }
+    local relay = { setOutput = function(side, on) if side == 'top' then log[#log + 1] = 'relay' .. tostring(on) end end }
+    local pulse = engine.pulser({ redstone = rs, relays = { 'r' }, wrap = function() return relay end, sleep = function() end })
+    check(pulse('back', 2), 'Pulses beside the computer'); eq(table.concat(log, ' '), 'backtrue backfalse backtrue backfalse', 'Two pulses')
+    log = {}
+    check(pulse('minecraft:crafter_0', 1), 'Pulses through the relay'); eq(table.concat(log, ' '), 'relaytrue relayfalse', 'Relay pulse')
+    local none = engine.pulser({ redstone = rs, relays = {}, wrap = function() end, sleep = function() end })
+    check(not none('minecraft:crafter_0', 1), 'No way to pulse')
+end
+
 -- Checking patterns, and patterns saved by the first version.
 check(not engine.check({ item = 'x' }), 'Needs a process')
 check(not engine.check({ process = 'crushing' }), 'Needs an item or tag')

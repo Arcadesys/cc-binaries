@@ -41,6 +41,9 @@ fs = {
     end,
 }
 
+do
+    local f = io.open('../cc-turtleos/turtleos/autocraft_presets.json'); files['/mek-processor/autocraft_presets.json'] = f:read('a'); f:close()
+end
 local term_ = screen.new(51, 19)
 -- A 4 x 3 block monitor: its size in characters changes with the text scale, the
 -- way CC:Tweaked works it out, so the picture shows the scale the program picks.
@@ -77,7 +80,29 @@ write = function(text) term_.write(text) end
 
 -- The pretend network: an RS Bridge, all nine factories (two enriching), a monitor.
 local store = { ['minecraft:raw_iron'] = 900, ['minecraft:raw_gold'] = 300, ['minecraft:cobblestone'] = 5000,
-    ['minecraft:gravel'] = 500, ['minecraft:iron_ingot'] = 40, ['minecraft:redstone'] = 900 }
+    ['minecraft:gravel'] = 500, ['minecraft:iron_ingot'] = 40, ['minecraft:redstone'] = 900,
+    ['mysticalagriculture:water_essence'] = 200, ['mysticalagriculture:dirt_essence'] = 200 }
+-- A vanilla Crafter beside the computer (on its back): nine slots, crafts on a pulse
+-- when the grid is 9 iron ingots or the clay ball's essences.
+local grid = {}
+local crafter = { list = function() local l = {} for k, v in pairs(grid) do l[k] = { name = v.name, count = v.count } end return l end }
+local crafted = 0
+local function craftOnce()
+    local key = {}
+    for k = 1, 9 do key[k] = grid[k] and grid[k].name:gsub('^.-:', '') or '-' end
+    key = table.concat(key, ',')
+    if key == 'iron_ingot,iron_ingot,iron_ingot,iron_ingot,iron_ingot,iron_ingot,iron_ingot,iron_ingot,iron_ingot'
+        or key == 'water_essence,dirt_essence,-,dirt_essence,water_essence,-,-,-,-' then
+        for k, v in pairs(grid) do v.count = v.count - 1; if v.count == 0 then grid[k] = nil end end
+        crafted = crafted + 1
+    end
+end
+local lastSide = {}
+redstone = { setOutput = function(side, on)
+    if side == 'back' and on and not lastSide[side] then craftOnce() end
+    lastSide[side] = on
+end }
+sleep = function() end
 local tags = { ['minecraft:raw_iron'] = { 'c:raw_materials' }, ['minecraft:raw_gold'] = { 'c:raw_materials' } }
 local bridge = {
     getItems = function()
@@ -88,10 +113,26 @@ local bridge = {
         end
         return l
     end,
-    exportItem = function(f, t) local n = math.min(f.count, store[f.name] or 0); store[f.name] = (store[f.name] or 0) - n; return n end,
+    exportItem = function(f, t)
+        local n = math.min(f.count, store[f.name] or 0)
+        if t == 'back' then
+            local s = grid[f.toSlot]
+            if s and s.name ~= f.name then return 0 end
+            n = math.min(n, 64 - (s and s.count or 0))
+            grid[f.toSlot] = { name = f.name, count = (s and s.count or 0) + n }
+        end
+        store[f.name] = (store[f.name] or 0) - n
+        return n
+    end,
+    importItem = function(f, t)
+        local n = 0
+        for k, v in pairs(grid) do if v.name == f.name then n = n + v.count; grid[k] = nil end end
+        store[f.name] = (store[f.name] or 0) + n
+        return n
+    end,
 }
 local devices = {
-    rsBridge_0 = { 'rs_bridge', bridge }, monitor_0 = { 'monitor', mon },
+    rsBridge_0 = { 'rs_bridge', bridge }, monitor_0 = { 'monitor', mon }, back = { 'minecraft:crafter', crafter },
     ['mekanism:elite_enriching_factory_1'] = { 'inventory', {} },
 }
 for _, f in ipairs({ 'smelting', 'enriching', 'crushing', 'compressing', 'combining', 'purifying', 'injecting', 'infusing', 'sawing' }) do
@@ -130,6 +171,13 @@ local script = {
     -- Turn one off, delete one.
     { 'char', '2' }, 'timer', function() shot('process-10-one-off', term_) end,
     { 'char', 'd' }, function() shot('process-11-delete', term_) end, { 'char', '4' }, { 'char', 'x' },
+    -- The Crafter: iron ingots into blocks (CRAFT, all 9 slots), then an Autocrafter recipe.
+    { 'char', 'p' }, function() typed = { 'ingot', '' } end, { 'char', '1' }, { 'char', '1' },
+    function() shot('process-13-what-craft', term_) end, { 'char', '0' },
+    function() shot('process-14-shape', term_) end, { 'char', '1' }, { 'char', 'x' },
+    { 'char', 'p' }, function() typed = { 'clay', '' }; shotLater('process-15-recipe-type') end, { 'char', '3' },
+    function() shot('process-16-recipes', term_) end, { 'char', '1' }, { 'char', 'x' },
+    'timer', function() shot('process-17-crafting', term_) end,
     -- A factory taken away: the screen names it.
     function() devices['mekanism:elite_sawing_factory_0'] = nil end, { 'peripheral_detach', 'mekanism:elite_sawing_factory_0' },
     function() shot('process-12-missing', term_) end,
@@ -154,6 +202,10 @@ assert(files['/process.json']:find('Cobblestone', 1, true), 'Saved the patterns'
 assert(files['/process.json']:find('"keep":64', 1, true), 'Saved the keep amount: ' .. files['/process.json'])
 assert(not files['/process.json']:find('Logs', 1, true), 'Deleted pattern 4 (Logs)')
 assert(store['minecraft:raw_iron'] < 900, 'Fed raw iron')
+assert(crafted > 0, 'The Crafter crafted')
+assert(store['minecraft:iron_ingot'] < 40, 'Iron ingots went into the Crafter')
+assert(store['mysticalagriculture:water_essence'] < 200, 'Essence went into the Crafter')
+assert(next(grid) == nil, 'Crafter grid empty after crafting')
 assert(store['minecraft:cobblestone'] < 5000, 'Fed cobblestone')
 -- The commands: adding your own pattern by pasting JSON, then the list.
 local function command(name, ...)

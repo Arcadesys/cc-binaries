@@ -11,6 +11,15 @@
 --   name     what the screen calls it (default: the item's name).
 --   off      true = saved but not running.
 --
+-- The vanilla Crafter (optional) crafts grid recipes, in the turtle Autocrafter's format:
+--   { "process": "crafting", "pattern": "AAA|AAA|AAA", "key": { "A": "minecraft:iron_ingot" } }
+--   { "process": "crafting", "item": "minecraft:iron_block", "shape": "1" }   -- "3x3", "2x2", "1"
+-- The computer fills the Crafter's nine slots from storage and pulses it with
+-- redstone: from the computer's own side when the Crafter touches the computer,
+-- otherwise through a Redstone Relay on the network that touches the Crafter. The
+-- Crafter drops what it makes into whatever it faces (a chest or hopper that leads
+-- back into storage). Anything it can't craft goes back into storage.
+--
 -- Two-input machines get each input from its own pattern: iron ingots AND
 -- redstone into infusing makes infused alloy; the factory takes what it needs.
 --
@@ -36,10 +45,15 @@ M.PROCESSES = {
 }
 local BY_KEY = {}
 for _, p in ipairs(M.PROCESSES) do BY_KEY[p.key] = p end
+-- The Crafter is not one of the nine factories: it is optional, and only patterns
+-- that use it need it.
+M.CRAFT = { key = "crafting", label = "CRAFT", machine = "Crafter" }
+BY_KEY.crafting = M.CRAFT
 M.BY_KEY = BY_KEY
 -- Words from the first version (PR #111), so saved patterns keep working.
 local OLD = { enrichment = "enriching", crusher = "crushing", smelter = "smelting", compressor = "compressing",
-    combiner = "combining", infuser = "infusing", purifier = "purifying", injector = "injecting", sawmill = "sawing" }
+    combiner = "combining", infuser = "infusing", purifier = "purifying", injector = "injecting", sawmill = "sawing",
+    craft = "crafting", crafter = "crafting" }
 
 local TIERS = { "basic", "advanced", "elite", "ultimate" }
 
@@ -84,14 +98,20 @@ end
 -- Looks at every peripheral (sides and wired modems). P is the peripheral API (or a
 -- fake one). Returns { bridge = name or nil, factories = { process = {names} }, count }.
 function M.discover(P)
-    local found = { factories = {}, count = 0 }
+    local found = { factories = {}, count = 0, crafters = {}, relays = {} }
     local names = P.getNames()
     table.sort(names)
     for _, name in ipairs(names) do
         local types = { P.getType(name) }
         if types[1] ~= "monitor" and types[1] ~= "modem" then
+            local squashed = { [M.squash(name)] = true }
+            for _, t in ipairs(types) do squashed[M.squash(t)] = true end
             if M.isBridge(types, P.wrap(name)) then
                 found.bridge = found.bridge or name
+            elseif squashed.crafter then
+                found.crafters[#found.crafters + 1] = name
+            elseif squashed.redstonerelay or squashed.redstoneintegrator then
+                found.relays[#found.relays + 1] = name
             else
                 local key = M.processOf(name, types)
                 if key then
@@ -116,8 +136,9 @@ function M.check(pat)
     proc = type(proc) == "string" and proc:lower() or nil
     proc = proc and (OLD[proc] or proc)
     if not BY_KEY[proc] then
-        return nil, "\"process\" is one of: smelting, enriching, crushing, compressing, combining, purifying, injecting, infusing, sawing"
+        return nil, "\"process\" is one of: smelting, enriching, crushing, compressing, combining, purifying, injecting, infusing, sawing, crafting"
     end
+    if proc == "crafting" then return M.checkCraft(pat) end
     local item = pat.item
     if not item and pat["in"] ~= nil then
         local inn = pat["in"]
@@ -135,6 +156,62 @@ function M.check(pat)
     local clean = { process = proc, item = item, tag = (not item) and pat.tag or nil,
         keep = math.max(0, math.floor(tonumber(pat.keep) or 0)), off = pat.off and true or nil }
     clean.name = type(pat.name) == "string" and pat.name or M.pretty(item or pat.tag)
+    return clean
+end
+
+-- Shapes for a one-item Crafter pattern.
+M.SHAPES = {
+    { key = "3x3", label = "ALL 9 SLOTS (3 x 3)", about = "9 ingots -> 1 block", pattern = "AAA|AAA|AAA" },
+    { key = "2x2", label = "4 SLOTS (2 x 2)", about = "4 -> 1, like quartz or clay blocks", pattern = "AA|AA" },
+    { key = "1", label = "ONE SLOT", about = "1 block -> 9 ingots, 1 log -> 4 planks", pattern = "A" },
+}
+
+-- "EF |FE " -> { [1] = "E", [2] = "F", [4] = "F", [5] = "E" }: Crafter slots 1-9,
+-- left to right, top to bottom.
+function M.grid(pattern)
+    local cells, row = {}, 0
+    for line in (tostring(pattern) .. "|"):gmatch("([^|]*)|") do
+        row = row + 1
+        if row > 3 or #line > 3 then return nil end
+        for col = 1, #line do
+            local ch = line:sub(col, col)
+            if ch ~= " " then cells[(row - 1) * 3 + col] = ch end
+        end
+    end
+    if next(cells) == nil then return nil end
+    return cells
+end
+
+-- A Crafter pattern: the Autocrafter's { pattern, key }, or one item and a shape.
+function M.checkCraft(pat)
+    local pattern, key = pat.pattern, pat.key
+    if pat.item and not pattern then
+        if type(pat.item) ~= "string" then return nil, "\"item\" is an item ID like minecraft:iron_ingot" end
+        local shape
+        for _, sh in ipairs(M.SHAPES) do if sh.key == tostring(pat.shape or "3x3") then shape = sh end end
+        if not shape then return nil, "\"shape\" is 3x3, 2x2 or 1" end
+        pattern, key = shape.pattern, { A = pat.item }
+    end
+    if type(pattern) ~= "string" or type(key) ~= "table" then
+        return nil, "A Crafter pattern needs \"pattern\" and \"key\", or \"item\" and \"shape\""
+    end
+    if pat.keep ~= nil and not tonumber(pat.keep) then
+        return nil, "This recipe keeps an item in the grid: the Crafter can't do that"
+    end
+    local cells = M.grid(pattern)
+    if not cells then return nil, "\"pattern\" is up to 3 rows of up to 3, like AAA|A A|AAA" end
+    local first
+    for slot = 1, 9 do
+        local ch = cells[slot]
+        if ch then
+            if type(key[ch]) ~= "string" then return nil, "\"key\" has no item for " .. ch end
+            first = first or key[ch]
+        end
+    end
+    local clean = { process = "crafting", pattern = pattern, key = {}, cells = cells,
+        keep = math.max(0, math.floor(tonumber(pat.keep) or 0)), off = pat.off and true or nil }
+    for ch, item in pairs(key) do if type(item) == "string" then clean.key[ch] = item end end
+    clean.name = type(pat.name) == "string" and pat.name or M.pretty(first)
     return clean
 end
 
@@ -237,6 +314,12 @@ function M.mover(bridge, log)
         { "exportItem", function(f, t) return bridge.exportItem(t, f) end },
         { "exportItemToPeripheral", function(f, t) return bridge.exportItemToPeripheral(f, t) end },
     }
+    -- The same three spellings for importItem (storage <- a peripheral).
+    local TAKE = {
+        { "importItem", function(f, t) return bridge.importItem(f, t) end },
+        { "importItem", function(f, t) return bridge.importItem(t, f) end },
+        { "importItemFromPeripheral", function(f, t) return bridge.importItemFromPeripheral(f, t) end },
+    }
     local function count(ok, a, b)
         if not ok then return nil, tostring(a) end
         if type(a) == "number" then return a end
@@ -244,20 +327,18 @@ function M.mover(bridge, log)
         if a == nil and b ~= nil then return 0, tostring(b) end
         return 0
     end
-    function self.send(name, n, target)
-        if n <= 0 then return 0 end
-        local filter = { name = name, count = n }
-        if self.form then
-            local moved, why = count(pcall(FORMS[self.form][2], filter, target))
+    local function call(forms, which, filter, target)
+        if self[which] then
+            local moved, why = count(pcall(forms[self[which]][2], filter, target))
             if moved == nil and log then log("RS Bridge: " .. why) end
             return moved or 0
         end
         local lastWhy
-        for i, form in ipairs(FORMS) do
+        for i, form in ipairs(forms) do
             if has(bridge, form[1]) then
                 local moved, why = count(pcall(form[2], filter, target))
                 if moved ~= nil then
-                    self.form = i
+                    self[which] = i
                     return moved
                 end
                 lastWhy = why
@@ -265,6 +346,16 @@ function M.mover(bridge, log)
         end
         if log and lastWhy then log("RS Bridge: " .. lastWhy) end
         return 0
+    end
+    -- slot (optional): the target's slot, from 1 (Advanced Peripherals 0.8's toSlot).
+    function self.send(name, n, target, slot)
+        if n <= 0 then return 0 end
+        return call(FORMS, "form", { name = name, count = n, toSlot = slot }, target)
+    end
+    -- Back into storage from a peripheral.
+    function self.take(name, n, source)
+        if n <= 0 then return 0 end
+        return call(TAKE, "takeForm", { name = name, count = n }, source)
     end
     return self
 end
@@ -284,6 +375,9 @@ function M.round(state)
         local keep = pat.keep or 0
         if pat.off then
             pat.status = "OFF"
+        elseif pat.process == "crafting" then
+            M.craft(state, pat)
+            total = total + pat.moved
         elseif #names == 0 then
             pat.status = "NO FACTORY"
         else
@@ -320,6 +414,125 @@ function M.round(state)
         end
     end
     return total
+end
+
+---------------------------------------------------------------- the Crafter
+
+local SIDES = { top = true, bottom = true, left = true, right = true, front = true, back = true }
+
+-- Pulses a Crafter n times. Returns false if nothing can reach it with redstone.
+-- deps = { redstone, relays = {names}, wrap, sleep }.
+function M.pulser(deps)
+    return function(crafter, n)
+        local outs = {}
+        if SIDES[crafter] and deps.redstone then
+            outs[1] = function(on) deps.redstone.setOutput(crafter, on) end
+        else
+            for _, name in ipairs(deps.relays or {}) do
+                local r = deps.wrap(name)
+                if has(r, "setOutput") then
+                    outs[#outs + 1] = function(on)
+                        for side in pairs(SIDES) do pcall(r.setOutput, side, on) end
+                    end
+                end
+            end
+        end
+        if #outs == 0 then return false end
+        for _ = 1, n do
+            for _, o in ipairs(outs) do o(true) end
+            deps.sleep(0.1)
+            for _, o in ipairs(outs) do o(false) end
+            deps.sleep(0.2)
+        end
+        return true
+    end
+end
+
+-- Which item goes in each Crafter slot, with tags ("#c:ingots/iron") picked from
+-- storage (the biggest pile). nil if a tag has nothing in storage.
+local function resolve(pat, snap)
+    local cells = {}
+    for slot, ch in pairs(pat.cells) do
+        local item = pat.key[ch]
+        if item:sub(1, 1) == "#" then item = M.tagged(snap, item)[1] end
+        if not item then return nil end
+        cells[slot] = item
+    end
+    return cells
+end
+
+local function contents(inv)
+    local ok, list = pcall(inv.list)
+    return ok and type(list) == "table" and list or {}
+end
+
+-- Everything in the Crafter back into storage.
+local function clear(state, crafter, inv)
+    for _, it in pairs(contents(inv)) do state.mover.take(it.name, it.count, crafter) end
+end
+
+-- One round for a Crafter pattern: fill the grid from storage, pulse, check it crafted.
+-- Statuses: WORKING, NOTHING, NO CRAFTER, NO REDSTONE, CANT (no recipe: items sent
+-- back), CLEARED (other items were in the grid: sent back).
+function M.craft(state, pat)
+    local snap, batch = state.snap, math.max(1, tonumber(state.batch) or 16)
+    local crafters = state.crafters or {}
+    pat.moved = 0
+    if #crafters == 0 then pat.status = "NO CRAFTER"; return end
+    local cells = resolve(pat, snap)
+    if not cells then pat.status = "NOTHING"; return end
+    local per = {}
+    for _, item in pairs(cells) do per[item] = (per[item] or 0) + 1 end
+    pat.status = "NOTHING"
+    for _, crafter in ipairs(crafters) do
+        -- Can redstone reach it? (A pulse of 0 only asks.) Don't fill a Crafter
+        -- that can't be made to craft.
+        if not state.pulse(crafter, 0) then pat.status = "NO REDSTONE"; return end
+        local inv = state.wrap(crafter)
+        local list = contents(inv)
+        local foreign = false
+        for slot, it in pairs(list) do
+            if cells[slot] ~= it.name then foreign = true end
+        end
+        if foreign then
+            clear(state, crafter, inv)
+            pat.status = "CLEARED"
+        else
+            -- Top every slot up to the same count: no more than storage can spare,
+            -- one batch, and a stack.
+            local most = 0
+            for slot in pairs(cells) do most = math.max(most, list[slot] and list[slot].count or 0) end
+            local sets = batch
+            for item, n in pairs(per) do
+                sets = math.min(sets, math.floor(((snap.counts[item] or 0) - pat.keep) / n))
+            end
+            local goal = math.min(64, most + math.max(0, sets))
+            for slot, item in pairs(cells) do
+                local have = list[slot] and list[slot].count or 0
+                if goal > have then
+                    local moved = state.mover.send(item, goal - have, crafter, slot)
+                    snap.counts[item] = (snap.counts[item] or 0) - moved
+                end
+            end
+            list = contents(inv)
+            local ready = 64
+            for slot in pairs(cells) do ready = math.min(ready, list[slot] and list[slot].count or 0) end
+            if ready > 0 then
+                if not state.pulse(crafter, ready) then pat.status = "NO REDSTONE"; return end
+                local after = contents(inv)
+                local left = 64
+                for slot in pairs(cells) do left = math.min(left, after[slot] and after[slot].count or 0) end
+                local made = ready - left
+                if made <= 0 then
+                    clear(state, crafter, inv)
+                    pat.status = "CANT"
+                    return
+                end
+                pat.moved = pat.moved + made
+                pat.status = "WORKING"
+            end
+        end
+    end
 end
 
 return M
