@@ -5338,7 +5338,7 @@ function M.new()
   local leader=positions[ranks[1]] or 0
   local want
   if v.phase=='OPEN' then
-   -- Four minutes of betting: swap between the grid and the whole track every 8 s.
+   -- Two minutes of betting: swap between the grid and the whole track every 8 s.
    want=math.floor(now/M.betweenRaces)%2==0 and 'grid' or 'overhead'
   elseif v.phase=='LOCKED' or v.phase==nil then want='grid'
   elseif v.phase=='RESULT' or v.phase=='CANCELLED' then want='finish'
@@ -5452,8 +5452,8 @@ local ledger=require('derby.ledger')
 local sim=require('derby.sim')
 local M={}
 -- Betting between races: the house waits for the first bet, then gives everyone this
--- long (tenths of a second, four minutes) to place theirs before the race starts.
-M.betting=2400
+-- long (tenths of a second, two minutes) to place theirs before the race starts.
+M.betting=1200
 -- A house can set its own window (s.betting, tenths): the practice table uses a short one.
 local function window(s) return s.betting or M.betting end
 function M.new(odds)

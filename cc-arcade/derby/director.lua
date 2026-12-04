@@ -78,7 +78,7 @@ function M.new()
   local leader=positions[ranks[1]] or 0
   local want
   if v.phase=='OPEN' then
-   -- Four minutes of betting: swap between the grid and the whole track every 8 s.
+   -- Two minutes of betting: swap between the grid and the whole track every 8 s.
    want=math.floor(now/M.betweenRaces)%2==0 and 'grid' or 'overhead'
   elseif v.phase=='LOCKED' or v.phase==nil then want='grid'
   elseif v.phase=='RESULT' or v.phase=='CANCELLED' then want='finish'
