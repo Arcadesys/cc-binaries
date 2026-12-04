@@ -65,6 +65,10 @@ function M.new(c)
      else r=sign.openReply(key,b,seq,type(q)=='table' and q.op=='snapshot') end
     end
     if r then os.cancelTimer(timer); return r end
+   elseif api.onEvent then
+    -- Not ours: hand it on. Waiting here would otherwise swallow the race wall's
+    -- voice clip downloads (http_success) and speaker events.
+    api.onEvent(e,a,b,p)
    end
   end
  end
