@@ -95,6 +95,14 @@ world.HP=3
 world.RESPAWN=20
 world.SHIELD=15
 world.WIN=10
+-- Rapid fire: a glowing pickup in the middle of every arena. Grab it for RAPID ticks of
+-- fast shooting (up to RAPID_SHOTS shots in the air, RAPID_COOLDOWN ticks apart). Being
+-- tagged loses it. It comes back PICKUP_BACK ticks after someone takes it.
+world.RAPID=80
+world.RAPID_SHOTS=3
+world.RAPID_COOLDOWN=1
+world.PICKUP_BACK=150
+world.PICKUP_REACH=.5
 world.colors={"yellow","cyan","lime","red"}
 local function bit(mask,b) return mask and math.floor(mask/b)%2==1 end
 world.bit=bit
@@ -125,6 +133,15 @@ local function load(state,arena)
       end
     end
   end
+  -- The rapid-fire pickup sits on the open tile nearest the middle: everyone's crossroads.
+  local cx,cz=(state.width+1)/2,(state.height+1)/2;local best
+  for z=1,state.height do for x=1,state.width do
+    if state.tiles[z][x]=="." then
+      local d=(x-cx)^2+(z-cz)^2
+      if not best or d<best.d-1e-9 then best={x=x,z=z,d=d} end
+    end
+  end end
+  state.pickup={x=best.x,z=best.z,ready=true,back=0}
 end
 function world.tile(state,x,z)
   local row=state.tiles[z];return row and row[x] or "#"
@@ -166,7 +183,7 @@ end
 local function place(state,p,spawn)
   p.x,p.z=spawn.x,spawn.z
   p.yaw=math.floor(facingCentre(state,p.x,p.z)/90+.5)*90%360
-  p.hp=world.HP;p.alive=true;p.respawn=0;p.shield=world.SHIELD;p.cooldown=0
+  p.hp=world.HP;p.alive=true;p.respawn=0;p.shield=world.SHIELD;p.cooldown=0;p.rapid=0
 end
 -- The spawn farthest from every living player; ties go to the seeded RNG.
 local function freeSpawn(state,who)
@@ -198,7 +215,7 @@ local function hit(state,victim,owner)
   victim.hp=victim.hp-1
   event(state,{kind="hit",seat=victim.seat,by=owner})
   if victim.hp>0 then return end
-  victim.alive=false;victim.respawn=world.RESPAWN;victim.deaths=victim.deaths+1
+  victim.alive=false;victim.respawn=world.RESPAWN;victim.deaths=victim.deaths+1;victim.rapid=0
   local shooter=state.players[owner];shooter.score=shooter.score+1
   event(state,{kind="tag",seat=victim.seat,by=owner})
   state.message="P"..owner.." tagged P"..victim.seat.."!"
@@ -219,6 +236,12 @@ local function move(state,p,dx,dz)
   if dx~=0 and not blocked(state,p.x+dx,p.z,world.RADIUS) and not crowded(state,p,p.x+dx,p.z) then p.x=p.x+dx end
   if dz~=0 and not blocked(state,p.x,p.z+dz,world.RADIUS) and not crowded(state,p,p.x,p.z+dz) then p.z=p.z+dz end
 end
+-- How many of a seat's shots are in the air.
+function world.shots(state,seat)
+  local n=0
+  for _,b in ipairs(state.bullets) do if b.owner==seat then n=n+1 end end
+  return n
+end
 local function stepPlayer(state,p,mask)
   if not p.alive then
     p.respawn=p.respawn-1
@@ -238,12 +261,23 @@ local function stepPlayer(state,p,mask)
     local len=math.sqrt(mx*mx+mz*mz)
     move(state,p,mx/len*world.SPEED,mz/len*world.SPEED)
   end
-  if bit(mask,world.FIRE) and p.cooldown==0 and not state.bullets[p.seat] then
+  if p.rapid>0 then
+    p.rapid=p.rapid-1
+    if p.rapid==0 then event(state,{kind="rapid_end",seat=p.seat}) end
+  end
+  local pk=state.pickup
+  if pk and pk.ready and (p.x-pk.x)^2+(p.z-pk.z)^2<world.PICKUP_REACH^2 then
+    pk.ready=false;pk.back=world.PICKUP_BACK;p.rapid=world.RAPID
+    event(state,{kind="power",seat=p.seat})
+    state.message="P"..p.seat.." GRABBED RAPID FIRE!"
+  end
+  local limit=p.rapid>0 and world.RAPID_SHOTS or 1
+  if bit(mask,world.FIRE) and p.cooldown==0 and world.shots(state,p.seat)<limit then
     local r=math.rad(p.yaw);local cx,cz=math.cos(r),math.sin(r)
     local bx,bz=p.x+cx*.3,p.z+cz*.3
-    p.cooldown=world.COOLDOWN
+    p.cooldown=p.rapid>0 and world.RAPID_COOLDOWN or world.COOLDOWN
     if not world.solid(state,bx,bz) then
-      state.bullets[p.seat]={x=bx,z=bz,dx=cx*world.BULLET_SPEED,dz=cz*world.BULLET_SPEED,
+      state.bullets[#state.bullets+1]={x=bx,z=bz,dx=cx*world.BULLET_SPEED,dz=cz*world.BULLET_SPEED,
         life=world.BULLET_LIFE,owner=p.seat}
       event(state,{kind="fire",seat=p.seat})
     end
@@ -269,9 +303,13 @@ function world.step(state,inputs)
   if state.phase~="play" then return end
   state.tick=state.tick+1
   for seat,p in ipairs(state.players) do stepPlayer(state,p,inputs and inputs[seat] or 0) end
-  for seat=1,world.SEATS do
-    local b=state.bullets[seat]
-    if b and not stepBullet(state,b) then state.bullets[seat]=nil end
+  local kept={}
+  for _,b in ipairs(state.bullets) do if stepBullet(state,b) then kept[#kept+1]=b end end
+  state.bullets=kept
+  local pk=state.pickup
+  if pk and not pk.ready then
+    pk.back=pk.back-1
+    if pk.back<=0 then pk.ready=true;pk.back=0;event(state,{kind="pickup_back"});state.message="RAPID FIRE IS BACK!" end
   end
 end
 local function round(v) return math.floor(v*100+.5)/100 end
@@ -280,12 +318,11 @@ function world.snapshot(state,names,kinds)
   local p,b={},{}
   for i,pl in ipairs(state.players) do
     p[i]={round(pl.x),round(pl.z),math.floor(pl.yaw+.5)%360,pl.hp,pl.score,pl.alive and 1 or 0,
-      pl.shield,pl.respawn,pl.deaths}
+      pl.shield,pl.respawn,pl.deaths,pl.rapid or 0}
   end
-  for seat=1,world.SEATS do
-    local bl=state.bullets[seat];if bl then b[#b+1]={round(bl.x),round(bl.z),seat} end
-  end
-  return {t=state.tick,a=state.arena,ph=state.phase,w=state.winner,m=state.message,p=p,b=b,e=state.events,
+  for _,bl in ipairs(state.bullets) do b[#b+1]={round(bl.x),round(bl.z),bl.owner} end
+  local pk=state.pickup
+  return {t=state.tick,a=state.arena,ph=state.phase,u=pk and {pk.ready and 1 or 0,pk.back} or nil,w=state.winner,m=state.message,p=p,b=b,e=state.events,
     n=names,k=kinds}
 end
 -- A render-ready state rebuilt from a snapshot.
@@ -297,9 +334,10 @@ function world.fromSnapshot(snap,base)
   for i,v in ipairs(snap.p) do
     local pl=state.players[i] or {seat=i};state.players[i]=pl
     pl.x,pl.z,pl.yaw,pl.hp,pl.score=v[1],v[2],v[3],v[4],v[5]
-    pl.alive=v[6]==1;pl.shield=v[7];pl.respawn=v[8];pl.deaths=v[9]
+    pl.alive=v[6]==1;pl.shield=v[7];pl.respawn=v[8];pl.deaths=v[9];pl.rapid=v[10] or 0
   end
-  for _,v in ipairs(snap.b or {}) do state.bullets[v[3]]={x=v[1],z=v[2],owner=v[3]} end
+  for _,v in ipairs(snap.b or {}) do state.bullets[#state.bullets+1]={x=v[1],z=v[2],owner=v[3]} end
+  if state.pickup and snap.u then state.pickup.ready=snap.u[1]==1;state.pickup.back=snap.u[2] or 0 end
   return state
 end
 return world

@@ -44,7 +44,7 @@ local function room(rows)
   local r=world.new(3)
   r.tiles={};r.height=#rows;r.width=#rows[1]
   for z,row in ipairs(rows) do r.tiles[z]={};for x=1,#row do r.tiles[z][x]=row:sub(x,x)=="#" and "#" or "." end end
-  r.spawns={{x=2,z=2},{x=6,z=4}}
+  r.spawns={{x=2,z=2},{x=6,z=4}};r.pickup=nil
   return r
 end
 local box={"#######","#.....#","#.....#","#.....#","#######"}
@@ -72,11 +72,11 @@ r=room(box);for i=3,4 do r.players[i].alive=false;r.players[i].respawn=9999;r.pl
 local a,b=r.players[1],r.players[2]
 a.x,a.z,a.yaw=2,3,0;b.x,b.z,b.yaw=6,3,180;a.shield,b.shield=0,0
 world.step(r,{W.FIRE})
-check(r.bullets[1] and r.events[1].kind=="fire","fire spawns a bullet")
-world.step(r,{W.FIRE});check(r.tick==2 and r.bullets[1],"one bullet in flight at a time")
+check(W.shots(r,1)==1 and r.events[1].kind=="fire","fire spawns a bullet")
+world.step(r,{W.FIRE});check(r.tick==2 and W.shots(r,1)==1,"one bullet in flight at a time")
 local hits=0
 for _=1,10 do world.step(r,{});for _,e in ipairs(r.events) do if e.kind=="hit" then hits=hits+1 end end end
-check(hits==1 and b.hp==W.HP-1 and not r.bullets[1],"bullet hits the rival once")
+check(hits==1 and b.hp==W.HP-1 and W.shots(r,1)==0,"bullet hits the rival once")
 local tagged
 for _=1,2 do
   for _=1,W.COOLDOWN do world.step(r,{}) end
@@ -100,7 +100,30 @@ r=room(walled);for i=3,4 do r.players[i].alive=false;r.players[i].respawn=9999;r
 a,b=r.players[1],r.players[2];a.x,a.z,a.yaw=2,3,0;b.x,b.z=6,3;b.shield=0
 check(not world.lineOfSight(r,a,b),"wall blocks sight")
 world.step(r,{W.FIRE});for _=1,30 do world.step(r,{}) end
-check(b.hp==W.HP and not r.bullets[1],"bullet stops at the wall")
+check(b.hp==W.HP and W.shots(r,1)==0,"bullet stops at the wall")
+-- Rapid fire: the pickup in the middle gives three shots in the air, fast, for a while.
+local long={"#########","#.......#","#.......#","#.......#","#########"}
+r=room(long);for i=3,4 do r.players[i].alive=false;r.players[i].respawn=9999;r.players[i].x=-50 end
+r.pickup={x=4,z=3,ready=true,back=0}
+a,b=r.players[1],r.players[2];a.x,a.z,a.yaw=2,3,0;b.x,b.z,b.yaw=8,2,180;b.shield=0
+check(W.HP==3,"everyone goes down after three hits")
+local powered
+for _=1,10 do world.step(r,{W.FWD});for _,e in ipairs(r.events) do if e.kind=="power" then powered=e.seat end end end
+check(powered==1 and a.rapid>0 and not r.pickup.ready,"walking over the pickup grabs rapid fire")
+check(r.message:find("RAPID FIRE",1,true),"everyone hears who grabbed it")
+a.x,a.z,a.yaw=2,3,0;a.cooldown=0
+for _=1,6 do world.step(r,{W.FIRE}) end
+check(W.shots(r,1)==W.RAPID_SHOTS,"rapid fire keeps three shots in the air: "..W.shots(r,1))
+local rapidLeft=a.rapid;for _=1,rapidLeft do world.step(r,{}) end
+check(a.rapid==0,"rapid fire runs out")
+for _=1,20 do world.step(r,{}) end
+a.cooldown=0;world.step(r,{W.FIRE});world.step(r,{W.FIRE})
+check(W.shots(r,1)==1,"back to one shot after rapid fire")
+while not r.pickup.ready do world.step(r,{}) end
+check(r.message:find("BACK",1,true),"the pickup comes back")
+a.x,a.z,a.yaw,a.cooldown=2,3,0,0;b.x,b.z,b.hp,b.shield,b.rapid=4,3,1,0,30
+world.step(r,{W.FIRE});for _=1,6 do world.step(r,{}) end
+check(not b.alive and b.rapid==0,"being tagged loses rapid fire")
 -- Winning.
 r=room(box);a,b=r.players[1],r.players[2]
 for i=3,4 do r.players[i].alive=false;r.players[i].respawn=9999;r.players[i].x=-50 end
@@ -115,7 +138,12 @@ local copy=world.fromSnapshot(textutils.unserialize(textutils.serialize(snap)))
 for i=1,4 do
   check(math.abs(copy.players[i].x-s.players[i].x)<.01 and copy.players[i].yaw==math.floor(s.players[i].yaw+.5)%360,"snapshot seat "..i)
 end
-check(copy.bullets[1] and copy.bullets[4] and copy.tiles and copy.width==16,"snapshot bullets and arena")
+local owners={};for _,bl in ipairs(copy.bullets) do owners[bl.owner]=true end
+check(owners[1] and owners[4] and copy.tiles and copy.width==16,"snapshot bullets and arena")
+check(copy.pickup and copy.pickup.ready and copy.pickup.x==s.pickup.x,"snapshot carries the pickup")
+s.players[2].rapid=33;s.pickup.ready=false;s.pickup.back=99
+local copy2=world.fromSnapshot(textutils.unserialize(textutils.serialize(world.snapshot(s))))
+check(copy2.players[2].rapid==33 and not copy2.pickup.ready and copy2.pickup.back==99,"snapshot carries rapid fire")
 local s3=world.new(5,3)
 local copy3=world.fromSnapshot(textutils.unserialize(textutils.serialize(world.snapshot(s3))),copy)
 check(copy3.arena==3 and copy3.width==s3.width and copy3.height==s3.height,"snapshot switches the arena")
@@ -211,7 +239,7 @@ check(not ah:nextArena(),"arena is fixed during a match")
 for _=1,20 do clock=clock+100;ac:tick(0);pump();ah:tick(0);pump() end
 clock=clock+100;ac:tick(W.FIRE);pump();ac:tick(0);pump()
 ah:tick(0);pump()
-check(ah.state.bullets[2],"a quick fire tap between ticks still fires")
+check(W.shots(ah.state,2)==1,"a quick fire tap between ticks still fires")
 ah:tick(0);check(ah.seats[2].fire==nil,"the latched shot is used once")
 -- Input: held keys make a mask; taps pulse.
 local input=require("lib.input")
@@ -221,8 +249,14 @@ check(inp:event({"key",keys.w,false})==nil and inp:event({"key_up",keys.up})==ni
 check(inp:event({"key_up",keys.w})=="held" and inp:mask()==0,"release stops")
 check(inp:event({"key",keys.enter,false})=="start" and inp:event({"key",keys.enter,true})==nil,"enter starts, repeats ignored")
 check(inp:event({"key",keys.a,false})=="held" and inp:mask()==W.SLEFT,"A sidesteps left")
-inp:event({"key_up",keys.a});check(inp:event({"key",keys.left,false})=="held" and inp:mask()==W.LEFT,"left arrow turns")
+inp:event({"key_up",keys.a});check(inp:event({"key",keys.d,false})=="held" and inp:mask()==W.SRIGHT,"D sidesteps right")
+inp:event({"key_up",keys.d});check(inp:event({"key",keys.q,false})=="held" and inp:mask()==W.LEFT,"Q turns left")
+inp:event({"key_up",keys.q});check(inp:event({"key",keys.e,false})=="held" and inp:mask()==W.RIGHT,"E turns right")
+inp:event({"key_up",keys.e});check(inp:event({"key",keys.s,false})=="held" and inp:mask()==W.BACK,"S runs backward")
+inp:event({"key_up",keys.s})
+check(inp:event({"key",keys.left,false})=="held" and inp:mask()==W.LEFT,"left arrow turns")
 inp:event({"key_up",keys.left})
+check(inp:event({"key",keys.backspace,false})=="quit","Backspace quits (Q turns now)")
 check(inp:event({"key",keys.space,false})=="held","fire pressed");inp:event({"key_up",keys.space})
 check(inp:mask()==W.FIRE,"a fire tap lasts until the next tick")
 inp:decay();check(inp:mask()==0,"fire tap used up")

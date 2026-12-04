@@ -42,6 +42,19 @@ render.seatColor=seatColor
 local smileys,shielded={},{}
 for i,c in ipairs(seatColor) do smileys[i]=smiley(c);shielded[i]=smiley(C.white) end
 local bulletModel=cube({},-.07,render.EYE-.07,-.07,.07,render.EYE+.07,.07,C.white)
+local rapidBulletModel=cube({},-.06,render.EYE-.06,-.06,.06,render.EYE+.06,.06,C.orange)
+-- The rapid-fire pickup: a spinning orange diamond with a white cap, floating at eye height.
+local function diamond(top,bottom)
+  local m={};local cy=render.EYE;local r=.2;local h=.24
+  local ring={{r,cy,0},{0,cy,r},{-r,cy,0},{0,cy,-r}}
+  for i=1,4 do
+    local a,b=ring[i],ring[i%4+1]
+    m[#m+1]=tri(a,b,{0,cy+h,0},i%2==0 and C.white or top)
+    m[#m+1]=tri(b,a,{0,cy-h,0},bottom)
+  end
+  return m
+end
+local pickupModel=diamond(C.yellow,C.orange)
 -- Wall face on the shared edge between a wall tile and the open tile (ox,oz) beside it.
 local function wallFace(dx,dz)
   local m={}
@@ -86,7 +99,7 @@ function render.new(target)
   local closed=false;local api={buttons={}}
   -- Static geometry is built once; each frame only picks what is near and in front.
   local walls,floors,players,bullets=nil,nil,{},{}
-  local builtArena
+  local builtArena,pickup
   local function build(state)
     walls,floors={},{}
     for z=1,state.height do for x=1,state.width do
@@ -103,8 +116,11 @@ function render.new(target)
     end end
     for i=1,world.SEATS do
       players[i]={normal=frame:newObject(smileys[i],0,0,0),shield=frame:newObject(shielded[i],0,0,0)}
-      bullets[i]=frame:newObject(bulletModel,0,0,0)
     end
+    for i=1,world.SEATS*world.RAPID_SHOTS do
+      bullets[i]={normal=frame:newObject(bulletModel,0,0,0),rapid=frame:newObject(rapidBulletModel,0,0,0)}
+    end
+    pickup=state.pickup and frame:newObject(pickupModel,state.pickup.x,0,state.pickup.z)
   end
   local function drawScene(view)
     local s=view.state;local me=s.players[view.mySeat or 1]
@@ -127,8 +143,19 @@ function render.new(target)
         objects[#objects+1]=o
       end
     end
-    for seat,b in pairs(s.bullets) do
-      if ahead(b.x,b.z,.2) then bullets[seat]:setPos(b.x,0,b.z);objects[#objects+1]=bullets[seat] end
+    local used=0
+    for _,b in ipairs(s.bullets) do
+      if used<#bullets and ahead(b.x,b.z,.2) then
+        used=used+1
+        local owner=s.players[b.owner]
+        local o=owner and (owner.rapid or 0)>0 and bullets[used].rapid or bullets[used].normal
+        o:setPos(b.x,0,b.z);objects[#objects+1]=o
+      end
+    end
+    local pk=s.pickup
+    if pickup and pk and pk.ready and ahead(pk.x,pk.z,.4) then
+      pickup:setPos(pk.x,math.sin(s.tick*.4)*.05,pk.z);pickup:setRot(0,s.tick*.35,0)
+      objects[#objects+1]=pickup
     end
     local flash=false
     for _,e in ipairs(s.events or {}) do if e.seat==view.mySeat and (e.kind=="hit" or e.kind=="tag") then flash=true end end

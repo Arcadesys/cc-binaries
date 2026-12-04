@@ -93,6 +93,26 @@ end)
 game('pine-face','face',{solo=true,seed=2,sound=silent,now=function() return 0 end},function(env,app,r,shot)
  shot('1-lobby')
  app:command('start'); for i=1,10 do app:update(i*100) end; shot('2-play')
+ -- Looking down a corridor at the rapid-fire pickup in the middle of the maze.
+ local st=app.session.state;local me=st.players[1];local pk=st.pickup
+ for i=2,4 do st.players[i].x=-50 end
+ -- Stand in the longest open run that ends at the pickup, facing it.
+ local W=env.require('lib.world')
+ local best
+ for _,d in ipairs({{0,1,270},{0,-1,90},{1,0,180},{-1,0,0}}) do
+  local n=0;while n<4 and W.tile(st,pk.x+d[1]*(n+1),pk.z+d[2]*(n+1))~='#' do n=n+1 end
+  if not best or n>best.n then best={n=n,d=d} end
+ end
+ local back=math.min(best.n,3)-.4;local dx,dz=best.d[1],best.d[2]
+ me.x,me.z,me.yaw=pk.x+dx*back,pk.z+dz*back,best.d[3]
+ shot('3-pickup')
+ -- Rapid fire: three orange shots in the air and the timer on the status line.
+ me.rapid=62;st.pickup.ready=false
+ st.bullets={}
+ -- Staggered sideways so the near shot does not hide the others.
+ for k,o in ipairs({{1.1,-.22},{1.9,.2},{2.7,-.08}}) do st.bullets[k]={x=me.x-dx*o[1]-dz*o[2],z=me.z-dz*o[1]+dx*o[2],owner=1} end
+ local foe=st.players[3];foe.alive=true;foe.x,foe.z,foe.yaw=pk.x-dx*1.6,pk.z-dz*1.6,(best.d[3]+180)%360
+ shot('4-rapid')
 end)
 -- Pine Arcade's menu through its renderer, with the buttons pinearcade/app.lua shows.
 if not which or which=='arcade' then
