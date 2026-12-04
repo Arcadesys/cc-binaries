@@ -238,7 +238,7 @@ end
 local payouts={{['5']=11,['10']=24,['20']=48},{['5']=17,['10']=36,['20']=70},{['5']=10,['10']=21,['20']=42},{['5']=19,['10']=38,['20']=76}}
 local oddsVersion='sim-3-calibration-100000-v2'
 local function raceSnapshot()
- return {ok=true,id='race-1',phase='OPEN',waiting=true,paused=false,seconds=240,payouts=M.copy(payouts),positions={0,0,0,0},lanes={0,1,2,3},tick=0,order={},oddsVersion=oddsVersion}
+ return {ok=true,id='race-1',phase='OPEN',waiting=true,paused=false,seconds=120,payouts=M.copy(payouts),positions={0,0,0,0},lanes={0,1,2,3},tick=0,order={},oddsVersion=oddsVersion}
 end
 function M.fixtureState(context)
  context=context or 'funded'
@@ -273,7 +273,7 @@ local function valid(name,q,expected,context,role,owner)
  M.validRequests[#M.validRequests+1]={name=name,request=q,expected=expected,context=context or 'funded',role=role or 'station',owner=owner or 42}
 end
 valid('snapshot before first race',{op='snapshot'},{ok=true,paused=false})
-valid('snapshot active race',{op='snapshot'},{ok=true,id='race-1',phase='OPEN',waiting=true,paused=false,seconds=240,payouts=M.copy(payouts),positions={0,0,0,0},lanes={0,1,2,3},tick=0,order={},oddsVersion=oddsVersion},'race','display')
+valid('snapshot active race',{op='snapshot'},{ok=true,id='race-1',phase='OPEN',waiting=true,paused=false,seconds=120,payouts=M.copy(payouts),positions={0,0,0,0},lanes={0,1,2,3},tick=0,order={},oddsVersion=oddsVersion},'race','display')
 valid('snapshot unknown account remains public',{op='snapshot',account='house-missing'},raceSnapshot(),'race')
 valid('lookup account',{op='lookup',account='house-1'},{ok=true,account='house-1',name='ALPHA',balance=100})
 valid('lookup accumulated balance above request cap',{op='lookup',account='house-1'},{ok=true,account='house-1',name='ALPHA',balance=1000000001},'largeBalance')
