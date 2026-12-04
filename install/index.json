@@ -150,9 +150,9 @@
    },
    {
     "dest": "/arcade/derby/config.lua",
-    "size": 6903,
+    "size": 5292,
     "src": "cc-arcade/derby/config.lua",
-    "sum": 2547856487
+    "sum": 580000101
    },
    {
     "dest": "/arcade/derby/currency.lua",
@@ -312,9 +312,9 @@
    },
    {
     "dest": "/arcade/derby/cashier.lua",
-    "size": 9574,
+    "size": 10698,
     "src": "cc-arcade/derby/cashier.lua",
-    "sum": 3995243777
+    "sum": 2001210911
    },
    {
     "dest": "/arcade/derby/client.lua",
@@ -324,9 +324,9 @@
    },
    {
     "dest": "/arcade/derby/config.lua",
-    "size": 6903,
+    "size": 5292,
     "src": "cc-arcade/derby/config.lua",
-    "sum": 2547856487
+    "sum": 580000101
    },
    {
     "dest": "/arcade/derby/currency.lua",
@@ -462,9 +462,9 @@
    },
    {
     "dest": "/arcade/derby/till.lua",
-    "size": 6783,
+    "size": 6872,
     "src": "cc-arcade/derby/till.lua",
-    "sum": 2288985383
+    "sum": 1770800159
    },
    {
     "dest": "/arcade/derby/ui.lua",
@@ -584,9 +584,9 @@
    },
    {
     "dest": "/arcade/derby/config.lua",
-    "size": 6903,
+    "size": 5292,
     "src": "cc-arcade/derby/config.lua",
-    "sum": 2547856487
+    "sum": 580000101
    },
    {
     "dest": "/arcade/derby/currency.lua",
@@ -814,9 +814,9 @@
    },
    {
     "dest": "/arcade/derby/config.lua",
-    "size": 6903,
+    "size": 5292,
     "src": "cc-arcade/derby/config.lua",
-    "sum": 2547856487
+    "sum": 580000101
    },
    {
     "dest": "/arcade/derby/currency.lua",
@@ -1008,9 +1008,9 @@
    },
    {
     "dest": "/arcade/derby/config.lua",
-    "size": 6903,
+    "size": 5292,
     "src": "cc-arcade/derby/config.lua",
-    "sum": 2547856487
+    "sum": 580000101
    },
    {
     "dest": "/arcade/derby/currency.lua",
@@ -1244,9 +1244,9 @@
    },
    {
     "dest": "/arcade/derby/config.lua",
-    "size": 6903,
+    "size": 5292,
     "src": "cc-arcade/derby/config.lua",
-    "sum": 2547856487
+    "sum": 580000101
    },
    {
     "dest": "/arcade/derby/currency.lua",
@@ -1426,9 +1426,9 @@
    },
    {
     "dest": "/arcade/derby/config.lua",
-    "size": 6903,
+    "size": 5292,
     "src": "cc-arcade/derby/config.lua",
-    "sum": 2547856487
+    "sum": 580000101
    },
    {
     "dest": "/arcade/derby/currency.lua",
@@ -1644,9 +1644,9 @@
    },
    {
     "dest": "/arcade/derby/config.lua",
-    "size": 6903,
+    "size": 5292,
     "src": "cc-arcade/derby/config.lua",
-    "sum": 2547856487
+    "sum": 580000101
    },
    {
     "dest": "/arcade/derby/currency.lua",
@@ -1892,9 +1892,9 @@
    },
    {
     "dest": "/arcade/derby/config.lua",
-    "size": 6903,
+    "size": 5292,
     "src": "cc-arcade/derby/config.lua",
-    "sum": 2547856487
+    "sum": 580000101
    },
    {
     "dest": "/arcade/derby/currency.lua",
@@ -2104,9 +2104,9 @@
    },
    {
     "dest": "/arcade/derby/config.lua",
-    "size": 6903,
+    "size": 5292,
     "src": "cc-arcade/derby/config.lua",
-    "sum": 2547856487
+    "sum": 580000101
    },
    {
     "dest": "/arcade/derby/currency.lua",
@@ -2310,9 +2310,9 @@
    },
    {
     "dest": "/arcade/derby/cashier.lua",
-    "size": 9574,
+    "size": 10698,
     "src": "cc-arcade/derby/cashier.lua",
-    "sum": 3995243777
+    "sum": 2001210911
    },
    {
     "dest": "/arcade/derby/client.lua",
@@ -2322,9 +2322,9 @@
    },
    {
     "dest": "/arcade/derby/config.lua",
-    "size": 6903,
+    "size": 5292,
     "src": "cc-arcade/derby/config.lua",
-    "sum": 2547856487
+    "sum": 580000101
    },
    {
     "dest": "/arcade/derby/currency.lua",
@@ -2466,9 +2466,9 @@
    },
    {
     "dest": "/arcade/derby/till.lua",
-    "size": 6783,
+    "size": 6872,
     "src": "cc-arcade/derby/till.lua",
-    "sum": 2288985383
+    "sum": 1770800159
    },
    {
     "dest": "/arcade/derby/ui.lua",
@@ -2594,9 +2594,9 @@
    },
    {
     "dest": "/arcade/derby/config.lua",
-    "size": 6903,
+    "size": 5292,
     "src": "cc-arcade/derby/config.lua",
-    "sum": 2547856487
+    "sum": 580000101
    },
    {
     "dest": "/arcade/derby/currency.lua",
@@ -3434,5 +3434,5 @@
    "title": "ONE WALLPAPER"
   }
  },
- "version": "ec56739bd16d"
+ "version": "f66261512530"
 }

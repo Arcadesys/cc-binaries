@@ -67,6 +67,14 @@ do
  eq(host:state().stock.iron,22,'Bank keeps the iron count backing the credits')
  local paid=0; for _,item in pairs(inventories.output.items) do if item.name=='minecraft:iron_ingot' then paid=paid+item.count end end
  eq(paid,10,'10 iron in the output chest')
+ -- Side drawers with no other storage: the pay-in drawer keeps the house iron.
+ local shared=require('derby.till').new(client,{storage='intake',intake='intake',payout='output'},function(name) return inventories[name] end,'/till2')
+ r=shared:carry(exchange('deposit','iron',5,3).transfer)
+ check(r.ok,'Pay-in drawer as storage: deposit works: '..tostring(r.error)); eq(r.balance,27,'5 more credits')
+ r=shared:cash({op='exchange',apiVersion=2,account='house-1',direction='redeem',entryId='iron',requestedItems=5,policyId=policy.policyId,policyRevision=policy.revision})
+ check(r.ok,'Pays out from the pay-in drawer: '..tostring(r.error)); eq(r.balance,22,'Back to 22')
+ paid=0; for _,item in pairs(inventories.output.items) do if item.name=='minecraft:iron_ingot' then paid=paid+item.count end end
+ eq(paid,15,'5 more iron in the pay-out drawer')
  -- F at the cashier: count the storage; the bank takes that as its backing.
  inventories.storage.items[9]={name='minecraft:iron_ingot',count=50}
  r=till:count(policy); check(r.ok,'Count accepted'); eq(host:state().stock.iron,72,'Counted 72 iron'); eq(host:state().bank,72,'Backing follows the count')
@@ -203,5 +211,16 @@ do
  check(not none and why:find('Too many'),'Too many chests: ask instead')
  none,why=find({rs_bridge_0=bridge,rs_bridge_1=bridge,a=box()})
  check(not none,'Two bridges: ask instead')
+end
+-- 6. Austen's cashier: a drawer on each side of the computer, no bridge, no modems.
+do
+ local config=require('derby.config')
+ local function box() return {list=function() return {} end,pushItems=function() return 0 end} end
+ local map={left=box(),right=box()}
+ local c={}; check(config.findCashier(c,{'right','left'},function(n) return map[n] end),'Side drawers found')
+ check(c.intake=='left' and c.payout=='right' and c.storage=='left','Left drawer pays in and keeps the house iron; right pays out')
+ eq(config.where(c.intake),'YOUR RIGHT','Shown from where the player stands')
+ config.swapCashier(c)
+ check(c.intake=='right' and c.payout=='left' and c.storage=='right','X swaps them; the house iron goes with pay-in')
 end
 print('PASS casino iron and pay to play ('..count..' checks; fake chests and drives, not real Minecraft)')

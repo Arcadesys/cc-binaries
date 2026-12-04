@@ -62,6 +62,7 @@ function M.new(client,cfg,wrap,path)
  -- Intake -> storage. Returns the count the mod reports as moved.
  local function takeIn(entry,n)
   local st,intake=need(cfg.storage,'storage'),need(cfg.intake,'intake')
+  if cfg.storage==cfg.intake then return n end -- the pay-in drawer is the house storage
   if M.isBridge(st) then
    local names=SIDES[cfg.intake] and {'importItem','importItemFromPeripheral'} or {'importItemFromPeripheral','importItem'}
    return bridgeMove(st,names,{name=entry.itemId,count=n},cfg.intake)
