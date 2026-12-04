@@ -46,6 +46,29 @@ Two-input factories get each input from its own pattern: iron AND redstone into
 infusing make infused alloy. Don't turn on two patterns that undo each other (dusts to
 ingots and ingots to dust).
 
+## The Crafter (optional)
+
+A vanilla **Crafter** can craft too: iron ingots into blocks, essence into clay, and so on.
+
+1. Put a wired modem on the Crafter (or put the Crafter right against the computer).
+2. Redstone: a Crafter against the computer needs nothing more. Otherwise put a
+   **Redstone Relay** (CC:Tweaked) against the Crafter, with its own wired modem. Keep
+   other redstone things away from that relay: it pulses all its sides.
+3. Point the Crafter's face at a chest or hopper that leads back into storage.
+
+Add a pattern with **P**:
+
+- **PICK AN ITEM FROM STORAGE**, then **0 CRAFT**, then how many go in the grid: all 9
+  slots (9 ingots -> 1 block), 4 slots (2 x 2), or one slot (1 block -> 9 ingots).
+- **AUTOCRAFTER RECIPE**: type part of a name (clay, sand, obsidian, any essence recipe)
+  and pick it. These are the turtle Autocrafter's recipes.
+
+Each round it fills the grid from storage (up to 16 crafts), pulses the Crafter once
+per craft, and checks the grid emptied. If the Crafter can't make anything from the
+grid, everything goes back into storage and the pattern says **CAN'T CRAFT**. Anything
+else found in the grid is sent back first (**CRAFTER CLEARED**). Recipes that keep a
+tool in the grid (the essence tier-ups with an Infusion Crystal) aren't offered.
+
 ## The screen
 
 | Status | Means |
@@ -55,6 +78,10 @@ ingots and ingots to dust).
 | FACTORY FULL | Every factory of that kind is full or busy with something else |
 | NO ... FACTORY FOUND | That kind of factory isn't on the network |
 | OFF | Turned off |
+| WORKING crafted 4 | The Crafter made 4 this round |
+| NO CRAFTER FOUND | A CRAFT pattern, but no Crafter on the network |
+| PUT A REDSTONE RELAY ON THE CRAFTER | The computer can't pulse it: see above |
+| CAN'T CRAFT THAT | The Crafter has no recipe for that grid; items sent back |
 
 Keys: **1-9** turn a pattern off and on (or tap it on a monitor), **P** adds, **D**
 deletes, **Q** stops. A monitor anywhere on the network shows the same, as big as fits.
@@ -68,7 +95,12 @@ deletes, **Q** stops. A monitor anywhere on the network shows the same, as big a
 ```
 {"item":"minecraft:raw_iron","process":"enriching","keep":64}
 {"tag":"c:raw_materials","process":"enriching"}
+{"process":"crafting","item":"minecraft:iron_ingot","shape":"3x3"}
+{"name":"Clay ball","process":"crafting","pattern":"EF |FE ","key":{"E":"mysticalagriculture:water_essence","F":"mysticalagriculture:dirt_essence"}}
 ```
+
+Crafter patterns use the turtle Autocrafter's format, so its JSON pastes straight in
+(add `"process":"crafting"`). `"shape"` is `3x3`, `2x2` or `1`.
 
 Patterns are saved in `/process.json`. Patterns from the first version (`machine`, `in`)
 still load.
