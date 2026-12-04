@@ -2656,9 +2656,9 @@
    },
    {
     "dest": "/turtleos/strategies/crafter/autocraft.lua",
-    "size": 54676,
+    "size": 55964,
     "src": "cc-turtleos/turtleos/strategies/crafter/autocraft.lua",
-    "sum": 3518746698
+    "sum": 3189457095
    }
   ],
   "core": [
@@ -2888,9 +2888,9 @@
    },
    {
     "dest": "/turtleos/strategies/crafter/autocraft.lua",
-    "size": 54676,
+    "size": 55964,
     "src": "cc-turtleos/turtleos/strategies/crafter/autocraft.lua",
-    "sum": 3518746698
+    "sum": 3189457095
    },
    {
     "dest": "/turtleos/strategies/farmer/crops.lua",
@@ -3392,5 +3392,5 @@
    "title": "ONE WALLPAPER"
   }
  },
- "version": "57c3c0d49419"
+ "version": "9dd6beeab42c"
 }
