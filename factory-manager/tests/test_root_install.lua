@@ -263,19 +263,20 @@ return {
     { "install casino, cashier: joins the house; job typed by number", function(T)
         computer()
         __devices.modem_0 = { types = { "modem" }, methods = { isWireless = function() return false end } }
-        for i = 0, 2 do
-            __devices["chest_" .. i] = { types = { "minecraft:chest", "inventory" }, methods = {
+        -- Austen's cashier: an empty drawer on each side of the computer, nothing to type.
+        for _, side in ipairs({ "left", "right" }) do
+            __devices[side] = { types = { "functionalstorage:oak_1", "inventory" }, methods = {
                 list = function() return {} end, pushItems = function() return 0 end, getItemDetail = function() return nil end } }
         end
-        -- No bank ID question (the bank advertises itself); the cashier's own storage instead.
-        _G.__answers = { "chest_0", "chest_1", "chest_2" }
+        -- No bank ID question (the bank advertises itself) and no storage questions.
+        _G.__answers = {}
         T.ok(shell.run(ROOT, "casino", "--no-run"), "installer ran")
     end, script = {
         { "char", "4" },
         function()
             local c = readJSON("/house-config.json")
             assert(c and c.role == "cashier" and c.host == nil and c.modem == "modem_0", textutils.serializeJSON(c or {}))
-            assert(c.storage == "chest_0" and c.intake == "chest_1" and c.payout == "chest_2", textutils.serializeJSON(c))
+            assert(c.storage == "left" and c.intake == "left" and c.payout == "right", textutils.serializeJSON(c))
             local state = readJSON("/.install.json")
             assert(state.role_key == "casino" and state.job == "cashier", textutils.serializeJSON(state))
             assert(state.start.run == "house" and state.start.args[1] == "cashier", "starts the cashier")
@@ -436,9 +437,10 @@ return {
     { "casino offers a PIN; the admin menu and a new role need it", function(T)
         computer()
         __devices.modem_0 = { types = { "modem" }, methods = { isWireless = function() return false end } }
-        _G.__answers = { "chest_0", "chest_1", "chest_2", "1234", "1234" }
-        for i = 0, 2 do
-            __devices["chest_" .. i] = { types = { "minecraft:chest", "inventory" }, methods = {
+        _G.__answers = { "1234", "1234" }
+        -- Austen's cashier: an empty drawer on each side of the computer, nothing to type.
+        for _, side in ipairs({ "left", "right" }) do
+            __devices[side] = { types = { "functionalstorage:oak_1", "inventory" }, methods = {
                 list = function() return {} end, pushItems = function() return 0 end, getItemDetail = function() return nil end } }
         end
         T.ok(shell.run(ROOT, "casino", "cashier", "--no-run"), "installed")
@@ -468,9 +470,10 @@ return {
     { "admin: change casino job from cashier to kiosk, same house bank", function(T)
         computer()
         __devices.modem_0 = { types = { "modem" }, methods = { isWireless = function() return false end } }
-        _G.__answers = { "chest_0", "chest_1", "chest_2", "" }
-        for i = 0, 2 do
-            __devices["chest_" .. i] = { types = { "minecraft:chest", "inventory" }, methods = {
+        _G.__answers = { "" }
+        -- Austen's cashier: an empty drawer on each side of the computer, nothing to type.
+        for _, side in ipairs({ "left", "right" }) do
+            __devices[side] = { types = { "functionalstorage:oak_1", "inventory" }, methods = {
                 list = function() return {} end, pushItems = function() return 0 end, getItemDetail = function() return nil end } }
         end
         T.ok(shell.run(ROOT, "casino", "cashier", "--no-run"), "installed")
