@@ -11,9 +11,9 @@ local function holdKeys()
   local function add(code,b) if code then m[code]=b end end
   add(k.up,world.FWD);add(k.w,world.FWD)
   add(k.down,world.BACK);add(k.s,world.BACK)
-  -- Arrows turn; A/D sidestep (strafe), as in most keyboard shooters. Comma/period also
-  -- sidestep for players who keep a hand on the arrow keys.
-  add(k.left,world.LEFT);add(k.right,world.RIGHT)
+  -- W/S run, A/D sidestep (strafe), Q/E turn. The arrows also run and turn, and
+  -- comma/period sidestep, for players who keep a hand on the arrow keys.
+  add(k.q,world.LEFT);add(k.e,world.RIGHT);add(k.left,world.LEFT);add(k.right,world.RIGHT)
   add(k.a,world.SLEFT);add(k.d,world.SRIGHT);add(k.comma,world.SLEFT);add(k.period,world.SRIGHT)
   add(k.space,world.FIRE);add(k.leftCtrl,world.FIRE);add(k.rightCtrl,world.FIRE)
   return m
@@ -23,7 +23,7 @@ local function commandKeys()
   local m={}
   local function add(code,c) if code then m[code]=c end end
   add(k.enter,"start");add(k.numPadEnter,"start");add(k.r,"retry")
-  add(k.f1,"help");add(k.h,"help");add(k.tab,"scores");add(k.p,"menu");add(k.q,"quit");add(k.m,"arena")
+  add(k.f1,"help");add(k.h,"help");add(k.tab,"scores");add(k.p,"menu");add(k.backspace,"quit");add(k.m,"arena")
   return m
 end
 input.buttonBits={fwd=world.FWD,back=world.BACK,left=world.LEFT,right=world.RIGHT,fire=world.FIRE}

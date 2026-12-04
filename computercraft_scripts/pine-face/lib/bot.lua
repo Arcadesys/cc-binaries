@@ -64,7 +64,7 @@ function Bot:input(state,seat)
     local diff=world.wrap(world.bearing(me.x,me.z,target.x,target.z)-me.yaw+self.jitter*.5)
     mask=steer(mask,diff,world.TURN/2)
     -- A short reaction time keeps bots from snap-firing the moment you round a corner.
-    if self.seen>3 and math.abs(diff)<9 and not state.bullets[seat] then mask=mask+world.FIRE end
+    if self.seen>3 and math.abs(diff)<9 and world.shots(state,seat)<((me.rapid or 0)>0 and world.RAPID_SHOTS or 1) then mask=mask+world.FIRE end
     if best>2.5^2 and math.abs(diff)<40 then mask=mask+world.FWD;self.pushing=true
     elseif best<1.2^2 then mask=mask+world.BACK end
     return mask
@@ -75,6 +75,9 @@ function Bot:input(state,seat)
   self.routeAge=self.routeAge+1
   if not self.route or #self.route==0 or self.routeAge>12 then
     local goal=target
+    -- The rapid-fire pickup is worth a detour when it is closer than the nearest rival.
+    local pk=state.pickup
+    if pk and pk.ready and (me.rapid or 0)==0 and (not target or (pk.x-me.x)^2+(pk.z-me.z)^2<best) then goal=pk end
     if not goal then goal=state.spawns[self:random(#state.spawns)] end
     self.route=route(state,tx,tz,world.tileAt(goal.x),world.tileAt(goal.z)) or {}
     self.routeAge=0

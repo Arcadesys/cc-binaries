@@ -29,21 +29,25 @@ The host picks the arena in the lobby with M (or the ARENA button). All four are
 | PILLAR HALL | 16×16 | One big room broken up by pillars. Long sightlines, so keep sidestepping. |
 | TWIN COURTS | 20×16 | Two courtyards joined by a central hall and side doors. |
 
+## Rapid fire
+
+An orange diamond floats near the middle of every arena, and the radar marks it with an orange **R**. Run through it to grab **RAPID FIRE** for 8 seconds: three shots in the air at once instead of one, and a much shorter wait between shots. Your shots turn orange and the status line counts down. Getting tagged ends it early. The diamond comes back 15 seconds after someone takes it, and bots go for it too.
+
 ## Controls
 
 | Action | Keys | Buttons (click or monitor tap) |
 |---|---|---|
-| Move forward or back | Up/Down or W/S (hold) | ↑ GO, ↓ BACK |
-| Turn | Left/Right arrows (hold) | ← TURN, TURN → |
-| Sidestep (strafe) | A/D, or comma/period (hold) | |
-| Fire (one shot in the air at a time; a quick tap counts) | Space or either Ctrl | FIRE |
+| Run forward or back | W/S, or Up/Down (hold) | ↑ GO, ↓ BACK |
+| Sidestep (strafe) left or right | A/D, or comma/period (hold) | |
+| Turn left or right | Q/E, or Left/Right arrows (hold) | ← TURN, TURN → |
+| Fire (a quick tap counts) | Space or either Ctrl | FIRE |
 | Pick the arena (host, lobby or results) | M | ARENA |
 | Start or restart the match (host) | Enter | START, NEW MATCH |
 | Scores during play | Tab | |
 | Help | F1 or H | HELP |
 | Menu (the match keeps running) | P | MENU |
 | Rejoin after losing the host | R | RETRY |
-| Quit | Q | QUIT |
+| Quit | Backspace | QUIT |
 
 Each tap on a button holds that control briefly; for continuous movement, hold the keys.
 

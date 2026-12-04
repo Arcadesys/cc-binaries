@@ -15,6 +15,10 @@ local CUES = {
   tagged = {{0, "bass", 1, 10}, {150, "bass", 1, 6}, {300, "bass", 1, 2}},
   tag_far = {{0, "pling", 0.3, 12}},
   spawn = {{0, "harp", 0.8, 14}, {90, "harp", 0.8, 19}},
+  power = {{0, "bit", 1, 12}, {50, "bit", 1, 16}, {100, "bit", 1, 19}, {150, "bit", 1, 24}, {200, "pling", 1, 24}},
+  power_far = {{0, "bit", 0.4, 12}, {80, "bit", 0.4, 19}},
+  power_back = {{0, "chime", 0.7, 19}, {120, "chime", 0.7, 24}},
+  power_end = {{0, "bit", 0.8, 16}, {80, "bit", 0.8, 10}},
   win = {{0, "bell", 1, 12}, {130, "bell", 1, 16}, {260, "bell", 1, 19}, {390, "bell", 1, 24},
     {650, "bell", 1, 19}, {780, "bell", 1.2, 24}},
   lose = {{0, "bass", 1, 12}, {300, "bass", 1, 8}, {600, "bass", 1, 4}, {900, "bass", 1.2, 0}},
@@ -30,6 +34,8 @@ local SAMPLES = {
   tag = {{0, "entity.experience_orb.pickup", 1, 1.2}},
   tagged = {{0, "entity.player.death", 0.8, 1.2}},
   spawn = {{0, "entity.enderman.teleport", 0.7, 1.4}},
+  power = {{0, "block.beacon.power_select", 1, 1.4}},
+  power_back = {{0, "block.beacon.activate", 0.7, 1.6}},
   win = {{300, "entity.player.levelup", 1, 1}},
 }
 
