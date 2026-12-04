@@ -23,7 +23,7 @@ M.QUEUE=2         -- lines waiting behind the one playing; older chatter is drop
 M.KEEP=96*1024    -- leave this much disk free when caching clips
 
 local function clock() return os.epoch('utc') end
-local okTakes,TAKES=pcall(require,'casino.voicetakes')
+local okTakes,TAKES=pcall(function() return require('casino.voicetakes') end)
 if not okTakes or type(TAKES)~='table' then TAKES={} end
 local function setting(name,default)
  if settings and settings.get then local v=settings.get(name); if v~=nil then return v end end

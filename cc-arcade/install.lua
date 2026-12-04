@@ -3509,7 +3509,7 @@ M.QUEUE=2         -- lines waiting behind the one playing; older chatter is drop
 M.KEEP=96*1024    -- leave this much disk free when caching clips
 
 local function clock() return os.epoch('utc') end
-local okTakes,TAKES=pcall(require,'casino.voicetakes')
+local okTakes,TAKES=pcall(function() return require('casino.voicetakes') end)
 if not okTakes or type(TAKES)~='table' then TAKES={} end
 local function setting(name,default)
  if settings and settings.get then local v=settings.get(name); if v~=nil then return v end end
@@ -4356,6 +4356,8 @@ function M.display(client,t,demo,verify,options)
  local nextStep=os.epoch('utc'); local started=nextStep; local frames=0
  local sfx=require('derby.sfx').new()
  local host=require('casino.voice').host(); local announcer=require('derby.announcer').new(host)
+ -- Snapshots wait on rednet; events that arrive meanwhile still reach the host.
+ if client then client.onEvent=function(e,a,b) host:event(e,a,b) end end
  local timer=os.startTimer(.05)
  while true do
   local e,a,b=os.pullEvent()
@@ -4875,6 +4877,10 @@ function M.new(c)
      else r=sign.openReply(key,b,seq,type(q)=='table' and q.op=='snapshot') end
     end
     if r then os.cancelTimer(timer); return r end
+   elseif api.onEvent then
+    -- Not ours: hand it on. Waiting here would otherwise swallow the race wall's
+    -- voice clip downloads (http_success) and speaker events.
+    api.onEvent(e,a,b,p)
    end
   end
  end

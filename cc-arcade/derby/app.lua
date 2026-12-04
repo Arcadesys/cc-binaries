@@ -13,6 +13,8 @@ function M.display(client,t,demo,verify,options)
  local nextStep=os.epoch('utc'); local started=nextStep; local frames=0
  local sfx=require('derby.sfx').new()
  local host=require('casino.voice').host(); local announcer=require('derby.announcer').new(host)
+ -- Snapshots wait on rednet; events that arrive meanwhile still reach the host.
+ if client then client.onEvent=function(e,a,b) host:event(e,a,b) end end
  local timer=os.startTimer(.05)
  while true do
   local e,a,b=os.pullEvent()
