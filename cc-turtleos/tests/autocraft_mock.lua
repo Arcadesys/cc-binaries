@@ -167,6 +167,10 @@ local function wrapChest(side)
 end
 -- A mock RS Bridge (Advanced Peripherals 0.8, as in ATM10): network = { name = count }.
 local network, bridgeSide = nil, nil
+-- The way from the bridge to the turtle, and what sits on the bridge's
+-- other sides ({ ["@north"] = { name = count } }); anything else is air.
+local bridgeWay, bridgeNext = "@up", {}
+local workbenchSide = nil
 local function wrapBridge()
     local b = {}
     function b.getItems()
@@ -178,10 +182,17 @@ local function wrapBridge()
     end
     local function check(target, f)
         if type(target) ~= "string" or type(f) ~= "table" then error("bad argument #1 (string expected, got table)", 0) end
-        assert(target == "@up", "bridge below the turtle reaches it with @up, got " .. target)
     end
     function b.exportItem(target, f)
         check(target, f)
+        if target ~= bridgeWay then
+            local inv = bridgeNext[target]
+            if not inv then error("no inventory at " .. target, 0) end
+            local n = math.min(f.count or 64, network[f.name] or 0)
+            network[f.name] = (network[f.name] or 0) - n
+            inv[f.name] = (inv[f.name] or 0) + n
+            return n
+        end
         local have = network[f.name] or 0
         local n = math.min(f.count or 64, have, 64)
         assert(f.toSlot and f.toSlot >= 1 and f.toSlot <= 16, "toSlot from 1")
@@ -192,6 +203,14 @@ local function wrapBridge()
     end
     function b.importItem(target, f)
         check(target, f)
+        if target ~= bridgeWay then
+            local inv = bridgeNext[target]
+            if not inv then error("no inventory at " .. target, 0) end
+            local n = math.min(f.count or 64, inv[f.name] or 0)
+            inv[f.name] = (inv[f.name] or 0) - n
+            network[f.name] = (network[f.name] or 0) + n
+            return n
+        end
         local s = tslots[f.fromSlot]
         if not s or s.name ~= f.name then return 0 end
         local n = math.min(f.count or s.count, s.count)
@@ -204,10 +223,12 @@ end
 peripheral = {
     wrap = function(side)
         if side == bridgeSide then return wrapBridge() end
+        if side == workbenchSide then return { craft = function() end } end
         if chests[side] then return wrapChest(side) end
     end,
     getType = function(side)
-        if side == bridgeSide then return "rs_bridge" end
+        if side == bridgeSide then return "rs_bridge", "storage_bridge" end
+        if side == workbenchSide then return "workbench" end
         if chests[side] then return "minecraft:chest", "inventory" end
     end,
 }
@@ -607,6 +628,42 @@ check(okMenu, "menu runs " .. tostring(menuErr))
 check(#feed == 0, "menu used every key press (" .. #feed .. " left)")
 check(config().patterns[1].off == true, "RECIPES: tapping 1 turned Obsidian off")
 check(config().patterns[2] and config().patterns[2].name == "Prudentium" or false, "ADD > set > ESSENCE TIER-UPS > 1 added Prudentium")
+
+-- 21. Austen's Turtle 3: the RS Bridge in FRONT, no chest. It finds the
+-- way from the bridge to the turtle (east here) by trying; an item that
+-- went north into another chest comes straight back.
+files = {} tslots = {}
+chests = {}
+bridgeSide, bridgeWay = "front", "@east"
+local beside = { ["minecraft:dirt"] = 3 }
+bridgeNext = { ["@north"] = beside }
+network = { [MA .. "obsidian_essence"] = 16, [CRYSTAL] = 1 }
+files["/autocraft.json"] = '{"patterns":[{"name":"Obsidian","pattern":"EEE|E E|EEE","key":{"E":"mysticalagriculture:obsidian_essence"}}]}'
+ok, err, logs = runJob(2)
+check(ok, "bridge in front: runs " .. tostring(err))
+check(logs[1] == "RS Bridge in front: in and out", "says it uses the bridge in front: " .. tostring(logs[1]))
+check(network["minecraft:obsidian"] == 16 and network[MA .. "obsidian_essence"] == 0, "obsidian made through a bridge in front")
+check(beside["minecraft:dirt"] == 3 and (beside[MA .. "obsidian_essence"] or 0) == 0, "the item that went north came back")
+check(network[CRYSTAL] == 1, "the crystal never left the network")
+check(turtleEmpty(), "turtle empty after")
+bridgeSide, network, bridgeWay, bridgeNext = nil, nil, "@up", {}
+
+-- 22. A chest on the crafting table's side is hidden (it shows as
+-- "workbench"): the turtle turns to face it.
+files = {} tslots = {}
+files["/autocraft.json"] = '{"patterns":[{"name":"Obsidian","pattern":"EEE|E E|EEE","key":{"E":"mysticalagriculture:obsidian_essence"}}]}'
+chests = { right = newChest() }
+put("right", MA .. "obsidian_essence", 8)
+workbenchSide = "right"
+local realWrap = peripheral.wrap
+peripheral.wrap = function(side)
+    if side == workbenchSide then return { craft = function() end } end
+    return realWrap(side)
+end
+ok, err = runJob(1)
+peripheral.wrap = realWrap
+workbenchSide = nil
+check(ok and total("front", "minecraft:obsidian") == 8, "turned to the chest behind the crafting table " .. tostring(err))
 
 -- 14. No chest at all: a plain message.
 chests = {} tslots = {}
