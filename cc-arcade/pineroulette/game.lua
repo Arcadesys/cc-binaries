@@ -222,11 +222,19 @@ function M.run(opts)
    elseif ch=='s' and request and request.board then choose(nil,'spin') end
   elseif e=='monitor_touch' or e=='mouse_click' then
    local w,h=t.getSize()
-   local i=request and request.ask and buttons.hit(w,h,request.ask,b,c)
-   if i then choose(i)
+   if buttons.pad and e=='mouse_click' then
+    -- The computer's screen: the six bets come first, then the game's buttons.
+    local list=renderer.padOptions({stakes=stakes,wins=wins,options=request and request.ask})
+    local k=buttons.hit(w,h,list,b,c,e); local o=k and list[k]
+    if o and o.name:find('^place:') then if request and request.board then choose(nil,o.name) end
+    elseif o and request and request.ask then choose(k-#rules.bets) end
    else
-    local name=renderer.hit(w,h,b,c)
-    if name then choose(nil,'place:'..name) end
+    local i=request and request.ask and buttons.hit(w,h,request.ask,b,c,e)
+    if i then choose(i)
+    else
+     local name=renderer.hit(w,h,b,c)
+     if name then choose(nil,'place:'..name) end
+    end
    end
   elseif e=='disk' or e=='disk_eject' then nextCard=0
   elseif e=='term_resize' or e=='monitor_resize' then draw()

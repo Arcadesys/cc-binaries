@@ -57,7 +57,7 @@ function M.new(t)
   line(t,h-b+2,' '..(v.player or ''),colors.white,colors.gray)
   local msg=v.message or ''; local pad=math.max(0,math.floor((w-#msg)/2))
   line(t,h-b+3,string.rep(' ',pad)..msg,v.highlight and colors.black or colors.yellow,v.highlight and colors.yellow or colors.black)
-  buttons.draw(t,v.options or {})
+  buttons.status(msg,v.highlight); buttons.draw(t,v.options or {})
   term.redirect(previous)
  end
  return api
