@@ -101,6 +101,7 @@ local function scoreboard(t,view)
   end
 end
 local arrows={[0]="\26",[1]="\25",[2]="\27",[3]="\24"}
+local wallBg={["#"]=C.blue,["%"]=C.lightGray,["&"]=C.green}
 local function radar(t,view,box)
   local s=view.state;local me=s.players[view.mySeat or 1]
   local rw=box.w-1;local rh=math.min(box.h,rw)
@@ -109,7 +110,8 @@ local function radar(t,view,box)
     local text,fgs,bgs={}, {}, {}
     for col=0,rw-1 do
       local x,z=ox+col,oz+row;local ch=" ";local fg,bg=C.white,C.black
-      if x>=1 and z>=1 and x<=s.width and z<=s.height and world.tile(s,x,z)=="#" then bg=C.blue end
+      if x>=1 and z>=1 and x<=s.width and z<=s.height and world.tile(s,x,z)=="#" then bg=wallBg[world.look(s,x,z)] or C.blue end
+      for _,h in ipairs(s.health or {}) do if h.ready and h.x==x and h.z==z then ch="+";fg=C.red;bg=C.white end end
       local pk=s.pickup
       if pk and pk.ready and pk.x==x and pk.z==z then ch="R";fg=C.black;bg=C.orange end
       for _,b in ipairs(s.bullets) do if math.floor(b.x+.5)==x and math.floor(b.z+.5)==z then ch="\7";fg=C.white end end
@@ -138,6 +140,7 @@ local help={
   "Keys: W/S run  A/D sidestep",
   "Q/E turn  SPACE fire (arrows work too)",
   "Grab the orange diamond: RAPID FIRE!",
+  "Hurt? White box, red cross: full health.",
   "3 hits tags a Smiley: +1 for you.",
   "Fresh spawns flash white: shielded.",
   "First to "..world.WIN.." tags wins.",

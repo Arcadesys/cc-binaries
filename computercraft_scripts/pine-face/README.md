@@ -1,6 +1,6 @@
 # Pine Face
 
-A first-person maze tag game for CC:Tweaked in the style of early-90s Smiley shooters, drawn in Pine3D. Four Smileys roam a maze. Three hits tag a Smiley, the shooter scores a point, and the tagged Smiley respawns two seconds later at the spawn point farthest from everyone else, with a brief white-flashing shield. The first to 10 tags wins.
+A first-person maze tag game for CC:Tweaked in the style of early-90s Smiley shooters, drawn in Pine3D. Four Smileys roam a maze. Three hits tag a Smiley, the shooter scores a point, and the tagged Smiley respawns just over a second later at the spawn point farthest from everyone else, with a brief white-flashing shield. The first to 10 tags wins.
 
 Each player uses their own Advanced Computer (or a computer with a color monitor), connected by any modem, wired or wireless. Bots play any seat without a person, so a match always has four Smileys, and one computer with no modem plays you against three bots.
 
@@ -20,14 +20,25 @@ Players join in the lobby and fill seats 2–4. The host presses ENTER (or START
 
 ## Arenas
 
-The host picks the arena in the lobby with M (or the ARENA button). All four are original mazes built for 2–4 players: each seat starts in its own corner, and there are spare respawn points in the middle.
+The host picks the arena in the lobby with M (or the ARENA button). All seven are original maps built for 2–4 players: each seat starts in its own corner, and there are spare respawn points spread around.
+
+The first three are deathmatch arenas: big rooms joined by corridors, with loops everywhere so there are no dead ends. Rooms are told apart by their walls (Pine3D has no real lights or heights): blue tech, tan stone, and hot rust rooms with a dark red floor. Rapid fire sits in the hottest room, and health packs are tucked away in the quieter rooms, so you are always pulled back toward the fight.
 
 | Arena | Size | Feel |
 |---|---|---|
+| THE FOUNDRY | 21×17 | Four corner rooms around a small, pillared furnace room with rapid fire in the middle. Every room has two ways out. |
+| SLAG PIT | 24×18 | One huge hot room with four pillars, stone side rooms, and a corridor loop all the way round the outside. |
+| NINE ROOMS | 19×16 | A three-by-three block of rooms, doors on every side, the hot room in the centre. |
 | PINE MAZE | 16×16 | Twisty corridors and short sightlines. |
 | RING ROAD | 18×18 | An outer loop around a walled core with a crossroads inside. Good for chases. |
 | PILLAR HALL | 16×16 | One big room broken up by pillars. Long sightlines, so keep sidestepping. |
 | TWIN COURTS | 20×16 | Two courtyards joined by a central hall and side doors. |
+
+Map key, for anyone drawing a new arena in `lib/world.lua`: `#` blue wall, `%` stone wall, `&` rust wall, `.` floor, `,` hot floor, `1`–`4` seat starts, `r` respawn point, `R` rapid fire, `+` health pack.
+
+## Health packs and streaks
+
+A white box with a red cross is a health pack. Touch it while hurt and you are back to full health; at full health you run straight past it. It comes back 10 seconds after it is taken. Tag three rivals without being tagged and everyone hears about it ("ON A TEAR!"), then again at five and eight.
 
 ## Rapid fire
 

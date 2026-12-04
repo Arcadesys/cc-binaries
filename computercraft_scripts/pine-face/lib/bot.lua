@@ -78,6 +78,14 @@ function Bot:input(state,seat)
     -- The rapid-fire pickup is worth a detour when it is closer than the nearest rival.
     local pk=state.pickup
     if pk and pk.ready and (me.rapid or 0)==0 and (not target or (pk.x-me.x)^2+(pk.z-me.z)^2<best) then goal=pk end
+    -- Hurt bots go for the nearest health pack.
+    if me.hp<world.HP then
+      local near=math.huge
+      for _,h in ipairs(state.health or {}) do
+        local d=(h.x-me.x)^2+(h.z-me.z)^2
+        if h.ready and d<near and d<64 then near=d;goal=h end
+      end
+    end
     if not goal then goal=state.spawns[self:random(#state.spawns)] end
     self.route=route(state,tx,tz,world.tileAt(goal.x),world.tileAt(goal.z)) or {}
     self.routeAge=0

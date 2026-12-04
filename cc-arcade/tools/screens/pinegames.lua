@@ -113,6 +113,15 @@ game('pine-face','face',{solo=true,seed=2,sound=silent,now=function() return 0 e
  for k,o in ipairs({{1.1,-.22},{1.9,.2},{2.7,-.08}}) do st.bullets[k]={x=me.x-dx*o[1]-dz*o[2],z=me.z-dz*o[1]+dx*o[2],owner=1} end
  local foe=st.players[3];foe.alive=true;foe.x,foe.z,foe.yaw=pk.x-dx*1.6,pk.z-dz*1.6,(best.d[3]+180)%360
  shot('4-rapid')
+ -- The deathmatch arenas: stand in a doorway looking into each one's big room.
+ local views={{1,5,9,0,{{8.6,9.2},{13,9},{11,7}}},{2,8,9.5,0,{{12.5,8},{16,11},{14,6.5}}},{3,7,8,0,{{11,8},{9.5,10},{16,8}}},{1,6,12,180,{}}}
+ for k,v in ipairs(views) do
+  local fresh=W.new(2,v[1]);app.session.state=fresh
+  local me2=fresh.players[1];me2.x,me2.z,me2.yaw=v[2],v[3],v[4];me2.hp=2
+  for i=2,4 do local p=fresh.players[i];local at=v[5][i-1]
+   if at then p.x,p.z,p.yaw,p.shield=at[1],at[2],180,0 else p.x=-50 end end
+  shot(('%d-%s'):format(4+k,k==4 and 'health' or W.arenas[v[1]].name:lower():gsub(' ','-')))
+ end
 end)
 -- Pine Arcade's menu through its renderer, with the buttons pinearcade/app.lua shows.
 if not which or which=='arcade' then
