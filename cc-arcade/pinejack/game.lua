@@ -324,7 +324,7 @@ function M.run(opts)
    end
   elseif e=='monitor_touch' or e=='mouse_click' then
    local w,h=t.getSize()
-   local i=request and request.ask and buttons.hit(w,h,request.ask,b,c)
+   local i=request and request.ask and buttons.hit(w,h,request.ask,b,c,e)
    if i then choose(i) end
   elseif e=='disk' or e=='disk_eject' then nextCard=0
   elseif e=='term_resize' or e=='monitor_resize' then draw(clock())

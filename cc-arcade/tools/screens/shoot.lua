@@ -65,6 +65,11 @@ local function shoot(game,module,options,shots,w,h)
  options.target=monitor; options.wallet=wallet(); options.clock=function() return now end
  options.sound={play=noop,tick=noop}
  options.button=function() end
+ -- PAD=1: the computer's own 51 x 19 screen is the controller (casino/buttons.lua).
+ local pad
+ if os.getenv('PAD') then
+  local b=env.require('casino.buttons'); pad=screen.new(51,19); b.pad=pad; b.popup=game=='pinejack'
+ end
  local co=coroutine.create(function() return env.require(module).run(options) end)
  local function send(...) local ok,err=coroutine.resume(co,...); assert(ok,err) end
  local function tick(seconds) for _=1,math.floor(seconds*20+.5) do now=now+.05; send('timer',1) end end
@@ -80,6 +85,10 @@ local function shoot(game,module,options,shots,w,h)
   local path=('%s/%s-%s.json'):format(out,game,shot.name)
   local f=assert(io.open(path,'w')); f:write(monitor.dump()); f:close()
   print('wrote '..path)
+  if pad then
+   path=('%s/%s-%s-pad.json'):format(out,game,shot.name)
+   f=assert(io.open(path,'w')); f:write(pad.dump()); f:close()
+  end
  end
 end
 local function stacked(list)

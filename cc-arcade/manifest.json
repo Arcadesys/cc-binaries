@@ -7,7 +7,7 @@
    "files": [
     {
      "path": "casino/app.lua",
-     "size": 1663
+     "size": 2339
     },
     {
      "path": "casino/bigtext.lua",
@@ -15,7 +15,7 @@
     },
     {
      "path": "casino/buttons.lua",
-     "size": 5447
+     "size": 11203
     },
     {
      "path": "casino/font.lua",
@@ -35,7 +35,7 @@
     },
     {
      "path": "casino/signin.lua",
-     "size": 12289
+     "size": 13202
     },
     {
      "path": "casino/sound.lua",
@@ -154,7 +154,7 @@
     },
     {
      "path": "casino/app.lua",
-     "size": 1663
+     "size": 2339
     },
     {
      "path": "casino/bigtext.lua",
@@ -162,7 +162,7 @@
     },
     {
      "path": "casino/buttons.lua",
-     "size": 5447
+     "size": 11203
     },
     {
      "path": "casino/mascots.lua",
@@ -178,7 +178,7 @@
     },
     {
      "path": "casino/signin.lua",
-     "size": 12289
+     "size": 13202
     },
     {
      "path": "casino/sound.lua",
@@ -270,7 +270,7 @@
     },
     {
      "path": "pineslots/machine.lua",
-     "size": 9376
+     "size": 9485
     },
     {
      "path": "pineslots/reels.lua",
@@ -278,7 +278,7 @@
     },
     {
      "path": "pineslots/render.lua",
-     "size": 3055
+     "size": 3088
     },
     {
      "path": "pineslots/scene.lua",
@@ -301,7 +301,7 @@
     },
     {
      "path": "casino/app.lua",
-     "size": 1663
+     "size": 2339
     },
     {
      "path": "casino/bigtext.lua",
@@ -309,7 +309,7 @@
     },
     {
      "path": "casino/buttons.lua",
-     "size": 5447
+     "size": 11203
     },
     {
      "path": "casino/font.lua",
@@ -333,7 +333,7 @@
     },
     {
      "path": "casino/signin.lua",
-     "size": 12289
+     "size": 13202
     },
     {
      "path": "casino/sound.lua",
@@ -425,11 +425,11 @@
     },
     {
      "path": "pinejack/game.lua",
-     "size": 15609
+     "size": 15611
     },
     {
      "path": "pinejack/render.lua",
-     "size": 2907
+     "size": 2940
     },
     {
      "path": "pinejack/rules.lua",
@@ -456,7 +456,7 @@
     },
     {
      "path": "casino/app.lua",
-     "size": 1663
+     "size": 2339
     },
     {
      "path": "casino/bigtext.lua",
@@ -464,7 +464,7 @@
     },
     {
      "path": "casino/buttons.lua",
-     "size": 5447
+     "size": 11203
     },
     {
      "path": "casino/font.lua",
@@ -488,7 +488,7 @@
     },
     {
      "path": "casino/signin.lua",
-     "size": 12289
+     "size": 13202
     },
     {
      "path": "casino/sound.lua",
@@ -588,11 +588,11 @@
     },
     {
      "path": "pinebox/game.lua",
-     "size": 20022
+     "size": 20106
     },
     {
      "path": "pinebox/render.lua",
-     "size": 8446
+     "size": 8479
     },
     {
      "path": "pinebox/rules.lua",
@@ -619,7 +619,7 @@
     },
     {
      "path": "casino/app.lua",
-     "size": 1663
+     "size": 2339
     },
     {
      "path": "casino/bigtext.lua",
@@ -627,7 +627,7 @@
     },
     {
      "path": "casino/buttons.lua",
-     "size": 5447
+     "size": 11203
     },
     {
      "path": "casino/font.lua",
@@ -651,7 +651,7 @@
     },
     {
      "path": "casino/signin.lua",
-     "size": 12289
+     "size": 13202
     },
     {
      "path": "casino/sound.lua",
@@ -743,11 +743,11 @@
     },
     {
      "path": "pineroulette/game.lua",
-     "size": 10430
+     "size": 10904
     },
     {
      "path": "pineroulette/render.lua",
-     "size": 7709
+     "size": 8492
     },
     {
      "path": "pineroulette/rules.lua",
@@ -778,7 +778,7 @@
     },
     {
      "path": "casino/buttons.lua",
-     "size": 5447
+     "size": 11203
     },
     {
      "path": "casino/font.lua",
@@ -794,7 +794,7 @@
     },
     {
      "path": "casino/signin.lua",
-     "size": 12289
+     "size": 13202
     },
     {
      "path": "casino/sound.lua",
@@ -978,7 +978,7 @@
     },
     {
      "path": "casino/buttons.lua",
-     "size": 5447
+     "size": 11203
     },
     {
      "path": "casino/coin.lua",
@@ -994,7 +994,7 @@
     },
     {
      "path": "casino/signin.lua",
-     "size": 12289
+     "size": 13202
     },
     {
      "path": "casino/sound.lua",
@@ -1116,7 +1116,7 @@
     },
     {
      "path": "casino/buttons.lua",
-     "size": 5447
+     "size": 11203
     },
     {
      "path": "casino/font.lua",
@@ -1132,7 +1132,7 @@
     },
     {
      "path": "casino/signin.lua",
-     "size": 12289
+     "size": 13202
     },
     {
      "path": "casino/sound.lua",
@@ -1413,7 +1413,7 @@
     },
     {
      "path": "casino/buttons.lua",
-     "size": 5447
+     "size": 11203
     },
     {
      "path": "casino/coin.lua",
@@ -1429,7 +1429,7 @@
     },
     {
      "path": "casino/signin.lua",
-     "size": 12289
+     "size": 13202
     },
     {
      "path": "casino/testmode.lua",
@@ -1567,7 +1567,7 @@
     },
     {
      "path": "casino/buttons.lua",
-     "size": 5447
+     "size": 11203
     },
     {
      "path": "casino/coin.lua",
@@ -1583,7 +1583,7 @@
     },
     {
      "path": "casino/signin.lua",
-     "size": 12289
+     "size": 13202
     },
     {
      "path": "casino/testmode.lua",
@@ -1731,7 +1731,7 @@
     },
     {
      "path": "casino/buttons.lua",
-     "size": 5447
+     "size": 11203
     },
     {
      "path": "casino/coin.lua",
@@ -1747,7 +1747,7 @@
     },
     {
      "path": "casino/signin.lua",
-     "size": 12289
+     "size": 13202
     },
     {
      "path": "casino/testmode.lua",

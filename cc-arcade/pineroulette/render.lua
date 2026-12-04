@@ -121,6 +121,18 @@ local function tile(t,r,v)
  elseif stake>0 then status={'BET '..stake,colors.black,colors.yellow} end
  if status then centre(t,r.x1,r.x2,r.y2,status[1],status[2],status[3]) end
 end
+-- With the controller (casino/buttons.lua pad), the computer's screen shows the six bets
+-- as buttons, then the game's own; the monitor keeps the board to show the chips.
+function M.padOptions(v)
+ local list={}
+ for _,bet in ipairs(rules.bets) do
+  local stake=(v.stakes or {})[bet.name] or 0; local won=v.wins and v.wins[bet.name]
+  list[#list+1]={name='place:'..bet.name,label=bet.label,colors=won and {colors.black,colors.lime} or M.tileTones[bet.name],
+   note=won and ('WON '..(won-stake)) or (v.wins and stake>0) and ('LOST '..stake) or stake>0 and ('BET '..stake) or ('PAYS '..rules.odds(bet))}
+ end
+ for _,o in ipairs(v.options or {}) do list[#list+1]=o end
+ return list
+end
 function M.new(t)
  assert(t.isColor(),'Pine Roulette requires an advanced colour computer or monitor')
  require('casino.palette').apply(t)
@@ -178,7 +190,8 @@ function M.new(t)
   message(t,L,v.message,v.highlight)
   for y=L.top,L.bottom do fill(t,L.left+2,w,y,colors.black) end
   for _,r in ipairs(L.tiles) do tile(t,r,v) end
-  buttons.draw(t,v.options or {})
+  buttons.status((v.message or ''):gsub('\n',' '),v.highlight)
+  buttons.draw(t,buttons.pad and M.padOptions(v) or v.options or {})
   term.redirect(previous)
  end
  return api

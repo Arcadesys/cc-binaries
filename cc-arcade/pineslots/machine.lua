@@ -192,8 +192,10 @@ function M.run(opts)
   elseif e=='monitor_touch' or e=='mouse_click' then
    local w,h=t.getSize()
    -- A button does its job; a tap on the reels pulls the arm.
-   local i=require('casino.buttons').hit(w,h,renderer.options,b,c)
+   local buttons=require('casino.buttons')
+   local i=buttons.hit(w,h,renderer.options,b,c,e)
    if i then act(renderer.options[i].name)
+   elseif buttons.pad and e=='mouse_click' then -- a gap on the computer's screen
    elseif c>1 and c<h-require('casino.buttons').rows(h) then act('arm') end
   elseif e=='disk' or e=='disk_eject' then nextCard=0
   elseif e=='term_resize' or e=='monitor_resize' then draw(clock()) end
