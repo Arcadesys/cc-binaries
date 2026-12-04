@@ -299,6 +299,33 @@ local function isInv(side)
     return p ~= nil and type(p.list) == "function" and type(p.pushItems) == "function"
 end
 
+-- What the turtle sees on each side, one short line each, for the
+-- set-up screen: "Left: sophisticatedstorage:chest (chest)".
+local SIDE_NAMES = { "front", "left", "right", "back", "top", "bottom" }
+local function seen()
+    local out = {}
+    for _, side in ipairs(SIDE_NAMES) do
+        local types = { peripheral.getType(side) }
+        local what
+        if #types == 0 then
+            what = "nothing it can use"
+        else
+            local names = {}
+            for _, t in ipairs(types) do
+                if type(t) == "string" and t ~= "inventory" then names[#names + 1] = t end
+            end
+            what = (#names > 0 and table.concat(names, ", ") or "inventory")
+            if isInv(side) then
+                what = what .. " (chest)"
+            elseif peripheral.wrap(side) and type(peripheral.wrap(side).list) == "function" then
+                what = what .. " (can't move items)"
+            end
+        end
+        out[#out + 1] = side:sub(1, 1):upper() .. side:sub(2) .. ": " .. what
+    end
+    return out
+end
+
 -- Where the chests are: { input, output, buffer (or nil) }, or nil and
 -- what's missing. Found by looking around, so any layout works:
 --   input  : the chest the turtle faces. If it faces none, it turns to
@@ -310,7 +337,8 @@ end
 local function isBridge(side)
     local t = { peripheral.getType(side) }
     for _, v in ipairs(t) do
-        if type(v) == "string" and v:find("rs_bridge", 1, true) then return true end
+        -- "rs_bridge" (Advanced Peripherals 0.8) or "rsBridge" (0.7).
+        if type(v) == "string" and v:lower():gsub("_", ""):find("rsbridge", 1, true) then return true end
     end
     return false
 end
@@ -1311,13 +1339,15 @@ local function runProgram()
             L, why = layout(cfg)
             if L then where = describe(L) break end
         end
-        show("AUTOCRAFTER: SET UP", {
+        local lines = {
             { why, colors.red },
-            "",
-            "Put a chest next to the turtle,",
+            "Put a chest touching the turtle,",
             "on any side. It turns to face it.",
-            { "M: menu.  Hold Ctrl+T: stop.", colors.white },
-        })
+            { "It sees:", colors.yellow },
+        }
+        for _, l in ipairs(seen()) do lines[#lines + 1] = l:sub(1, W - 2) end
+        lines[#lines + 1] = { "M: menu.  Hold Ctrl+T: stop.", colors.white }
+        show("AUTOCRAFTER: SET UP", lines)
         pause(5)
         if wantMenu then return "menu" end
         if stopping then return end
