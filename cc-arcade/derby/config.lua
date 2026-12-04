@@ -27,22 +27,8 @@ function M.network(c)
  assert(opened,'No wired modem on this computer. Put one on any side and connect it to the casino cable.')
 end
 -- The cashier's own items: a storage connection (RS Bridge, ME Bridge, a chest or a
--- drawer) and the two chests players use. The house bank never touches items.
--- Each one needs a wired modem on it, switched on (right-click it: it turns red).
-local function contents(p)
- if type(p.list)~='function' then return 'bridge' end
- local ok,items=pcall(p.list)
- if not ok or type(items)~='table' then return '?' end
- local iron,other=0,0
- for _,it in pairs(items) do
-  if it.name=='minecraft:iron_ingot' then iron=iron+it.count else other=other+it.count end
- end
- if iron==0 and other==0 then return 'empty' end
- local s={}
- if iron>0 then s[#s+1]=iron..' iron' end
- if other>0 then s[#s+1]=other..' other' end
- return table.concat(s,', ')
-end
+-- drawer) and the drawers or chests players use. The house bank never touches items.
+-- Drawers touching the computer need nothing else; farther ones need a wired modem.
 -- Finds the cashier's items with no questions. Storage: an RS or ME Bridge, else the
 -- chest/drawer holding the most iron. Then the one or two other chests, bins or
 -- drawers players use: one box is both intake and payout; with two, a Mekanism bin
@@ -75,7 +61,13 @@ function M.findCashier(c,names,wrap)
  else
   local best,most=nil,0
   for _,n in ipairs(boxes) do local k=ironIn(wrap(n)); if k>most then best,most=n,k end end
-  if not best then return nil,'No RS Bridge and no iron in any chest' end
+  if not best then
+   -- Drawers on the computer's sides, nothing else: the house keeps its iron in the
+   -- pay-in drawer and pays out from it.
+   if #boxes<1 or #boxes>2 then return nil,'Put a drawer on each side of the computer' end
+   c.storage,c.intake,c.payout=boxes[1],boxes[1],boxes[2] or boxes[1]
+   return c
+  end
   storage=best
   local rest={}; for _,n in ipairs(boxes) do if n~=best then rest[#rest+1]=n end end
   boxes=rest
@@ -87,48 +79,18 @@ function M.findCashier(c,names,wrap)
  c.storage,c.intake,c.payout=storage,intake,payout
  return c
 end
--- Auto first; the questions only when the network is unclear.
+-- Where a box is, as the player standing at the screen sees it.
+local WHERE={left='YOUR RIGHT',right='YOUR LEFT',top='ON TOP',bottom='BELOW',back='BEHIND'}
+function M.where(n) return WHERE[n] or tostring(n) end
+-- Swaps pay-in and pay-out (the house iron goes with pay-in).
+function M.swapCashier(c)
+ if c.storage==c.intake then c.storage=c.payout end
+ c.intake,c.payout=c.payout,c.intake
+end
+-- No questions: finds everything, or says what to change and stops.
 function M.setupCashier(c)
  local ok,why=M.findCashier(c)
- if ok then
-  print('Storage: '..c.storage)
-  if c.intake==c.payout then print('Players use: '..c.intake..' (in and out)')
-  else print('Iron in:  '..c.intake); print('Iron out: '..c.payout) end
-  return c
- end
- print('Could not set up storage by itself: '..why)
- return M.askCashier(c)
-end
-function M.askCashier(c,ask)
- -- Shows what is on the network, numbered, with what is inside each one, so the
- -- chests can be told apart: type a number or a name.
- local found={}
- for _,n in ipairs(peripheral.getNames()) do
-  local p=peripheral.wrap(n)
-  if p and (type(p.pushItems)=='function' or type(p.exportItem)=='function' or type(p.exportItemToPeripheral)=='function') then found[#found+1]=n end
- end
- table.sort(found)
- if #found>0 then
-  print('Storage on the network:')
-  for i,n in ipairs(found) do print(' '..i..'  '..n..'  ('..contents(peripheral.wrap(n))..')') end
- else
-  print('No chests found. Put a wired modem on each chest and drawer and right-click it.')
- end
- ask=ask or function(label)
-  write(label..': '); local a=read() or ''
-  return found[tonumber(a)] or a
- end
- c.storage=ask('House storage (drawer, chest or RS/ME Bridge)')
- c.intake=ask('Intake chest (players put iron in)')
- c.payout=ask('Payout chest (players take iron out; Enter = same box)')
- if c.payout=='' then c.payout=c.intake end
- assert(c.storage~=c.intake and c.storage~=c.payout,'Storage must differ from the player chests')
- local function has(p,m) return type(p[m])=='function' end
- local st=assert(peripheral.wrap(c.storage),'Not found: '..c.storage)
- assert((has(st,'list') and has(st,'pushItems')) or has(st,'exportItem') or has(st,'exportItemToPeripheral'),'Not storage: '..c.storage)
- for _,name in ipairs({c.intake,c.payout}) do
-  local p=assert(peripheral.wrap(name),'Not found: '..name); assert(has(p,'list') and has(p,'pushItems'),'Not a chest: '..name)
- end
+ if not ok then error('Cashier: '..why..', then run house cashier again.',0) end
  return c
 end
 function M.setup(role,modem,host)

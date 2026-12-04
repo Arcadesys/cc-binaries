@@ -4636,13 +4636,34 @@ local currency=require('derby.currency')
 local players=require('derby.players')
 local M={}
 local slots=require('derby.cage').slots
+-- Big words: which drawer takes iron in and which pays out. X swaps them.
+function M.sides(t,c)
+ local cfg,big=require('derby.config'),require('casino.bigtext')
+ if not (c and c.intake) or not ui.usable(t) then return end
+ local w=t.getSize(); t.setBackgroundColor(colors.black); t.clear()
+ local y=2
+ local function put(text,col)
+  local bw=big.width(text)
+  if bw and bw<=w then big.draw(t,math.floor((w-bw)/2)+1,y,text,col,colors.black); y=y+3
+  else ui.line(t,y,' '..text,col); y=y+2 end
+ end
+ if c.intake==c.payout then put('IN AND OUT',colors.lime); put(cfg.where(c.intake),colors.lime)
+ else put('PAY IN',colors.lime); put(cfg.where(c.intake),colors.lime); y=y+1; put('PAY OUT',colors.orange); put(cfg.where(c.payout),colors.orange) end
+ ui.line(t,y,' X: swap in and out',colors.yellow); ui.line(t,y+1,' Any other key: start',colors.white)
+ while true do
+  local e,a=os.pullEvent()
+  if e=='key' and a==keys.x and c.intake~=c.payout then cfg.swapCashier(c); cfg.write(c); return M.sides(t,c)
+  elseif e=='key' or e=='monitor_touch' or e=='mouse_click' then return end
+ end
+end
 function M.run(client,t,till)
  -- The cashier moves the items itself; the house bank only keeps the numbers.
  local c=client.config
  if c and not c.storage and not till then
-  print('This cashier needs its own storage now (the house bank has no chests).')
   require('derby.config').setupCashier(c); require('derby.config').write(c)
  end
+ local function sides() M.sides(t,c) end
+ if c and not till then sides() end
  till=till or require('derby.till').new(client,c)
  local amounts={5,10,20,64}; local index=1; local status=''; local review
  local card,balance,anim
@@ -4686,7 +4707,7 @@ function M.run(client,t,till)
    v.options={'CONFIRM','','CANCEL'}
   else
    v.prompt=(entry and (currency.label(entry.itemId)..'  [Up/Down]  ') or '')..'Amount: '..amounts[index]..'  [Left/Right]'
-   v.hint='[S] Sign in / new player  [O] Sign out  [H] History  [R] Retry  [F] Count  [Q] Exit'
+   v.hint='[S] Sign in  [O] Sign out  [H] History  [F] Count  [X] Drawers  [Q] Exit'
    v.options={'DEPOSIT',tostring(amounts[index]),'WITHDRAW'}
   end
   cage:draw(v)
@@ -4787,7 +4808,7 @@ function M.run(client,t,till)
     if policy and #entries>0 and a==keys.up then selected=(selected-2)%#entries+1 elseif policy and #entries>0 and a==keys.down then selected=selected%#entries+1 elseif a==keys.left then index=(index-2)%#amounts+1 elseif a==keys.right then index=index%#amounts+1
     elseif a==keys.s or a==keys.n then signIn()
     elseif a==keys.o then players.signOut(); status='Signed out'; refresh()
-    elseif a==keys.h then history() elseif a==keys.d then choose('deposit') elseif a==keys.w then choose('withdraw') end
+    elseif a==keys.x then sides(); restart=true; refresh() elseif a==keys.h then history() elseif a==keys.d then choose('deposit') elseif a==keys.w then choose('withdraw') end
    end
   elseif e=='monitor_touch' or e=='mouse_click' then
    local w,h=t.getSize()
@@ -4946,22 +4967,8 @@ function M.network(c)
  assert(opened,'No wired modem on this computer. Put one on any side and connect it to the casino cable.')
 end
 -- The cashier's own items: a storage connection (RS Bridge, ME Bridge, a chest or a
--- drawer) and the two chests players use. The house bank never touches items.
--- Each one needs a wired modem on it, switched on (right-click it: it turns red).
-local function contents(p)
- if type(p.list)~='function' then return 'bridge' end
- local ok,items=pcall(p.list)
- if not ok or type(items)~='table' then return '?' end
- local iron,other=0,0
- for _,it in pairs(items) do
-  if it.name=='minecraft:iron_ingot' then iron=iron+it.count else other=other+it.count end
- end
- if iron==0 and other==0 then return 'empty' end
- local s={}
- if iron>0 then s[#s+1]=iron..' iron' end
- if other>0 then s[#s+1]=other..' other' end
- return table.concat(s,', ')
-end
+-- drawer) and the drawers or chests players use. The house bank never touches items.
+-- Drawers touching the computer need nothing else; farther ones need a wired modem.
 -- Finds the cashier's items with no questions. Storage: an RS or ME Bridge, else the
 -- chest/drawer holding the most iron. Then the one or two other chests, bins or
 -- drawers players use: one box is both intake and payout; with two, a Mekanism bin
@@ -4994,7 +5001,13 @@ function M.findCashier(c,names,wrap)
  else
   local best,most=nil,0
   for _,n in ipairs(boxes) do local k=ironIn(wrap(n)); if k>most then best,most=n,k end end
-  if not best then return nil,'No RS Bridge and no iron in any chest' end
+  if not best then
+   -- Drawers on the computer's sides, nothing else: the house keeps its iron in the
+   -- pay-in drawer and pays out from it.
+   if #boxes<1 or #boxes>2 then return nil,'Put a drawer on each side of the computer' end
+   c.storage,c.intake,c.payout=boxes[1],boxes[1],boxes[2] or boxes[1]
+   return c
+  end
   storage=best
   local rest={}; for _,n in ipairs(boxes) do if n~=best then rest[#rest+1]=n end end
   boxes=rest
@@ -5006,48 +5019,18 @@ function M.findCashier(c,names,wrap)
  c.storage,c.intake,c.payout=storage,intake,payout
  return c
 end
--- Auto first; the questions only when the network is unclear.
+-- Where a box is, as the player standing at the screen sees it.
+local WHERE={left='YOUR RIGHT',right='YOUR LEFT',top='ON TOP',bottom='BELOW',back='BEHIND'}
+function M.where(n) return WHERE[n] or tostring(n) end
+-- Swaps pay-in and pay-out (the house iron goes with pay-in).
+function M.swapCashier(c)
+ if c.storage==c.intake then c.storage=c.payout end
+ c.intake,c.payout=c.payout,c.intake
+end
+-- No questions: finds everything, or says what to change and stops.
 function M.setupCashier(c)
  local ok,why=M.findCashier(c)
- if ok then
-  print('Storage: '..c.storage)
-  if c.intake==c.payout then print('Players use: '..c.intake..' (in and out)')
-  else print('Iron in:  '..c.intake); print('Iron out: '..c.payout) end
-  return c
- end
- print('Could not set up storage by itself: '..why)
- return M.askCashier(c)
-end
-function M.askCashier(c,ask)
- -- Shows what is on the network, numbered, with what is inside each one, so the
- -- chests can be told apart: type a number or a name.
- local found={}
- for _,n in ipairs(peripheral.getNames()) do
-  local p=peripheral.wrap(n)
-  if p and (type(p.pushItems)=='function' or type(p.exportItem)=='function' or type(p.exportItemToPeripheral)=='function') then found[#found+1]=n end
- end
- table.sort(found)
- if #found>0 then
-  print('Storage on the network:')
-  for i,n in ipairs(found) do print(' '..i..'  '..n..'  ('..contents(peripheral.wrap(n))..')') end
- else
-  print('No chests found. Put a wired modem on each chest and drawer and right-click it.')
- end
- ask=ask or function(label)
-  write(label..': '); local a=read() or ''
-  return found[tonumber(a)] or a
- end
- c.storage=ask('House storage (drawer, chest or RS/ME Bridge)')
- c.intake=ask('Intake chest (players put iron in)')
- c.payout=ask('Payout chest (players take iron out; Enter = same box)')
- if c.payout=='' then c.payout=c.intake end
- assert(c.storage~=c.intake and c.storage~=c.payout,'Storage must differ from the player chests')
- local function has(p,m) return type(p[m])=='function' end
- local st=assert(peripheral.wrap(c.storage),'Not found: '..c.storage)
- assert((has(st,'list') and has(st,'pushItems')) or has(st,'exportItem') or has(st,'exportItemToPeripheral'),'Not storage: '..c.storage)
- for _,name in ipairs({c.intake,c.payout}) do
-  local p=assert(peripheral.wrap(name),'Not found: '..name); assert(has(p,'list') and has(p,'pushItems'),'Not a chest: '..name)
- end
+ if not ok then error('Cashier: '..why..', then run house cashier again.',0) end
  return c
 end
 function M.setup(role,modem,host)
@@ -8358,6 +8341,7 @@ function M.new(client,cfg,wrap,path)
  -- Intake -> storage. Returns the count the mod reports as moved.
  local function takeIn(entry,n)
   local st,intake=need(cfg.storage,'storage'),need(cfg.intake,'intake')
+  if cfg.storage==cfg.intake then return n end -- the pay-in drawer is the house storage
   if M.isBridge(st) then
    local names=SIDES[cfg.intake] and {'importItem','importItemFromPeripheral'} or {'importItemFromPeripheral','importItem'}
    return bridgeMove(st,names,{name=entry.itemId,count=n},cfg.intake)

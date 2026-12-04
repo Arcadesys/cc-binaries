@@ -3,13 +3,34 @@ local currency=require('derby.currency')
 local players=require('derby.players')
 local M={}
 local slots=require('derby.cage').slots
+-- Big words: which drawer takes iron in and which pays out. X swaps them.
+function M.sides(t,c)
+ local cfg,big=require('derby.config'),require('casino.bigtext')
+ if not (c and c.intake) or not ui.usable(t) then return end
+ local w=t.getSize(); t.setBackgroundColor(colors.black); t.clear()
+ local y=2
+ local function put(text,col)
+  local bw=big.width(text)
+  if bw and bw<=w then big.draw(t,math.floor((w-bw)/2)+1,y,text,col,colors.black); y=y+3
+  else ui.line(t,y,' '..text,col); y=y+2 end
+ end
+ if c.intake==c.payout then put('IN AND OUT',colors.lime); put(cfg.where(c.intake),colors.lime)
+ else put('PAY IN',colors.lime); put(cfg.where(c.intake),colors.lime); y=y+1; put('PAY OUT',colors.orange); put(cfg.where(c.payout),colors.orange) end
+ ui.line(t,y,' X: swap in and out',colors.yellow); ui.line(t,y+1,' Any other key: start',colors.white)
+ while true do
+  local e,a=os.pullEvent()
+  if e=='key' and a==keys.x and c.intake~=c.payout then cfg.swapCashier(c); cfg.write(c); return M.sides(t,c)
+  elseif e=='key' or e=='monitor_touch' or e=='mouse_click' then return end
+ end
+end
 function M.run(client,t,till)
  -- The cashier moves the items itself; the house bank only keeps the numbers.
  local c=client.config
  if c and not c.storage and not till then
-  print('This cashier needs its own storage now (the house bank has no chests).')
   require('derby.config').setupCashier(c); require('derby.config').write(c)
  end
+ local function sides() M.sides(t,c) end
+ if c and not till then sides() end
  till=till or require('derby.till').new(client,c)
  local amounts={5,10,20,64}; local index=1; local status=''; local review
  local card,balance,anim
@@ -53,7 +74,7 @@ function M.run(client,t,till)
    v.options={'CONFIRM','','CANCEL'}
   else
    v.prompt=(entry and (currency.label(entry.itemId)..'  [Up/Down]  ') or '')..'Amount: '..amounts[index]..'  [Left/Right]'
-   v.hint='[S] Sign in / new player  [O] Sign out  [H] History  [R] Retry  [F] Count  [Q] Exit'
+   v.hint='[S] Sign in  [O] Sign out  [H] History  [F] Count  [X] Drawers  [Q] Exit'
    v.options={'DEPOSIT',tostring(amounts[index]),'WITHDRAW'}
   end
   cage:draw(v)
@@ -154,7 +175,7 @@ function M.run(client,t,till)
     if policy and #entries>0 and a==keys.up then selected=(selected-2)%#entries+1 elseif policy and #entries>0 and a==keys.down then selected=selected%#entries+1 elseif a==keys.left then index=(index-2)%#amounts+1 elseif a==keys.right then index=index%#amounts+1
     elseif a==keys.s or a==keys.n then signIn()
     elseif a==keys.o then players.signOut(); status='Signed out'; refresh()
-    elseif a==keys.h then history() elseif a==keys.d then choose('deposit') elseif a==keys.w then choose('withdraw') end
+    elseif a==keys.x then sides(); restart=true; refresh() elseif a==keys.h then history() elseif a==keys.d then choose('deposit') elseif a==keys.w then choose('withdraw') end
    end
   elseif e=='monitor_touch' or e=='mouse_click' then
    local w,h=t.getSize()
