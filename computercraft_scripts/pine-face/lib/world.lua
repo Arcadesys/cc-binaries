@@ -2,9 +2,68 @@
 -- Tile (x,z) covers [x-.5,x+.5] x [z-.5,z+.5]. Yaw is degrees: 0 faces +x (east),
 -- 90 faces +z (south), so turning right adds yaw.
 local world={}
--- Arenas: original mazes in the early-90s maze-shooter style. "#" wall, "." floor,
--- 1-4 seat starts, "r" extra respawn points. Every floor tile must be reachable.
+-- Arenas: original maps. The first three are deathmatch-style: big rooms joined by
+-- corridors and loops, with no dead ends. Walls: "#" blue tech, "%" tan stone, "&" hot
+-- rust (all solid). Floors: "." plain, "," hot. 1-4 seat starts, "r" extra respawn
+-- points, "R" the rapid-fire pickup, "+" a health pack. Every floor tile must be reachable.
 world.arenas={
+  {name="THE FOUNDRY",rows={
+    "%%%%%%%%#############",
+    "%1.....%######.....2#",
+    "%.........r.........#",
+    "%......%##,###......#",
+    "%....r.%#&,&##.r....#",
+    "%+.....%&&,&&#.....+#",
+    "%%%.%%%%,,,,,####.###",
+    "###.#&&&,&,&,&&&#.###",
+    "###r,,,,,,R,,,,,,r###",
+    "###.#&&&,&,&,&&&&.###",
+    "###.###&,,,,,&%%#.#%%",
+    "#+.....&&&,&&&.....+%",
+    "#....r.##&,&#%.r....%",
+    "#......##&,&#%......%",
+    "#.........r.........%",
+    "#3.....#######.....4%",
+    "#############%%%%%%%%",
+  }},
+  {name="SLAG PIT",rows={
+    "########################",
+    "#1.........r..........2#",
+    "#.#####.########.#####.#",
+    "#.#####..+.r.....#####.#",
+    "#.#%%%#####,,#####%%%#.#",
+    "#.#.r.%,,,,,,,,,,&.r.#.#",
+    "#.#...%,,,,,,,,,,&...%.#",
+    "#.....%,,&,,,,&,,&.....#",
+    "#+#...,,,,,R,,,,,,...%.#",
+    "#.#...,,,,,,,,,,,,...%+#",
+    "#.....%,,&,,,,&,,&.....#",
+    "#.#...%,,,,,,,,,,&...%.#",
+    "#.#.r.%,,,,,,,,,,&.r.%.#",
+    "#.#%%%%&&&&,,&&&&&%%%%.#",
+    "#.#####.....r.+..#####.#",
+    "#.#####.########.#####.#",
+    "#3..........r.........4#",
+    "########################",
+  }},
+  {name="NINE ROOMS",rows={
+    "%%%%%%%######%%%%%%",
+    "%1....%....+#....2%",
+    "%........r........%",
+    "%..%............%.%",
+    "%....r%.....#r....%",
+    "%%%.%%%#...##%%.%%%",
+    "#.....#,,,,,&....+#",
+    "#......,,,,,&..r..#",
+    "#..r..#,,R,,......#",
+    "#+....#,,,,,&.....#",
+    "###.###&...&&##.###",
+    "%....r%.....#r....%",
+    "%.%............%..%",
+    "%........r........%",
+    "%3....%+....#....4%",
+    "%%%%%%%######%%%%%%",
+  }},
   {name="PINE MAZE",rows={
     "################",
     "#1.....#......2#",
@@ -85,14 +144,14 @@ world.SEATS=4
 world.FWD,world.BACK,world.LEFT,world.RIGHT,world.FIRE=1,2,4,8,16
 world.SLEFT,world.SRIGHT=32,64 -- strafe (sidestep) left and right
 world.TURN=15         -- degrees per tick
-world.SPEED=.22       -- tiles per tick
+world.SPEED=.25       -- tiles per tick
 world.RADIUS=.3       -- half-size of a player's collision box
 world.HIT=.38         -- bullet-to-centre hit distance
 world.BULLET_SPEED=.6
 world.BULLET_LIFE=25
 world.COOLDOWN=4
 world.HP=3
-world.RESPAWN=20
+world.RESPAWN=12
 world.SHIELD=15
 world.WIN=10
 -- Rapid fire: a glowing pickup in the middle of every arena. Grab it for RAPID ticks of
@@ -103,6 +162,12 @@ world.RAPID_SHOTS=3
 world.RAPID_COOLDOWN=1
 world.PICKUP_BACK=150
 world.PICKUP_REACH=.5
+-- Health packs ("+"): a hurt Smiley that touches one is healed to full. Each comes back
+-- HEALTH_BACK ticks after it is taken.
+world.HEALTH_BACK=100
+-- Tags in a row without being tagged earn a shout-out.
+world.STREAKS={[3]="IS ON A TEAR!",[5]="IS UNSTOPPABLE!",[8]="IS A WALKING STORM!"}
+world.WALLS={["#"]=true,["%"]=true,["&"]=true}
 world.colors={"yellow","cyan","lime","red"}
 local function bit(mask,b) return mask and math.floor(mask/b)%2==1 end
 world.bit=bit
@@ -120,31 +185,44 @@ end
 local function load(state,arena)
   state.arena=world.arenaIndex(arena or state.arena)
   local rows=world.arenas[state.arena].rows
-  state.width=#rows[1];state.height=#rows;state.tiles={};state.spawns={};state.seatSpawn={}
+  state.width=#rows[1];state.height=#rows;state.tiles={};state.looks={};state.spawns={};state.seatSpawn={}
+  state.health={};local rapid
   for z,row in ipairs(rows) do
     assert(#row==state.width,"uneven arena row "..z)
-    state.tiles[z]={}
+    state.tiles[z]={};state.looks[z]={}
     for x=1,#row do
       local c=row:sub(x,x)
-      state.tiles[z][x]=c=="#" and "#" or "."
-      if c~="#" and c~="." then
+      local wall=world.WALLS[c]
+      state.tiles[z][x]=wall and "#" or "."
+      -- What the tile looks like: its wall style, or "," for a hot floor.
+      state.looks[z][x]=(wall or c==",") and c or "."
+      if c=="R" then rapid={x=x,z=z}
+      elseif c=="+" then state.health[#state.health+1]={x=x,z=z,ready=true,back=0}
+      elseif not wall and c~="." and c~="," then
         state.spawns[#state.spawns+1]={x=x,z=z}
         local seat=tonumber(c);if seat then state.seatSpawn[seat]=#state.spawns end
       end
     end
   end
-  -- The rapid-fire pickup sits on the open tile nearest the middle: everyone's crossroads.
-  local cx,cz=(state.width+1)/2,(state.height+1)/2;local best
-  for z=1,state.height do for x=1,state.width do
-    if state.tiles[z][x]=="." then
-      local d=(x-cx)^2+(z-cz)^2
-      if not best or d<best.d-1e-9 then best={x=x,z=z,d=d} end
-    end
-  end end
-  state.pickup={x=best.x,z=best.z,ready=true,back=0}
+  -- The rapid-fire pickup sits on "R", or else the open tile nearest the middle.
+  if not rapid then
+    local cx,cz=(state.width+1)/2,(state.height+1)/2;local best
+    for z=1,state.height do for x=1,state.width do
+      if state.tiles[z][x]=="." then
+        local d=(x-cx)^2+(z-cz)^2
+        if not best or d<best.d-1e-9 then best={x=x,z=z,d=d} end
+      end
+    end end
+    rapid=best
+  end
+  state.pickup={x=rapid.x,z=rapid.z,ready=true,back=0}
 end
 function world.tile(state,x,z)
   local row=state.tiles[z];return row and row[x] or "#"
+end
+-- The look of a tile: "#", "%" or "&" for walls, "." or "," for floors.
+function world.look(state,x,z)
+  local row=state.looks and state.looks[z];return row and row[x] or world.tile(state,x,z)
 end
 local function tileAt(v) return math.floor(v+.5) end
 world.tileAt=tileAt
@@ -215,10 +293,12 @@ local function hit(state,victim,owner)
   victim.hp=victim.hp-1
   event(state,{kind="hit",seat=victim.seat,by=owner})
   if victim.hp>0 then return end
-  victim.alive=false;victim.respawn=world.RESPAWN;victim.deaths=victim.deaths+1;victim.rapid=0
-  local shooter=state.players[owner];shooter.score=shooter.score+1
+  victim.alive=false;victim.respawn=world.RESPAWN;victim.deaths=victim.deaths+1;victim.rapid=0;victim.streak=0
+  local shooter=state.players[owner];shooter.score=shooter.score+1;shooter.streak=(shooter.streak or 0)+1
   event(state,{kind="tag",seat=victim.seat,by=owner})
   state.message="P"..owner.." tagged P"..victim.seat.."!"
+  local shout=world.STREAKS[shooter.streak]
+  if shout then state.message="P"..owner.." "..shout;event(state,{kind="streak",seat=owner,n=shooter.streak}) end
   if shooter.score>=world.WIN and state.phase=="play" then
     state.phase="over";state.winner=owner;state.message="P"..owner.." WINS!"
   end
@@ -271,6 +351,14 @@ local function stepPlayer(state,p,mask)
     event(state,{kind="power",seat=p.seat})
     state.message="P"..p.seat.." GRABBED RAPID FIRE!"
   end
+  if p.hp<world.HP then
+    for _,h in ipairs(state.health or {}) do
+      if h.ready and (p.x-h.x)^2+(p.z-h.z)^2<world.PICKUP_REACH^2 then
+        h.ready=false;h.back=world.HEALTH_BACK;p.hp=world.HP
+        event(state,{kind="heal",seat=p.seat});break
+      end
+    end
+  end
   local limit=p.rapid>0 and world.RAPID_SHOTS or 1
   if bit(mask,world.FIRE) and p.cooldown==0 and world.shots(state,p.seat)<limit then
     local r=math.rad(p.yaw);local cx,cz=math.cos(r),math.sin(r)
@@ -311,6 +399,9 @@ function world.step(state,inputs)
     pk.back=pk.back-1
     if pk.back<=0 then pk.ready=true;pk.back=0;event(state,{kind="pickup_back"});state.message="RAPID FIRE IS BACK!" end
   end
+  for _,h in ipairs(state.health or {}) do
+    if not h.ready then h.back=h.back-1;if h.back<=0 then h.ready=true;h.back=0 end end
+  end
 end
 local function round(v) return math.floor(v*100+.5)/100 end
 -- Compact copy for the wire. Names and kinds ride along so clients need no lobby state.
@@ -322,7 +413,8 @@ function world.snapshot(state,names,kinds)
   end
   for _,bl in ipairs(state.bullets) do b[#b+1]={round(bl.x),round(bl.z),bl.owner} end
   local pk=state.pickup
-  return {t=state.tick,a=state.arena,ph=state.phase,u=pk and {pk.ready and 1 or 0,pk.back} or nil,w=state.winner,m=state.message,p=p,b=b,e=state.events,
+  local h={};for i,hp in ipairs(state.health or {}) do h[i]=hp.ready and 0 or hp.back end
+  return {t=state.tick,a=state.arena,ph=state.phase,u=pk and {pk.ready and 1 or 0,pk.back} or nil,h=h,w=state.winner,m=state.message,p=p,b=b,e=state.events,
     n=names,k=kinds}
 end
 -- A render-ready state rebuilt from a snapshot.
@@ -338,6 +430,7 @@ function world.fromSnapshot(snap,base)
   end
   for _,v in ipairs(snap.b or {}) do state.bullets[#state.bullets+1]={x=v[1],z=v[2],owner=v[3]} end
   if state.pickup and snap.u then state.pickup.ready=snap.u[1]==1;state.pickup.back=snap.u[2] or 0 end
+  for i,hp in ipairs(state.health or {}) do local b=(snap.h or {})[i] or 0;hp.ready=b==0;hp.back=b end
   return state
 end
 return world

@@ -44,7 +44,7 @@ local function room(rows)
   local r=world.new(3)
   r.tiles={};r.height=#rows;r.width=#rows[1]
   for z,row in ipairs(rows) do r.tiles[z]={};for x=1,#row do r.tiles[z][x]=row:sub(x,x)=="#" and "#" or "." end end
-  r.spawns={{x=2,z=2},{x=6,z=4}};r.pickup=nil
+  r.spawns={{x=2,z=2},{x=6,z=4}};r.pickup=nil;r.health={};r.looks=nil
   return r
 end
 local box={"#######","#.....#","#.....#","#.....#","#######"}
@@ -124,6 +124,36 @@ check(r.message:find("BACK",1,true),"the pickup comes back")
 a.x,a.z,a.yaw,a.cooldown=2,3,0,0;b.x,b.z,b.hp,b.shield,b.rapid=4,3,1,0,30
 world.step(r,{W.FIRE});for _=1,6 do world.step(r,{}) end
 check(not b.alive and b.rapid==0,"being tagged loses rapid fire")
+-- Health packs: only a hurt Smiley picks one up; it heals to full and comes back later.
+r=room(long);for i=3,4 do r.players[i].alive=false;r.players[i].respawn=9999;r.players[i].x=-50 end
+r.health={{x=4,z=3,ready=true,back=0}}
+a,b=r.players[1],r.players[2];a.x,a.z,a.yaw=2,3,0;b.x,b.z=8,2
+for _=1,10 do world.step(r,{W.FWD}) end
+check(r.health[1].ready and a.hp==W.HP,"a healthy Smiley leaves the pack alone")
+a.x,a.z,a.hp=2,3,1
+local healed
+for _=1,10 do world.step(r,{W.FWD});for _,e in ipairs(r.events) do if e.kind=="heal" then healed=e.seat end end end
+check(healed==1 and a.hp==W.HP and not r.health[1].ready,"a hurt Smiley is healed to full")
+for _=1,W.HEALTH_BACK do world.step(r,{}) end
+check(r.health[1].ready,"the health pack comes back")
+-- Streaks: three tags in a row gets a shout-out; being tagged resets it.
+r=room(box);a,b=r.players[1],r.players[2]
+for i=3,4 do r.players[i].alive=false;r.players[i].respawn=9999;r.players[i].x=-50 end
+local shout
+for n=1,3 do
+  a.x,a.z,a.yaw,a.cooldown=2,3,0,0;b.alive=true;b.x,b.z,b.hp,b.shield=5,3,1,0
+  world.step(r,{W.FIRE});for _=1,6 do world.step(r,{});for _,e in ipairs(r.events) do if e.kind=="streak" then shout=e.n end end end
+end
+check(a.streak==3 and shout==3 and r.message:find("ON A TEAR",1,true),"three in a row gets a shout-out")
+-- Deathmatch arenas: wall styles, hot floors, a placed rapid fire and health packs.
+for n=1,3 do
+  local st=world.new(1,n);local styles={}
+  for z=1,st.height do for x=1,st.width do styles[world.look(st,x,z)]=true end end
+  check(styles["#"] and styles["%"] and styles["&"] and styles[","],world.arenas[n].name.." mixes wall styles and hot floors")
+  check(#st.health>=4,world.arenas[n].name.." has health packs")
+  check(world.arenas[n].rows[st.pickup.z]:sub(st.pickup.x,st.pickup.x)=="R",world.arenas[n].name.." places rapid fire")
+  for _,h in ipairs(st.health) do check(world.tile(st,h.x,h.z)==".","health pack on the floor") end
+end
 -- Winning.
 r=room(box);a,b=r.players[1],r.players[2]
 for i=3,4 do r.players[i].alive=false;r.players[i].respawn=9999;r.players[i].x=-50 end
@@ -139,11 +169,14 @@ for i=1,4 do
   check(math.abs(copy.players[i].x-s.players[i].x)<.01 and copy.players[i].yaw==math.floor(s.players[i].yaw+.5)%360,"snapshot seat "..i)
 end
 local owners={};for _,bl in ipairs(copy.bullets) do owners[bl.owner]=true end
-check(owners[1] and owners[4] and copy.tiles and copy.width==16,"snapshot bullets and arena")
+check(owners[1] and owners[4] and copy.tiles and copy.width==s.width,"snapshot bullets and arena")
 check(copy.pickup and copy.pickup.ready and copy.pickup.x==s.pickup.x,"snapshot carries the pickup")
 s.players[2].rapid=33;s.pickup.ready=false;s.pickup.back=99
 local copy2=world.fromSnapshot(textutils.unserialize(textutils.serialize(world.snapshot(s))))
 check(copy2.players[2].rapid==33 and not copy2.pickup.ready and copy2.pickup.back==99,"snapshot carries rapid fire")
+s.health[2].ready=false;s.health[2].back=40
+local copyH=world.fromSnapshot(textutils.unserialize(textutils.serialize(world.snapshot(s))))
+check(copyH.health[1].ready and not copyH.health[2].ready and copyH.health[2].back==40,"snapshot carries health packs")
 local s3=world.new(5,3)
 local copy3=world.fromSnapshot(textutils.unserialize(textutils.serialize(world.snapshot(s3))),copy)
 check(copy3.arena==3 and copy3.width==s3.width and copy3.height==s3.height,"snapshot switches the arena")
