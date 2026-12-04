@@ -1,0 +1,11 @@
+{
+  "more": true,
+  "title": "PROCESSING",
+  "line": "Feeds Mekanism machines from the RS network",
+  "color": "lime",
+  "needs": "computer",
+  "packages": ["process"],
+  "aliases": { "process": "/mek-processor/process.lua" },
+  "start": { "run": "/mek-processor/process.lua" },
+  "done": "Wired modems on the RS Bridge and each machine. Press P to add a pattern, or: process add"
+}

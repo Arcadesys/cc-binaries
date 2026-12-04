@@ -50,7 +50,12 @@ function App:hearEvents()
       if not tagged[e.seat] then cue=e.seat==me and "hit" or e.by==me and "hitmark" or nil end
     elseif e.kind=="block" then cue=(e.seat==me or e.by==me) and "block" or nil
     elseif e.kind=="tag" then cue=e.by==me and "tag" or e.seat==me and "tagged" or "tag_far"
-    elseif e.kind=="spawn" then cue=e.seat==me and "spawn" or nil end
+    elseif e.kind=="spawn" then cue=e.seat==me and "spawn" or nil
+    elseif e.kind=="power" then cue=e.seat==me and "power" or "power_far"
+    elseif e.kind=="pickup_back" then cue="power_back"
+    elseif e.kind=="rapid_end" then cue=e.seat==me and "power_end" or nil
+    elseif e.kind=="heal" then cue=e.seat==me and "heal" or nil
+    elseif e.kind=="streak" then cue="streak" end
     if cue then self.sound:play(cue) end
   end
 end

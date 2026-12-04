@@ -656,16 +656,4 @@ return function(check,eq)
   check(app.phase=='AIM' or app.phase=='SCORECARD','Free golf finishes real shot')
   check(app:state().strokes>=1,'Golf scores the shot'); app:action('quit'); check(not app.running,'Golf can exit'); verify()
  end
- do
-  local App,verify=free('pine-ball'); local commits=0
-  local app=App.new({seed=7,record=function(kind) if kind=='commit' then commits=commits+1 end end})
-  app:action('start'); app:action('swing')
-  for _=1,2000 do if commits>0 then break end; app:advance(20) end
-  check(commits>0,'Free baseball completes actual pitch outcome'); app:action('pause'); app:action('quit'); check(not app.running,'Baseball can exit'); verify()
- end
- do
-  local App,verify=free('pine-dungeon'); local app=App.new(); local turn=app.state.turn
-  app:action('wait'); check(app.state.turn>turn,'Free dungeon consumes a real turn without card')
-  app:action('quit'); check(not app.running,'Dungeon can exit'); verify()
- end
 end

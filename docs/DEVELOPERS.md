@@ -16,7 +16,7 @@ A big menu asks what the computer is for. Tap a choice or type its number:
 | --- | --- | --- |
 | 1 | **FACTORY** | Factory Manager: the *Hackers*-style Refined Storage vault, the FIND search, and the genie, which hands any item out of storage into a chest. |
 | 2 | **TURTLE** | TurtleOS farming, mining and crafting jobs. Turtles only. |
-| 3 | **ARCADE** | Pine Arcade and its games (Ball, Links, Lanes, Dungeon, Face, Wordle). Free to play, no sign-in. |
+| 3 | **ARCADE** | Pine Arcade and its games (Links, Lanes, Face, Wordle). Free to play, no sign-in. |
 | 4 | **CASINO** | Asks which casino computer this is: game cabinet, race wall, betting kiosk, cashier or house bank. Every game costs credits; every game pays out in iron. |
 | 5 | **DISCO** | Pine Wallpapers in disco mode: one computer drives every colour monitor attached to it. |
 | 6 | **THEATER** | Pine Tube: YouTube videos redrawn as a 3D cinema on the biggest colour monitor, sound on every speaker. Needs the converter running on a real computer; the installer asks for its address. See [pinetube/README.md](../pinetube/README.md). |
@@ -60,8 +60,6 @@ wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/install.lu
 | --- | --- |
 | Pine Lanes | best score 120: 1 iron, 160: 2, 200: 4, 250: 8, a perfect 300: 25 |
 | Pine Links | par: 1 iron (your credit back), birdie: 3, hole in one: 10 |
-| Pine Ball | 2 runs an inning: 1 iron, 3: 2, 5: 4 |
-| Pine Dungeon | reach the End Portal: 3 iron |
 | Pine Face | win the match: 2 iron |
 | Daily Wordle | solved with guesses to spare: 1 to 5 iron, once a day per player on each computer |
 
@@ -92,10 +90,8 @@ wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/cc-arcade/
 | `pinebox` | [Pine Shut the Box](../cc-arcade/pinebox/README.md): High Rollers–style grand prize round with thrown dice |
 | `pineroulette` | [Pine Roulette](../cc-arcade/pineroulette/README.md): touchscreen roulette, wheel 0 to 15 |
 | `race` | Pine Grand Prix: four-car race wall, touch betting kiosk or exhibition. `race practice` runs the kiosk with pretend players (ALPHA, BRAVO, DELTA) and a pretend house (derby/practice.lua); `race podium` shows the last race's podium and bets (derby/podium.lua) |
-| `pineball` | [Pine Ball](../computercraft_scripts/pine-ball/README.md): baseball |
 | `pinelinks` | [Pine Links](../computercraft_scripts/pine-links/README.md): mini golf |
 | `pinelanes` | [Pine Lanes](../computercraft_scripts/pine-lanes/README.md): bowling |
-| `pinedungeon` | [Pine Dungeon](../computercraft_scripts/pine-dungeon/README.md): dungeon crawler |
 | `pineface` | [Pine Face](../computercraft_scripts/pine-face/README.md): Faceball-style Smiley tag for up to four networked players, bots filling empty seats |
 | `wordle` | [Daily Wordle](../cc-arcade/wordle/README.md): the server's Minecraft word of the day in six guesses |
 
@@ -107,7 +103,7 @@ wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/cc-arcade/
 
 That boots into [Pine Arcade](../cc-arcade/pinearcade/README.md), a Pine3D carousel of the installed games (about 665 KiB in all; the games share one copy of Pine3D). Pick a game to play it, or to make it what the computer starts into; the STARTUP tile switches back to the menu or turns autostart off.
 
-Run it with no program name to choose from a menu. Every install also includes `house`, which joins the computer to the house bank (`house setup station <modem>, then house pair`), and `config`, which teaches the three cabinet buttons. Games run on a practice meter until the computer is a house station.
+Run it with no program name to choose from a menu. Every install also includes `house`, which joins the computer to the house bank (`house setup station`; it finds the bank by itself), and `config`, which teaches the three cabinet buttons. Games run on a practice meter until the computer is a house station.
 
 - `get update`, run in `/arcade`, re-downloads everything for that cabinet from the same source.
 - `get boot <program|off>` changes what the computer starts into (the same thing the Pine Arcade menu does).
@@ -148,13 +144,11 @@ The standalone Pine3D games are in [`computercraft_scripts`](../computercraft_sc
 
 | Game | Launcher after copying its folder | Details |
 | --- | --- | --- |
-| [Pine Ball](../computercraft_scripts/pine-ball/README.md) | `/pine-ball/ball.lua` | Furball baseball vs CPU or a 2-player duel |
 | [Pine Links](../computercraft_scripts/pine-links/README.md) | `/pine-links/golf.lua` | Furball's Marovitz-inspired Hole 3, par 3 |
 | [Pine Lanes](../computercraft_scripts/pine-lanes/README.md) | `/pine-lanes/bowl.lua` | Furball ten-frame bowling for 1–4 players |
-| [Pine Dungeon](../computercraft_scripts/pine-dungeon/README.md) | `/pine-dungeon/dungeon.lua` | First-person crawler with an ASCII map |
 | [Pine Face](../computercraft_scripts/pine-face/README.md) | `/pine-face/face.lua` | Faceball 2000–style maze tag: four Smileys over rednet, bots in empty seats |
 
-Pine Ball, Pine Links and Pine Lanes run Lua ports of the [furball-simulator](https://github.com/Arcadesys/furball-simulator) sport engines, checked against fixtures generated from the TypeScript. After tuning furball, run `computercraft_scripts/tools/furball-fixtures/update.sh` and then each game's `tools/test_craftos.sh`.
+Pine Links and Pine Lanes run Lua ports of the [furball-simulator](https://github.com/Arcadesys/furball-simulator) sport engines, checked against fixtures generated from the TypeScript. After tuning furball, run `computercraft_scripts/tools/furball-fixtures/update.sh` and then each game's `tools/test_craftos.sh`.
 
 ## Programs and source repositories
 
@@ -182,7 +176,7 @@ The pictures in [`docs/img/`](./img) come from the repository's own screen tools
 ```
 cd cc-arcade
 lua5.4 tools/screens/shoot.lua /tmp/shots        # Slots, Jack, Box, Roulette, race wall, kiosk, Wordle
-lua5.4 tools/screens/pinegames.lua /tmp/shots    # Pine Arcade, Ball, Links, Lanes, Dungeon, Face
+lua5.4 tools/screens/pinegames.lua /tmp/shots    # Pine Arcade, Links, Lanes, Face
 lua5.4 tools/screens/attract.lua /tmp/shots      # attract mode title cards and demos
 python3 tools/screens/png.py /tmp/shots
 cd ..

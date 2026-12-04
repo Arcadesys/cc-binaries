@@ -18,6 +18,7 @@
     "about": "Mystical Agriculture essence into items. Name essences to load only those: load essence coal iron",
     "patterns": [
       {"name":"Clay ball","pattern":"EF |FE ","key":{"E":"mysticalagriculture:water_essence","F":"mysticalagriculture:dirt_essence"},"for":"clay"},
+      {"name":"Sand","pattern":"EF |FE ","key":{"E":"mysticalagriculture:fire_essence","F":"mysticalagriculture:dirt_essence"},"for":"sand"},
       {"name":"Aluminum","pattern":"EEE|E E|EEE","key":{"E":"mysticalagriculture:aluminum_essence"},"for":"aluminum"},
       {"name":"Amethyst shard","pattern":"EEE|E E|EEE","key":{"E":"mysticalagriculture:amethyst_essence"},"for":"amethyst"},
       {"name":"Amethyst bronze ingot","pattern":"EEE|E E|EEE","key":{"E":"mysticalagriculture:amethyst_bronze_essence"},"for":"amethyst_bronze"},
@@ -51,7 +52,6 @@
       {"name":"Dark steel ingot","pattern":"EEE|E E|EEE","key":{"E":"mysticalagriculture:dark_steel_essence"},"for":"dark_steel"},
       {"name":"Cobbled deepslate","pattern":"EEE|E E|EEE","key":{"E":"mysticalagriculture:deepslate_essence"},"for":"deepslate"},
       {"name":"Diamond","pattern":"EEE|EEE|EEE","key":{"E":"mysticalagriculture:diamond_essence"},"for":"diamond"},
-      {"name":"Dirt","pattern":"EEE|E E|EEE","key":{"E":"mysticalagriculture:dirt_essence"},"for":"dirt"},
       {"name":"Draconium ingot","pattern":"EEE|E E|EEE","key":{"E":"mysticalagriculture:draconium_essence"},"for":"draconium"},
       {"name":"Black dye","pattern":"   |EE |  E","key":{"E":"mysticalagriculture:dye_essence"},"for":"dye","extra":true},
       {"name":"Blue dye","pattern":"   | E |E E","key":{"E":"mysticalagriculture:dye_essence"},"for":"dye","extra":true},

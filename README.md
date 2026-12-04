@@ -11,6 +11,7 @@ One line installs any of them. Every computer then keeps itself up to date.
 - [Install](#install)
 - [FACTORY: dashboard and storage genie](#factory)
 - [TURTLE: farming, mining and crafting jobs](#turtle)
+- [PROCESSING: Mekanism machines fed from storage](#processing)
 - [ARCADE: every game, free to play](#arcade)
 - [The games](#the-games)
 - [Attract mode: a cabinet that plays itself](#attract-mode)
@@ -44,7 +45,7 @@ A big menu asks what the computer is for. Tap a choice, or type its number.
 | **CASINO** | Every game costs credits and pays out in iron |
 | **DISCO** | 3D wallpapers on every colour monitor |
 | **THEATER** | Pine Tube: YouTube videos on a 3D cinema screen |
-| **MORE** | Single programs and older tools |
+| **MORE** | Single programs and older tools, and **PROCESSING** (Mekanism factories) |
 
 To skip the menu, add the choice to the end of the line. For example, an arcade:
 
@@ -52,7 +53,7 @@ To skip the menu, add the choice to the end of the line. For example, an arcade:
 wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/install.lua arcade
 ```
 
-The other words are `factory`, `turtle`, `casino`, `disco` and `theater`.
+The other words are `factory`, `turtle`, `processing`, `casino`, `disco` and `theater`.
 
 ---
 
@@ -84,12 +85,27 @@ TurtleOS is a menu of turtle jobs: farms, a branch miner, and crafting turtles. 
 | Sugar cane farm | Cuts cane or cactus so it regrows |
 | Tree farm | Chops and replants a 4 x 4 grid of trees |
 | Branch miner | Tunnels, follows ore veins, places torches, unloads at a chest |
-| Autocrafter | Crafts any saved JSON pattern from a chest (also its own installer choice, AUTOCRAFTER) |
-| Compressor | Compresses about 200 blocks, 1x up to 9x, with an RS Bridge |
-| Essence crafter | Turns Mystical Agriculture essence into items and Supremium |
+| Autocrafter | Crafts any saved JSON recipe from a chest or RS Bridge, with a menu to turn recipes on and off (also its own installer choice, AUTOCRAFTER) |
 | Arcade console | Builds a 5 x 4 monitor arcade cabinet with three buttons |
 
 Set-up steps for every job are in the [TurtleOS README](./cc-turtleos/README.md).
+
+---
+
+## PROCESSING
+
+Feeds the Mekanism factories from your Refined Storage network. A pattern is an item and what to do with it: smelt, enrich, crush, compress, combine, purify, inject, infuse or saw. The factories send their results back into storage themselves.
+
+![Processing screen: Raw Iron ENRICH keep 64 WORKING, Cobblestone CRUSH keep 1,024 OFF, Raw ores ENRICH WORKING, Logs SAW NOTHING TO DO](docs/img/processing.png)
+
+1. Put one of each Mekanism factory on the network: a wired modem on the computer, the RS Bridge and every factory. Right-click each modem so it turns red.
+2. Set each factory to push its output back into storage (auto-eject into a pipe or an RS Importer).
+3. Install it: **MORE**, then **PROCESSING** (or add `processing` to the end of the install line).
+4. Press **P**, pick an item from storage, pick what the factory does, and say how many to keep. Or pick a ready-made pattern.
+
+A vanilla **Crafter** on the network can craft too (**0 CRAFT** after picking an item, or an Autocrafter recipe). It needs to touch the computer or a Redstone Relay.
+
+Press a pattern's number (or tap it on a monitor) to turn it off and on. **D** deletes one. More in the [Mekanism Processing README](./mek-processor/README.md).
 
 ---
 
@@ -111,12 +127,6 @@ When you install, the installer asks **WHAT DOES THIS CABINET PLAY?** Pick EVERY
 
 Every game is in the arcade. In the casino, every game costs credits.
 
-### Pine Ball: baseball
-
-Play the computer, or a friend on the same screen.
-
-![Pine Ball: the batter at home plate in a full stadium, a SKIP INTRO button below](docs/img/game-ball.png)
-
 ### Pine Links: mini golf
 
 Aim, set the power, swing. Par 3.
@@ -128,12 +138,6 @@ Aim, set the power, swing. Par 3.
 Ten frames, one to four players.
 
 ![Pine Lanes: a bowling lane with the pins at the end, ROLL, VIEW and MENU buttons](docs/img/game-lanes.png)
-
-### Pine Dungeon: dungeon crawler
-
-Four floors. Keys, doors, traps, creepers, and the Warden at the bottom.
-
-![Pine Dungeon: a stone corridor with a map on the right, ATTACK, EAT, WAIT, MAP and MENU buttons](docs/img/game-dungeon.png)
 
 ### Pine Face: maze tag
 
@@ -183,7 +187,7 @@ A cabinet can sit on one game. It shows a title card, then the game plays itself
 
 ![Attract mode title card: PINE LANES in big yellow letters, a bowling pin and ball, TOUCH TO PLAY](docs/img/attract-title.png)
 
-![Attract mode demo: Pine Ball playing itself, with TOUCH TO PLAY along the bottom](docs/img/attract-demo.png)
+![Attract mode demo: Pine Lanes bowling by itself, with TOUCH TO PLAY along the bottom](docs/img/attract-demo.png)
 
 - It is silent until someone touches it.
 - A tap starts the real game.
@@ -232,8 +236,6 @@ Each arcade game costs 1 credit. The cashier turns each credit into one iron ing
 | --- | --- |
 | Pine Lanes | Score 120: 1 iron. 160: 2. 200: 4. 250: 8. A perfect 300: 25 |
 | Pine Links | Par: 1 iron. Birdie: 3. Hole in one: 10 |
-| Pine Ball | 2 runs in an inning: 1 iron. 3: 2. 5: 4 |
-| Pine Dungeon | Reach the End Portal: 3 iron |
 | Pine Face | Win the match: 2 iron |
 | Daily Wordle | 1 to 5 iron, once a day per player |
 
@@ -251,7 +253,7 @@ Four cars race on the race wall. Players bet at the kiosk.
 
 ![Race wall: BETS CLOSE IN 42S in giant letters over the starting grid, with the four cars and their odds below](docs/img/race-betting.png)
 
-**The betting clock.** The wall shows PLACE YOUR BETS. The first bet starts a 4-minute clock. Then the race starts.
+**The betting clock.** The wall shows PLACE YOUR BETS. The first bet starts a 2-minute clock. Then the race starts.
 
 ![Race wall during the race: a helicopter shot of the cars, with the running order at the bottom](docs/img/race-racing.png)
 
@@ -355,7 +357,7 @@ Install one game. `--startup` makes the computer start straight into it.
 wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/cc-arcade/get.lua pineslots --startup
 ```
 
-The game names are `pineball`, `pinelinks`, `pinelanes`, `pinedungeon`, `pineface`, `wordle`, `pineslots`, `pinejack`, `pinebox`, `pineroulette` and `race`. Use `all` for every game.
+The game names are `pinelinks`, `pinelanes`, `pineface`, `wordle`, `pineslots`, `pinejack`, `pinebox`, `pineroulette` and `race`. Use `all` for every game.
 
 ### Pine Software: games on floppy disks
 

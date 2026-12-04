@@ -37,10 +37,8 @@ local M={}
 local STATE='.get.json'
 -- Games attract mode knows when no .get.json says otherwise (a copy of the repository).
 M.games={
- pineball={title='Pine Ball',entry='pine-ball/ball.lua',description='Baseball against the CPU or a two-player duel'},
  pinelinks={title='Pine Links',entry='pine-links/golf.lua',description='Mini golf: a par 3 with a swing meter'},
  pinelanes={title='Pine Lanes',entry='pine-lanes/bowl.lua',description='Ten-frame bowling for one to four players'},
- pinedungeon={title='Pine Dungeon',entry='pine-dungeon/dungeon.lua',description='First-person dungeon crawler with a map'},
  pineface={title='Pine Face',entry='pine-face/face.lua',description='Smiley tag for four players'},
  pineslots={title='Pine Slots',entry='pineslots.lua',description='Pull the arm and line up the reels'},
  pinejack={title='Pine Jack',entry='pinejack.lua',description='Blackjack against the house'},
@@ -73,7 +71,7 @@ function M.run(opts)
  local name=opts.game
  if not name or name=='' then
   print('Usage: attract <game> [--terminal | --monitor NAME]')
-  print('Games: pineball pinelinks pinelanes pinedungeon pineface pineslots pinejack pinebox pineroulette race wordle')
+  print('Games: pinelinks pinelanes pineface pineslots pinejack pinebox pineroulette race wordle')
   return
  end
  local item=assert(M.item(dir,name),'No game called '..name..' here. Install it first (get '..name..').')
@@ -130,34 +128,6 @@ end
 return M
 ]])
 
-writeFile('attract/demos/pineball.lua', [[
--- Pine Ball attract demo: a game against the CPU where the bot swings at most pitches,
--- sometimes early, sometimes late, and lets a few go by.
-local pine=require('attract.pine')
-local M={}
-function M.run(ctx)
- pine.run(ctx,{folder='pine-ball',options={mode='cpu',innings=3},
-  step=function(app,dt) app:advance(dt*1000) end,
-  brain=function(app,now,m,req)
-   local phase=app.phase
-   local waited=pine.waited(m,phase,now)
-   if phase=='SETUP' then if waited>1.5 then app:action('start') end
-   elseif phase=='INTRO' then if waited>1.5 then app:action('swing') end
-   elseif phase=='FINAL' then if waited>6 then app:action('restart') end
-   elseif (phase=='WINDUP' or phase=='PITCH') and app.pitch and not app.swing then
-    if m.pitch~=app.pitch then
-     m.pitch=app.pitch; m.take=math.random()<.2
-     -- Timing off by up to 90 ms either way: perfect, good, weak or a miss.
-     m.off=(math.random()*2-1)*90
-    end
-    local drive=req('lib.baseball').SWING_DRIVE_MS or 0
-    if not m.take and app.clock>=app.pitch.arrivesAt-drive+m.off then app:action('swing') end
-   end
-  end})
-end
-return M
-]])
-
 writeFile('attract/demos/pinebox.lua', [[
 -- Pine Shut the Box attract demo: a practice round (free play wallet) where the bot rolls
 -- and takes the game's suggested tiles.
@@ -174,40 +144,6 @@ function M.bot(ctx,now)
  ctx.next=now+1.3+math.random()*.5
  ctx.step=(ctx.step or 0)%#STEPS+1
  return {{'key',STEPS[ctx.step],false}}
-end
-return M
-]])
-
-writeFile('attract/demos/pinedungeon.lua', [[
--- Pine Dungeon attract demo: the bot wanders the dungeon, fights what it meets and drinks
--- a potion when it is hurt. Only the player's own actions are used (forward, turn_left,
--- turn_right, attack, heal, new), so the demo keeps working as the dungeon changes.
-local pine=require('attract.pine')
-local M={}
-function M.run(ctx)
- pine.run(ctx,{folder='pine-dungeon',frame=.45,
-  brain=function(app,now,m)
-   local state=app.state
-   local playing=state.phase=='play' and not app.overlay
-   if not playing then
-    m.over=m.over or now
-    if now-m.over>5 then m.over=nil; app.overlay=nil; app:action('new') end
-    return
-   end
-   m.over=nil
-   local p=state.player or {}
-   if p.hp and p.maxHp and p.hp<p.maxHp*.4 and (p.potions or 0)>0 and math.random()<.5 then app:action('heal'); return end
-   local x,z,hp=p.x,p.z,p.hp
-   local r=math.random()
-   if m.blocked or r<.12 then
-    app:action(math.random()<.5 and 'turn_left' or 'turn_right'); m.blocked=false
-   elseif r<.22 then app:action('attack')
-   else
-    app:action('forward')
-    -- Didn't move (a wall or a monster): fight once, then turn next time.
-    if p.x==x and p.z==z and hp==p.hp then app:action('attack'); m.blocked=true end
-   end
-  end})
 end
 return M
 ]])
@@ -596,11 +532,11 @@ return M
 ]])
 
 writeFile('attract/pine.lua', [[
--- Attract demos for the furball Pine3D games (pine-ball, pine-links, ...): the game's own
+-- Attract demos for the furball Pine3D games (pine-links, pine-lanes, ...): the game's own
 -- App and renderer, with a small "brain" pressing its buttons instead of a player. The
 -- game's code is not changed; the demo only calls the same actions a player's taps make.
 local M={}
--- The game's own require, as its entry script (e.g. pine-ball/ball.lua) builds it: its
+-- The game's own require, as its entry script (e.g. pine-links/golf.lua) builds it: its
 -- folder first, then the arcade's shared Pine3D (derby/vendor) and modules.
 function M.loader(dir,folder)
  local base='/'..fs.combine(dir,folder)
@@ -663,7 +599,7 @@ writeFile('attract/reel.lua', [[
 local harness=require('attract.harness')
 local M={}
 -- Furball games need this much screen for their demo; smaller screens show the title card.
-M.minimum={pineball={39,19},pinelinks={39,19},pinelanes={39,19},pinedungeon={39,19},pineface={39,19}}
+M.minimum={pinelinks={39,19},pinelanes={39,19},pineface={39,19}}
 -- The demo spec for a game, or nil when it has none.
 function M.spec(name)
  local found,spec=pcall(require,'attract.demos.'..name)
@@ -3245,14 +3181,10 @@ local M={path='/casino-prizes.json'}
 
 -- value: what the game reports. Steps are {at least this value, iron}.
 M.games={
- -- Runs per inning. You bat for both teams, so it is all your runs.
- pineball={what='runs per inning',steps={{2,1},{3,2},{5,4}}},
  -- Strokes under par on the hole: par gets your iron back, birdie 3, ace 10.
  pinelinks={what='strokes under par',steps={{0,1},{1,3},{2,10}}},
  -- The best score in the match.
  pinelanes={what='best score',steps={{120,1},{160,2},{200,4},{250,8},{300,25}}},
- -- 1 when you reach the End Portal.
- pinedungeon={what='escaped',steps={{1,3}}},
  -- 1 when you win the match.
  pineface={what='won',steps={{1,2}}},
  -- Guesses left over (solved in 2 = 4 left). Once a day per card on each computer.
@@ -3729,7 +3661,7 @@ M.QUEUE=2         -- lines waiting behind the one playing; older chatter is drop
 M.KEEP=96*1024    -- leave this much disk free when caching clips
 
 local function clock() return os.epoch('utc') end
-local okTakes,TAKES=pcall(require,'casino.voicetakes')
+local okTakes,TAKES=pcall(function() return require('casino.voicetakes') end)
 if not okTakes or type(TAKES)~='table' then TAKES={} end
 local function setting(name,default)
  if settings and settings.get then local v=settings.get(name); if v~=nil then return v end end
@@ -4576,6 +4508,8 @@ function M.display(client,t,demo,verify,options)
  local nextStep=os.epoch('utc'); local started=nextStep; local frames=0
  local sfx=require('derby.sfx').new()
  local host=require('casino.voice').host(); local announcer=require('derby.announcer').new(host)
+ -- Snapshots wait on rednet; events that arrive meanwhile still reach the host.
+ if client then client.onEvent=function(e,a,b) host:event(e,a,b) end end
  local timer=os.startTimer(.05)
  while true do
   local e,a,b=os.pullEvent()
@@ -4642,13 +4576,21 @@ local function run(args)
   print('Sign in here: '..require('derby.players').mode()); print('Change: house players list | house players word'); return
  end
  local c=config.read()
- if not c then print('House is not configured. Free race demo: race'); print('Configure: house setup station <wired-modem>, then house pair'); return end
+ -- house cashier/station/display makes this computer that job, whatever it was set up as
+ -- (never the bank). It rejoins the bank with the new job.
+ if (command=='cashier' and not c) or (c and c.role~='host' and c.role~=command and (command=='cashier' or command=='station' or command=='display')) then
+  c=c or {}; print('Setting this computer up as the '..command..'...')
+  c.role=command; c.stationKey=nil; config.network(c)
+  if command=='cashier' and not c.storage then config.setupCashier(c) end
+  config.write(c)
+ end
+ if not c then print('House is not configured. Free race demo: race'); print('Configure: house setup station (finds the modem and the bank by itself)'); return end
  if command=='host' then assert(c.role=='host','Configure this computer as the host'); return require('derby.server').run(c) end
  if command=='pair' then return require('derby.pair').run(c) end
  local client=require('derby.client').new(c)
  if command=='podium' then return require('derby.podium').run(client,ui.target()) end
  if command=='display' then return M.display(client,ui.target(),false)
- elseif command=='cashier' then assert(c.role=='cashier','Configure this computer as cashier'); return require('derby.cashier').run(client,ui.target())
+ elseif command=='cashier' then assert(c.role=='cashier','This computer is the house bank, not the cashier'); return require('derby.cashier').run(client,ui.target())
  elseif command=='station' then return require('derby.station').run(client,ui.target()) end
  error('Use: house host|display|podium|station|cashier|pair|setup|test|players|practice or race --demo',0)
 end
@@ -5023,17 +4965,37 @@ writeFile('derby/client.lua', [[
 local config=require('derby.config')
 local store=require('derby.store')
 local M={protocol='pine-derby-house-v1'}
--- Finds the house bank by the name it advertises. Returns its computer ID or nil.
--- A failed lookup waits 10 seconds before the next try (each lookup takes 2 seconds).
+-- Finds the bank by its advertised name, anywhere on the cable. A miss waits 10 s.
 local lastMiss
-function M.find(c)
- if c.host then return c.host end
- if not rednet.lookup then return nil end
+function M.find(c,fresh)
+ if c.host and not fresh then return c.host end
+ if not rednet.lookup then return c.host end
  local now=os.epoch('utc')
- if lastMiss and now-lastMiss<10000 then return nil end
+ if lastMiss and now-lastMiss<10000 then return c.host end
  local ok,id=pcall(rednet.lookup,require('derby.sign').protocol,c.bankName or 'house-bank')
- if ok and type(id)=='number' then c.host=id; lastMiss=nil; return id end
- lastMiss=now
+ if ok and type(id)=='number' then
+  if c.host and c.host~=id then c.stationKey=nil end
+  c.host=id; lastMiss=nil; return id
+ end
+ lastMiss=now; return c.host
+end
+-- Joins the bank: makes a key and hands it over, no code (one casino network).
+function M.join(c)
+ local sign=require('derby.sign')
+ if not M.find(c) then return false end
+ local key,me=sign.newKey(),os.getComputerID()
+ local nonce=tostring(os.epoch('utc'))..':'..tostring(math.random(1,999999))
+ rednet.send(c.host,sign.autoOffer(key,me,c.role or 'station',nonce),sign.protocol)
+ local timer=os.startTimer(2)
+ while true do
+  local e,a,b,p=os.pullEvent()
+  if e=='timer' and a==timer then return false end
+  if e=='rednet_message' and a==c.host and p==sign.protocol and sign.checkDone(key,b,me,nonce) then
+   os.cancelTimer(timer); c.stationKey=key
+   if fs.exists(config.path) then pcall(config.write,c) end
+   return true
+  end
+ end
 end
 function M.new(c)
  c=c or config.read(); config.network(c)
@@ -5048,33 +5010,46 @@ function M.new(c)
  local function nextSeq()
   lastSeq=math.max(os.epoch('utc'),lastSeq+1); return lastSeq
  end
- -- A paired computer signs every message with its station key.
- local function transport(q)
-  local paired=sign.validKey(c.stationKey)
-  local seq=paired and nextSeq() or nil
-  local protocol,token,message=M.protocol
-  if paired then
-   protocol=sign.protocol; message=sign.request(c.stationKey,me,seq,q)
-  else
-   token=tostring(me)..':'..tostring(os.epoch('utc'))..':'..tostring(math.random(1,999999))
-   message={token=token,request=q}
-  end
-  -- The bank's ID is saved when this computer pairs (pairing finds the bank by name).
-  -- Until then nothing is sent, so a computer pretending to be the bank learns nothing.
-  if not c.host then return {ok=false,error='Not paired: admin menu, PAIR WITH HOUSE BANK',offline=true} end
-  rednet.send(c.host,message,protocol)
+ local function send(q)
+  local key=sign.validKey(c.stationKey) and c.stationKey
+  local seq,token,msg,proto=nextSeq(),nil,nil,sign.protocol
+  if key then msg=sign.request(key,me,seq,q)
+  else proto=M.protocol; token=me..':'..seq..':'..math.random(1,999999); msg={token=token,request=q} end
+  rednet.send(c.host,msg,proto)
   local timer=os.startTimer(2)
   while true do
    local e,a,b,p=os.pullEvent()
    if e=='timer' and a==timer then return {ok=false,error='House offline; request retained for retry',offline=true} end
-   if e=='rednet_message' and a==c.host and p==protocol and type(b)=='table' then
-    if paired and b.seq==seq then
-     -- A reply that fails its signature is ignored, as if it never came.
-     local r=sign.openReply(c.stationKey,b,seq,type(q)=='table' and q.op=='snapshot')
-     if r then os.cancelTimer(timer); return r end
-    elseif not paired and b.token==token and type(b.result)=='table' then os.cancelTimer(timer); return b.result end
+   if e=='rednet_message' and a==c.host and p==proto and type(b)=='table' then
+    local r
+    if not key then r=b.token==token and type(b.result)=='table' and b.result
+    elseif b.seq==seq then
+     -- The bank lost this key (reset): join again. A badly signed reply is ignored.
+     if b.pair=='unknown' then c.stationKey=nil; r={ok=false,offline=true,join=true}
+     else r=sign.openReply(key,b,seq,type(q)=='table' and q.op=='snapshot') end
+    end
+    if r then os.cancelTimer(timer); return r end
+   elseif api.onEvent then
+    -- Not ours: hand it on. Waiting here would otherwise swallow the race wall's
+    -- voice clip downloads (http_success) and speaker events.
+    api.onEvent(e,a,b,p)
    end
   end
+ end
+ -- Signed with this computer's key. No key yet: the bank says join, and it joins by
+ -- itself. No answer: the bank may be on another computer now, so look it up once.
+ local function transport(q)
+  local r
+  for _=1,3 do
+   if not M.find(c) then return {ok=false,error='No house bank on the network',offline=true} end
+   if r and r.join and not M.join(c) then return {ok=false,error='House bank did not answer',offline=true} end
+   r=send(q)
+   if r.offline and not r.join then
+    local was=c.host; M.find(c,true); if c.host==was then return r end
+    r.join=true
+   elseif not r.join then return r end
+  end
+  return r
  end
  function api:read(q) return transport(q) end
  local function deliver(q)
@@ -5108,11 +5083,25 @@ end
 function M.write(c)
  local f=assert(fs.open(M.path,'w')); f.write(textutils.serializeJSON(c)); f.close()
 end
+-- Wired modems on this computer (never wireless): nobody types a modem name.
+function M.wiredModems()
+ local out={}
+ for _,name in ipairs(peripheral.getNames and peripheral.getNames() or {}) do
+  local m=peripheral.wrap(name)
+  if m and type(m.isWireless)=='function' and not m.isWireless() and type(m.transmit)=='function' then out[#out+1]=name end
+ end
+ return out
+end
+-- Opens rednet on every wired modem; a wrong saved name is ignored.
 function M.network(c)
- assert(c and c.modem,'Run house setup first')
- local modem=assert(peripheral.wrap(c.modem),'Configured modem missing')
- assert(modem.isWireless and not modem.isWireless(),'Use the house wired modem')
- rednet.open(c.modem)
+ assert(c,'Run house setup first')
+ local saved=c.modem and peripheral.wrap(c.modem)
+ local opened=false
+ if saved and type(saved.isWireless)=='function' and not saved.isWireless() then pcall(rednet.open,c.modem); opened=true end
+ for _,name in ipairs(M.wiredModems()) do
+  if pcall(rednet.open,name) then if not opened then c.modem=name end; opened=true end
+ end
+ assert(opened,'No wired modem on this computer. Put one on any side and connect it to the casino cable.')
 end
 -- The cashier's own items: a storage connection (RS Bridge, ME Bridge, a chest or a
 -- drawer) and the two chests players use. The house bank never touches items.
@@ -5222,16 +5211,13 @@ end
 function M.setup(role,modem,host)
  assert(role=='host' or role=='station' or role=='display' or role=='cashier','Role: host, station, display or cashier')
  assert(not M.read(),'Configuration exists; back up and remove /house-config.json to reconfigure')
- local c={role=role,modem=modem or (write('Wired modem name: ') and read())}
+ local c={role=role,modem=modem}
  M.network(c)
  if role=='host' then
-  -- The bank keeps data only. Computers join it by pairing (K on the bank).
   c.clients={}; c.keys={}
   c.enabled=false; c.acceptV1=false
   c.currency=require('derby.currency').iron()
  else
-  -- The bank advertises itself: pairing finds it by name and saves its ID, so the ID
-  -- here is optional.
   c.host=tonumber(host)
   if role=='cashier' then M.setupCashier(c) end
  end
@@ -5510,7 +5496,7 @@ function M.new()
   local leader=positions[ranks[1]] or 0
   local want
   if v.phase=='OPEN' then
-   -- Four minutes of betting: swap between the grid and the whole track every 8 s.
+   -- Two minutes of betting: swap between the grid and the whole track every 8 s.
    want=math.floor(now/M.betweenRaces)%2==0 and 'grid' or 'overhead'
   elseif v.phase=='LOCKED' or v.phase==nil then want='grid'
   elseif v.phase=='RESULT' or v.phase=='CANCELLED' then want='finish'
@@ -5624,8 +5610,8 @@ local ledger=require('derby.ledger')
 local sim=require('derby.sim')
 local M={}
 -- Betting between races: the house waits for the first bet, then gives everyone this
--- long (tenths of a second, four minutes) to place theirs before the race starts.
-M.betting=2400
+-- long (tenths of a second, two minutes) to place theirs before the race starts.
+M.betting=1200
 -- A house can set its own window (s.betting, tenths): the practice table uses a short one.
 local function window(s) return s.betting or M.betting end
 function M.new(odds)
@@ -6070,56 +6056,25 @@ return {version='sim-3-calibration-100000-v2',simulation=3,samples=100000,wins={
 ]])
 
 writeFile('derby/pair.lua', [[
--- house pair: pairs this computer with the house bank so its messages are signed.
--- It shows a 6-digit code. At the house bank, press K and type that code.
+-- house pair: joins the house bank again now, with a new key. Never needed: every
+-- cabinet, kiosk, race wall and cashier finds the bank and joins by itself.
 local config=require('derby.config')
-local sign=require('derby.sign')
 local M={}
-local function show(t,code,line,color)
- t.setBackgroundColor(colors.black); t.clear()
- t.setTextColor(colors.white); t.setCursorPos(2,2); t.write('PAIR WITH THE HOUSE BANK')
- local ok,big=pcall(require,'casino.bigtext')
- local text=code:sub(1,3)..' '..code:sub(4)
- if ok and big.width(text) then big.draw(t,2,4,text,colors.yellow,colors.black)
- else t.setTextColor(colors.yellow); t.setCursorPos(2,5); t.write(text) end
- t.setTextColor(colors.white)
- t.setCursorPos(2,8); t.write('At the house bank: press K,')
- t.setCursorPos(2,9); t.write('then type the code above.')
- t.setTextColor(color or colors.lightGray); t.setCursorPos(2,11); t.write(line or 'Waiting... Q stops.')
-end
--- Returns true once the house bank confirms. Waits up to five minutes.
 function M.run(c,t)
  c=c or config.read(); t=t or term.current()
  assert(c and c.role and c.role~='host','Set this computer up as a house cabinet, kiosk, wall or cashier first')
  config.network(c)
- -- Find the bank by the name it advertises (a saved ID is the fallback). Pairing saves
- -- its ID, so later a computer pretending to be the bank gets nothing sent to it. A fake
- -- that answers the lookup now can't finish pairing: it doesn't know the code.
+ local client=require('derby.client')
  t.setBackgroundColor(colors.black); t.clear(); t.setCursorPos(2,2); t.setTextColor(colors.white); t.write('Looking for the house bank...')
- local saved=c.host; c.host=nil
- if not require('derby.client').find(c) then c.host=saved end
- assert(c.host,'No house bank found on the network. Start the house bank first.')
- local key,code=sign.newKey(),sign.newCode()
- local nonce=tostring(os.epoch('utc'))..':'..tostring(math.random(1,999999))
- local me=os.getComputerID()
- local offer=sign.pairOffer(key,code,me,c.role,nonce)
- local deadline=os.epoch('utc')+300000
- show(t,code)
- rednet.send(c.host,offer,sign.protocol)
- local timer=os.startTimer(2)
- while true do
-  local e,a,b,p=os.pullEvent()
-  if e=='timer' and a==timer then
-   if os.epoch('utc')>deadline then show(t,code,'Timed out. Run house pair again.',colors.red); return false end
-   rednet.send(c.host,offer,sign.protocol); timer=os.startTimer(2)
-  elseif e=='rednet_message' and a==c.host and p==sign.protocol and sign.checkDone(key,b,me,nonce) then
-   os.cancelTimer(timer); c.stationKey=key; config.write(c)
-   show(t,code,'Paired. Messages are signed now.',colors.lime)
-   return true
-  elseif e=='char' and (a=='q' or a=='Q') then
-   os.cancelTimer(timer); show(t,code,'Stopped. Not paired.',colors.orange); return false
-  end
- end
+ c.stationKey=nil
+ client.find(c,true)
+ local ok=c.host and client.join(c)
+ config.write(c)
+ t.setCursorPos(2,4)
+ if ok then t.setTextColor(colors.lime); t.write('Joined the house bank (computer '..c.host..').')
+ else t.setTextColor(colors.red); t.write(c.host and 'The house bank did not answer.' or 'No house bank on the network.') end
+ t.setTextColor(colors.white)
+ return ok and true or false
 end
 return M
 ]])
@@ -7354,11 +7309,11 @@ function M.run(c)
  end
  local host=service.new(db,c)
  -- Advertise on the wired network so cabinets, kiosks and the cashier find the bank
- -- by name instead of by computer ID. Paired computers keep the ID they paired with.
+ -- by name instead of by computer ID, and join it by themselves.
  local advertised,whyNot=M.advertise(c)
  -- Signed protocol state. Station keys live in this computer's /house-config.json.
  c.keys=c.keys or {}; c.clients=c.clients or {}
- local lastSeq,offers,refused={}, {}, 0
+ local lastSeq,refused={},0
  local function pairedCounts()
   local paired,total=0,0
   for id in pairs(c.clients) do total=total+1; if sign.validKey(c.keys[id]) then paired=paired+1 end end
@@ -7369,46 +7324,39 @@ function M.run(c)
  local function signed(from,b)
   if b.pair=='offer' then
    if b.station==from and (b.role=='station' or b.role=='display' or b.role=='cashier') and type(b.nonce)=='string' then
-    offers[tostring(from)..':'..b.nonce]={offer=b,at=os.epoch('utc'),id=tostring(from)}
-    return 'Computer '..from..' wants to pair. Press K, type its code.'
+    -- One casino network: any computer on the cable joins by itself, no code typed.
+    local key=b.auto and sign.openOffer(b,sign.autoCode)
+    if key then
+     local id=tostring(from); local new=not c.keys[id]
+     c.keys[id]=key; c.clients[id]=b.role; lastSeq[id]=nil; saveConfig()
+     rednet.send(from,sign.pairDone(key,from,b.nonce),sign.protocol)
+     return new and ('Computer '..from..' joined as '..b.role) or nil
+    end
    end
    return
   end
   local id=tostring(from); local key=c.keys[id]; local role=c.clients[id]
-  if b.station~=from or not sign.validKey(key) or not role then refused=refused+1; return end
-  local q=sign.openRequest(key,b)
-  if not q or b.seq<=(lastSeq[id] or 0) or math.abs(b.seq-os.epoch('utc'))>sign.window then refused=refused+1; return end
+  if b.station~=from then refused=refused+1; return end
+  -- No key for this computer (the bank was reset or moved): tell it to join again.
+  if not sign.validKey(key) or not role then
+   refused=refused+1; rednet.send(from,{pair='unknown',seq=b.seq},sign.protocol); return
+  end
+  local q,_,good=sign.openRequest(key,b)
+  if not good or b.seq<=(lastSeq[id] or 0) or math.abs(b.seq-os.epoch('utc'))>sign.window then refused=refused+1; return end
   lastSeq[id]=b.seq
   local result=host:request(q,role,from,{seq=b.seq,station=from})
-  rednet.send(from,sign.reply(key,b.seq,result,q.op=='snapshot'),sign.protocol)
- end
- -- The operator typed the code a station is showing: find the offer it opens.
- local function pair(code)
-  local now=os.epoch('utc')
-  for k,o in pairs(offers) do
-   if now-o.at>300000 then offers[k]=nil
-   else
-    local key=sign.openOffer(o.offer,code)
-    if key then
-     c.keys[o.id]=key; c.clients[o.id]=o.offer.role; lastSeq[o.id]=nil; saveConfig()
-     for other,p in pairs(offers) do if p.id==o.id then offers[other]=nil end end
-     rednet.send(tonumber(o.id),sign.pairDone(key,tonumber(o.id),o.offer.nonce),sign.protocol)
-     return {ok=true,message='Paired computer '..o.id..' as '..o.offer.role}
-    end
-   end
-  end
-  return {ok=false,error='No computer is showing that code. Start pairing on it first.'}
+  rednet.send(from,sign.reply(key,b.seq,result,type(q)=='table' and q.op=='snapshot'),sign.protocol)
  end
  local t=term.current(); local message=advertised and 'P: open the casino. Count iron with F at the cashier.' or ('Not on the network: '..tostring(whyNot))
  local function draw()
   local s=host:state(); ui.clear(t,'HOUSE BANK | ID '..os.getComputerID()..' | '..(advertised and ('ON NETWORK AS '..advertised) or 'NOT ADVERTISED'))
   ui.line(t,3,' Backing: '..s.bank..' credits (counted at cashier) | Free: '..ledger.available(s))
   ui.line(t,5,' '..(s.paused and 'PAUSED' or 'RUNNING')..' | '..(s.race and s.race.id..' '..s.race.phase or 'Awaiting first race'))
-  ui.line(t,7,' [P] Pause/start  [C] Cancel race  [K] Pair')
+  ui.line(t,7,' [P] Pause/start  [C] Cancel race')
   ui.line(t,9,' Data only: the cashier moves items  [M] Currency config')
   ui.line(t,11,' [R] Reconcile transfer  [U] Refund interrupted game')
   local paired,total=pairedCounts()
-  ui.line(t,12,' Paired '..paired..' of '..total..' | Old protocol '..(c.acceptV1==false and 'OFF' or 'ON')..' [O]'..(refused>0 and (' | '..refused..' refused') or ''))
+  ui.line(t,12,' Joined: '..paired..' computers'..(refused>0 and (' | '..refused..' refused') or ''))
   local y=13
   for id,p in pairs(s.pending) do ui.line(t,y,' PENDING '..id..' '..p.kind..' '..tostring(p.requestedItems or p.amount)); y=y+1 end
   for id,r in pairs(s.rounds) do if r.status=='open' and r.game~='derby' then ui.line(t,y,' OPEN '..id..' '..r.game); y=y+1 end end
@@ -7423,11 +7371,10 @@ function M.run(c)
    local note=signed(a,b)
    if note then message=note; draw() end
   elseif e=='rednet_message' and p=='pine-derby-house-v1' and type(b)=='table' and type(b.token)=='string' then
-   -- The old protocol trusts the sender's ID, which anyone on the cable can fake. A
-   -- paired computer never uses it, so its ID is refused here.
+   -- The old protocol trusts the sender's ID (fakeable): refused once a computer joins.
    local id=tostring(a); local role=c.clients[id]; local result
-   if sign.validKey(c.keys[id]) then result={ok=false,error='This computer is paired; update its software'}
-   elseif c.acceptV1==false then result={ok=false,error='Old protocol is off. Pair this computer at the house bank'}
+   if sign.validKey(c.keys[id]) then result={ok=false,error='This computer has joined; sign messages',join=true}
+   elseif c.acceptV1==false then result={ok=false,error='Join the house bank first',join=true}
    else result=role and host:request(b.request,role,a) or {ok=false,error='Computer not registered at house host'} end
    rednet.send(a,{token=b.token,result=result},p)
   elseif e=='key' then
@@ -7437,9 +7384,6 @@ function M.run(c)
    elseif a==keys.c then result=host:operator('cancel')
    elseif a==keys.m then result=host:operator('currency')
    elseif a==keys.f then result=host:operator('fund')
-   elseif a==keys.k then
-    t.setCursorPos(1,15); t.clearLine(); write('Code shown on the computer: '); result=pair((read() or ''):gsub('%s',''))
-    if result.ok then message=result.message; draw(); result=nil end
    elseif a==keys.o then
     local paired,total=pairedCounts()
     if c.acceptV1~=false and paired<total then result={ok=false,error='Pair all '..total..' computers first ('..paired..' done)'}
@@ -7814,7 +7758,7 @@ return M
 writeFile('derby/sign.lua', [[
 -- Signed house messages (protocol pine-casino-v2).
 --
--- Every computer in the house is paired with the house bank once and both keep a shared
+-- Every computer in the house joins the house bank by itself once and both keep a shared
 -- secret, the station key. Each request is signed with it, so a computer someone plugs
 -- into the casino cable can't pretend to be a cabinet. Each message also carries seq, a
 -- number that only goes up, so an old message copied off the cable can't be sent again.
@@ -7868,14 +7812,14 @@ function M.request(key,station,seq,request)
  local body=textutils.serializeJSON(request)
  return {v=2,station=station,seq=seq,body=body,sig=M.hmac(key,requestText(station,seq,body))}
 end
--- Returns the request table, or nil and why it was refused.
+-- Returns the request (any JSON value: the bank judges it), or nil and why it was refused.
 function M.openRequest(key,envelope)
  if type(envelope)~='table' or envelope.v~=2 or type(envelope.body)~='string' or #envelope.body>16000 then return nil,'Bad message' end
  if type(envelope.seq)~='number' or envelope.seq%1~=0 then return nil,'Bad message' end
  if not M.same(envelope.sig,M.hmac(key,requestText(envelope.station,envelope.seq,envelope.body))) then return nil,'Bad signature' end
  local ok,q=pcall(textutils.unserializeJSON,envelope.body)
- if not ok or type(q)~='table' then return nil,'Bad message' end
- return q
+ if not ok then return nil,'Bad message' end
+ return q,nil,true
 end
 -- Race pictures (snapshot) are large and only shown on screen, so they go unsigned:
 -- hashing them on every frame would stall the house bank. Every money reply is signed.
@@ -7896,18 +7840,19 @@ local function xorHex(a,b)
  for i=1,#a do out[i]=string.format('%x',xorByte(tonumber(a:sub(i,i),16),tonumber(b:sub(i,i),16))) end
  return table.concat(out)
 end
--- Pairing. The station makes a key and shows a 6-digit code; the operator types the
--- code at the house bank. The key crosses the cable once, hidden with a pad made from
--- the code, and a check value lets the bank know it typed the right code.
 local function pad(code,station,nonce)
  return sha256.hex('pine-pair:'..tostring(code)..':'..tostring(station)..':'..tostring(nonce)):sub(1,32)
 end
-function M.newCode() return string.format('%06d',math.random(0,999999)) end
 function M.pairOffer(key,code,station,role,nonce)
  return {pair='offer',v=2,station=station,role=role,nonce=nonce,box=xorHex(key,pad(code,station,nonce)),
   check=M.hmac(key,'pair:'..tostring(station)..':'..tostring(role)..':'..tostring(nonce))}
 end
--- Returns the station key when code is the code that station is showing.
+-- Joining needs no code (one casino network), so the key is only as private as the
+-- cable while it crosses once.
+M.autoCode='auto'
+function M.autoOffer(key,station,role,nonce)
+ local o=M.pairOffer(key,M.autoCode,station,role,nonce); o.auto=true; return o
+end
 function M.openOffer(offer,code)
  if type(offer)~='table' or type(offer.box)~='string' or #offer.box~=32 or not offer.box:match('^[0-9a-f]+$') then return nil end
  local key=xorHex(offer.box,pad(code,offer.station,offer.nonce))
@@ -13631,25 +13576,6 @@ function E.race()
  end
  return m
 end
-function E.pineball()
- local m={}
- -- Bat leaning across the back, then the ball in front with red stitching.
- local function bat(y,z) return {.35,y,z} end
- for k=0,5 do
-  local y1,y2=.1+k*.4,.1+(k+1)*.4
-  local w1,w2=.07+k*.03,.07+(k+1)*.03
-  local z1,z2=1.1-y1*.55,1.1-y2*.55
-  quad(m,bat(y1,z1-w1),bat(y1,z1+w1),bat(y2,z2+w2),bat(y2,z2-w2),colors.brown,nil)
- end
- ball(m,.8,-.2,.85,-.1,colors.white,10)
- for k=0,7 do
-  local a=k/8*math.pi*2
-  local y,z=.85+math.cos(a)*.62,-.1+math.sin(a)*.62
-  local x=-.2-math.sqrt(math.max(0,.64-(y-.85)^2-(z+.1)^2))-.01
-  quad(m,{x,y-.05,z-.08},{x,y-.05,z+.08},{x,y+.05,z+.08},{x,y+.05,z-.08},colors.red,{-1,0,0})
- end
- return m
-end
 function E.pinelinks()
  local m={}
  lathe(m,{{0,0},{1.15,0},{1.15,.15},{0,.15}},10,colors.lime)
@@ -13669,24 +13595,6 @@ function E.pinelanes()
   local y,z=h[1],h[2]+.15
   quad(m,{-.86,y-.06,z-.06},{-.86,y-.06,z+.06},{-.86,y+.06,z+.06},{-.86,y+.06,z-.06},colors.black,{-1,0,0})
  end
- return m
-end
-function E.pinedungeon()
- local m={}
- -- Sword point up, then a shield leaning in front.
- box(m,-.05,.95,-.12,.1,1.35,.24,colors.lightGray)
- tri(m,{-.05,2.3,-.12},{-.05,2.3,.12},{-.05,2.55,0},colors.lightGray,{-1,0,0})
- tri(m,{.05,2.3,-.12},{.05,2.3,.12},{.05,2.55,0},colors.lightGray,{1,0,0})
- box(m,-.1,.82,-.55,.2,.13,1.1,colors.yellow)
- box(m,-.06,.4,-.07,.12,.42,.14,colors.brown)
- box(m,-.09,.26,-.1,.18,.15,.2,colors.yellow)
- local s={}
- for k=0,10 do local a=k/10*math.pi; s[#s+1]={math.cos(a)*.6,.95+math.sin(a)*.25} end
- local x=-.4
- for k=1,#s-1 do tri(m,{x,.15,0},{x,s[k][2],s[k][1]},{x,s[k+1][2],s[k+1][1]},colors.purple,{-1,0,0}) end
- tri(m,{x,.95,-.6},{x,.95,.6},{x,.15,0},colors.purple,{-1,0,0})
- tri(m,{x-.01,.95,-.1},{x-.01,.95,.1},{x-.01,.35,0},colors.yellow,{-1,0,0})
- quad(m,{x-.01,.8,-.4},{x-.01,.8,.4},{x-.01,.7,.35},{x-.01,.7,-.35},colors.yellow,{-1,0,0})
  return m
 end
 function E.pineface()

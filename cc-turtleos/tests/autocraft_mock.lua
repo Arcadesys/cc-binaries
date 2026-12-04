@@ -167,6 +167,10 @@ local function wrapChest(side)
 end
 -- A mock RS Bridge (Advanced Peripherals 0.8, as in ATM10): network = { name = count }.
 local network, bridgeSide = nil, nil
+-- The way from the bridge to the turtle, and what sits on the bridge's
+-- other sides ({ ["@north"] = { name = count } }); anything else is air.
+local bridgeWay, bridgeNext = "@up", {}
+local workbenchSide = nil
 local function wrapBridge()
     local b = {}
     function b.getItems()
@@ -178,10 +182,17 @@ local function wrapBridge()
     end
     local function check(target, f)
         if type(target) ~= "string" or type(f) ~= "table" then error("bad argument #1 (string expected, got table)", 0) end
-        assert(target == "@up", "bridge below the turtle reaches it with @up, got " .. target)
     end
     function b.exportItem(target, f)
         check(target, f)
+        if target ~= bridgeWay then
+            local inv = bridgeNext[target]
+            if not inv then error("no inventory at " .. target, 0) end
+            local n = math.min(f.count or 64, network[f.name] or 0)
+            network[f.name] = (network[f.name] or 0) - n
+            inv[f.name] = (inv[f.name] or 0) + n
+            return n
+        end
         local have = network[f.name] or 0
         local n = math.min(f.count or 64, have, 64)
         assert(f.toSlot and f.toSlot >= 1 and f.toSlot <= 16, "toSlot from 1")
@@ -192,6 +203,14 @@ local function wrapBridge()
     end
     function b.importItem(target, f)
         check(target, f)
+        if target ~= bridgeWay then
+            local inv = bridgeNext[target]
+            if not inv then error("no inventory at " .. target, 0) end
+            local n = math.min(f.count or 64, inv[f.name] or 0)
+            inv[f.name] = (inv[f.name] or 0) - n
+            network[f.name] = (network[f.name] or 0) + n
+            return n
+        end
         local s = tslots[f.fromSlot]
         if not s or s.name ~= f.name then return 0 end
         local n = math.min(f.count or s.count, s.count)
@@ -204,10 +223,12 @@ end
 peripheral = {
     wrap = function(side)
         if side == bridgeSide then return wrapBridge() end
+        if side == workbenchSide then return { craft = function() end } end
         if chests[side] then return wrapChest(side) end
     end,
     getType = function(side)
-        if side == bridgeSide then return "rs_bridge" end
+        if side == bridgeSide then return "rs_bridge", "storage_bridge" end
+        if side == workbenchSide then return "workbench" end
         if chests[side] then return "minecraft:chest", "inventory" end
     end,
 }
@@ -253,6 +274,8 @@ nine(ATC .. "cobblestone_1x", ATC .. "cobblestone_2x")
 GAME[#GAME + 1] = { cells = { [1] = "minecraft:stick", [5] = "minecraft:coal" }, out = "minecraft:torch", count = 4 }
 GAME[#GAME + 1] = { cells = { [1] = MA .. "water_essence", [2] = MA .. "dirt_essence", [5] = MA .. "dirt_essence",
     [6] = MA .. "water_essence" }, out = "minecraft:clay_ball", count = 24 }
+GAME[#GAME + 1] = { cells = { [1] = MA .. "fire_essence", [2] = MA .. "dirt_essence", [5] = MA .. "dirt_essence",
+    [6] = MA .. "fire_essence" }, out = "minecraft:sand", count = 16 }
 do -- Refined Storage 64k storage part: PEP / SRS / PSP
     local RS = "refinedstorage:"
     local P, E, S = RS .. "advanced_processor", RS .. "quartz_enriched_iron", RS .. "16k_storage_part"
@@ -560,6 +583,87 @@ ok, err = runJob(2)
 check(ok and network[RS .. "64k_storage_part"] == 7 and network[RS .. "16k_storage_part"] == 91, "7 already: makes none")
 check(turtleEmpty(), "turtle empty after")
 bridgeSide, network = nil, nil
+
+-- 18. Sand from fire and dirt essence; dirt essence never becomes dirt.
+files = {} tslots = {}
+files["/autocraft.json"] = '{"patterns":[{"name":"Dirt","pattern":"EEE|E E|EEE","key":{"E":"mysticalagriculture:dirt_essence"}}]}'
+command(nil, "load", "essence", "sand")
+check(#config().patterns == 1 and config().patterns[1].name == "Sand", "load essence sand adds Sand; the old Dirt pattern is gone")
+command(nil, "load", "essence", "dirt")
+check(#config().patterns == 1, "there's no dirt-essence-to-dirt pattern to load")
+chests = { front = newChest(), bottom = newChest() }
+put("front", MA .. "fire_essence", 4) put("front", MA .. "dirt_essence", 12)
+ok, err = runJob(1)
+check(ok and total("bottom", "minecraft:sand") == 32, "2 fire + 2 dirt essence each -> 32 sand " .. tostring(err))
+check(total("bottom", "minecraft:dirt") == 0 and total("front", MA .. "dirt_essence") == 8, "leftover dirt essence stays essence")
+
+-- 19. Turning recipes off: an OFF recipe is kept but not crafted.
+files = {} tslots = {}
+files["/autocraft.json"] = '{"patterns":[{"name":"Obsidian","pattern":"EEE|E E|EEE","key":{"E":"mysticalagriculture:obsidian_essence"}}]}'
+command(nil, "off", "1")
+check(config().patterns[1].off == true, "autocraft off 1 turns it off")
+chests = { front = newChest(), bottom = newChest() }
+put("front", MA .. "obsidian_essence", 8)
+ok, err = runJob(1)
+check(not ok and tostring(err):find("Every recipe is off"), "all off: says so " .. tostring(err))
+check(total("front", MA .. "obsidian_essence") == 8, "nothing crafted while off")
+command(nil, "on", "1")
+check(config().patterns[1].off == nil, "autocraft on 1 turns it back on")
+ok, err = runJob(1)
+check(ok and total("bottom", "minecraft:obsidian") == 8, "crafts again once on " .. tostring(err))
+
+-- 20. The menu: RECIPES, tap the first to turn it off, back, then add
+-- one from a ready-made set (tier-ups), then EXIT. Events are fed in order.
+files = {} tslots = {}
+files["/autocraft.json"] = '{"patterns":[{"name":"Obsidian","pattern":"EEE|E E|EEE","key":{"E":"mysticalagriculture:obsidian_essence"}}]}'
+keys = { up = 200, down = 208, enter = 28, space = 57, backspace = 14, m = 50 }
+local feed = { {"char", "2"}, {"char", "1"}, {"char", "q"},
+    {"char", "3"}, {"char", "1"}, {"char", "2"}, {"char", "1"}, {"char", "q"}, {"char", "q"},
+    {"char", "6"} }
+local savedPull = os.pullEvent
+os.pullEvent = function() local e = table.remove(feed, 1) or {"char", "q"} return e[1], e[2] end
+local okMenu, menuErr = pcall(command, nil, "menu")
+os.pullEvent = savedPull
+check(okMenu, "menu runs " .. tostring(menuErr))
+check(#feed == 0, "menu used every key press (" .. #feed .. " left)")
+check(config().patterns[1].off == true, "RECIPES: tapping 1 turned Obsidian off")
+check(config().patterns[2] and config().patterns[2].name == "Prudentium" or false, "ADD > set > ESSENCE TIER-UPS > 1 added Prudentium")
+
+-- 21. Austen's Turtle 3: the RS Bridge in FRONT, no chest. It finds the
+-- way from the bridge to the turtle (east here) by trying; an item that
+-- went north into another chest comes straight back.
+files = {} tslots = {}
+chests = {}
+bridgeSide, bridgeWay = "front", "@east"
+local beside = { ["minecraft:dirt"] = 3 }
+bridgeNext = { ["@north"] = beside }
+network = { [MA .. "obsidian_essence"] = 16, [CRYSTAL] = 1 }
+files["/autocraft.json"] = '{"patterns":[{"name":"Obsidian","pattern":"EEE|E E|EEE","key":{"E":"mysticalagriculture:obsidian_essence"}}]}'
+ok, err, logs = runJob(2)
+check(ok, "bridge in front: runs " .. tostring(err))
+check(logs[1] == "RS Bridge in front: in and out", "says it uses the bridge in front: " .. tostring(logs[1]))
+check(network["minecraft:obsidian"] == 16 and network[MA .. "obsidian_essence"] == 0, "obsidian made through a bridge in front")
+check(beside["minecraft:dirt"] == 3 and (beside[MA .. "obsidian_essence"] or 0) == 0, "the item that went north came back")
+check(network[CRYSTAL] == 1, "the crystal never left the network")
+check(turtleEmpty(), "turtle empty after")
+bridgeSide, network, bridgeWay, bridgeNext = nil, nil, "@up", {}
+
+-- 22. A chest on the crafting table's side is hidden (it shows as
+-- "workbench"): the turtle turns to face it.
+files = {} tslots = {}
+files["/autocraft.json"] = '{"patterns":[{"name":"Obsidian","pattern":"EEE|E E|EEE","key":{"E":"mysticalagriculture:obsidian_essence"}}]}'
+chests = { right = newChest() }
+put("right", MA .. "obsidian_essence", 8)
+workbenchSide = "right"
+local realWrap = peripheral.wrap
+peripheral.wrap = function(side)
+    if side == workbenchSide then return { craft = function() end } end
+    return realWrap(side)
+end
+ok, err = runJob(1)
+peripheral.wrap = realWrap
+workbenchSide = nil
+check(ok and total("front", "minecraft:obsidian") == 8, "turned to the chest behind the crafting table " .. tostring(err))
 
 -- 14. No chest at all: a plain message.
 chests = {} tslots = {}

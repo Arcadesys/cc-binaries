@@ -3,10 +3,10 @@
 
   python3 cc-turtleos/tools/autocraft_presets.py
 
-Reads the recipe tables already in the repository:
-  compress.lua  ATC_BLOCKS  (All The Compressed blocks)
-  essence.lua   RECIPES and DEFAULTS  (Mystical Agriculture essence into items)
-Run it again after changing either table.
+Reads the recipe tables in cc-turtleos/tools/recipe_tables.lua:
+  ATC_BLOCKS            (All The Compressed blocks)
+  RECIPES and DEFAULTS  (Mystical Agriculture essence into items)
+Run it again after changing a table.
 """
 import json
 import os
@@ -14,7 +14,7 @@ import re
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
-CRAFTER = os.path.join(ROOT, "turtleos", "strategies", "crafter")
+TABLES = os.path.join(HERE, "recipe_tables.lua")
 OUT = os.path.join(ROOT, "turtleos", "autocraft_presets.json")
 MA = "mysticalagriculture:"
 
@@ -30,22 +30,31 @@ def block(src, name):
     return src[start:end]
 
 
+# Essences the Autocrafter never turns into their plain item. Austen
+# (2026-12-03): dirt essence goes into clay and sand, never into dirt.
+SKIP = {"dirt"}
+
+
 def essence_sets():
-    src = open(os.path.join(CRAFTER, "essence.lua")).read()
+    src = open(TABLES).read()
     defaults = dict(re.findall(r'\["([a-z_]+)"\] = "([^"]+)"', block(src, "DEFAULTS")))
     rows = re.findall(r'\{ "([a-z_]+)", "([^"]+)", (\d+), "([^"]+)" \}', block(src, "RECIPES"))
     by_essence = {}
     for e, _, _, _ in rows:
         by_essence[e] = by_essence.get(e, 0) + 1
-    # Recipes that mix two essences (essence.lua only knows one-essence ones).
+    # Recipes that mix two essences (the RECIPES table only has one-essence ones).
     # From the Mystical Agriculture 1.21 recipe/essence files. First, so
     # they get their essence before the one-essence recipes do.
     out = [
         {"name": "Clay ball", "pattern": "EF |FE ", "key": {"E": MA + "water_essence", "F": MA + "dirt_essence"},
          "for": "clay"},  # 24 clay balls
+        {"name": "Sand", "pattern": "EF |FE ", "key": {"E": MA + "fire_essence", "F": MA + "dirt_essence"},
+         "for": "sand"},  # 16 sand
     ]
     seen = {p["name"] for p in out}
     for e, pattern, _, makes in rows:
+        if e in SKIP:
+            continue
         word = re.split(r"[:/]", makes)[-1]
         name = label(word)
         if name in seen:
@@ -59,7 +68,7 @@ def essence_sets():
 
 
 def compress_set():
-    src = open(os.path.join(CRAFTER, "compress.lua")).read()
+    src = open(TABLES).read()
     out = []
     for b, first, makes in re.findall(r'\{ "([a-z0-9_]+)", "([^"]+)"(, makes = true)? \}', block(src, "ATC_BLOCKS")):
         p = {"name": label(b), "compress": first, "into": "allthecompressed:" + b, "tiers": 4, "for": b}

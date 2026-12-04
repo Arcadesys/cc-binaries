@@ -2,8 +2,8 @@ local ledger=require('derby.ledger')
 local sim=require('derby.sim')
 local M={}
 -- Betting between races: the house waits for the first bet, then gives everyone this
--- long (tenths of a second, four minutes) to place theirs before the race starts.
-M.betting=2400
+-- long (tenths of a second, two minutes) to place theirs before the race starts.
+M.betting=1200
 -- A house can set its own window (s.betting, tenths): the practice table uses a short one.
 local function window(s) return s.betting or M.betting end
 function M.new(odds)

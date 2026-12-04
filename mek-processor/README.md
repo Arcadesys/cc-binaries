@@ -1,0 +1,115 @@
+# Mekanism Processing
+
+A computer that keeps your Mekanism factories fed from your Refined Storage network.
+A pattern is an item and what to do with it. The factories send their results back
+into storage themselves.
+
+![Processing screen](../docs/img/processing.png)
+
+## Set up
+
+1. Put **one of each Mekanism factory** on the network (smelting, enriching, crushing,
+   compressing, combining, purifying, injecting, infusing, sawing; any tier). More of a
+   kind share the work.
+2. Put a **wired modem** on the computer, the **RS Bridge** and every factory, and join
+   them with networking cable. Right-click each modem so it turns red.
+3. Set each factory to send its output back into storage: auto-eject into a pipe, or an
+   RS Importer on the output side.
+4. Install with the installer: **MORE**, then **PROCESSING**. It starts on boot.
+
+It finds the bridge and the factories by itself, and looks again every 30 seconds and
+whenever something is connected. If a kind of factory is missing, the second line of the
+screen turns orange and names it.
+
+## Add a pattern
+
+Press **P**, then:
+
+1. **PICK AN ITEM FROM STORAGE**: type part of its name, press its number.
+2. **WHAT SHOULD THE FACTORY DO?**: SMELT, ENRICH, CRUSH, COMPRESS, COMBINE, PURIFY,
+   INJECT, INFUSE or SAW.
+3. **KEEP HOW MANY?**: storage keeps this many; the rest is processed. Enter = all.
+
+Or press **2** for a ready-made one:
+
+| Pattern | Factory | Keeps |
+| --- | --- | --- |
+| Raw ores (`c:raw_materials`) | Enriching | none |
+| Dusts (`c:dusts`) | Smelting | none |
+| Iron for alloy | Infusing | 256 iron |
+| Redstone for alloy | Infusing | 256 redstone |
+| Cobblestone (to gravel) | Crushing | 1,024 |
+| Gravel (to sand) | Crushing | 1,024 |
+| Logs (to planks) | Sawing | 64 of each |
+
+Two-input factories get each input from its own pattern: iron AND redstone into
+infusing make infused alloy. Don't turn on two patterns that undo each other (dusts to
+ingots and ingots to dust).
+
+## The Crafter (optional)
+
+A vanilla **Crafter** can craft too: iron ingots into blocks, essence into clay, and so on.
+
+1. Put a wired modem on the Crafter (or put the Crafter right against the computer).
+2. Redstone: a Crafter against the computer needs nothing more. Otherwise put a
+   **Redstone Relay** (CC:Tweaked) against the Crafter, with its own wired modem. Keep
+   other redstone things away from that relay: it pulses all its sides.
+3. Point the Crafter's face at a chest or hopper that leads back into storage.
+
+Add a pattern with **P**:
+
+- **PICK AN ITEM FROM STORAGE**, then **0 CRAFT**, then how many go in the grid: all 9
+  slots (9 ingots -> 1 block), 4 slots (2 x 2), or one slot (1 block -> 9 ingots).
+- **AUTOCRAFTER RECIPE**: type part of a name (clay, sand, obsidian, any essence recipe)
+  and pick it. These are the turtle Autocrafter's recipes.
+
+Each round it fills the grid from storage (up to 16 crafts), pulses the Crafter once
+per craft, and checks the grid emptied. If the Crafter can't make anything from the
+grid, everything goes back into storage and the pattern says **CAN'T CRAFT**. Anything
+else found in the grid is sent back first (**CRAFTER CLEARED**). Recipes that keep a
+tool in the grid (the essence tier-ups with an Infusion Crystal) aren't offered.
+
+## The screen
+
+| Status | Means |
+| --- | --- |
+| WORKING fed 32 | 32 items went into a factory this round |
+| NOTHING TO DO | Storage has no more than the "keep" amount |
+| FACTORY FULL | Every factory of that kind is full or busy with something else |
+| NO ... FACTORY FOUND | That kind of factory isn't on the network |
+| OFF | Turned off |
+| WORKING crafted 4 | The Crafter made 4 this round |
+| NO CRAFTER FOUND | A CRAFT pattern, but no Crafter on the network |
+| PUT A REDSTONE RELAY ON THE CRAFTER | The computer can't pulse it: see above |
+| CAN'T CRAFT THAT | The Crafter has no recipe for that grid; items sent back |
+
+Keys: **1-9** turn a pattern off and on (or tap it on a monitor), **P** adds, **D**
+deletes, **Q** stops. A monitor anywhere on the network shows the same, as big as fits.
+
+## Commands
+
+`process list`, `process load` (ready-made, by number), `process remove N`,
+`process off N`, `process on N`, `process factories` (what it found), and
+`process add` to paste a pattern as one line of JSON:
+
+```
+{"item":"minecraft:raw_iron","process":"enriching","keep":64}
+{"tag":"c:raw_materials","process":"enriching"}
+{"process":"crafting","item":"minecraft:iron_ingot","shape":"3x3"}
+{"name":"Clay ball","process":"crafting","pattern":"EF |FE ","key":{"E":"mysticalagriculture:water_essence","F":"mysticalagriculture:dirt_essence"}}
+```
+
+Crafter patterns use the turtle Autocrafter's format, so its JSON pastes straight in
+(add `"process":"crafting"`). `"shape"` is `3x3`, `2x2` or `1`.
+
+Patterns are saved in `/process.json`. Patterns from the first version (`machine`, `in`)
+still load.
+
+## How it moves items
+
+The RS Bridge exports straight into each factory by its network name. A factory that is
+full, busy, or has no recipe for the item takes nothing, so it is safe to try again.
+It sends 16 at a time per factory (`"batch"` in `/process.json`) every 5 seconds (`"wait"`).
+
+Tests: `lua5.4 tests/run.lua` and `lua5.4 tests/screens.lua OUT_DIR` from this folder
+(then `python3 ../cc-arcade/tools/screens/png.py OUT_DIR` for the pictures).

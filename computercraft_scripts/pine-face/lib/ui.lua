@@ -101,6 +101,7 @@ local function scoreboard(t,view)
   end
 end
 local arrows={[0]="\26",[1]="\25",[2]="\27",[3]="\24"}
+local wallBg={["#"]=C.blue,["%"]=C.lightGray,["&"]=C.green}
 local function radar(t,view,box)
   local s=view.state;local me=s.players[view.mySeat or 1]
   local rw=box.w-1;local rh=math.min(box.h,rw)
@@ -109,8 +110,11 @@ local function radar(t,view,box)
     local text,fgs,bgs={}, {}, {}
     for col=0,rw-1 do
       local x,z=ox+col,oz+row;local ch=" ";local fg,bg=C.white,C.black
-      if x>=1 and z>=1 and x<=s.width and z<=s.height and world.tile(s,x,z)=="#" then bg=C.blue end
-      for seat,b in pairs(s.bullets) do if math.floor(b.x+.5)==x and math.floor(b.z+.5)==z then ch="\7";fg=C.white end end
+      if x>=1 and z>=1 and x<=s.width and z<=s.height and world.tile(s,x,z)=="#" then bg=wallBg[world.look(s,x,z)] or C.blue end
+      for _,h in ipairs(s.health or {}) do if h.ready and h.x==x and h.z==z then ch="+";fg=C.red;bg=C.white end end
+      local pk=s.pickup
+      if pk and pk.ready and pk.x==x and pk.z==z then ch="R";fg=C.black;bg=C.orange end
+      for _,b in ipairs(s.bullets) do if math.floor(b.x+.5)==x and math.floor(b.z+.5)==z then ch="\7";fg=C.white end end
       for i,p in ipairs(s.players) do
         if p.alive and math.floor(p.x+.5)==x and math.floor(p.z+.5)==z then
           if i==view.mySeat then ch=arrows[math.floor(((p.yaw+45)%360)/90)];fg=C.white;bg=C.gray
@@ -133,13 +137,14 @@ local help={
   "PINE FACE - Smiley tag in a maze.",
   "TAP the view: sides turn, middle goes,",
   "bottom middle backs up. FIRE shoots.",
-  "Keys: UP/W go   DOWN/S back",
-  "LEFT/RIGHT turn  A/D sidestep",
-  "SPACE or CTRL fire (one shot out)",
+  "Keys: W/S run  A/D sidestep",
+  "Q/E turn  SPACE fire (arrows work too)",
+  "Grab the orange diamond: RAPID FIRE!",
+  "Hurt? White box, red cross: full health.",
   "3 hits tags a Smiley: +1 for you.",
   "Fresh spawns flash white: shielded.",
   "First to "..world.WIN.." tags wins.",
-  "TAB scores  P menu  Q quit",
+  "TAB scores  P menu  BACKSPACE quit",
   "Host: M picks the arena in the lobby.",
   "Host: face --host   Join: face --join",
 }
@@ -197,10 +202,12 @@ function ui.draw(t,view,layout)
   if view.phase=="play" and me then
     local hearts=string.rep("\3",me.alive and me.hp or 0)..string.rep(" ",world.HP-(me.alive and me.hp or 0))
     put(t,1,2," "..hearts.." ",C.red,C.black,world.HP+2)
+    local statusFg=nil
     if not me.alive then status="TAGGED! Back in "..math.max(1,math.ceil((me.respawn or 0)/10)).."s"
+    elseif (me.rapid or 0)>0 then status="RAPID FIRE "..math.ceil(me.rapid/10).."s";statusFg=C.black
     elseif (me.shield or 0)>0 then status="SHIELDED"
     elseif s.message and s.message~="" then status=s.message end
-    put(t,world.HP+3,2,status,(not me.alive) and C.red or C.yellow,C.black,w-world.HP-2)
+    put(t,world.HP+3,2,status,statusFg or ((not me.alive) and C.red or C.yellow),statusFg and C.orange or C.black,statusFg and #status or w-world.HP-2)
   elseif view.phase=="joining" or view.phase=="lost" then
     put(t,1,2," "..status,C.yellow,C.black,w)
   end

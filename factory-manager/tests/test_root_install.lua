@@ -117,8 +117,8 @@ return {
         local ran = shell.run(ROOT, "arcade", "--no-run")
         T.ok(ran, "installer ran:\n" .. __screen.text() .. "\nFREE " .. fs.getFreeSpace("/"))
         T.ok(fs.exists("/arcade/pinearcade.lua"), "Pine Arcade menu")
-        for _, f in ipairs({ "pine-ball/ball.lua", "pine-links/golf.lua", "pine-face/face.lua", "wordle.lua", "get.lua",
-                "pinejack.lua", "pinebox.lua", "casino/voice.lua", "attract.lua", "attract/clips/pineball.txt" }) do
+        for _, f in ipairs({ "pine-lanes/bowl.lua", "pine-links/golf.lua", "pine-face/face.lua", "wordle.lua", "get.lua",
+                "pinejack.lua", "pinebox.lua", "casino/voice.lua", "attract.lua", "attract/clips/pinelanes.txt" }) do
             T.ok(fs.exists("/arcade/" .. f), "installed " .. f)
         end
         -- Slots and the Grand Prix are Casino only, and so is the house tool (the race engine).
@@ -285,15 +285,16 @@ return {
         end,
     } },
 
-    { "install casino, cabinet: fits a 1 MB computer without Lanes, Links or Dungeon", function(T)
+    { "install casino, cabinet: fits a 1 MB computer without Lanes or Links", function(T)
         computer()
         _G.__answers = { "" }
         T.ok(shell.run(ROOT, "casino", "cabinet", "--no-run"), "installer ran:\n" .. __screen.text() .. "\nFREE " .. fs.getFreeSpace("/"))
-        for _, f in ipairs({ "pineslots.lua", "pinejack.lua", "pinebox.lua", "race.lua", "house.lua", "pine-ball/ball.lua", "pine-face/face.lua", "wordle.lua" }) do
+        for _, f in ipairs({ "pineslots.lua", "pinejack.lua", "pinebox.lua", "race.lua", "house.lua", "pine-face/face.lua", "wordle.lua" }) do
             T.ok(fs.exists("/arcade/" .. f), "installed " .. f)
         end
-        -- Austen: the cabinet leaves out bowling, golf and Dungeon (they are on Arcade computers).
-        for _, f in ipairs({ "pine-lanes/bowl.lua", "pine-links/golf.lua", "pine-dungeon/dungeon.lua" }) do
+        -- Austen: the cabinet leaves out bowling and golf (they are on Arcade computers).
+        -- Pine Ball and Pine Dungeon are gone from every role (Austen, 2026-12-03).
+        for _, f in ipairs({ "pine-lanes/bowl.lua", "pine-links/golf.lua", "pine-ball/ball.lua", "pine-dungeon/dungeon.lua" }) do
             T.ok(not fs.exists("/arcade/" .. f), "left out " .. f)
         end
         T.ok(fs.getFreeSpace("/") >= 150000, "free space " .. fs.getFreeSpace("/"))
@@ -365,9 +366,9 @@ return {
 
     { "install arcade --game: a one-game cabinet boots into attract mode", function(T)
         computer()
-        T.ok(shell.run(ROOT, "arcade", "--no-run", "--game", "pineball"), "installer ran")
-        T.ok(fs.exists("/arcade/attract.lua") and fs.exists("/arcade/attract/demos/pineball.lua"), "attract mode installed")
-        T.eq(readJSON("/arcade/.get.json").boot, "pineball", "the cabinet plays Pine Ball")
+        T.ok(shell.run(ROOT, "arcade", "--no-run", "--game", "pinelanes"), "installer ran")
+        T.ok(fs.exists("/arcade/attract.lua") and fs.exists("/arcade/attract/demos/pinelanes.lua"), "attract mode installed")
+        T.eq(readJSON("/arcade/.get.json").boot, "pinelanes", "the cabinet plays Pine Lanes")
         T.ok(screenHas("in attract mode"), __screen.text())
     end },
 
@@ -481,7 +482,7 @@ return {
         local state = readJSON("/.install.json")
         T.eq(state.job, "kiosk", "kiosk now")
         T.ok(fs.exists("/arcade/race.lua"), "race installed")
-        T.ok(screenHas("PAIR WITH HOUSE BANK"), __screen.text())
+        T.ok(not screenHas("PAIR WITH HOUSE BANK"), "no pairing step: " .. __screen.text())
     end, script = {
         function() assert(screenHas("CHANGE CASINO JOB"), __screen.text()) end,
         { "char", "3" },

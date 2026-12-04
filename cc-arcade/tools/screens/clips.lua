@@ -14,7 +14,7 @@ local W,H=51,19
 local START,STEP,FRAMES,LOOK=3,.5,16,60 -- keep the liveliest FRAMES of LOOK frames
 -- The part of each game's 51x19 screen that is gameplay, leaving out its score lines and
 -- buttons: {first row, last row, first column, last column}.
-local CROP={pineball={4,15,1,51},pinelinks={5,16,1,51},pinelanes={7,14,1,51},pinedungeon={4,16,1,36},
+local CROP={pinelinks={5,16,1,51},pinelanes={7,14,1,51},
  pineface={3,16,1,37},pineslots={2,15,1,51},pinejack={2,14,1,51},pinebox={2,13,1,51},pineroulette={2,11,1,20},wordle={2,18,8,44},race={3,16,1,51}}
 local LETTERS='abcdefghijklmnop'
 local casino=dofile('casino/palette.lua').values

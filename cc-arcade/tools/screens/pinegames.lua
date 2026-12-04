@@ -81,12 +81,6 @@ local function game(dir,name,options,script)
  local function shot(n,other) r:draw((other or app):view()); save(monitor,name..'-'..n) end
  script(env,app,r,shot)
 end
-game('pine-ball','ball',{seed=2,sound=silent},function(env,app,r,shot)
- shot('1-setup')
- app:action('start'); for _=1,40 do app:advance(50) end; shot('2-batting')
- local duel=env.require('lib.app').new({seed=2,mode='duel',sound=silent})
- duel:action('start'); duel:action('swing'); shot('3-duel-pitch',duel)
-end)
 game('pine-links','links',{seed=2,sound=silent},function(env,app,r,shot)
  shot('1-title')
  app:action('start'); app:tick(50); shot('2-aim')
@@ -96,28 +90,38 @@ game('pine-lanes','lanes',{seed=2,sound=silent},function(env,app,r,shot)
  app:action('start'); shot('2-mascot')
  app:action('mascot_confirm'); shot('3-aim')
 end)
-game('pine-dungeon','dungeon',{seed=2,sound=silent},function(env,app,r,shot)
- local world=env.require('lib.world')
- shot('1-play')
- app:action('menu'); shot('2-menu')
- app:action('help'); shot('3-help'); app:action('resume')
- local s=app.state
- local function warp(floor,x,z,facing)
-  while s.floor<floor do s.exit={x=s.player.x,z=s.player.z}; s.player.x=s.player.x-1; s.player.facing='east'; world.act(s,'forward') end
-  s.player.x,s.player.z,s.player.facing=x,z,facing
- end
- warp(2,7,4,'east'); s.message='The ladder is locked. Find the key (=).'; shot('4-door')
- warp(3,2,2,'east'); s.monsters[1].x=99; shot('5-spikes')
- s.turn=s.turn+1; shot('6-spikes-safe')
- s.player.x,s.player.z,s.player.facing=8,7,'north'; s.monsters[1].x,s.monsters[1].z,s.monsters[1].fuse=8,5,true
- s.message='Creeper HISSES! Hit it or back away!'; shot('7-creeper')
- app.map=true; shot('8-map'); app.map=false
- warp(4,4,5,'east'); s.player.hp=3; shot('9-warden')
- s.phase='won'; s.chests=2; s.player.gold=45; s.kills=9; s.message='Escaped with 45 emeralds!'; shot('10-won')
-end)
 game('pine-face','face',{solo=true,seed=2,sound=silent,now=function() return 0 end},function(env,app,r,shot)
  shot('1-lobby')
  app:command('start'); for i=1,10 do app:update(i*100) end; shot('2-play')
+ -- Looking down a corridor at the rapid-fire pickup in the middle of the maze.
+ local st=app.session.state;local me=st.players[1];local pk=st.pickup
+ for i=2,4 do st.players[i].x=-50 end
+ -- Stand in the longest open run that ends at the pickup, facing it.
+ local W=env.require('lib.world')
+ local best
+ for _,d in ipairs({{0,1,270},{0,-1,90},{1,0,180},{-1,0,0}}) do
+  local n=0;while n<4 and W.tile(st,pk.x+d[1]*(n+1),pk.z+d[2]*(n+1))~='#' do n=n+1 end
+  if not best or n>best.n then best={n=n,d=d} end
+ end
+ local back=math.min(best.n,3)-.4;local dx,dz=best.d[1],best.d[2]
+ me.x,me.z,me.yaw=pk.x+dx*back,pk.z+dz*back,best.d[3]
+ shot('3-pickup')
+ -- Rapid fire: three orange shots in the air and the timer on the status line.
+ me.rapid=62;st.pickup.ready=false
+ st.bullets={}
+ -- Staggered sideways so the near shot does not hide the others.
+ for k,o in ipairs({{1.1,-.22},{1.9,.2},{2.7,-.08}}) do st.bullets[k]={x=me.x-dx*o[1]-dz*o[2],z=me.z-dz*o[1]+dx*o[2],owner=1} end
+ local foe=st.players[3];foe.alive=true;foe.x,foe.z,foe.yaw=pk.x-dx*1.6,pk.z-dz*1.6,(best.d[3]+180)%360
+ shot('4-rapid')
+ -- The deathmatch arenas: stand in a doorway looking into each one's big room.
+ local views={{1,5,9,0,{{8.6,9.2},{13,9},{11,7}}},{2,8,9.5,0,{{12.5,8},{16,11},{14,6.5}}},{3,7,8,0,{{11,8},{9.5,10},{16,8}}},{1,6,12,180,{}}}
+ for k,v in ipairs(views) do
+  local fresh=W.new(2,v[1]);app.session.state=fresh
+  local me2=fresh.players[1];me2.x,me2.z,me2.yaw=v[2],v[3],v[4];me2.hp=2
+  for i=2,4 do local p=fresh.players[i];local at=v[5][i-1]
+   if at then p.x,p.z,p.yaw,p.shield=at[1],at[2],180,0 else p.x=-50 end end
+  shot(('%d-%s'):format(4+k,k==4 and 'health' or W.arenas[v[1]].name:lower():gsub(' ','-')))
+ end
 end)
 -- Pine Arcade's menu through its renderer, with the buttons pinearcade/app.lua shows.
 if not which or which=='arcade' then
@@ -125,7 +129,7 @@ if not which or which=='arcade' then
  local env=computer('.',monitor)
  local render=env.require('pinearcade.render')
  env.require('casino.palette').apply(monitor)
- local items={{name='pineball',title='Pine Ball',description='Arcade baseball at Rogers Bark field'},
+ local items={{name='pinelanes',title='Pine Lanes',description='Ten-frame bowling for one to four players'},
   {name='pinejack',title='Pine Jack',description='Blackjack against the house'},
   {name='pinebox',title='Pine Shut the Box',description='Roll two dice and shut the tiles'},
   {name='boot',title='Startup',description='Choose what this computer runs when it turns on'}}
