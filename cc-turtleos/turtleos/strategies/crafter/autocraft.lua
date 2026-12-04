@@ -315,7 +315,9 @@ local function seen()
                 if type(t) == "string" and t ~= "inventory" then names[#names + 1] = t end
             end
             what = (#names > 0 and table.concat(names, ", ") or "inventory")
-            if isInv(side) then
+            if what == "workbench" then
+                what = "crafting table (hides a chest there)"
+            elseif isInv(side) then
                 what = what .. " (chest)"
             elseif peripheral.wrap(side) and type(peripheral.wrap(side).list) == "function" then
                 what = what .. " (can't move items)"
@@ -347,13 +349,15 @@ local function layout(cfg)
     if type(turtle) ~= "table" or type(turtle.craft) ~= "function" then
         return nil, "This turtle has no crafting table. Craft a turtle with a crafting table."
     end
-    -- An RS Bridge right above or below: the whole network is the input
-    -- and the output, no chests needed. ("up" is the way from a bridge
-    -- below to the turtle.)
+    -- An RS Bridge on any side: the whole network is the input and the
+    -- output, no chests needed. ("up" is the way from a bridge below to
+    -- the turtle. Beside it, the way is a compass direction the turtle
+    -- can't know, so the crafter finds it by trying: see findDir.)
     if not cfg.fixed then
-        for _, side in ipairs({ "bottom", "top" }) do
+        for _, side in ipairs({ "bottom", "top", "front", "left", "right", "back" }) do
             if isBridge(side) then
-                return { bridge = side, dir = side == "bottom" and "up" or "down", input = side, output = side }
+                local dir = side == "bottom" and "up" or side == "top" and "down" or nil
+                return { bridge = side, dir = dir, input = side, output = side }
             end
         end
     end
@@ -376,6 +380,13 @@ local function layout(cfg)
             if isInv(t[1]) then t[2]() break end
         end
     end
+    -- The crafting table's side hides whatever block is there (it shows
+    -- as "workbench"). Turn so that side faces front, and look again.
+    if not isInv("front") then
+        for _, t in ipairs({ { "left", turtle.turnLeft }, { "right", turtle.turnRight } }) do
+            if peripheral.getType(t[1]) == "workbench" and t[2]() and isInv("front") then break end
+        end
+    end
     if not isInv("front") then return nil, "No chest next to the turtle." end
     local L = { input = "front" }
     local top = isInv("top") and peripheral.wrap("top")
@@ -390,8 +401,10 @@ local function layout(cfg)
     return L
 end
 
+local BRIDGE_AT = { bottom = "below", top = "above", front = "in front",
+    left = "on the left", right = "on the right", back = "behind" }
 local function describe(L)
-    if L.bridge then return "RS Bridge " .. (L.bridge == "bottom" and "below" or "above") .. ": in and out" end
+    if L.bridge then return "RS Bridge " .. (BRIDGE_AT[L.bridge] or L.bridge) .. ": in and out" end
     local out = L.output == L.input and "same chest" or L.output
     return ("In %s, out %s%s"):format(L.input, out, L.buffer and (", buffer " .. L.buffer) or "")
 end
@@ -415,12 +428,17 @@ local function newCrafter(L, cfg, recipes, ctx)
     --   0.8 (ATM10): exportItem("@up", {name=, count=, toSlot=}), slots from 1
     --   0.7:         exportItem({name=, count=, toSlot=}, "up"), slots from 0
     -- Try 0.8 first; on "bad argument" use 0.7, and remember which worked.
-    local apiNew
-    local function bmove(method, name, count, slot)
+    local apiNew, findDir, lost
+    local function bmove(method, name, count, slot, quiet)
+        if not L.dir and not findDir() then
+            if not lost then ctx.log("RS Bridge: can't tell which way the turtle is. Put an item in the network.") end
+            lost = true
+            return 0
+        end
         local key = method == "exportItem" and "toSlot" or "fromSlot"
         local function try(new)
             local f = { name = name, count = count }
-            f[key] = new and slot or slot - 1
+            if slot then f[key] = new and slot or slot - 1 end
             if new then return pcall(bridge[method], "@" .. L.dir, f) end
             return pcall(bridge[method], f, L.dir)
         end
@@ -436,7 +454,7 @@ local function newCrafter(L, cfg, recipes, ctx)
         else
             ok, moved = try(apiNew)
         end
-        if not ok then ctx.log("RS Bridge: " .. tostring(moved)) end
+        if not ok and not quiet then ctx.log("RS Bridge: " .. tostring(moved)) end
         return ok and tonumber(moved) or 0
     end
 
@@ -458,6 +476,36 @@ local function newCrafter(L, cfg, recipes, ctx)
             end
         end
         return out
+    end
+    -- A bridge beside the turtle: find the compass direction from the
+    -- bridge to the turtle by sending out one item each way until it
+    -- lands in the turtle. An item that lands somewhere else next to the
+    -- bridge is taken straight back. Infusion crystals never go out.
+    function findDir()
+        local cell
+        for i = 1, 16 do
+            if turtle.getItemCount(i) == 0 then cell = i break end
+        end
+        local probe
+        for _, it in ipairs(bridgeItems()) do
+            if not isCrystal(it.name) then probe = it.name break end
+        end
+        if not cell or not probe then return false end
+        turtle.select(cell)
+        for _, d in ipairs({ "north", "south", "east", "west" }) do
+            L.dir = d
+            local moved = bmove("exportItem", probe, 1, cell, true)
+            local got = turtle.getItemCount(cell)
+            if got > 0 then
+                bmove("importItem", probe, got, cell, true)
+                ctx.log("RS Bridge " .. (BRIDGE_AT[L.bridge] or L.bridge) .. " reaches the turtle " .. d)
+                lost = nil
+                return true
+            end
+            if moved > 0 then bmove("importItem", probe, moved, nil, true) end
+        end
+        L.dir = nil
+        return false
     end
     local function list()
         if bridge then return bridgeItems() end
@@ -1341,8 +1389,8 @@ local function runProgram()
         end
         local lines = {
             { why, colors.red },
-            "Put a chest touching the turtle,",
-            "on any side. It turns to face it.",
+            "Put a chest or an RS Bridge touching",
+            "the turtle, on any side.",
             { "It sees:", colors.yellow },
         }
         for _, l in ipairs(seen()) do lines[#lines + 1] = l:sub(1, W - 2) end
