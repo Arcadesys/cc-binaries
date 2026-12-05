@@ -617,9 +617,10 @@ check(ok and total("bottom", "minecraft:obsidian") == 8, "crafts again once on "
 files = {} tslots = {}
 files["/autocraft.json"] = '{"patterns":[{"name":"Obsidian","pattern":"EEE|E E|EEE","key":{"E":"mysticalagriculture:obsidian_essence"}}]}'
 keys = { up = 200, down = 208, enter = 28, space = 57, backspace = 14, m = 50 }
-local feed = { {"char", "2"}, {"char", "1"}, {"char", "q"},
-    {"char", "3"}, {"char", "1"}, {"char", "2"}, {"char", "1"}, {"char", "q"}, {"char", "q"},
-    {"char", "6"} }
+local feed = { {"char", "3"}, {"char", "1"}, {"char", "q"},
+    {"char", "4"}, {"char", "1"}, {"char", "2"}, {"char", "1"}, {"char", "q"}, {"char", "q"},
+    {"char", "2"}, {"char", "q"},
+    {"char", "7"} }
 local savedPull = os.pullEvent
 os.pullEvent = function() local e = table.remove(feed, 1) or {"char", "q"} return e[1], e[2] end
 local okMenu, menuErr = pcall(command, nil, "menu")
@@ -628,6 +629,30 @@ check(okMenu, "menu runs " .. tostring(menuErr))
 check(#feed == 0, "menu used every key press (" .. #feed .. " left)")
 check(config().patterns[1].off == true, "RECIPES: tapping 1 turned Obsidian off")
 check(config().patterns[2] and config().patterns[2].name == "Prudentium" or false, "ADD > set > ESSENCE TIER-UPS > 1 added Prudentium")
+
+-- 23. FOCUS: switch what it makes without losing any recipe.
+files = {} tslots = {}
+files["/autocraft.json"] = '{"patterns":[{"name":"Obsidian","pattern":"EEE|E E|EEE","key":{"E":"mysticalagriculture:obsidian_essence"}}]}'
+command(nil, "focus", "compress")
+local cfg23 = config()
+local on23, obs23 = 0, nil
+for _, p in ipairs(cfg23.patterns) do
+    if not p.off then on23 = on23 + 1 end
+    if p.name == "Obsidian" and not obs23 then obs23 = p end
+end
+check(#cfg23.patterns > 1 and on23 == #cfg23.patterns - 1, "focus compress: adds the set, turns only it on (" .. on23 .. "/" .. #cfg23.patterns .. ")")
+check(obs23 and obs23.off == true, "focus compress: Obsidian kept, but OFF")
+command(nil, "focus", "1")
+cfg23 = config()
+check(not cfg23.patterns[1].off and cfg23.patterns[2].off, "focus 1: only recipe 1 on")
+command(nil, "focus", "all")
+on23 = 0
+for _, p in ipairs(config().patterns) do if not p.off then on23 = on23 + 1 end end
+check(on23 == #config().patterns, "focus all: everything on")
+local n23 = #config().patterns
+command(nil, "focus", "compress")
+check(#config().patterns == n23, "focus a set twice adds nothing twice")
+files = {}
 
 -- 21. Austen's Turtle 3: the RS Bridge in FRONT, no chest. It finds the
 -- way from the bridge to the turtle (east here) by trying; an item that

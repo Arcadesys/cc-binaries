@@ -36,6 +36,12 @@ It finds its chests by itself each time it starts. To fix them instead: `autocra
 
 **Chains run by themselves.** A result that is an ingredient of another pattern goes back into the input chest, so 256 Inferium becomes 1 Supremium and cobblestone goes all the way to 4x. Everything else goes to the output. Infusion Crystals only ever go back to the input chest.
 
+### Changing its focus
+
+Press **F** while it's crafting (or pick **FOCUS** in the menu, or run `autocraft focus`). Pick **EVERYTHING**, one ready-made set (**ESSENCE INTO ITEMS**, **ESSENCE TIER-UPS**, **OBSIDIAN**, **ALL THE COMPRESSED**, **STORAGE PARTS**), **MY OWN RECIPES**, or **ONE RECIPE ONLY**. It goes straight back to crafting that. Nothing is deleted: the other recipes are only turned OFF, so switching back is one tap. A set the turtle didn't have yet is added. The crafting screen says what it is making now, and the current choice is marked **NOW**. The key works even in the middle of a craft.
+
+From the shell: `autocraft focus compress` (or `all`, `essence`, `tiers`, `obsidian`, `storage`, `own`, or a recipe number from `autocraft list`).
+
 ### The menu
 
 Press **M** while it's crafting, or run `autocraft menu`. Every screen is a stack of big coloured bands with the words written on them. Tap one, type its number, or use the arrow keys and Enter. **Q** goes back.
@@ -43,6 +49,7 @@ Press **M** while it's crafting, or run `autocraft menu`. Every screen is a stac
 | Menu | What it does |
 | --- | --- |
 | **START CRAFTING** | Leaves the menu and crafts |
+| **FOCUS: ...** | Shows what it's making now. Tap to change it (see above) |
 | **RECIPES** | Every recipe on the turtle, marked **ON** (green) or **OFF** (gray). Tap one to switch it. An OFF recipe is kept but never crafted |
 | **ADD RECIPES** | From a ready-made set (essence, tier-ups, obsidian, All The Compressed, storage parts: tap to add, tap again to take out), by showing it in the turtle's grid, or by pasting JSON |
 | **REMOVE A RECIPE** | Tap one, then say yes |
@@ -55,6 +62,7 @@ Press **M** while it's crafting, or run `autocraft menu`. Every screen is a stac
 | --- | --- |
 | `autocraft setup` | Pick a ready-made configuration: COMPRESSOR, ESSENCE, ESSENCE TIER-UPS, OBSIDIAN or MY OWN |
 | `autocraft menu` | The menu above |
+| `autocraft focus compress` | Makes only that set (or `all`, `essence`, `tiers`, `obsidian`, `storage`, `own`, or a number) |
 | `autocraft list` | Shows the turtle's patterns, numbered, with (OFF) on the ones turned off |
 | `autocraft off 3` / `on 3` | Turns pattern 3 off or back on |
 | `autocraft load essence` | Every Mystical Agriculture essence recipe, including Clay balls (water + dirt essence) and Sand (fire + dirt essence). Dirt essence never becomes plain dirt. `autocraft load essence coal iron` loads just those |
