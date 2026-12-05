@@ -12,6 +12,7 @@ One line installs any of them. Every computer then keeps itself up to date.
 - [FACTORY: dashboard and storage genie](#factory)
 - [TURTLE: farming, mining and crafting jobs](#turtle)
 - [PROCESSING: Mekanism machines fed from storage](#processing)
+- [POCKET TO-DO: what to do next](#pocket-to-do)
 - [ARCADE: every game, free to play](#arcade)
 - [The games](#the-games)
 - [Attract mode: a cabinet that plays itself](#attract-mode)
@@ -45,7 +46,7 @@ A big menu asks what the computer is for. Tap a choice, or type its number.
 | **CASINO** | Every game costs credits and pays out in iron |
 | **DISCO** | 3D wallpapers on every colour monitor |
 | **THEATER** | Pine Tube: YouTube videos on a 3D cinema screen |
-| **MORE** | Single programs and older tools, and **PROCESSING** (Mekanism factories) |
+| **MORE** | Single programs and older tools, **PROCESSING** (Mekanism factories) and **POCKET TO-DO** |
 
 To skip the menu, add the choice to the end of the line. For example, an arcade:
 
@@ -53,7 +54,7 @@ To skip the menu, add the choice to the end of the line. For example, an arcade:
 wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/install.lua arcade
 ```
 
-The other words are `factory`, `turtle`, `processing`, `casino`, `disco` and `theater`.
+The other words are `factory`, `turtle`, `processing`, `pocket`, `casino`, `disco` and `theater`.
 
 ---
 
@@ -108,6 +109,24 @@ Every furnace on the network smelts too: SMELT is spread across all of them and 
 A vanilla **Crafter** on the network can craft too (**0 CRAFT** after picking an item, or an Autocrafter recipe). It needs to touch the computer or a Redstone Relay.
 
 Press a pattern's number (or tap it on a monitor) to turn it off and on. **D** deletes one. More in the [Mekanism Processing README](./mek-processor/README.md).
+
+---
+
+## POCKET TO-DO
+
+A home screen for the pocket computer that always shows what to do next in your world, big and plain, black on white.
+
+![Pocket To-Do: NEXT UP, Build a Mekanism Enrichment Chamber for ore doubling, D DONE and L LATER buttons, then the next four tasks](docs/img/pocket-todo.png)
+
+1. Install it on a pocket computer: **POCKET TO-DO** is first on a pocket's menu (on a computer it's under **MORE**), or add `pocket` to the end of the install line. It opens every time the pocket turns on.
+2. **A** adds a task: type it, then pick **DO IT NEXT** or **ADD TO THE END**.
+3. **D** marks the next task done. **L** moves it to the end of the list.
+4. **T** shows every task: pick one with the arrows or a tap, then **T** moves it to the top, **U** and **J** move it up and down, **E** edits it, **X** deletes it. **F** shows finished tasks; **R** puts one back on top.
+5. **P** opens apps: **Pine Tube (sound)**, Factory, the Storage Vault, the arcade if they are installed, GPS, the installer, and any program you add with **N**.
+
+**Pine Tube (sound)** plays the sound of Pine Tube videos on a pocket with a speaker (craft the pocket with a speaker). Drag `.tube` or `.dfpwm` files onto the pocket's screen; **O** plays, **P** pauses, **S** stops. Make small song files at home with `python3 pinetube/tools/make_tube.py --sound-only requests.txt` (about 2 minutes fit in 700 KB). **F** saves a YouTube link for that list, or plays it live when a converter is set. From the shell: `listen`.
+
+From the shell: `todo add <text>`, `todo next <text>` (do it next) and `todo list`. Tasks are saved in `/.todo.json`. Every button shows its key and a word, so nothing depends on colour, and a plain (grey) pocket works too.
 
 ---
 

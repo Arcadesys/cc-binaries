@@ -69,7 +69,9 @@ local function say(text, c) plain(); if c then fg(c) end; print(text); plain() e
 local function band(y, text, back, front)
     local w = term.getSize()
     term.setCursorPos(1, y); bg(back); fg(front or colors.black)
-    term.write((" " .. text .. (" "):rep(w)):sub(1, w))
+    -- A narrow screen (a pocket computer) drops the margin before it drops letters.
+    local pad = #text < w and " " or ""
+    term.write((pad .. text .. (" "):rep(w)):sub(1, w))
     plain()
 end
 local function title(text, back)
@@ -94,7 +96,8 @@ local function menu(heading, choices, footer)
         end
         if y <= h then
             term.setCursorPos(1, h); fg(colors.lightGray)
-            term.write((footer or "Tap a choice or type its number. Q quits."):sub(1, w)); plain()
+            footer = footer or (w < 41 and "Tap, or type a number." or "Tap a choice or type its number. Q quits.")
+            term.write(footer:sub(1, w)); plain()
         end
         while true do
             local e, a, _, yy = os.pullEvent()
@@ -547,8 +550,13 @@ end
 local function choices(index, more)
     local list = {}
     for key, r in pairs(index.roles) do
-        if (r.more == true) == more then
-            list[#list + 1] = { key = key, title = r.title, line = r.line, color = r.color or "lightGray", order = r.order or 99 }
+        local inMore = r.more == true
+        -- On a pocket computer: roles made for pockets come first, turtle jobs are left out.
+        if pocket and r.pocket then inMore = false end
+        if pocket and r.needs == "turtle" then inMore = nil end
+        if inMore == more then
+            local order = pocket and r.pocket and 0 or r.order or 99
+            list[#list + 1] = { key = key, title = r.title, line = r.line, color = r.color or "lightGray", order = order }
         end
     end
     table.sort(list, function(a, b) if a.order ~= b.order then return a.order < b.order end return a.title < b.title end)
@@ -876,6 +884,7 @@ if command == "help" or command == "list" or command == "--help" then
     say("  install casino     games that cost credits and pay iron")
     say("  install disco      3D wallpapers on every monitor")
     say("  install theater    YouTube as a 3D cinema (Pine Tube)")
+    say("  install pocket     to-do list for a pocket computer")
     say("  install update     update now")
     say("More: vault, wallpaper, game, cc-factory, screensaver", colors.lightGray)
     say("Use --base URL for a fork or branch.", colors.lightGray)

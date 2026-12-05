@@ -14,6 +14,9 @@ requests.txt is the list the THEATER computer saves (/pinetube/requests.txt). Ge
 with  pastebin put /pinetube/requests.txt  on that computer, or from the world folder:
 <world>/computercraft/computer/<id>/pinetube/requests.txt
 
+For the pocket computer's Pine Tube (sound only), add --sound-only: no picture, so
+about 2 minutes of sound fits in the default 700 KB (--max-kb 900 for 2.5 minutes).
+
 A ComputerCraft computer has about 1 MB of disk, and Pine Tube itself uses about
 150 KB, so each file is kept under --max-kb (default 700). Sound is 6 KB a second,
 so it goes in only when it fits; then the frame rate drops (down to 4) until the
@@ -59,6 +62,19 @@ def make(srv, q, a):
     """Returns (path, note)."""
     budget = a.max_kb * 1024
     fps = a.fps
+    if a.sound_only:
+        # No picture: a tiny one is converted and dropped. Long songs are cut to fit.
+        title, _, _, sound = convert(srv, q, 2, 2, 1)
+        cut = max(0, budget - 200)
+        note = 'sound only'
+        if len(sound) > cut:
+            note += ', cut to %d s to fit' % (cut // 6000)
+            sound = sound[:cut]
+        data = tube_bytes(title, 2, 2, 1, 0, b'', sound)
+        path = os.path.join(a.out, slug(title) + '.tube')
+        with open(path, 'wb') as f:
+            f.write(data)
+        return path, title, note, len(data)
     while True:
         title, frames, video, sound = convert(srv, q, a.w, a.h, fps)
         with_sound = tube_bytes(title, a.w, a.h, fps, frames, video, sound)
@@ -88,6 +104,8 @@ def main():
     ap.add_argument('--res', default='32x18', help='picture squares, WxH (default 32x18)')
     ap.add_argument('--fps', type=int, default=10, help='frames a second to start from (default 10)')
     ap.add_argument('--quiet', action='store_true', help='never include sound')
+    ap.add_argument('--sound-only', action='store_true',
+                    help='no picture: songs for the pocket computer (listen). 6 KB a second, cut at --max-kb')
     a = ap.parse_args()
     a.w, a.h = (int(x) for x in a.res.lower().split('x'))
     if not shutil.which('ffmpeg'):
@@ -118,7 +136,8 @@ def main():
                 print('    could not make it: %s' % str(e).replace(' on the server', ''))
     finally:
         shutil.rmtree(cache, ignore_errors=True)
-    print('\n%d of %d made in %s. Drag them onto the THEATER computer.' % (made, len(wanted), a.out))
+    where = 'pocket computer (Pine Tube in its apps)' if a.sound_only else 'THEATER computer'
+    print('\n%d of %d made in %s. Drag them onto the %s.' % (made, len(wanted), a.out, where))
 
 
 if __name__ == '__main__':

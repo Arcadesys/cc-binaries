@@ -25,3 +25,4 @@ jobs:
         run: |
           pip install lupa
           python3 factory-manager/tests/ccsim.py
+          python3 pocket-todo/tests/run.py
