@@ -6,6 +6,9 @@ into storage themselves.
 
 ![Processing screen](../docs/img/processing.png)
 
+Type **f** (or **process**) at the computer's prompt to open it. It also starts by itself
+when the computer boots.
+
 ## Set up
 
 1. Put **one of each Mekanism factory** on the network (smelting, enriching, crushing,

@@ -2850,9 +2850,9 @@
    },
    {
     "dest": "/mek-processor/process.lua",
-    "size": 24282,
+    "size": 24276,
     "src": "mek-processor/process.lua",
-    "sum": 296629425
+    "sum": 2415145496
    }
   ],
   "turtleos": [
@@ -3311,10 +3311,11 @@
   },
   "processing": {
    "aliases": {
+    "f": "/mek-processor/process.lua",
     "process": "/mek-processor/process.lua"
    },
    "color": "lime",
-   "done": "Wired modems on the RS Bridge and each machine. Press P to add a pattern, or: process add",
+   "done": "Wired modems on the RS Bridge and each machine. Type f to open it. Press P to add a pattern.",
    "line": "Feeds Mekanism machines from the RS network",
    "more": true,
    "needs": "computer",
@@ -3434,5 +3435,5 @@
    "title": "ONE WALLPAPER"
   }
  },
- "version": "0304b7522d19"
+ "version": "660a01b087bd"
 }

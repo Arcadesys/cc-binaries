@@ -549,7 +549,7 @@ local function run()
         end
     end
     term.setBackgroundColor(colors.black); term.clear(); term.setCursorPos(1, 1)
-    say("Mekanism Processing stopped. Type process to start it again.", colors.yellow)
+    say("Mekanism Processing stopped. Type f to start it again.", colors.yellow)
 end
 
 local args = { ... }
