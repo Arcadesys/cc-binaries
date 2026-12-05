@@ -49,11 +49,12 @@ local function inspect(path)
     local line2 = head:match("^PINETUBE 1\n([^\n]*)\n")
     local title = head:match("^PINETUBE 1\n[^\n]*\n([^\n]*)\n")
     if not line2 or not title then return nil end
-    local w, h, n, ab = line2:match("^(%d+) (%d+) %d+ (%d+) (%d+)$")
+    local w, h, n, ab, rate = line2:match("^(%d+) (%d+) %d+ (%d+) (%d+) ?(%d*)$")
     if not w then return nil end
+    rate = tonumber(rate) or 48000 -- lower rates (from make_tube.py) are stretched back
     local headBytes = #("PINETUBE 1\n" .. line2 .. "\n" .. title .. "\n")
     local frameBytes = 13 * 3 + math.ceil(tonumber(w) * tonumber(h) / 2)
-    return { path = path, title = title, from = headBytes + tonumber(n) * frameBytes, bytes = tonumber(ab) }
+    return { path = path, title = title, from = headBytes + tonumber(n) * frameBytes, bytes = tonumber(ab), rate = rate }
 end
 
 -- Files dragged onto the screen while this runs (the shell isn't there to save them).
@@ -95,11 +96,13 @@ local function fileSource(song)
     if f.seek then f.seek("set", skip); skip = 0 end
     while skip > 0 do local got = f.read(math.min(skip, CHUNK)); if not got then break end; skip = skip - #got end
     local left = song.bytes
+    local stretch = math.max(1, math.floor(48000 / (song.rate or 48000) + .5))
+    local chunk = math.floor(CHUNK / stretch) -- still at most 131,072 samples once stretched
     return {
-        title = song.title, total = song.bytes,
+        title = song.title, total = song.bytes, rate = song.rate,
         next = function()
             if left <= 0 then return nil end
-            local got = f.read(math.min(CHUNK, left))
+            local got = f.read(math.min(chunk, left))
             if not got then left = 0; return nil end
             left = left - #got
             return got
@@ -207,8 +210,26 @@ end
 local function mmss(sec) sec = math.floor(sec); return ("%d:%02d"):format(math.floor(sec / 60), sec % 60) end
 
 ---------------------------------------------------------------- player
+-- Sound at a lower rate is stretched back to 48 kHz, smoothly between samples.
+local function stretcher(rate)
+    local k = math.floor(48000 / ((rate or 0) > 0 and rate or 48000) + .5)
+    if k <= 1 then return function(s) return s end end
+    local prev = 0
+    return function(s)
+        local out, n = {}, 0
+        for i = 1, #s do
+            local v = s[i]
+            for j = 1, k do n = n + 1; out[n] = math.floor(prev + (v - prev) * j / k) end
+            prev = v
+        end
+        return out
+    end
+end
+
 local function play(source, speaker)
     local decoder = require("cc.audio.dfpwm").make_decoder()
+    local stretch = stretcher(source.rate)
+    local RATE = (source.rate or 48000) / 8 -- DFPWM bytes a second for this song
     local played, paused, stop, ended = 0, false, false, false
     local waiting                         -- samples the speaker had no room for
     local heard = 0                       -- seconds played so far (the speaker runs ahead)
@@ -245,7 +266,7 @@ local function play(source, speaker)
                 if bytes == nil then ended = true; return end
                 if bytes == false then return end
                 played = played + #bytes
-                waiting = decoder(bytes)
+                waiting = stretch(decoder(bytes))
             end
             if not speaker.playAudio(waiting) then return end
             waiting = nil

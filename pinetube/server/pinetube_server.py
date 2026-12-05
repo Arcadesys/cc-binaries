@@ -58,6 +58,7 @@ MAX_W, MAX_H = 96, 54        # biggest picture we will make
 MAX_FPS = 20
 MAX_SECONDS = 60 * 30        # refuse to convert more than 30 minutes
 AUDIO_RATE = 48000
+AUDIO_RATES = (48000, 24000, 16000, 12000)  # lower rates: the computer stretches them back to 48 kHz
 KEEP_JOBS = 12               # finished conversions kept on disk
 
 
@@ -102,9 +103,10 @@ def is_link(q):
 
 
 class Job:
-    def __init__(self, root, q, w, h, fps, media):
-        self.q, self.w, self.h, self.fps = q, w, h, fps
-        self.id = hashlib.sha1(f'{q}|{w}|{h}|{fps}'.encode()).hexdigest()[:12]
+    def __init__(self, root, q, w, h, fps, media, audio_rate=AUDIO_RATE):
+        self.q, self.w, self.h, self.fps, self.audio_rate = q, w, h, fps, audio_rate
+        key = f'{q}|{w}|{h}|{fps}' + ('' if audio_rate == AUDIO_RATE else f'|{audio_rate}')
+        self.id = hashlib.sha1(key.encode()).hexdigest()[:12]
         self.dir = os.path.join(root, self.id)
         self.media = media
         self.title = q
@@ -130,7 +132,7 @@ class Job:
         audio = os.path.getsize(self.audio_path) if os.path.exists(self.audio_path) else 0
         return {'id': self.id, 'status': self.status, 'title': self.title, 'w': self.w, 'h': self.h,
                 'fps': self.fps, 'frames': self.frames, 'frame_bytes': frame_bytes(self.w, self.h),
-                'palette': FRAME_PALETTE, 'audio_rate': AUDIO_RATE, 'audio_bytes': audio,
+                'palette': FRAME_PALETTE, 'audio_rate': self.audio_rate, 'audio_bytes': audio,
                 'done': self.done, 'error': self.error}
 
     def source(self):
@@ -174,7 +176,7 @@ class Job:
             sound = '1:a:0?' if inputs.count('-i') > 1 else '0:a:0?'
             cmd = ['ffmpeg', '-v', 'error', '-nostdin', '-t', str(MAX_SECONDS)] + inputs + [
                    '-filter_complex', f'[0:v:0]{vf}[v]', '-map', '[v]', '-f', 'rawvideo', '-pix_fmt', 'rgb24', 'pipe:1',
-                   '-map', sound, '-ac', '1', '-ar', str(AUDIO_RATE), '-f', 'dfpwm', '-y', self.audio_path]
+                   '-map', sound, '-ac', '1', '-ar', str(self.audio_rate), '-f', 'dfpwm', '-y', self.audio_path]
             p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
             size = w * h * 3
             with open(self.video_path, 'wb') as out:
@@ -212,15 +214,17 @@ class Server:
         self.lock = threading.Lock()
         os.makedirs(root, exist_ok=True)
 
-    def load(self, q, w, h, fps):
+    def load(self, q, w, h, fps, audio_rate=AUDIO_RATE):
         w = max(4, min(MAX_W, w)); h = max(4, min(MAX_H, h)); fps = max(1, min(MAX_FPS, fps))
-        key = (q, w, h, fps)
+        if audio_rate not in AUDIO_RATES:
+            audio_rate = AUDIO_RATE
+        key = (q, w, h, fps, audio_rate)
         with self.lock:
             job = self.jobs.get(key)
             if job is None or job.status == 'error':
                 if job is not None:
                     shutil.rmtree(job.dir, ignore_errors=True)
-                job = Job(self.root, q, w, h, fps, self.media)
+                job = Job(self.root, q, w, h, fps, self.media, audio_rate)
                 self.jobs[key] = job
                 self.tidy()
             return job

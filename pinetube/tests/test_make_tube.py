@@ -20,7 +20,8 @@ def check(ok, what):
 def head(path):
     data = open(path, 'rb').read()
     tag, nums, title, rest = data.split(b'\n', 3)
-    w, h, fps, frames, ab = (int(x) for x in nums.split())
+    w, h, fps, frames, ab, *rate = (int(x) for x in nums.split())
+    head.rate = rate[0] if rate else 48000
     return tag, w, h, fps, frames, ab, title.decode(), len(rest)
 
 
@@ -52,6 +53,12 @@ def main():
         _, _, _, fps2, frames2, ab2, _, rest2 = head(os.path.join(tmp, 'tubes', 'long.tube'))
         check(ab2 == 0, 'too long for sound: the sound is left out')
         check(fps2 < 10 and rest2 + 40 <= 200 * 1024, 'and the frame rate drops until it fits (%d fps)' % fps2)
+
+        out = run(tmp, 'long.mp4', '--max-kb', '400', '--out', 'lo')
+        _, _, _, fps3, frames3, ab3, _, rest3 = head(os.path.join(tmp, 'lo', 'long.tube'))
+        check(ab3 > 0 and head.rate < 48000 and rest3 + 40 <= 400 * 1024,
+              'with a bit more room the sound goes in at a lower rate (%d Hz, %d fps)' % (head.rate, fps3))
+        check(abs(ab3 - 90 * head.rate // 8) < 500, '... 90 seconds of it (%d bytes)' % ab3)
 
         out = run(tmp, 'short.mp4', '--quiet', '--out', 'q')
         check(head(os.path.join(tmp, 'q', 'short.tube'))[5] == 0, '--quiet leaves sound out')
