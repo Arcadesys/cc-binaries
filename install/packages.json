@@ -69,6 +69,9 @@
     }
   },
   "pockettodo": {
-    "files": { "/pocket-todo/todo.lua": "pocket-todo/todo.lua" }
+    "files": {
+      "/pocket-todo/todo.lua": "pocket-todo/todo.lua",
+      "/pocket-todo/listen.lua": "pocket-todo/listen.lua"
+    }
   }
 }

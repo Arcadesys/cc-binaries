@@ -1,10 +1,12 @@
 {
   "more": true,
+  "pocket": true,
+  "_why": "Under MORE on computers so the main menu keeps two lines per choice; first on the main menu of a pocket computer.",
   "title": "POCKET TO-DO",
   "line": "What to do next, on a pocket computer",
   "color": "yellow",
   "packages": ["pockettodo"],
-  "aliases": { "todo": "/pocket-todo/todo.lua" },
+  "aliases": { "todo": "/pocket-todo/todo.lua", "listen": "/pocket-todo/listen.lua" },
   "start": { "run": "/pocket-todo/todo.lua" },
-  "done": "Shows your next task first. A adds, D marks it done, T lists them all, P opens apps. From the shell: todo add <text>"
+  "done": "Shows your next task first. A adds, D marks it done, T lists them all, P opens apps (Pine Tube sound is there). From the shell: todo add <text>"
 }

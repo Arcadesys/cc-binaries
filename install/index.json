@@ -2706,9 +2706,9 @@
   "core": [
    {
     "dest": "/cc/install.lua",
-    "size": 42873,
+    "size": 43367,
     "src": "install.lua",
-    "sum": 314068446
+    "sum": 4032096224
    }
   ],
   "factory": [
@@ -2831,10 +2831,16 @@
   ],
   "pockettodo": [
    {
+    "dest": "/pocket-todo/listen.lua",
+    "size": 15945,
+    "src": "pocket-todo/listen.lua",
+    "sum": 1212805964
+   },
+   {
     "dest": "/pocket-todo/todo.lua",
-    "size": 19480,
+    "size": 20485,
     "src": "pocket-todo/todo.lua",
-    "sum": 1485488586
+    "sum": 3740457076
    }
   ],
   "process": [
@@ -3318,17 +3324,20 @@
    "title": "ONE ARCADE GAME"
   },
   "pocket": {
+   "_why": "Under MORE on computers so the main menu keeps two lines per choice; first on the main menu of a pocket computer.",
    "aliases": {
+    "listen": "/pocket-todo/listen.lua",
     "todo": "/pocket-todo/todo.lua"
    },
    "color": "yellow",
-   "done": "Shows your next task first. A adds, D marks it done, T lists them all, P opens apps. From the shell: todo add <text>",
+   "done": "Shows your next task first. A adds, D marks it done, T lists them all, P opens apps (Pine Tube sound is there). From the shell: todo add <text>",
    "line": "What to do next, on a pocket computer",
    "more": true,
    "packages": [
     "core",
     "pockettodo"
    ],
+   "pocket": true,
    "start": {
     "run": "/pocket-todo/todo.lua"
    },
@@ -3460,5 +3469,5 @@
    "title": "ONE WALLPAPER"
   }
  },
- "version": "b39ec8e2cc76"
+ "version": "9bbcfd9da2b0"
 }

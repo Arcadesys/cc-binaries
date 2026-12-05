@@ -10,6 +10,7 @@
 -- meaning is in words or a mark, never only in a colour.
 
 local SAVE = "/.todo.json"
+local HERE = fs.getDir(shell.getRunningProgram() or "")
 local args = { ... }
 
 ---------------------------------------------------------------- saved data
@@ -396,6 +397,8 @@ local KNOWN = {
 
 local function appList()
     local out = {}
+    local listen = "/" .. fs.combine(HERE, "listen.lua")
+    if fs.exists(listen) then out[#out + 1] = { name = "Pine Tube (sound)", cmd = listen } end
     for _, a in ipairs(KNOWN) do
         if fs.exists(a.path) then out[#out + 1] = { name = a.name, cmd = a.path, dir = a.dir } end
     end
@@ -481,6 +484,25 @@ while running do
         for _, b in ipairs(buttons) do
             if x >= b.x1 and x <= b.x2 and y >= b.y1 and y <= b.y2 then press(b); break end
         end
+    elseif e == "file_transfer" then
+        -- Dragged-in files: songs go to Pine Tube's folder, the rest to /.
+        local names = {}
+        for _, file in pairs(a.getFiles()) do
+            local name = fs.getName(file.getName())
+            local dir = (name:match("%.tube$") or name:match("%.dfpwm$")) and "/pinetube/videos" or "/"
+            fs.makeDir(dir)
+            local out = fs.open(fs.combine(dir, name), "wb")
+            if out then
+                while true do
+                    local chunk = file.read(8192)
+                    if not chunk or not pcall(out.write, chunk) then break end
+                end
+                out.close()
+                names[#names + 1] = name
+            end
+        end
+        say("Saved " .. table.concat(names, ", "))
+        render()
     elseif e == "mouse_scroll" and sel[screen] then
         sel[screen] = sel[screen] + a
         render()

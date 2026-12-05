@@ -118,11 +118,13 @@ A home screen for the pocket computer that always shows what to do next in your 
 
 ![Pocket To-Do: NEXT UP, Build a Mekanism Enrichment Chamber for ore doubling, D DONE and L LATER buttons, then the next four tasks](docs/img/pocket-todo.png)
 
-1. Install it on a pocket computer: **MORE**, then **POCKET TO-DO** (or add `pocket` to the end of the install line). It opens every time the pocket turns on.
+1. Install it on a pocket computer: **POCKET TO-DO** is first on a pocket's menu (on a computer it's under **MORE**), or add `pocket` to the end of the install line. It opens every time the pocket turns on.
 2. **A** adds a task: type it, then pick **DO IT NEXT** or **ADD TO THE END**.
 3. **D** marks the next task done. **L** moves it to the end of the list.
 4. **T** shows every task: pick one with the arrows or a tap, then **T** moves it to the top, **U** and **J** move it up and down, **E** edits it, **X** deletes it. **F** shows finished tasks; **R** puts one back on top.
-5. **P** opens apps: Factory, the Storage Vault, the arcade if they are installed, GPS, the installer, and any program you add with **N**.
+5. **P** opens apps: **Pine Tube (sound)**, Factory, the Storage Vault, the arcade if they are installed, GPS, the installer, and any program you add with **N**.
+
+**Pine Tube (sound)** plays the sound of Pine Tube videos on a pocket with a speaker (craft the pocket with a speaker). Drag `.tube` or `.dfpwm` files onto the pocket's screen; **O** plays, **P** pauses, **S** stops. Make small song files at home with `python3 pinetube/tools/make_tube.py --sound-only requests.txt` (about 2 minutes fit in 700 KB). **F** saves a YouTube link for that list, or plays it live when a converter is set. From the shell: `listen`.
 
 From the shell: `todo add <text>`, `todo next <text>` (do it next) and `todo list`. Tasks are saved in `/.todo.json`. Every button shows its key and a word, so nothing depends on colour, and a plain (grey) pocket works too.
 
