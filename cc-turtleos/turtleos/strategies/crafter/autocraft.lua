@@ -1159,7 +1159,7 @@ local function pages(title, titleBack, rows, tap)
         if it.nav == "next" then
             page, sel = page % count + 1, 1
         elseif not it.nav then
-            tap(it.index)
+            if tap(it.index) then return end
         end
     end
 end
@@ -1300,6 +1300,131 @@ local function addScreen()
     end
 end
 
+---------------------------------------------------------------- focus
+
+-- What a recipe does, as text, so two recipes with the same name (the
+-- Obsidian from essence, and the compressed Obsidian) stay apart.
+local function sig(p)
+    local keys, parts = {}, {}
+    for k in pairs(type(p.key) == "table" and p.key or {}) do keys[#keys + 1] = k end
+    table.sort(keys)
+    for _, k in ipairs(keys) do parts[#parts + 1] = k .. "=" .. tostring(p.key[k]) end
+    return table.concat({ tostring(p.compress or ""), tostring(p.into or ""), tostring(p.pattern or ""),
+        table.concat(parts, ",") }, "|")
+end
+
+-- Which ready-made set each recipe comes from, by sig.
+local function groupOf()
+    local by, sets = {}, presets()
+    for _, st in ipairs(SET_TITLES) do
+        for _, q in ipairs(sets[st[1]] and sets[st[1]].patterns or {}) do
+            local k = sig(q)
+            if not by[k] then by[k] = st[1] end
+        end
+    end
+    return by
+end
+
+-- The recipes in one ready-made set, by sig.
+local function setSigs(key)
+    local out, set = {}, presets()[key]
+    for _, q in ipairs(set and set.patterns or {}) do out[sig(q)] = true end
+    return out
+end
+
+-- Turn on only the recipes `keep(p)` says yes to; the rest go OFF and
+-- stay saved. A ready-made set's missing recipes are added first.
+local function focusOn(keep, addSet)
+    local cfg = loadConfig()
+    if addSet then
+        local have = {}
+        for _, q in ipairs(cfg.patterns) do have[sig(q)] = true end
+        local set = presets()[addSet]
+        for _, q in ipairs(set and set.patterns or {}) do
+            if not q.extra and not have[sig(q)] then cfg.patterns[#cfg.patterns + 1] = clean(q) end
+        end
+    end
+    for _, p in ipairs(cfg.patterns) do p.off = (not keep(p)) or nil end
+    saveConfig(cfg)
+end
+
+-- What the turtle works on now, in a few words.
+local function focusName(cfg)
+    local on, n, by, group, mixed = 0, #cfg.patterns, groupOf(), nil, false
+    local last
+    for _, p in ipairs(cfg.patterns) do
+        if not p.off then
+            on, last = on + 1, p
+            local g = by[sig(p)] or "own"
+            if group and group ~= g then mixed = true end
+            group = group or g
+        end
+    end
+    if on == 0 then return "NOTHING" end
+    if on == n then return "EVERYTHING" end
+    if on == 1 then return patternLabel(last):upper() end
+    if not mixed then
+        for _, st in ipairs(SET_TITLES) do
+            if st[1] == group then return st[2] end
+        end
+        return "MY OWN RECIPES"
+    end
+    return ("%d OF %d RECIPES"):format(on, n)
+end
+
+-- FOCUS: pick what the turtle works on, then it carries on crafting.
+-- Nothing is deleted: the other recipes are only turned OFF.
+-- Returns true if a focus was picked.
+local function focusScreen()
+    local cfg = loadConfig()
+    local now = focusName(cfg)
+    local by, mine = groupOf(), false
+    for _, p in ipairs(cfg.patterns) do
+        if not by[sig(p)] then mine = true end
+    end
+    local function item(label, back, fore, go)
+        local is = label == now
+        return { label = (is and "NOW  " or "") .. label, back = back, fore = fore, go = go }
+    end
+    local items = { item("EVERYTHING", colors.green, colors.white, { all = true }) }
+    local sets = presets()
+    for _, st in ipairs(SET_TITLES) do
+        if sets[st[1]] then items[#items + 1] = item(st[2], colors.purple, colors.white, { set = st[1] }) end
+    end
+    if mine then items[#items + 1] = item("MY OWN RECIPES", colors.blue, colors.white, { own = true }) end
+    items[#items + 1] = { label = "ONE RECIPE ONLY...", back = colors.orange, fore = colors.black, go = { one = true } }
+    items[#items + 1] = { label = "BACK", back = colors.white, fore = colors.black }
+    local _, it = bands("FOCUS: WHAT SHOULD IT MAKE?", items,
+        { hint = "Tap, or type a number. Q: back" })
+    local go = it and it.go
+    if not go then return false end
+    if go.all then
+        focusOn(function() return true end)
+    elseif go.set then
+        local in_ = setSigs(go.set)
+        focusOn(function(p) return in_[sig(p)] end, go.set)
+    elseif go.own then
+        focusOn(function(p) return not by[sig(p)] end)
+    elseif go.one then
+        local picked = false
+        pages("ONE RECIPE: TAP IT", colors.orange, function()
+            local rows = {}
+            for _, p in ipairs(loadConfig().patterns) do
+                rows[#rows + 1] = { label = patternLabel(p), back = colors.gray, fore = colors.white }
+            end
+            return rows
+        end, function(i)
+            local c = loadConfig()
+            for k, p in ipairs(c.patterns) do p.off = (k ~= i) or nil end
+            saveConfig(c)
+            picked = true
+            return true
+        end)
+        if not picked then return false end
+    end
+    return true
+end
+
 -- The main menu. Returns "start" or "exit".
 local function menu()
     local sel = 1
@@ -1311,6 +1436,7 @@ local function menu()
         end
         local n, it = bands("AUTOCRAFTER MENU", {
             { label = "START CRAFTING", back = colors.green, go = "start" },
+            { label = "FOCUS: " .. focusName(cfg), back = colors.cyan, fore = colors.black, go = "focus" },
             { label = ("RECIPES: %d ON, %d OFF"):format(on, #cfg.patterns - on), back = colors.blue, go = "recipes" },
             { label = "ADD RECIPES", back = colors.purple, go = "add" },
             { label = "REMOVE A RECIPE", back = colors.red, go = "remove" },
@@ -1320,6 +1446,8 @@ local function menu()
         sel = n or sel
         local go = it and it.go
         if go == "start" or go == "exit" then return go
+        elseif go == "focus" then
+            if focusScreen() then return "start" end
         elseif go == "recipes" then recipesScreen()
         elseif go == "add" then addScreen()
         elseif go == "remove" then removeScreen()
@@ -1338,6 +1466,11 @@ end
 local function runProgram()
     local made, total, now, last = {}, 0, "Starting", "-"
     local stopping, wantMenu = false, false
+    -- M: menu, F: focus. Seen even mid-craft (see listen below).
+    local function onKey(k)
+        if k == keys.m then stopping, wantMenu = true, "menu" return true end
+        if k == keys.f then stopping, wantMenu = true, "focus" return true end
+    end
     -- Sleep, but Ctrl+T stops cleanly (the turtle puts items back first).
     local function pause(seconds)
         local timer = os.startTimer(seconds)
@@ -1345,10 +1478,10 @@ local function runProgram()
             local ev = { os.pullEventRaw() }
             if ev[1] == "terminate" then stopping = true return end
             if ev[1] == "timer" and ev[2] == timer then return end
-            if ev[1] == "key" and ev[2] == keys.m then stopping, wantMenu = true, true return end
+            if ev[1] == "key" and onKey(ev[2]) then return end
         end
     end
-    local where = ""
+    local where, focus = "", "-"
     local function draw()
         show("AUTOCRAFTER", {
             { now, colors.yellow },
@@ -1357,7 +1490,8 @@ local function runProgram()
             "Last: " .. last,
             "",
             { where, colors.lightGray },
-            { "M: menu.  Hold Ctrl+T: stop.", colors.white },
+            { "F: change focus.  M: menu.", colors.white },
+            { "Making: " .. focus, colors.cyan },
         })
     end
     local ctx = {
@@ -1385,7 +1519,7 @@ local function runProgram()
         if not why then
             local L
             L, why = layout(cfg)
-            if L then where = describe(L) break end
+            if L then where, focus = describe(L), focusName(cfg) break end
         end
         local lines = {
             { why, colors.red },
@@ -1397,12 +1531,22 @@ local function runProgram()
         lines[#lines + 1] = { "M: menu.  Hold Ctrl+T: stop.", colors.white }
         show("AUTOCRAFTER: SET UP", lines)
         pause(5)
-        if wantMenu then return "menu" end
+        if wantMenu then return wantMenu end
         if stopping then return end
     end
     draw()
-    local ok, result = pcall(run, ctx)
-    if wantMenu then return "menu" end
+    -- Turtle moves swallow key presses, so listen alongside the crafting.
+    local ok, result
+    local function listen()
+        while not stopping do
+            local ev = { os.pullEventRaw() }
+            if ev[1] == "terminate" then stopping = true
+            elseif ev[1] == "key" then onKey(ev[2]) end
+        end
+        while true do os.pullEventRaw() end
+    end
+    parallel.waitForAny(function() ok, result = pcall(run, ctx) end, listen)
+    if wantMenu then return wantMenu end
     show(ok and "AUTOCRAFTER: STOPPED" or "AUTOCRAFTER: PROBLEM", {
         { tostring(result), ok and colors.white or colors.red },
         { "Made: " .. total, colors.lime },
@@ -1429,6 +1573,11 @@ local function main(first)
             end
         end
         go = runProgram()
+        -- F: pick a focus, then straight back to crafting.
+        while go == "focus" do
+            focusScreen()
+            go = runProgram()
+        end
         if go ~= "menu" then return end
     end
 end
@@ -1440,6 +1589,28 @@ if cmd == nil or cmd == "run" then
 elseif cmd == "menu" then
     if not fs.exists(CONFIG) then applyConfig(pickConfig()) end
     main("menu")
+elseif cmd == "focus" and args[2] then
+    -- autocraft focus all | essence | tiers | obsidian | compress | storage | own | N
+    local what, by = args[2]:lower(), groupOf()
+    local n = tonumber(what)
+    if what == "all" or what == "everything" then
+        focusOn(function() return true end)
+    elseif what == "own" then
+        focusOn(function(p) return not by[sig(p)] end)
+    elseif n and loadConfig().patterns[n] then
+        local c = loadConfig()
+        for k, p in ipairs(c.patterns) do p.off = (k ~= n) or nil end
+        saveConfig(c)
+    elseif presets()[what] then
+        local in_ = setSigs(what)
+        focusOn(function(p) return in_[sig(p)] end, what)
+    else
+        say("autocraft focus all | essence | tiers | obsidian | compress | storage | own | N", colors.yellow)
+        return
+    end
+    say("Now making: " .. focusName(loadConfig()), colors.lime)
+elseif cmd == "focus" then
+    if focusScreen() then main() end
 elseif cmd == "on" or cmd == "off" then
     local cfg = loadConfig()
     local p = cfg.patterns[tonumber(args[2]) or 0]
@@ -1462,5 +1633,5 @@ elseif cmd == "setup" then
 elseif cmd == "sides" then
     sidesCmd(args)
 else
-    say("autocraft [menu | setup | list | on N | off N | add | learn | load | remove | sides]", colors.yellow)
+    say("autocraft [menu | focus | setup | list | on N | off N | add | learn | load | remove | sides]", colors.yellow)
 end
