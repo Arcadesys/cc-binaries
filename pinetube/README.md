@@ -52,9 +52,12 @@ empties it once you're done.
 
 **Size.** A ComputerCraft computer has about 1 MB of disk and Pine Tube uses about
 150 KB, so each video is kept under 700 KB (`--max-kb`). The picture is about 3 KB a
-second, the sound 6 KB a second. Sound goes in only when it fits (about a minute
-with sound); for longer videos the sound is left out, and then the frame rate drops
-(down to 4) until it fits. For longer videos with sound, raise
+second, the sound 6 KB a second at 48 kHz (about a minute fits). For longer videos
+the sound is made at a lower rate (24, 16, then 12 kHz: 3, 2 and 1.5 KB a second,
+duller but still there) and the frame rate drops (down to 4) until it fits; a
+2-minute song comes out at 24 kHz and 8 fps. Only when even that is too big is the
+sound left out. `--audio-rate 48000` keeps full sound or none. Lower-rate files need
+this version of Pine Tube (and Listen) to play. For more room, raise
 `computer_space_limit` in `computercraft-server.toml` and pass a bigger `--max-kb`.
 `--quiet` never adds sound; `--res 48x27` makes a sharper, bigger file.
 

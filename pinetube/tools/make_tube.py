@@ -18,9 +18,13 @@ For the pocket computer's Pine Tube (sound only), add --sound-only: no picture, 
 about 2 minutes of sound fits in the default 700 KB (--max-kb 900 for 2.5 minutes).
 
 A ComputerCraft computer has about 1 MB of disk, and Pine Tube itself uses about
-150 KB, so each file is kept under --max-kb (default 700). Sound is 6 KB a second,
-so it goes in only when it fits; then the frame rate drops (down to 4) until the
-picture fits. Raise computer_space_limit in computercraft-server.toml for more.
+150 KB, so each file is kept under --max-kb (default 700). Sound is 6 KB a second
+at 48 kHz. When it does not fit, the sound is made at a lower rate (24, 16, then
+12 kHz: 3, 2 and 1.5 KB a second, duller but still there) and the frame rate drops
+(down to 4) until it all fits; only then is the sound left out. --audio-rate 24000
+asks for one rate; --audio-rate 48000 keeps full sound or none (the old way).
+Files with lower-rate sound need the Pine Tube from this same update to play.
+Raise computer_space_limit in computercraft-server.toml for more.
 """
 import argparse
 import os
@@ -34,8 +38,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'
 import pinetube_server as pt  # noqa: E402  (the converter: same frames and sound)
 
 
-def convert(srv, q, w, h, fps):
-    job = srv.load(q, w, h, fps)
+def convert(srv, q, w, h, fps, rate=pt.AUDIO_RATE):
+    job = srv.load(q, w, h, fps, rate)
     while not job.done:
         time.sleep(.2)
     if job.status != 'ready':
@@ -47,9 +51,12 @@ def convert(srv, q, w, h, fps):
     return job.title, job.frames, video, sound
 
 
-def tube_bytes(title, w, h, fps, frames, video, sound):
+def tube_bytes(title, w, h, fps, frames, video, sound, rate=pt.AUDIO_RATE):
     title = re.sub(r'[\r\n]+', ' ', title).strip()[:80]
-    head = 'PINETUBE 1\n%d %d %d %d %d\n%s\n' % (w, h, fps, frames, len(sound), title)
+    nums = '%d %d %d %d %d' % (w, h, fps, frames, len(sound))
+    if sound and rate != pt.AUDIO_RATE:
+        nums += ' %d' % rate   # older files (and players) have no rate: 48 kHz
+    head = 'PINETUBE 1\n%s\n%s\n' % (nums, title)
     return head.encode('utf-8') + video + sound
 
 
@@ -64,29 +71,58 @@ def make(srv, q, a):
     fps = a.fps
     if a.sound_only:
         # No picture: a tiny one is converted and dropped. Long songs are cut to fit.
-        title, _, _, sound = convert(srv, q, 2, 2, 1)
+        rate = a.audio_rate or pt.AUDIO_RATE
+        title, _, _, sound = convert(srv, q, 2, 2, 1, rate)
         cut = max(0, budget - 200)
-        note = 'sound only'
+        note = 'sound only' + ('' if rate == pt.AUDIO_RATE else ' at %d kHz' % (rate // 1000))
         if len(sound) > cut:
-            note += ', cut to %d s to fit' % (cut // 6000)
+            note += ', cut to %d s to fit' % (cut // (rate // 8))
             sound = sound[:cut]
-        data = tube_bytes(title, 2, 2, 1, 0, b'', sound)
+        data = tube_bytes(title, 2, 2, 1, 0, b'', sound, rate)
         path = os.path.join(a.out, slug(title) + '.tube')
         with open(path, 'wb') as f:
             f.write(data)
         return path, title, note, len(data)
-    while True:
-        title, frames, video, sound = convert(srv, q, a.w, a.h, fps)
-        with_sound = tube_bytes(title, a.w, a.h, fps, frames, video, sound)
-        if a.quiet:
-            data, note = tube_bytes(title, a.w, a.h, fps, frames, video, b''), 'no sound (--quiet)'
-        elif len(with_sound) <= budget:
-            data, note = with_sound, 'with sound'
-        else:
-            data, note = tube_bytes(title, a.w, a.h, fps, frames, video, b''), 'no sound (too long to fit)'
-        if len(data) <= budget or fps <= 4:
+    if a.quiet:
+        rates = []
+    elif a.audio_rate:
+        rates = [a.audio_rate]
+    else:
+        rates = list(pt.AUDIO_RATES)
+    # Best sound first: for each sound rate, lower the frame rate until it fits.
+    # Sound size does not depend on the frame rate, so a rate whose sound alone
+    # will not fit (with the smallest picture) is skipped without converting.
+    data, silent = None, False
+    for rate in rates:
+        fps = a.fps
+        while True:
+            title, frames, video, sound = convert(srv, q, a.w, a.h, fps, rate)
+            if not sound:
+                silent = True   # the video has no sound at all
+                break
+            per_frame = len(video) / max(1, frames)
+            seconds = frames / fps
+            if len(sound) + per_frame * seconds * 4 > budget:
+                break   # even at 4 fps this sound is too big
+            with_sound = tube_bytes(title, a.w, a.h, fps, frames, video, sound, rate)
+            if len(with_sound) <= budget:
+                data = with_sound
+                note = 'with sound' + ('' if rate == pt.AUDIO_RATE else ' at %d kHz' % (rate // 1000))
+                break
+            if fps <= 4:
+                break
+            fps = max(4, fps - 2)
+        if data or silent:
             break
-        fps = max(4, fps - 2)
+    if data is None:
+        fps = a.fps
+        while True:
+            title, frames, video, _ = convert(srv, q, a.w, a.h, fps)
+            data = tube_bytes(title, a.w, a.h, fps, frames, video, b'')
+            note = 'no sound (--quiet)' if a.quiet else 'no sound (too long to fit)'
+            if len(data) <= budget or fps <= 4:
+                break
+            fps = max(4, fps - 2)
     if len(data) > budget:
         note += ', still %d KB: over --max-kb' % (len(data) // 1024)
     note += ', %d fps' % fps
@@ -104,6 +140,8 @@ def main():
     ap.add_argument('--res', default='32x18', help='picture squares, WxH (default 32x18)')
     ap.add_argument('--fps', type=int, default=10, help='frames a second to start from (default 10)')
     ap.add_argument('--quiet', action='store_true', help='never include sound')
+    ap.add_argument('--audio-rate', type=int, choices=pt.AUDIO_RATES,
+                    help='sound rate in Hz (48000, 24000, 16000, 12000). Default: the best that fits')
     ap.add_argument('--sound-only', action='store_true',
                     help='no picture: songs for the pocket computer (listen). 6 KB a second, cut at --max-kb')
     a = ap.parse_args()

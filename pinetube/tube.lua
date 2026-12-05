@@ -185,10 +185,27 @@ local function getText(url)
  return body
 end
 
+-- Sound made at a lower rate (24, 16 or 12 kHz) is stretched back to the 48 kHz a
+-- speaker plays, smoothly from one sample to the next. Returns samples -> samples.
+function M.stretcher(rate)
+ local k=math.floor(48000/((rate or 0)>0 and rate or 48000)+.5)
+ if k<=1 then return function(s) return s end end
+ local prev=0
+ return function(s)
+  local out,n={},0
+  for i=1,#s do
+   local v=s[i]
+   for j=1,k do n=n+1; out[n]=math.floor(prev+(v-prev)*j/k) end
+   prev=v
+  end
+  return out
+ end
+end
+
 ---------------------------------------------------------------- video files
 -- A .tube file, made at home by tools/make_tube.py from the requests list:
 --   PINETUBE 1\n
---   W H FPS FRAMES AUDIO_BYTES\n
+--   W H FPS FRAMES AUDIO_BYTES [AUDIO_RATE]\n      (no AUDIO_RATE: 48000)
 --   title\n
 --   FRAMES frames back to back (same packing as the converter), then the DFPWM sound
 M.dir='/pinetube/videos'                 -- where videos live
@@ -198,15 +215,16 @@ M.requestsFile='/pinetube/requests.txt'  -- links people asked for, one a line
 function M.parseTube(data)
  local tag,head,title,pos=data:match('^(PINETUBE 1)\n([^\n]*)\n([^\n]*)\n()')
  if not tag then return nil,'not a Pine Tube video' end
- local w,h,fps,n,ab=head:match('^(%d+) (%d+) (%d+) (%d+) (%d+)$')
+ local w,h,fps,n,ab,rate=head:match('^(%d+) (%d+) (%d+) (%d+) (%d+) ?(%d*)$')
  if not w then return nil,'not a Pine Tube video' end
  w,h,fps,n,ab=tonumber(w),tonumber(h),tonumber(fps),tonumber(n),tonumber(ab)
+ rate=tonumber(rate) or 48000
  local fb=views.frameBytes(w,h)
  local video=data:sub(pos,pos+n*fb-1)
  if #video<n*fb then return nil,'the video file is cut short' end
  local sound=data:sub(pos+n*fb,pos+n*fb+ab-1)
  return {id='file',status='ready',title=title,w=w,h=h,fps=fps,frames=n,frame_bytes=fb,
-  palette=#views.VIDEO,audio_bytes=#sound,done=true},video,sound
+  palette=#views.VIDEO,audio_bytes=#sound,audio_rate=rate,done=true},video,sound
 end
 
 function M.readTube(path)
@@ -345,6 +363,7 @@ function M.play(opts)
   local nextFrame=0           -- first frame not yet asked for
   local audio,audioPos,audioDone={},0,not info.audio_bytes or info.audio_bytes==0 and done
   local decoder=(#speakers>0) and require('cc.audio.dfpwm').make_decoder() or nil
+  local stretch=M.stretcher(info.audio_rate)
   local pending={}            -- url -> 'frames' | 'audio' | 'info'
   local got                   -- handles a body that arrived (set below)
   local function request(kind,url)
@@ -393,7 +412,16 @@ function M.play(opts)
    elseif kind=='audio' then
     if #body>0 then
      audioPos=audioPos+#body
-     if decoder then audio[#audio+1]=decoder(body); feed() end
+     if decoder then
+      -- Whole seconds at most: a speaker takes 128K samples a call.
+      local s=stretch(decoder(body))
+      for i=1,#s,48000 do
+       local part={}
+       for j=i,math.min(#s,i+47999) do part[j-i+1]=s[j] end
+       audio[#audio+1]=part
+      end
+      feed()
+     end
     elseif done then audioDone=true end
    else
     local i=decodeJSON(body) or {}
