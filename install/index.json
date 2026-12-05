@@ -2838,9 +2838,9 @@
    },
    {
     "dest": "/mek-processor/engine.lua",
-    "size": 24000,
+    "size": 31704,
     "src": "mek-processor/engine.lua",
-    "sum": 3207332352
+    "sum": 1986814287
    },
    {
     "dest": "/mek-processor/presets.lua",
@@ -2850,9 +2850,9 @@
    },
    {
     "dest": "/mek-processor/process.lua",
-    "size": 20457,
+    "size": 24282,
     "src": "mek-processor/process.lua",
-    "sum": 4053852791
+    "sum": 296629425
    }
   ],
   "turtleos": [
@@ -3434,5 +3434,5 @@
    "title": "ONE WALLPAPER"
   }
  },
- "version": "f66261512530"
+ "version": "0304b7522d19"
 }

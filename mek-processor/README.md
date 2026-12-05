@@ -29,6 +29,10 @@ Press **P**, then:
 2. **WHAT SHOULD THE FACTORY DO?**: SMELT, ENRICH, CRUSH, COMPRESS, COMBINE, PURIFY,
    INJECT, INFUSE or SAW.
 3. **KEEP HOW MANY?**: storage keeps this many; the rest is processed. Enter = all.
+4. **STOP AT A MAXIMUM?**: no limit, or stop once storage has 64, 256, 1,024, 4,096
+   (or any number) of the result. The result is guessed for ores and dusts (raw
+   copper -> copper ingot); press 2 to pick another item. If the result isn't known,
+   the pattern waits rather than run without a limit.
 
 Or press **2** for a ready-made one:
 
@@ -45,6 +49,19 @@ Or press **2** for a ready-made one:
 Two-input factories get each input from its own pattern: iron AND redstone into
 infusing make infused alloy. Don't turn on two patterns that undo each other (dusts to
 ingots and ingots to dust).
+
+## Smelting in furnaces
+
+Every **Furnace**, **Blast Furnace** and **Smoker** with a wired modem smelts too. SMELT
+patterns are spread across them and the Smelting Factories; add more furnaces at any
+time and they join in. Each round the computer:
+
+- takes what each furnace made back into storage,
+- tops up its fuel from storage (coal block, charcoal, coal or blaze rod),
+- gives back anything a furnace won't smelt (a Smoker only cooks food, a Blast Furnace
+  only ores) and stops offering it that item.
+
+The screen says how many furnaces it found, or **NO FUEL** when they need coal.
 
 ## The Crafter (optional)
 
@@ -78,6 +95,7 @@ tool in the grid (the essence tier-ups with an Infusion Crystal) aren't offered.
 | FACTORY FULL | Every factory of that kind is full or busy with something else |
 | NO ... FACTORY FOUND | That kind of factory isn't on the network |
 | OFF | Turned off |
+| AT MAX stops at 1,024 Copper Ingot | Storage has reached the maximum |
 | WORKING crafted 4 | The Crafter made 4 this round |
 | NO CRAFTER FOUND | A CRAFT pattern, but no Crafter on the network |
 | PUT A REDSTONE RELAY ON THE CRAFTER | The computer can't pulse it: see above |
@@ -89,12 +107,15 @@ deletes, **Q** stops. A monitor anywhere on the network shows the same, as big a
 ## Commands
 
 `process list`, `process load` (ready-made, by number), `process remove N`,
-`process off N`, `process on N`, `process factories` (what it found), and
+`process off N`, `process on N`, `process max N AMOUNT` (0 = no limit), `process factories`
+(what it found), and
 `process add` to paste a pattern as one line of JSON:
 
 ```
 {"item":"minecraft:raw_iron","process":"enriching","keep":64}
 {"tag":"c:raw_materials","process":"enriching"}
+{"item":"minecraft:raw_copper","process":"smelting","max":1024}
+{"item":"minecraft:beef","process":"smelting","max":64,"makes":"minecraft:cooked_beef"}
 {"process":"crafting","item":"minecraft:iron_ingot","shape":"3x3"}
 {"name":"Clay ball","process":"crafting","pattern":"EF |FE ","key":{"E":"mysticalagriculture:water_essence","F":"mysticalagriculture:dirt_essence"}}
 ```

@@ -19,7 +19,7 @@ local engine = require("engine")
 local presets = require("presets")
 
 local CONFIG = "/process.json"
-local SAVED = { "name", "process", "item", "tag", "pattern", "key", "keep", "off" }
+local SAVED = { "name", "process", "item", "tag", "pattern", "key", "keep", "max", "makes", "off" }
 
 ---------------------------------------------------------------- config
 
@@ -69,7 +69,7 @@ end
 
 local STATUS_COLOR = {
     WORKING = colors.lime, NOTHING = colors.lightGray, FULL = colors.yellow,
-    ["NO FACTORY"] = colors.red, OFF = colors.lightGray, WAITING = colors.white,
+    ["NO FACTORY"] = colors.red, ["AT MAX"] = colors.cyan, OFF = colors.lightGray, WAITING = colors.white,
     ["NO CRAFTER"] = colors.red, ["NO REDSTONE"] = colors.red, CANT = colors.orange, CLEARED = colors.yellow,
 }
 
@@ -92,6 +92,8 @@ local function statusWords(p, w)
         short = "NOTHING TO DO"
         long = short .. (p.keep > 0 and ("  keeps " .. amount(p.keep)) or "  none in storage")
     elseif s == "FULL" then long, short = "FACTORY FULL", "FULL"
+    elseif s == "AT MAX" then
+        long = "AT MAX  stops at " .. amount(p.max or 0) .. (p.makes and (" " .. engine.pretty(p.makes)) or "")
     elseif s == "NO FACTORY" then long = "NO " .. engine.BY_KEY[p.process].machine:upper() .. " FOUND"
     elseif s == "NO CRAFTER" then long = "NO CRAFTER FOUND"
     elseif s == "NO REDSTONE" then long, short = "PUT A REDSTONE RELAY ON THE CRAFTER", "NO REDSTONE"
@@ -115,7 +117,7 @@ end
 local function title(i, p, w)
     local head = (i <= 9 and tostring(i) or " ") .. " " .. p.name
     local what = "  " .. engine.BY_KEY[p.process].label
-    local keep = p.keep > 0 and ("  keep " .. amount(p.keep)) or ""
+    local keep = (p.keep > 0 and ("  keep " .. amount(p.keep)) or "") .. (p.max and ("  max " .. amount(p.max)) or "")
     if #head + #what + #keep <= w then return head .. what .. keep end
     if #head + #what <= w then return head .. what end
     return head
@@ -145,6 +147,13 @@ local function draw(t, view)
             line(t, y, " MISSING: " .. table.concat(missing, " "), colors.black, colors.orange)
         end
         y = y + 1
+        local n = 0
+        for _ in pairs(view.furnaces or {}) do n = n + 1 end
+        if n > 0 and view.fuelOK == false then
+            line(t, y, " NO FUEL: put coal or charcoal in storage", colors.black, colors.orange); y = y + 1
+        elseif n > 0 then
+            line(t, y, n .. (n == 1 and " furnace" or " furnaces") .. " smelting too", colors.white); y = y + 1
+        end
     end
     y = y + 1
     local bottom = view.help and h - 1 or h
@@ -273,6 +282,48 @@ local function recipeMenu(cfg)
 end
 
 -- P: an item from storage and what to do with it, or a ready-made pattern.
+-- A maximum for pat: stop once storage holds this many of what it makes. Sets
+-- pat.max and pat.makes. false = backed out.
+local function askMax(pat, snap)
+    local guess = engine.guessResult(pat.item, pat.process)
+    local n = choose("STOP AT A MAXIMUM?", {
+        { "NO LIMIT", "Process everything (after keep)" },
+        { "STOP AT 64" }, { "STOP AT 256" }, { "STOP AT 1,024" }, { "STOP AT 4,096" },
+        { "TYPE A NUMBER" },
+    })
+    if not n then return false end
+    if n == 1 then return true end
+    local max = ({ nil, 64, 256, 1024, 4096 })[n]
+    if n == 6 then
+        max = tonumber((ask("STOP AT HOW MANY?", "Of the result, in storage"):gsub("[^%d]", "")))
+        if not max or max <= 0 then return true end
+    end
+    -- Which item counts toward it: the usual result, or one picked from storage.
+    local makes = guess
+    if guess then
+        local c = choose("COUNT WHICH ITEM?", {
+            { snap.labels[guess] or engine.pretty(guess), "Stops at " .. amount(max) .. " in storage" },
+            { "ANOTHER ITEM", "Pick it from storage" },
+        })
+        if not c then return false end
+        if c == 2 then makes = nil end
+    end
+    if not makes then
+        local text = ask("WHAT DOES IT MAKE?", "Type part of its name, then Enter")
+        local _, h = term.getSize()
+        local found = engine.search(snap, text, math.min(9, math.floor((h - 3) / 2)))
+        local list = {}
+        for _, name in ipairs(found) do
+            list[#list + 1] = { snap.labels[name] or engine.pretty(name), amount(snap.counts[name]) .. " in storage" }
+        end
+        local k = #list > 0 and choose("WHICH ONE COUNTS?", list)
+        if not k then notice("NOT FOUND: no maximum set", colors.orange); return true end
+        makes = found[k]
+    end
+    pat.max, pat.makes = max, makes
+    return true
+end
+
 local function addMenu(cfg, snap)
     local how = choose("ADD A PATTERN", {
         { "PICK AN ITEM FROM STORAGE", "Then pick what the factory does" },
@@ -320,6 +371,7 @@ local function addMenu(cfg, snap)
         pat.process = engine.PROCESSES[k].key
     end
     pat.keep = askKeep(label)
+    if pat.process ~= "crafting" and not askMax(pat, snap) then return end
     local p = addPattern(cfg, pat)
     if p then notice("ADDED: " .. p.name .. "  " .. engine.BY_KEY[p.process].label) end
 end
@@ -352,7 +404,8 @@ local function showPatterns(cfg)
     say(#cfg.patterns .. " patterns", colors.yellow)
     for i, p in ipairs(cfg.patterns) do
         say(i .. " " .. p.name .. "  " .. engine.BY_KEY[p.process].label
-            .. (p.keep > 0 and ("  keep " .. amount(p.keep)) or "") .. (p.off and "  (OFF)" or ""))
+            .. (p.keep > 0 and ("  keep " .. amount(p.keep)) or "") .. (p.max and ("  max " .. amount(p.max)) or "")
+            .. (p.off and "  (OFF)" or ""))
     end
 end
 
@@ -387,6 +440,17 @@ local function command(args)
         if verb == "remove" then table.remove(cfg.patterns, n); say("Removed: " .. p.name, colors.lime)
         else p.off = (verb == "off") or nil; say(p.name .. ": " .. verb:upper(), colors.lime) end
         save(cfg)
+    elseif verb == "max" then
+        local n, m = tonumber(args[2]), tonumber(args[3])
+        local p = n and cfg.patterns[n]
+        if not p or not m then say("process max NUMBER AMOUNT  (0 = no limit)", colors.red); showPatterns(cfg); return end
+        if m <= 0 then p.max, p.makes = nil, nil
+        else
+            p.max = math.floor(m)
+            p.makes = p.makes or (p.item and engine.guessResult(p.item, p.process)) or nil
+        end
+        save(cfg)
+        say(p.name .. ": " .. (p.max and ("max " .. amount(p.max) .. (p.makes and (" " .. engine.pretty(p.makes)) or "")) or "no limit"), colors.lime)
     elseif verb == "factories" or verb == "machines" then
         local found = engine.discover(peripheral)
         say("RS Bridge: " .. (found.bridge or "NOT FOUND"), found.bridge and colors.lime or colors.red)
@@ -394,10 +458,14 @@ local function command(args)
             local list = found.factories[p.key] or {}
             say(p.label .. ": " .. (#list > 0 and table.concat(list, ", ") or "NONE"), #list > 0 and colors.white or colors.red)
         end
+        local fl = {}
+        for name, kind in pairs(found.furnaces) do fl[#fl + 1] = name .. " (" .. kind .. ")" end
+        table.sort(fl)
+        say("FURNACES: " .. (#fl > 0 and table.concat(fl, ", ") or "none"))
         say("CRAFTER: " .. (#found.crafters > 0 and table.concat(found.crafters, ", ") or "none"))
         say("REDSTONE RELAY: " .. (#found.relays > 0 and table.concat(found.relays, ", ") or "none"))
     else
-        say("process, process list, load, add, remove N, off N, on N, factories", colors.yellow)
+        say("process, process list, load, add, remove N, off N, on N, max N AMOUNT, factories", colors.yellow)
     end
 end
 
@@ -406,7 +474,10 @@ end
 local function run()
     local cfg = load()
     local batch, wait = tonumber(cfg.batch) or 16, tonumber(cfg.wait) or 5
-    local found, mover, bridge, snap = { factories = {}, count = 0, crafters = {}, relays = {} }, nil, nil, nil
+    local found, mover, bridge, snap = { factories = {}, count = 0, crafters = {}, relays = {}, furnaces = {} }, nil, nil, nil
+    -- What the furnaces taught us (items a Smoker won't take, ...), kept between rounds.
+    local memory = { refuse = {}, seen = {} }
+    local fuelOK = true
     local pulse
     local function rediscover()
         found = engine.discover(peripheral)
@@ -418,7 +489,8 @@ local function run()
     rediscover()
     local monitorRows = {}
     local function screens()
-        local view = { bridge = found.bridge, factories = found.factories, patterns = cfg.patterns, help = true }
+        local view = { bridge = found.bridge, factories = found.factories, patterns = cfg.patterns, help = true,
+            furnaces = found.furnaces, fuelOK = fuelOK }
         draw(term.current(), view)
         view.help = false
         for _, name in ipairs(peripheral.getNames()) do
@@ -446,9 +518,12 @@ local function run()
             if rounds % 6 == 0 then rediscover() end
             snap = bridge and engine.snapshot(bridge) or nil
             if snap then
-                engine.round({ patterns = cfg.patterns, factories = found.factories,
+                local state = { patterns = cfg.patterns, factories = found.factories,
                     mover = mover, snap = snap, batch = batch,
-                    crafters = found.crafters, pulse = pulse, wrap = peripheral.wrap })
+                    crafters = found.crafters, pulse = pulse, wrap = peripheral.wrap,
+                    furnaces = found.furnaces, memory = memory }
+                engine.round(state)
+                fuelOK = state.fuel ~= false
             end
             screens()
             timer = os.startTimer(wait)

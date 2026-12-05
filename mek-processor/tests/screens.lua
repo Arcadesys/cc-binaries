@@ -81,7 +81,13 @@ write = function(text) term_.write(text) end
 -- The pretend network: an RS Bridge, all nine factories (two enriching), a monitor.
 local store = { ['minecraft:raw_iron'] = 900, ['minecraft:raw_gold'] = 300, ['minecraft:cobblestone'] = 5000,
     ['minecraft:gravel'] = 500, ['minecraft:iron_ingot'] = 40, ['minecraft:redstone'] = 900,
-    ['mysticalagriculture:water_essence'] = 200, ['mysticalagriculture:dirt_essence'] = 200 }
+    ['mysticalagriculture:water_essence'] = 200, ['mysticalagriculture:dirt_essence'] = 200,
+    ['minecraft:coal'] = 64, ['minecraft:raw_copper'] = 400, ['minecraft:copper_ingot'] = 900 }
+-- Two plain furnaces on the network: they take what they are given.
+local furnaceSlots = { ['minecraft:furnace_0'] = {}, ['minecraft:furnace_1'] = {} }
+local function furnace(name)
+    return { list = function() local l = {} for k, v in pairs(furnaceSlots[name]) do l[k] = { name = v.name, count = v.count } end return l end }
+end
 -- A vanilla Crafter beside the computer (on its back): nine slots, crafts on a pulse
 -- when the grid is 9 iron ingots or the clay ball's essences.
 local grid = {}
@@ -115,7 +121,13 @@ local bridge = {
     end,
     exportItem = function(f, t)
         local n = math.min(f.count, store[f.name] or 0)
-        if t == 'back' then
+        if furnaceSlots[t] then
+            local fs = furnaceSlots[t]
+            local s = fs[f.toSlot]
+            if s and s.name ~= f.name then return 0 end
+            n = math.min(n, 64 - (s and s.count or 0))
+            fs[f.toSlot] = { name = f.name, count = (s and s.count or 0) + n }
+        elseif t == 'back' then
             local s = grid[f.toSlot]
             if s and s.name ~= f.name then return 0 end
             n = math.min(n, 64 - (s and s.count or 0))
@@ -126,6 +138,7 @@ local bridge = {
     end,
     importItem = function(f, t)
         local n = 0
+        if t ~= 'back' then return 0 end
         for k, v in pairs(grid) do if v.name == f.name then n = n + v.count; grid[k] = nil end end
         store[f.name] = (store[f.name] or 0) + n
         return n
@@ -134,6 +147,8 @@ local bridge = {
 local devices = {
     rsBridge_0 = { 'rs_bridge', bridge }, monitor_0 = { 'monitor', mon }, back = { 'minecraft:crafter', crafter },
     ['mekanism:elite_enriching_factory_1'] = { 'inventory', {} },
+    ['minecraft:furnace_0'] = { 'minecraft:furnace', furnace('minecraft:furnace_0') },
+    ['minecraft:furnace_1'] = { 'minecraft:furnace', furnace('minecraft:furnace_1') },
 }
 for _, f in ipairs({ 'smelting', 'enriching', 'crushing', 'compressing', 'combining', 'purifying', 'injecting', 'infusing', 'sawing' }) do
     devices['mekanism:elite_' .. f .. '_factory_0'] = { 'inventory', {} }
@@ -162,6 +177,7 @@ local script = {
     end, { 'char', '1' },
     function() shot('process-4-pick', term_) end, { 'char', '1' },
     function() shot('process-5-what', term_) end, { 'char', '2' },
+    function() shot('process-6b-max', term_) end, { 'char', '1' },
     function() shot('process-7-added', term_) end, { 'char', 'x' },
     -- Ready-made ones.
     { 'char', 'p' }, { 'char', '2' }, function() shot('process-8-ready-made', term_) end, { 'char', '5' }, { 'char', 'x' },
@@ -172,12 +188,20 @@ local script = {
     { 'char', '2' }, 'timer', function() shot('process-10-one-off', term_) end,
     { 'char', 'd' }, function() shot('process-11-delete', term_) end, { 'char', '4' }, { 'char', 'x' },
     -- The Crafter: iron ingots into blocks (CRAFT, all 9 slots), then an Autocrafter recipe.
-    { 'char', 'p' }, function() typed = { 'ingot', '' } end, { 'char', '1' }, { 'char', '1' },
+    { 'char', 'p' }, function() typed = { 'iron ingot', '' } end, { 'char', '1' }, { 'char', '1' },
     function() shot('process-13-what-craft', term_) end, { 'char', '0' },
     function() shot('process-14-shape', term_) end, { 'char', '1' }, { 'char', 'x' },
     { 'char', 'p' }, function() typed = { 'clay', '' }; shotLater('process-15-recipe-type') end, { 'char', '3' },
     function() shot('process-16-recipes', term_) end, { 'char', '1' }, { 'char', 'x' },
     'timer', function() shot('process-17-crafting', term_) end,
+    -- Smelting with a maximum: raw copper, stop at 1,024 copper ingots.
+    { 'char', 'p' }, function() typed = { 'raw copper', '' } end, { 'char', '1' }, { 'char', '1' },
+    function() shot('process-18-smelt', term_) end, { 'char', '1' },
+    function() shot('process-19-max', term_) end, { 'char', '4' },
+    function() shot('process-20-count', term_) end, { 'char', '1' }, { 'char', 'x' },
+    'timer', function() shot('process-21-smelting', term_) end,
+    function() store['minecraft:copper_ingot'] = 2000 end,
+    'timer', function() shot('process-22-at-max', term_) end,
     -- A factory taken away: the screen names it.
     function() devices['mekanism:elite_sawing_factory_0'] = nil end, { 'peripheral_detach', 'mekanism:elite_sawing_factory_0' },
     function() shot('process-12-missing', term_) end,
@@ -203,7 +227,7 @@ assert(files['/process.json']:find('"keep":64', 1, true), 'Saved the keep amount
 assert(not files['/process.json']:find('Logs', 1, true), 'Deleted pattern 4 (Logs)')
 assert(store['minecraft:raw_iron'] < 900, 'Fed raw iron')
 assert(crafted > 0, 'The Crafter crafted')
-assert(store['minecraft:iron_ingot'] < 40, 'Iron ingots went into the Crafter')
+assert(store['minecraft:iron_ingot'] < 40, 'Iron ingots went into the Crafter: ' .. store['minecraft:iron_ingot'] .. ' crafted ' .. crafted)
 assert(store['mysticalagriculture:water_essence'] < 200, 'Essence went into the Crafter')
 assert(next(grid) == nil, 'Crafter grid empty after crafting')
 assert(store['minecraft:cobblestone'] < 5000, 'Fed cobblestone')

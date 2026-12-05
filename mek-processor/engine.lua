@@ -10,6 +10,9 @@
 --   keep     leave this many in storage (default 0); the rest is processed.
 --   name     what the screen calls it (default: the item's name).
 --   off      true = saved but not running.
+--   max      stop once storage has this many of the result (optional).
+--   makes    the result that max counts, e.g. minecraft:iron_ingot. Guessed for the
+--            usual ores and dusts when left out (raw iron -> iron ingot).
 --
 -- The vanilla Crafter (optional) crafts grid recipes, in the turtle Autocrafter's format:
 --   { "process": "crafting", "pattern": "AAA|AAA|AAA", "key": { "A": "minecraft:iron_ingot" } }
@@ -19,6 +22,13 @@
 -- otherwise through a Redstone Relay on the network that touches the Crafter. The
 -- Crafter drops what it makes into whatever it faces (a chest or hopper that leads
 -- back into storage). Anything it can't craft goes back into storage.
+--
+-- Smelting is built in: every furnace on the network smelts too, alongside the
+-- Smelting Factories, and items are spread across all of them. A furnace (also a
+-- Blast Furnace or Smoker) needs no setup beyond a wired modem: each round the
+-- computer takes what it made back into storage, keeps its fuel topped up with
+-- coal or charcoal from storage, and gives back anything it won't smelt (a Smoker
+-- only cooks food, a Blast Furnace only ores).
 --
 -- Two-input machines get each input from its own pattern: iron ingots AND
 -- redstone into infusing makes infused alloy; the factory takes what it needs.
@@ -33,7 +43,7 @@ local M = {}
 -- The nine factories, in the order the menu shows them. Each also matches the
 -- single machine that does the same job, so a lone Crusher works too.
 M.PROCESSES = {
-    { key = "smelting", label = "SMELT", machine = "Smelting Factory", match = { "smeltingfactory", "energizedsmelter" } },
+    { key = "smelting", label = "SMELT", machine = "Furnace or Smelting Factory", match = { "smeltingfactory", "energizedsmelter" } },
     { key = "enriching", label = "ENRICH", machine = "Enriching Factory", match = { "enrichingfactory", "enrichmentchamber" } },
     { key = "crushing", label = "CRUSH", machine = "Crushing Factory", match = { "crushingfactory", "crusher" } },
     { key = "compressing", label = "COMPRESS", machine = "Compressing Factory", match = { "compressingfactory", "osmiumcompressor" } },
@@ -81,7 +91,23 @@ function M.processOf(name, types)
     return nil
 end
 
+-- "furnace", "blastfurnace" or "smoker" if one of the squashed words is a vanilla
+-- furnace (Mekanism's own furnace-like blocks are matched as factories first).
+local FURNACES = { furnace = "furnace", blastfurnace = "blast furnace", smoker = "smoker" }
+function M.furnaceKind(squashed)
+    for w, kind in pairs(FURNACES) do
+        if squashed[w] then return kind end
+    end
+    return nil
+end
+
 local function has(p, m) return type(p) == "table" and type(p[m]) == "function" end
+
+-- An inventory's slots ({ [slot] = { name, count } }), or {} if it can't be read.
+local function contents(inv)
+    local ok, list = pcall(inv.list)
+    return ok and type(list) == "table" and list or {}
+end
 
 local BRIDGE_TYPES = { rs_bridge = true, rsbridge = true, me_bridge = true, mebridge = true }
 function M.isBridge(types, p)
@@ -98,7 +124,7 @@ end
 -- Looks at every peripheral (sides and wired modems). P is the peripheral API (or a
 -- fake one). Returns { bridge = name or nil, factories = { process = {names} }, count }.
 function M.discover(P)
-    local found = { factories = {}, count = 0, crafters = {}, relays = {} }
+    local found = { factories = {}, count = 0, crafters = {}, relays = {}, furnaces = {} }
     local names = P.getNames()
     table.sort(names)
     for _, name in ipairs(names) do
@@ -112,6 +138,13 @@ function M.discover(P)
                 found.crafters[#found.crafters + 1] = name
             elseif squashed.redstonerelay or squashed.redstoneintegrator then
                 found.relays[#found.relays + 1] = name
+            elseif M.furnaceKind(squashed) then
+                -- Furnaces smelt too: they join the Smelting Factories.
+                found.furnaces[name] = M.furnaceKind(squashed)
+                local list = found.factories.smelting or {}
+                found.factories.smelting = list
+                list[#list + 1] = name
+                found.count = found.count + 1
             else
                 local key = M.processOf(name, types)
                 if key then
@@ -156,6 +189,13 @@ function M.check(pat)
     local clean = { process = proc, item = item, tag = (not item) and pat.tag or nil,
         keep = math.max(0, math.floor(tonumber(pat.keep) or 0)), off = pat.off and true or nil }
     clean.name = type(pat.name) == "string" and pat.name or M.pretty(item or pat.tag)
+    if pat.max ~= nil and not tonumber(pat.max) then return nil, "\"max\" is a number" end
+    if pat.makes ~= nil and type(pat.makes) ~= "string" then return nil, "\"makes\" is an item ID like minecraft:iron_ingot" end
+    local max = tonumber(pat.max)
+    if max and max > 0 then
+        clean.max = math.floor(max)
+        clean.makes = pat.makes or (item and M.guessResult(item, proc)) or nil
+    end
     return clean
 end
 
@@ -353,22 +393,67 @@ function M.mover(bridge, log)
         return call(FORMS, "form", { name = name, count = n, toSlot = slot }, target)
     end
     -- Back into storage from a peripheral.
-    function self.take(name, n, source)
+    function self.take(name, n, source, slot)
         if n <= 0 then return 0 end
-        return call(TAKE, "takeForm", { name = name, count = n }, source)
+        return call(TAKE, "takeForm", { name = name, count = n, fromSlot = slot }, source)
     end
     return self
 end
 
+---------------------------------------------------------------- maximums
+
+local VANILLA_METALS = { iron = true, gold = true, copper = true }
+
+-- What an item usually turns into, for maximums. nil when it can't tell.
+--   smelting:  raw iron, iron ore or iron dust -> iron ingot
+--   enriching: raw iron or iron ore -> iron dust;  crushing: iron ingot -> iron dust
+function M.guessResult(item, process)
+    local id = tostring(item):match("^[%w_%.%-]+:(.+)$")
+    if not id then return nil end
+    local metal = id:match("^raw_(%a+)$") or id:match("^deepslate_(%a+)_ore$") or id:match("^(%a+)_ore$")
+        or id:match("^dust_(%a+)$") or id:match("^(%a+)_dust$") or id:match("^ingot_(%a+)$") or id:match("^(%a+)_ingot$")
+    if not metal then return nil end
+    local isIngot = id:match("ingot") ~= nil
+    local ingot = VANILLA_METALS[metal] and ("minecraft:" .. metal .. "_ingot") or ("mekanism:ingot_" .. metal)
+    if process == "smelting" and not isIngot then return ingot end
+    if process == "enriching" and (id:match("^raw_") or id:match("_ore$")) then return "mekanism:dust_" .. metal end
+    if process == "crushing" and isIngot then return "mekanism:dust_" .. metal end
+    return nil
+end
+
+-- What this pattern's item makes, for its maximum: the pattern's own makes, a
+-- guess, or what a furnace was seen making from it.
+local function resultOf(state, pat, item)
+    if pat.item and pat.makes then return pat.makes end
+    local mem = state.memory
+    return M.guessResult(item, pat.process)
+        or (pat.process == "smelting" and mem and mem.makes and mem.makes[item]) or nil
+end
+
+-- How many more may be processed before the maximum: math.huge without one, 0 at
+-- the maximum (or when there is a maximum but the result is unknown: never more
+-- than asked).
+local function room(state, pat, item)
+    if not pat.max then return math.huge end
+    local result = resultOf(state, pat, item)
+    if not result then return 0 end
+    return math.max(0, pat.max - (state.snap.counts[result] or 0))
+end
+M.room = room
+
 ---------------------------------------------------------------- one round
 
--- One round of feeding. state = { patterns, factories, mover, snap, batch }.
+-- One round of feeding. state = { patterns, factories, mover, snap, batch }, plus
+-- furnaces = { name = kind }, wrap and memory (a table kept between rounds) when
+-- there are furnaces.
 -- Sets pat.status (WORKING, NOTHING, FULL, NO FACTORY, OFF) and pat.moved, and
 -- returns the total sent.
 function M.round(state)
     local snap, total = state.snap, 0
     local batch = math.max(1, tonumber(state.batch) or 16)
     state.turn = state.turn or {}
+    local furnaces = state.furnaces or {}
+    if next(furnaces) then M.tend(state) end
     for i, pat in ipairs(state.patterns) do
         pat.moved = 0
         local names = state.factories[pat.process] or {}
@@ -382,23 +467,27 @@ function M.round(state)
             pat.status = "NO FACTORY"
         else
             local items = pat.item and { pat.item } or M.tagged(snap, pat.tag)
-            local ready = {}
+            local ready, capped = {}, false
             for _, name in ipairs(items) do
-                if (snap.counts[name] or 0) > keep then ready[#ready + 1] = name end
+                if (snap.counts[name] or 0) > keep then
+                    if room(state, pat, name) > 0 then ready[#ready + 1] = name else capped = true end
+                end
             end
             if #ready == 0 then
-                pat.status = "NOTHING"
+                pat.status = capped and "AT MAX" or "NOTHING"
             else
                 local start = state.turn[i] or 0
                 for step = 1, #names do
                     local target = names[(start + step - 1) % #names + 1]
+                    -- A furnace takes items in its top slot only.
+                    local slot = furnaces[target] and 1 or nil
                     -- For a tag, try the three biggest piles: a factory refuses
                     -- items it has no recipe for.
                     for c = 1, math.min(#ready, 3) do
                         local name = ready[c]
-                        local spare = (snap.counts[name] or 0) - keep
-                        if spare > 0 then
-                            local moved = state.mover.send(name, math.min(batch, spare), target)
+                        local spare = math.min((snap.counts[name] or 0) - keep, room(state, pat, name))
+                        if spare > 0 and not M.refuses(state, target, name) then
+                            local moved = state.mover.send(name, math.min(batch, spare), target, slot)
                             if moved > 0 then
                                 snap.counts[name] = snap.counts[name] - moved
                                 pat.moved = pat.moved + moved
@@ -414,6 +503,78 @@ function M.round(state)
         end
     end
     return total
+end
+
+---------------------------------------------------------------- furnaces
+
+-- Burns in a furnace, best first. Tags are fine too.
+M.FUELS = { "minecraft:coal_block", "minecraft:charcoal", "minecraft:coal", "minecraft:blaze_rod" }
+local FUEL_LOW, FUEL_TOP = 8, 16
+local STUCK = 3 -- rounds an item may sit unsmelted, with fuel, before it is sent back
+
+function M.refuses(state, furnace, item)
+    local no = state.memory and state.memory.refuse[furnace]
+    return no ~= nil and no[item] == true
+end
+
+-- Before each round: every furnace's results go back into storage, its fuel is
+-- topped up, and an item it won't smelt is sent back (and not offered to it again).
+-- Remembers between rounds in state.memory. Sets state.fuel = false when a furnace
+-- has no fuel and storage has none either.
+function M.tend(state)
+    local snap, mem = state.snap, state.memory or { refuse = {}, seen = {} }
+    state.memory = mem
+    state.fuel = true
+    local names = {}
+    for name in pairs(state.furnaces) do names[#names + 1] = name end
+    table.sort(names)
+    for _, name in ipairs(names) do
+        local inv = state.wrap(name)
+        local list = inv and contents(inv) or {}
+        -- 3 = what it made: back into storage.
+        local out = list[3]
+        if out and list[1] then
+            mem.makes = mem.makes or {}
+            mem.makes[list[1].name] = out.name
+        end
+        if out then
+            local moved = state.mover.take(out.name, out.count, name, 3)
+            snap.counts[out.name] = (snap.counts[out.name] or 0) + moved
+        end
+        -- 2 = fuel: top it up.
+        local fuel = list[2]
+        local have = fuel and fuel.count or 0
+        if have < FUEL_LOW then
+            local choices = fuel and { fuel.name } or M.FUELS
+            for _, f in ipairs(choices) do
+                local spare = snap.counts[f] or 0
+                if spare > 0 then
+                    local moved = state.mover.send(f, math.min(spare, FUEL_TOP - have), name, 2)
+                    snap.counts[f] = spare - moved
+                    have = have + moved
+                    if moved > 0 then break end
+                end
+            end
+        end
+        if have == 0 and not (list[1] == nil) then state.fuel = false end
+        -- 1 = what it is smelting. The same pile, untouched for a few rounds while
+        -- it has fuel and nothing came out: it won't smelt that. Send it back.
+        local input = list[1]
+        local key = input and (input.name .. "*" .. input.count) or nil
+        local seen = mem.seen[name]
+        if input and have > 0 and not out and seen and seen.key == key then
+            seen.rounds = seen.rounds + 1
+            if seen.rounds >= STUCK then
+                local moved = state.mover.take(input.name, input.count, name, 1)
+                snap.counts[input.name] = (snap.counts[input.name] or 0) + moved
+                mem.refuse[name] = mem.refuse[name] or {}
+                mem.refuse[name][input.name] = true
+                mem.seen[name] = nil
+            end
+        else
+            mem.seen[name] = key and { key = key, rounds = 0 } or nil
+        end
+    end
 end
 
 ---------------------------------------------------------------- the Crafter
@@ -459,11 +620,6 @@ local function resolve(pat, snap)
         cells[slot] = item
     end
     return cells
-end
-
-local function contents(inv)
-    local ok, list = pcall(inv.list)
-    return ok and type(list) == "table" and list or {}
 end
 
 -- Everything in the Crafter back into storage.
