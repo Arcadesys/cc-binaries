@@ -274,6 +274,10 @@ local function kept(recipe, letter)
     return recipe.keep and recipe.keep:find(letter, 1, true) ~= nil
 end
 
+local function isCrystal(name)
+    return type(name) == "string" and name:find("infusion_crystal", 1, true) ~= nil
+end
+
 -- Does an item (name plus a way to read its tags) fit a key entry?
 local function fits(spec, name, tags)
     if type(spec) == "table" then
@@ -284,13 +288,12 @@ local function fits(spec, name, tags)
     end
     if type(spec) ~= "string" then return false end
     if spec:sub(1, 1) ~= "#" then return spec == name end
+    -- Infusion crystals by name too: an RS Bridge may list no tags.
+    if spec:find("infusion_crystal", 1, true) and isCrystal(name) then return true end
     local t = tags()
     return t[spec:sub(2)] == true
 end
 
-local function isCrystal(name)
-    return type(name) == "string" and name:find("infusion_crystal", 1, true) ~= nil
-end
 
 ---------------------------------------------------------------- chests
 
@@ -428,7 +431,7 @@ local function newCrafter(L, cfg, recipes, ctx)
     --   0.8 (ATM10): exportItem("@up", {name=, count=, toSlot=}), slots from 1
     --   0.7:         exportItem({name=, count=, toSlot=}, "up"), slots from 0
     -- Try 0.8 first; on "bad argument" use 0.7, and remember which worked.
-    local apiNew, findDir, lost
+    local apiNew, findDir, lost, missing
     local function bmove(method, name, count, slot, quiet)
         if not L.dir and not findDir() then
             if not lost then ctx.log("RS Bridge: can't tell which way the turtle is. Put an item in the network.") end
@@ -458,6 +461,25 @@ local function newCrafter(L, cfg, recipes, ctx)
         return ok and tonumber(moved) or 0
     end
 
+    -- Tags as a set, from { "a:b", ... } or { ["a:b"] = true }.
+    local function tagSet(raw)
+        local tags = {}
+        for k, v in pairs(raw) do
+            if type(k) == "string" then tags[(k:gsub("^#", ""))] = v and true or nil
+            elseif type(v) == "string" then tags[(v:gsub("^#", ""))] = true end
+        end
+        return tags
+    end
+    -- Tags of one network item, asked for when the list had none.
+    local bridgeTags = {}
+    local function tagsOf(name)
+        if not bridgeTags[name] then
+            local ok, it = pcall(bridge.getItem, { name = name })
+            bridgeTags[name] = ok and type(it) == "table" and type(it.tags) == "table" and tagSet(it.tags) or {}
+        end
+        return bridgeTags[name]
+    end
+
     -- The network as a list like a chest's: { {name, count, tags} }.
     local function bridgeItems()
         local ok, all = pcall(bridge.getItems)
@@ -466,12 +488,7 @@ local function newCrafter(L, cfg, recipes, ctx)
             for _, it in pairs(all) do
                 local n = type(it) == "table" and tonumber(it.count or it.amount)
                 if n and n > 0 and type(it.name) == "string" then
-                    local tags = {}
-                    for k, v in pairs(type(it.tags) == "table" and it.tags or {}) do
-                        if type(k) == "string" then tags[k] = v and true or nil
-                        elseif type(v) == "string" then tags[(v:gsub("^#", ""))] = true end
-                    end
-                    out[#out + 1] = { name = it.name, count = n, tags = tags }
+                    out[#out + 1] = { name = it.name, count = n, tags = type(it.tags) == "table" and tagSet(it.tags) or nil }
                 end
             end
         end
@@ -600,8 +617,12 @@ local function newCrafter(L, cfg, recipes, ctx)
         for slot, item in pairs(items) do
             local tags = function()
                 if not tagCache[slot] then
-                    local d = item.tags and item or input.getItemDetail(slot)
-                    tagCache[slot] = d and d.tags or {}
+                    if bridge then
+                        tagCache[slot] = item.tags or tagsOf(item.name)
+                    else
+                        local d = item.tags and item or input.getItemDetail(slot)
+                        tagCache[slot] = d and d.tags or {}
+                    end
                 end
                 return tagCache[slot]
             end
@@ -649,6 +670,26 @@ local function newCrafter(L, cfg, recipes, ctx)
             end
         end
         return n == math.huge and 0 or math.min(n, limit)
+    end
+
+    -- Why nothing can be made: the first recipe's first short item.
+    function missing(items)
+        for _, r in ipairs(recipes) do
+            if not r.broken and not (r.stock and stocked(r.makes, items) >= r.stock) then
+                local uses = {}
+                for _, c in ipairs(r.cells) do uses[c.key] = (uses[c.key] or 0) + 1 end
+                for letter, count in pairs(uses) do
+                    local _, total = slotsFor(r.key[letter], items, {})
+                    if bridge and r.keepIn then total = math.max(0, total - keep) end
+                    if total < count then
+                        local spec = r.key[letter]
+                        spec = type(spec) == "table" and tostring(spec[1]) or tostring(spec)
+                        spec = spec:gsub("^#", ""):gsub("^[%w_]+:", ""):gsub("_", " ")
+                        return ("%s needs %d %s, has %d"):format(r.name, count, spec, total)
+                    end
+                end
+            end
+        end
     end
 
     -- Fill the grid for `n` crafts. Returns how many every cell has.
@@ -717,6 +758,7 @@ local function newCrafter(L, cfg, recipes, ctx)
                 if try(r, list()) then crafted = true end
             end
         end
+        if not crafted then self.missing = missing(list()) end
         return crafted, working
     end
 
@@ -763,12 +805,19 @@ local function run(ctx, opts)
     end
     local crafter = newCrafter(L, cfg, recipes, ctx)
     crafter.tidy()
+    local said
     while not ctx.stopping() do
         local crafted, working = crafter.round()
         if working == 0 and not ctx.stopping() then
             error("No pattern crafted. Check them with: autocraft list", 0)
         end
-        if not crafted and not ctx.stopping() then ctx.wait(crafter.wait, "Waiting for items") end
+        if not crafted and not ctx.stopping() then
+            if crafter.missing and crafter.missing ~= said then
+                said = crafter.missing
+                ctx.log(said)
+            end
+            ctx.wait(crafter.wait, "Waiting for items")
+        end
     end
     crafter.tidy()
     return "Stopped"

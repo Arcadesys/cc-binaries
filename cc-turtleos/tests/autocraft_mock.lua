@@ -171,12 +171,16 @@ local network, bridgeSide = nil, nil
 -- other sides ({ ["@north"] = { name = count } }); anything else is air.
 local bridgeWay, bridgeNext = "@up", {}
 local workbenchSide = nil
+local bridgeNoTags = false
 local function wrapBridge()
     local b = {}
     function b.getItems()
         local out = {}
         for name, n in pairs(network) do
-            if n > 0 then out[#out + 1] = { name = name, count = n, tags = (name == CRYSTAL) and { "#mysticalagriculture:infusion_crystals" } or {} } end
+            if n > 0 then
+                out[#out + 1] = { name = name, count = n,
+                    tags = not bridgeNoTags and ((name == CRYSTAL) and { "#mysticalagriculture:infusion_crystals" } or {}) or nil }
+            end
         end
         return out
     end
@@ -653,6 +657,25 @@ local n23 = #config().patterns
 command(nil, "focus", "compress")
 check(#config().patterns == n23, "focus a set twice adds nothing twice")
 files = {}
+
+-- 24. Austen's essence turtle: the bridge on the left lists no tags (as
+-- Advanced Peripherals 0.8 does), so the crystal is found by its name.
+-- With nothing to make, it says what's missing.
+files = {} tslots = {}
+chests = {}
+bridgeSide, bridgeWay, bridgeNoTags = "left", "@south", true
+network = { [MA .. "inferium_essence"] = 8, [CRYSTAL] = 1 }
+files["/autocraft.json"] = '{"patterns":[{"name":"Prudentium","pattern":" E |EXE| E ","key":{"E":"mysticalagriculture:inferium_essence","X":"#mysticalagriculture:infusion_crystals"},"keep":"X"}]}'
+ok, err, logs = runJob(2)
+check(ok, "no tags: runs " .. tostring(err))
+check(network[MA .. "prudentium_essence"] == 2 and network[CRYSTAL] == 1, "no tags: tier-up made through a bridge on the left, crystal back: " .. tostring(network[MA .. "prudentium_essence"]))
+check(turtleEmpty(), "turtle empty after")
+network = { [MA .. "inferium_essence"] = 2, [CRYSTAL] = 1 }
+ok, err, logs = runJob(2)
+local said24 = false
+for _, l in ipairs(logs) do if l:find("Prudentium needs 4 inferium essence, has 2", 1, true) then said24 = true end end
+check(said24, "says what's missing: " .. table.concat(logs, " / "))
+bridgeSide, network, bridgeWay, bridgeNext, bridgeNoTags = nil, nil, "@up", {}, false
 
 -- 21. Austen's Turtle 3: the RS Bridge in FRONT, no chest. It finds the
 -- way from the bridge to the turtle (east here) by trying; an item that
