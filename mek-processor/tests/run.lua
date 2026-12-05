@@ -265,4 +265,99 @@ for i, p in ipairs(require('presets')) do
     check(engine.check(c), 'Preset ' .. i .. ' is valid')
 end
 
+-- Furnaces on the network: found, fed in the top slot, fuelled, emptied, and
+-- given back what they won't smelt. Maximums stop at enough of the result.
+do
+    local store = { ['minecraft:raw_iron'] = 100, ['minecraft:coal'] = 40, ['minecraft:beef'] = 10 }
+    local furnaces = {}
+    local function furnace(kind, smelts)
+        local f = { slots = {}, smelts = smelts }
+        function f.list() local l = {} for k, v in pairs(f.slots) do l[k] = { name = v.name, count = v.count } end return l end
+        -- One "tick": smelt up to 8 of slot 1 if it knows the item and has fuel.
+        function f.tick()
+            local i, fuel = f.slots[1], f.slots[2]
+            if not (i and fuel and f.smelts[i.name]) then return end
+            local n = math.min(8, i.count)
+            i.count = i.count - n; if i.count == 0 then f.slots[1] = nil end
+            fuel.count = fuel.count - 1; if fuel.count == 0 then f.slots[2] = nil end
+            local o = f.slots[3] or { name = f.smelts[i.name], count = 0 }
+            o.count = o.count + n; f.slots[3] = o
+        end
+        furnaces[kind] = f
+        return f
+    end
+    furnace('minecraft:furnace_0', { ['minecraft:raw_iron'] = 'minecraft:iron_ingot', ['minecraft:beef'] = 'minecraft:cooked_beef' })
+    furnace('minecraft:smoker_0', { ['minecraft:beef'] = 'minecraft:cooked_beef' })
+    local bridge = {}
+    function bridge.getItems()
+        local l = {}
+        for name, n in pairs(store) do l[#l + 1] = { name = name, count = n } end
+        return l
+    end
+    function bridge.exportItem(f, target)
+        local fur = furnaces[target]
+        if not fur then return 0 end
+        local slot = f.toSlot
+        assert(slot == 1 or slot == 2, 'Furnaces are fed by slot')
+        local cur = fur.slots[slot]
+        if cur and cur.name ~= f.name then return 0 end
+        local n = math.min(f.count, store[f.name] or 0, 64 - (cur and cur.count or 0))
+        if n <= 0 then return 0 end
+        store[f.name] = store[f.name] - n
+        fur.slots[slot] = { name = f.name, count = (cur and cur.count or 0) + n }
+        return n
+    end
+    function bridge.importItem(f, source)
+        local fur = furnaces[source]
+        local cur = fur and fur.slots[f.fromSlot]
+        if not cur or cur.name ~= f.name then return 0 end
+        local n = math.min(f.count, cur.count)
+        cur.count = cur.count - n; if cur.count == 0 then fur.slots[f.fromSlot] = nil end
+        store[f.name] = (store[f.name] or 0) + n
+        return n
+    end
+    local devices = { rsBridge_0 = { 'rs_bridge' }, ['minecraft:furnace_0'] = { 'minecraft:furnace', 'inventory' },
+        ['minecraft:smoker_0'] = { 'minecraft:smoker', 'inventory' } }
+    local P = {}
+    function P.getNames() local l = {} for k in pairs(devices) do l[#l + 1] = k end return l end
+    function P.getType(n) return table.unpack(devices[n]) end
+    function P.wrap(n) return n == 'rsBridge_0' and bridge or furnaces[n] end
+    local found = engine.discover(P)
+    eq(#found.factories.smelting, 2, 'Both furnaces smelt')
+    eq(found.furnaces['minecraft:smoker_0'], 'smoker', 'Smoker found')
+    local iron = engine.check({ item = 'minecraft:raw_iron', process = 'smelting', max = 40 })
+    eq(iron.makes, 'minecraft:iron_ingot', 'Raw iron makes iron ingots')
+    local memory = { refuse = {}, seen = {} }
+    local mover = engine.mover(bridge)
+    local function round()
+        local state = { patterns = { iron }, factories = found.factories, furnaces = found.furnaces,
+            mover = mover, snap = engine.snapshot(bridge), batch = 16, wrap = P.wrap, memory = memory }
+        engine.round(state)
+        for _, f in pairs(furnaces) do f.tick() end
+        return state
+    end
+    round()
+    eq(iron.status, 'WORKING', 'Smelting in furnaces')
+    eq(furnaces['minecraft:furnace_0'].slots[2].name, 'minecraft:coal', 'Furnace fuelled from storage')
+    -- The Smoker won't smelt raw iron: after a few rounds it is sent back, and not offered again.
+    for _ = 1, 8 do round() end
+    check(store['minecraft:iron_ingot'] and store['minecraft:iron_ingot'] >= 40, 'Ingots came back into storage')
+    eq(iron.status, 'AT MAX', 'Stops at the maximum')
+    check(engine.refuses({ memory = memory }, 'minecraft:smoker_0', 'minecraft:raw_iron'), 'Smoker refuses raw iron')
+    eq(furnaces['minecraft:smoker_0'].slots[1], nil, 'Raw iron taken back out of the smoker')
+    local left = store['minecraft:raw_iron']
+    round()
+    eq(store['minecraft:raw_iron'], left, 'Nothing more smelted at the maximum')
+    -- A maximum with no known result never runs away.
+    local beef = engine.check({ item = 'minecraft:beef', process = 'smelting', max = 5 })
+    eq(beef.makes, nil, 'Beef result unknown')
+    local st = { patterns = { beef }, factories = found.factories, furnaces = found.furnaces,
+        mover = mover, snap = engine.snapshot(bridge), batch = 16, wrap = P.wrap, memory = { refuse = {}, seen = {} } }
+    engine.round(st)
+    eq(beef.status, 'AT MAX', 'Unknown result + maximum = wait')
+end
+eq(engine.guessResult('mekanism:dust_osmium', 'smelting'), 'mekanism:ingot_osmium', 'Osmium dust -> ingot')
+eq(engine.guessResult('minecraft:raw_gold', 'enriching'), 'mekanism:dust_gold', 'Raw gold -> gold dust')
+eq(engine.guessResult('minecraft:iron_ingot', 'smelting'), nil, 'Ingots are not smelted')
+
 print(count .. ' checks passed')
