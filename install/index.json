@@ -2706,9 +2706,9 @@
   "core": [
    {
     "dest": "/cc/install.lua",
-    "size": 42808,
+    "size": 42873,
     "src": "install.lua",
-    "sum": 2977184025
+    "sum": 314068446
    }
   ],
   "factory": [
@@ -2827,6 +2827,14 @@
     "size": 13040,
     "src": "pinetube/views.lua",
     "sum": 1101330754
+   }
+  ],
+  "pockettodo": [
+   {
+    "dest": "/pocket-todo/todo.lua",
+    "size": 19480,
+    "src": "pocket-todo/todo.lua",
+    "sum": 1485488586
    }
   ],
   "process": [
@@ -3309,6 +3317,23 @@
    "more": true,
    "title": "ONE ARCADE GAME"
   },
+  "pocket": {
+   "aliases": {
+    "todo": "/pocket-todo/todo.lua"
+   },
+   "color": "yellow",
+   "done": "Shows your next task first. A adds, D marks it done, T lists them all, P opens apps. From the shell: todo add <text>",
+   "line": "What to do next, on a pocket computer",
+   "more": true,
+   "packages": [
+    "core",
+    "pockettodo"
+   ],
+   "start": {
+    "run": "/pocket-todo/todo.lua"
+   },
+   "title": "POCKET TO-DO"
+  },
   "processing": {
    "aliases": {
     "f": "/mek-processor/process.lua",
@@ -3435,5 +3460,5 @@
    "title": "ONE WALLPAPER"
   }
  },
- "version": "20e742a3a490"
+ "version": "b39ec8e2cc76"
 }

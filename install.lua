@@ -876,6 +876,7 @@ if command == "help" or command == "list" or command == "--help" then
     say("  install casino     games that cost credits and pay iron")
     say("  install disco      3D wallpapers on every monitor")
     say("  install theater    YouTube as a 3D cinema (Pine Tube)")
+    say("  install pocket     to-do list for a pocket computer")
     say("  install update     update now")
     say("More: vault, wallpaper, game, cc-factory, screensaver", colors.lightGray)
     say("Use --base URL for a fork or branch.", colors.lightGray)

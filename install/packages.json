@@ -67,5 +67,8 @@
       "/mek-processor/presets.lua": "mek-processor/presets.lua",
       "/mek-processor/autocraft_presets.json": "cc-turtleos/turtleos/autocraft_presets.json"
     }
+  },
+  "pockettodo": {
+    "files": { "/pocket-todo/todo.lua": "pocket-todo/todo.lua" }
   }
 }
