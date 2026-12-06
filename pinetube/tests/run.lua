@@ -49,7 +49,7 @@ eq(tube.json('{"id": "ab12", "status": "ready", "title": "Hi, there", "w": 32, "
 local clip=read(fixture..'/mandel/video.bin')
 local fb=views.frameBytes(32,18)
 local frame=views.decode(clip:sub(1,fb),32,18)
-for _,v in ipairs(views.list) do
+for _,v in ipairs(views.list) do if not v.flat then
  local st=v.build(colors,32,18)
  check(#st.screens>0,v.id..' has a picture')
  local models={}
@@ -82,7 +82,7 @@ for _,v in ipairs(views.list) do
   for k=1,3 do check(eye[k]==eye[k],v.id..' camera is a number') end
   check(eye[1]~=target[1] or eye[3]~=target[3],v.id..' camera looks somewhere')
  end
-end
+end end
 
 -- Play a clip on a pretend monitor, with a pretend converter and speaker.
 local function play(name,w,h,shots,opts)
@@ -154,7 +154,7 @@ for i,v in ipairs(views.list) do
  shots[#shots+1]={at=at+.05,event=i>1 and {'monitor_touch','right',1,1} or nil}
  shots[#shots+1]={at=at+1,name=v.id,check=function(m) check(lit(m,W,H)>W*H/8,v.id..' draws a picture') end}
 end
-local req,played=play('mandel',W,H,shots)
+local req,played=play('mandel',W,H,shots,{view=1})
 check(req.frames>=2,'Frames come in several requests ('..req.frames..')')
 check(req.audio>=2 and played>0,'Sound is fetched and played')
 -- The same view on other clips, and the title showing at the start.
@@ -163,6 +163,37 @@ play('sunset',W,H,{{at=6.5,name='landscape'}},{view=3})
 play('bars',W,H,{{at=6.5,name='drivein'}},{view=2})
 play('bars',W,H,{{at=6.5,name='big'}},{view=5})
 play('sunset',W,H,{{at=6.9,name='cube'}},{view=4})
+-- FULL SCREEN is where a video starts: the picture straight on the monitor, the right
+-- shape (black bars above and below on this wide monitor), no title over it.
+do
+ local fullCheck=function(m)
+  local top,mid=0,0
+  for x=1,W do if m.bg(x,1)~='f' or m.char(x,1)~=' ' then top=top+1 end end
+  for x=1,W do if m.bg(x,41)~='f' or m.char(x,41)~=' ' then mid=mid+1 end end
+  check(top==0,'Full screen: black bar at the top ('..top..' lit)')
+  check(mid>W*3/4,'Full screen: the picture fills the width ('..mid..' of '..W..')')
+ end
+ play('sunset',W,H,{{at=.6,name='screen-start',check=fullCheck},{at=6.5,name='screen',check=fullCheck}},{})
+ -- Every block shows the frame's own colours: compare with the decoded frame.
+ local clip=read(fixture..'/bars/video.bin')
+ local fb=views.frameBytes(32,18)
+ local fr=views.decode(clip:sub(1,fb),32,18)
+ local rows=views.cells(fr,32,18,64,18*2/3*2,colors)
+ eq(#rows,24,'Full screen rows')
+ eq(#rows[1][1],64,'Full screen row width')
+ local hex='0123456789abcdef'
+ local ok=true
+ for y=0,17 do for x=0,31 do
+  -- 64x24 cells are 128x72 block-pixels: each video pixel is 4x4 blocks, so the
+  -- cell under its middle is one colour, that pixel's.
+  local cx,cy=x*2+1,math.floor((y*4+1)/3)+1
+  local want=colors[views.VIDEO[fr.px[y*32+x+1]+1]]
+  local k=0 while want>1 do want=want/2 k=k+1 end
+  local got=rows[cy][3]:sub(cx+1,cx+1)
+  if rows[cy][1]:sub(cx+1,cx+1)==' ' and got~=hex:sub(k+1,k+1) then ok=false end
+ end end
+ check(ok,'Full screen: each pixel keeps its colour')
+end
 -- The end: stops on its own, or loops with opts.loop.
 play('bars',W,H,{{at=11}},{})
 play('bars',57,24,{{at=12,name='small-loop',check=function(m) check(lit(m,57,24)>50,'Still playing after the end with loop') end}},{loop=true,view=5})

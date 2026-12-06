@@ -14,7 +14,8 @@
 --   tube remove 3                          delete a video
 --   tube server http://192.168.1.20:8460   use a live converter for links
 --   tube --view landscape LINK             start on one view (theater, drivein,
---                                          landscape, cube, big; or 1 to 5)
+--                                          landscape, cube, big, screen; or 1 to 6).
+--                                          Default: screen, the plain full picture
 --   tube --res 48x27 LINK                  more picture squares (slower to draw)
 --   tube --fps 8 LINK                      frames a second asked of the converter
 --   tube --loop LINK                       play again forever
@@ -31,7 +32,7 @@
 --   tube autoplay LINK                     theater mode loops LINK (off: ask again)
 --
 -- Tap the monitor for the next view. On the computer: Right or Space next view, Left
--- the one before, 1 to 5 pick one, Q stop.
+-- the one before, 1 to 6 pick one, Q stop.
 local views=require('views')
 local M={}
 M.prebuffer=2      -- seconds of picture to have before starting
@@ -113,13 +114,35 @@ function M.restorePalette(t,saved)
 end
 
 ---------------------------------------------------------------- 3D view
+-- FULL SCREEN (a flat view): the frame drawn straight onto the monitor, no Pine3D.
+local function flatView(t)
+ local api={}
+ local cache,rows
+ function api:load(view)
+  rows=nil
+  if t.setPaletteColor then t.setPaletteColor(colors.black,0x000000) end
+  t.setBackgroundColor(colors.black); t.clear()
+ end
+ function api:paint(fr)
+  local w,h=t.getSize()
+  rows,cache=views.cells(fr,api.w,api.h,w,h,colors,cache)
+ end
+ function api:draw()
+  if not rows then return end
+  for y,r in ipairs(rows) do t.setCursorPos(1,y); t.blit(r[1],r[2],r[3]) end
+  rows=nil   -- drawn; the next frame paints anew
+ end
+ return api
+end
+
 function M.newView(t,pine)
+ local flat=flatView(t)
  local api={}
  local w,h=t.getSize()
  local old=term.redirect(t)
- local frame=pine.newFrame(1,1,w,h)
+ local frame=pine and pine.newFrame(1,1,w,h)
  term.redirect(old)
- frame:setBackgroundColor(colors.black); frame:setFoV(70)
+ if frame then frame:setBackgroundColor(colors.black); frame:setFoV(70) end
  local st,objects,models,current
  local function look(eye,target)
   local dx,dz=target[1]-eye[1],target[3]-eye[3]
@@ -128,6 +151,7 @@ function M.newView(t,pine)
  end
  function api:load(view,vw,vh)
   current=view
+  if view.flat then flat.w,flat.h=vw,vh; return flat:load(view) end
   st=view.build(colors,vw,vh)
   objects,models={},{}
   local byModel={}
@@ -139,8 +163,9 @@ function M.newView(t,pine)
    t.setPaletteColor(colors.black,0x000000)
   end
  end
- function api:paint(fr) views.paint(st,models,fr,colors) end
+ function api:paint(fr) if current.flat then return flat:paint(fr) end views.paint(st,models,fr,colors) end
  function api:draw(time)
+  if current.flat then return flat:draw() end
   local ww,hh=t.getSize()
   if ww~=w or hh~=h then w,h=ww,hh; frame:setSize(1,1,w,h) end
   look(current.step(st,time,w*2/(h*3)))
@@ -325,7 +350,7 @@ function M.play(opts)
  local clock=opts.clock or function() return os.epoch('utc')/1000 end
  local server=(opts.server or ''):gsub('/+$','')
  local saved=M.savePalette(t)
- local viewIndex=opts.view or 1
+ local viewIndex=opts.view or select(2,views.find('screen'))
  local every=opts.every or 0
  local speakers=opts.quiet and {} or (opts.speakers or {})
  local view=M.newView(t,opts.pine)
@@ -462,7 +487,9 @@ function M.play(opts)
      for k in pairs(frames) do if k<pick then frames[k]=nil end end
      if t.setPaletteColor then for i,hex in ipairs(fr.pal) do t.setPaletteColor(colors[views.VIDEO[i]],hex) end end
     end
-    if shown>=0 then
+    if shown>=0 and loaded.flat then
+     view:draw(now-start)   -- just the picture: no title or view name on top
+    elseif shown>=0 then
      view:draw(now-start)
      if now-start<M.titleTime and info.title then M.title(t,info.title,colors.lightGray,true) end
      if now-shownAt<M.nameTime then M.title(t,loaded.name,colors.lightGray) end
