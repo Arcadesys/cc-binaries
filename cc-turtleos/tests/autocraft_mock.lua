@@ -387,17 +387,26 @@ check(ok, "runs with the starter patterns " .. tostring(err))
 check(total("bottom", "minecraft:obsidian") == 16, "16 obsidian essence -> 16 obsidian in the output")
 check(next(chests.top.items) == nil and turtleEmpty(), "buffer and turtle are empty after")
 
--- 2. A chain: 256 inferium -> 1 supremium. The crystal stays home.
+-- 2. Combining essence leaves a full stack behind (Austen's rule): 64
+-- of every essence stays, only what's above it is used. A chain:
+-- 64 + 256 inferium -> 64 + 0 prudentium... -> results back in the input.
 reset() tslots = {}
-put("front", MA .. "inferium_essence", 256)
+put("front", MA .. "inferium_essence", 64 + 256)
 put("front", CRYSTAL, 1)
 ok, err = runJob(3)
 check(ok, "tier-ups run " .. tostring(err))
-check(total("bottom", MA .. "supremium_essence") == 1, "256 inferium became 1 supremium in the output")
-check(total("bottom", MA .. "prudentium_essence") == 0 and total("bottom", MA .. "tertium_essence") == 0,
-    "middle tiers went back to the input, not out")
+check(total("front", MA .. "inferium_essence") == 64, "a full stack of inferium left behind: " .. total("front", MA .. "inferium_essence"))
+check(total("front", MA .. "prudentium_essence") == 64, "64 prudentium made, all kept as its own full stack: " .. total("front", MA .. "prudentium_essence"))
+check(total("bottom", MA .. "tertium_essence") == 0 and total("front", MA .. "tertium_essence") == 0,
+    "no tertium: prudentium never went over a stack")
 check(total("front", CRYSTAL) == 1 and total("bottom", CRYSTAL) == 0, "the Infusion Crystal is back in the input")
-check(total("front", MA .. "inferium_essence") == 0, "no inferium left over")
+-- Under a stack: nothing is combined at all.
+reset() tslots = {}
+put("front", MA .. "inferium_essence", 60)
+put("front", CRYSTAL, 1)
+ok, err = runJob(1)
+check(total("front", MA .. "inferium_essence") == 60 and total("bottom", MA .. "prudentium_essence") == 0,
+    "60 inferium: none combined")
 
 -- 3. load compress cobblestone 2x: a compressing chain.
 reset() tslots = {} files = {}
@@ -549,7 +558,7 @@ files = {} tslots = {}
 chests = { left = newChest() }
 put("left", MA .. "obsidian_essence", 8)
 bridgeSide = "bottom"
-network = { [MA .. "obsidian_essence"] = 16, [MA .. "inferium_essence"] = 4, [CRYSTAL] = 1,
+network = { [MA .. "obsidian_essence"] = 16, [MA .. "inferium_essence"] = 64 + 4, [CRYSTAL] = 1,
     ["minecraft:cobblestone"] = 64 + 81 + 5 }
 files["/autocraft.json"] = '{"patterns":[' ..
     '{"name":"Obsidian","pattern":"EEE|E E|EEE","key":{"E":"mysticalagriculture:obsidian_essence"}},' ..
@@ -664,16 +673,16 @@ files = {}
 files = {} tslots = {}
 chests = {}
 bridgeSide, bridgeWay, bridgeNoTags = "left", "@south", true
-network = { [MA .. "inferium_essence"] = 8, [CRYSTAL] = 1 }
+network = { [MA .. "inferium_essence"] = 64 + 8, [CRYSTAL] = 1 }
 files["/autocraft.json"] = '{"patterns":[{"name":"Prudentium","pattern":" E |EXE| E ","key":{"E":"mysticalagriculture:inferium_essence","X":"#mysticalagriculture:infusion_crystals"},"keep":"X"}]}'
 ok, err, logs = runJob(2)
 check(ok, "no tags: runs " .. tostring(err))
 check(network[MA .. "prudentium_essence"] == 2 and network[CRYSTAL] == 1, "no tags: tier-up made through a bridge on the left, crystal back: " .. tostring(network[MA .. "prudentium_essence"]))
 check(turtleEmpty(), "turtle empty after")
-network = { [MA .. "inferium_essence"] = 2, [CRYSTAL] = 1 }
+network = { [MA .. "inferium_essence"] = 64 + 2, [CRYSTAL] = 1 }
 ok, err, logs = runJob(2)
 local said24 = false
-for _, l in ipairs(logs) do if l:find("Prudentium needs 4 inferium essence, has 2", 1, true) then said24 = true end end
+for _, l in ipairs(logs) do if l:find("Prudentium needs 4 inferium essence over the 64 it keeps, has 66", 1, true) then said24 = true end end
 check(said24, "says what's missing: " .. table.concat(logs, " / "))
 bridgeSide, network, bridgeWay, bridgeNext, bridgeNoTags = nil, nil, "@up", {}, false
 

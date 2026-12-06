@@ -265,7 +265,20 @@ local function expand(p)
     -- "stock": N with "makes": item crafts only until N are in the system.
     local stock = tonumber(p.stock)
     if stock and type(p.makes) ~= "string" then return nil, name .. ": stock needs \"makes\"" end
+    -- "leave": N keeps N of each ingredient in storage. Combining essence
+    -- (a tier-up: essence around an Infusion Crystal) always leaves a
+    -- full stack of the essence it uses (Austen's rule).
+    local leave = tonumber(p.leave)
+    if not leave then
+        local crystal, essence = false, false
+        for _, v in pairs(p.key) do
+            if type(v) == "string" and v:find("infusion_crystal", 1, true) then crystal = true
+            elseif type(v) == "string" and v:find("_essence$") then essence = true end
+        end
+        if crystal and essence then leave = 64 end
+    end
     return { { name = name, cells = cells, key = p.key, keep = type(p.keep) == "string" and p.keep or "",
+        leave = leave and math.max(0, math.floor(leave)) or nil,
         makes = p.makes, stock = stock and math.max(0, math.floor(stock)),
         yields = math.max(1, math.floor(tonumber(p.yields) or 1)) } }
 end
@@ -663,6 +676,7 @@ local function newCrafter(L, cfg, recipes, ctx)
         for letter, count in pairs(uses) do
             local _, total = slotsFor(r.key[letter], items, tagCache)
             if bridge and r.keepIn then total = math.max(0, total - keep) end
+            if r.leave and not kept(r, letter) then total = math.max(0, total - r.leave) end
             if kept(r, letter) then
                 if total < count then return 0 end
             else
@@ -680,11 +694,16 @@ local function newCrafter(L, cfg, recipes, ctx)
                 for _, c in ipairs(r.cells) do uses[c.key] = (uses[c.key] or 0) + 1 end
                 for letter, count in pairs(uses) do
                     local _, total = slotsFor(r.key[letter], items, {})
-                    if bridge and r.keepIn then total = math.max(0, total - keep) end
-                    if total < count then
+                    local held = 0
+                    if bridge and r.keepIn then held = keep end
+                    if r.leave and not kept(r, letter) then held = held + r.leave end
+                    if total - held < count then
                         local spec = r.key[letter]
                         spec = type(spec) == "table" and tostring(spec[1]) or tostring(spec)
                         spec = spec:gsub("^#", ""):gsub("^[%w_]+:", ""):gsub("_", " ")
+                        if held > 0 then
+                            return ("%s needs %d %s over the %d it keeps, has %d"):format(r.name, count, spec, held, total)
+                        end
                         return ("%s needs %d %s, has %d"):format(r.name, count, spec, total)
                     end
                 end
