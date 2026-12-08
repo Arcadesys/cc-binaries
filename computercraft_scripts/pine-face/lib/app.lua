@@ -10,15 +10,31 @@ function App.new(options)
   options=options or {}
   local self=setmetatable({options=options,prepaid=options.prepaid,running=true,overlay=nil,input=input.new(),
     sound=options.sound or require("lib.sound").new()},App)
-  local rn=options.rednet or rednet
-  if options.join~=nil then
-    self.session=net.client({rn=rn,name=myName(),hostId=type(options.join)~="boolean" and tonumber(options.join) or nil,find=options.find,now=options.now})
-    self.session:join()
+  self.rn=options.rednet or rednet
+  if options.solo then
+    self:becomeHost()
   else
-    self.session=net.host({rn=rn,solo=options.solo,name=myName(),find=options.find,now=options.now,
-      seed=options.seed or (os.epoch and os.epoch("utc")%100000 or 1)})
+    -- Look for the one game first. --join never hosts; otherwise, when nobody answers,
+    -- this computer claims host (see App:update).
+    self.session=net.client({rn=self.rn,name=myName(),id=options.id,find=options.find,now=options.now,
+      hostId=options.join and tonumber(options.join) or nil,claim=options.join==nil})
+    if not self.session:join() and options.join==nil then self:becomeHost() end
   end
   return self
+end
+function App:becomeHost()
+  local o=self.options
+  self.session=net.host({rn=self.rn,solo=o.solo,name=myName(),id=o.id,find=o.find,now=o.now,
+    seed=o.seed or (os.epoch and os.epoch("utc")%100000 or 1)})
+  self.heardPhase=nil
+end
+-- Another computer was already hosting: hand our players over and join that game.
+function App:joinOther(to)
+  local o=self.options
+  self.session:handOver(to)
+  self.session=net.client({rn=self.rn,name=myName(),id=o.id,find=o.find,now=o.now,claim=true})
+  self.session:joinHost(to)
+  self.overlay=nil;self.heardPhase=nil
 end
 -- One credit per new game on a house station (options.coin, set by the entry script).
 -- A game paid for at launch (options.prepaid) skips its first charge.
@@ -95,6 +111,7 @@ function App:command(cmd)
   end
   if cmd=="arena" and s.role=="host" then return s:nextArena() end
   if cmd=="retry" and s.role=="client" and s.phase=="lost" then
+    s.online=s.rn and net.openModems(s.rn,self.options.find or function(kind,fn) if peripheral then peripheral.find(kind,fn) end end)
     if not self:payToPlay() then return true end
     self.notice=nil;s:join();return true
   end
@@ -114,7 +131,13 @@ function App:update(now)
     local before=s.phase
     if s.role=="host" then
       if s:tick(self:mask()) then changed=true;self:emit("tick",s.state);self:hearEvents() end
-    elseif s:tick(self:mask()) then changed=true end
+    else
+      local r=s:tick(self:mask())
+      if r=="claim" then
+        -- Nobody else is hosting: this computer claims host.
+        self:becomeHost();s=self.session;changed=true
+      elseif r then changed=true end
+    end
     self.input:decay()
     if s.phase~=before then changed=true end
   end
@@ -126,6 +149,7 @@ function App:handle(event)
   local kind=event[1]
   if kind=="rednet_message" then
     local r=self.session:handle(event[2],event[3],event[4])
+    if r=="yield" then self:joinOther(self.session.yieldTo);return true end
     if r=="snap" then self:emit("snap",self.session.snap);self:hearEvents() end
     self:hearPhase()
     return r and true or false

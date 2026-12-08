@@ -13,6 +13,7 @@ One line installs any of them. Every computer then keeps itself up to date.
 - [TURTLE: farming, mining and crafting jobs](#turtle)
 - [PROCESSING: Mekanism machines fed from storage](#processing)
 - [POCKET TO-DO: what to do next](#pocket-to-do)
+- [PINE FACE: a network of Smiley tag computers](#pine-face)
 - [ARCADE: every game, free to play](#arcade)
 - [The games](#the-games)
 - [Attract mode: a cabinet that plays itself](#attract-mode)
@@ -46,7 +47,7 @@ A big menu asks what the computer is for. Tap a choice, or type its number.
 | **CASINO** | Every game costs credits and pays out in iron |
 | **DISCO** | 3D wallpapers on every colour monitor |
 | **THEATER** | Pine Tube: YouTube videos on a 3D cinema screen |
-| **MORE** | Single programs and older tools, **PROCESSING** (Mekanism factories) and **POCKET TO-DO** |
+| **MORE** | Single programs and older tools, **PROCESSING** (Mekanism factories), **POCKET TO-DO** and **PINE FACE** |
 
 To skip the menu, add the choice to the end of the line. For example, an arcade:
 
@@ -54,7 +55,7 @@ To skip the menu, add the choice to the end of the line. For example, an arcade:
 wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/install.lua arcade
 ```
 
-The other words are `factory`, `turtle`, `processing`, `pocket`, `casino`, `disco` and `theater`.
+The other words are `factory`, `turtle`, `processing`, `pocket`, `faceball`, `casino`, `disco` and `theater`.
 
 ---
 
@@ -128,6 +129,19 @@ A home screen for the pocket computer that always shows what to do next in your 
 
 From the shell: `todo add <text>`, `todo next <text>` (do it next) and `todo list`. Tasks are saved in `/.todo.json`. Every button shows its key and a word, so nothing depends on colour, and a plain (grey) pocket works too.
 
+
+---
+
+## PINE FACE
+
+A computer that is only for Pine Face, the four-player Smiley tag game. Use it for a room of Pine Face computers on their own network.
+
+1. Put a wireless or ender modem on every Pine Face computer. A colour monitor is optional; without one the game uses the computer's screen.
+2. Install it on each one: **MORE**, then **PINE FACE** (or add `faceball` to the end of the install line).
+3. Each computer boots straight into Pine Face. The first one turned on hosts the game, and every other one joins it. There is only ever one game.
+4. The host presses **ENTER** (or **START**). Empty seats play as bots.
+
+If the host is switched off, the others find each other and one of them takes over as host. Keys: **W/S** run, **A/D** sidestep, **Q/E** turn, **SPACE** fires, **BACKSPACE** quits. From the shell: `face`. More in the [Pine Face README](./computercraft_scripts/pine-face/README.md).
 ---
 
 ## ARCADE

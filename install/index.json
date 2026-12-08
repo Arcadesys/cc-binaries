@@ -1080,15 +1080,15 @@
    },
    {
     "dest": "/arcade/pine-face/face.lua",
-    "size": 2411,
+    "size": 2453,
     "src": "computercraft_scripts/pine-face/face.lua",
-    "sum": 484061584
+    "sum": 1004945272
    },
    {
     "dest": "/arcade/pine-face/lib/app.lua",
-    "size": 8636,
+    "size": 9653,
     "src": "computercraft_scripts/pine-face/lib/app.lua",
-    "sum": 692222963
+    "sum": 278910305
    },
    {
     "dest": "/arcade/pine-face/lib/bot.lua",
@@ -1104,9 +1104,9 @@
    },
    {
     "dest": "/arcade/pine-face/lib/net.lua",
-    "size": 8945,
+    "size": 12251,
     "src": "computercraft_scripts/pine-face/lib/net.lua",
-    "sum": 3114648855
+    "sum": 3417254560
    },
    {
     "dest": "/arcade/pine-face/lib/render.lua",
@@ -1122,9 +1122,9 @@
    },
    {
     "dest": "/arcade/pine-face/lib/ui.lua",
-    "size": 11258,
+    "size": 11679,
     "src": "computercraft_scripts/pine-face/lib/ui.lua",
-    "sum": 3816953441
+    "sum": 4188578075
    },
    {
     "dest": "/arcade/pine-face/lib/world.lua",
@@ -3297,6 +3297,30 @@
    },
    "title": "DISCO"
   },
+  "faceball": {
+   "_why": "Austen (2026-12-08): Pine Face gets its own install, and only Pine Face computers are ever on its network, so the computer boots straight into the game and the first one on hosts.",
+   "aliases": {
+    "face": "/arcade/pine-face/face.lua"
+   },
+   "arcade": [
+    "pineface"
+   ],
+   "color": "yellow",
+   "done": "Boots straight into Pine Face. Put a wireless or ender modem on every Pine Face computer: the first one on hosts the game and the rest join it.",
+   "line": "Smiley tag: every computer on its network plays",
+   "more": true,
+   "needs": "computer",
+   "packages": [
+    "core",
+    "arcade/pineface",
+    "arcade/get"
+   ],
+   "start": {
+    "run": "/arcade/pine-face/face.lua"
+   },
+   "title": "PINE FACE",
+   "tools": []
+  },
   "factory": {
    "aliases": {
     "fm": "/factory-manager/fm.lua"
@@ -3469,5 +3493,5 @@
    "title": "ONE WALLPAPER"
   }
  },
- "version": "259cf5dea67b"
+ "version": "5f87ff887af0"
 }

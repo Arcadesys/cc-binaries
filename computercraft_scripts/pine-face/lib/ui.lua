@@ -146,7 +146,7 @@ local help={
   "First to "..world.WIN.." tags wins.",
   "TAB scores  P menu  BACKSPACE quit",
   "Host: M picks the arena in the lobby.",
-  "Host: face --host   Join: face --join",
+  "One game: the first to open it hosts.",
 }
 local function lobby(t,view,top)
   local w=t.getSize()
@@ -165,7 +165,9 @@ local function lobby(t,view,top)
   put(t,2,top+6,"ARENA: "..arena.name..(view.role=="host" and "  (tap ARENA)" or ""),C.white,C.black,w-2)
   put(t,2,top+7,view.message or "",C.yellow,C.black,w-2)
   if view.role=="host" and view.online then
-    put(t,2,top+8,"Others run: face --join "..(os.getComputerID and os.getComputerID() or ""),C.lightGray,C.black,w-2)
+    put(t,2,top+8,"Other computers: open Pine Face to join.",C.lightGray,C.black,w-2)
+  elseif view.role=="client" and view.hostId then
+    put(t,2,top+8,"Game hosted by computer #"..view.hostId,C.lightGray,C.black,w-2)
   end
 end
 local function results(t,view,top)
@@ -208,7 +210,7 @@ function ui.draw(t,view,layout)
     elseif (me.shield or 0)>0 then status="SHIELDED"
     elseif s.message and s.message~="" then status=s.message end
     put(t,world.HP+3,2,status,statusFg or ((not me.alive) and C.red or C.yellow),statusFg and C.orange or C.black,statusFg and #status or w-world.HP-2)
-  elseif view.phase=="joining" or view.phase=="lost" then
+  elseif view.phase=="joining" or view.phase=="finding" or view.phase=="waiting" or view.phase=="lost" then
     put(t,1,2," "..status,C.yellow,C.black,w)
   end
   local sc=layout.scene;local top=sc.y+1
@@ -219,7 +221,11 @@ function ui.draw(t,view,layout)
     center(t,top+3,"The match keeps running!",C.white,C.black)
     center(t,top+4,"RESUME or QUIT",C.white,C.black)
   elseif view.overlay=="scores" and s then results(t,view,top)
-  elseif view.phase=="lobby" or view.phase=="joining" then lobby(t,view,top)
+  elseif view.phase=="finding" then
+    center(t,top+2,"P I N E   F A C E",C.black,C.yellow)
+    center(t,top+4,"Looking for a game on the network...",C.white,C.black)
+    center(t,top+5,"None? Then this computer hosts it.",C.lightGray,C.black)
+  elseif view.phase=="lobby" or view.phase=="joining" or view.phase=="waiting" then lobby(t,view,top)
   elseif view.phase=="over" and s then results(t,view,top)
   elseif view.phase=="lost" then
     center(t,top+2,"PINE FACE",C.yellow,C.black)
