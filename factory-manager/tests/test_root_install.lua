@@ -142,6 +142,18 @@ return {
         shot("4-arcade-done")
     end },
 
+    { "install faceball: a Pine Face computer that starts the game on boot", function(T)
+        computer()
+        T.ok(shell.run(ROOT, "faceball", "--no-run"), "installer ran:\n" .. __screen.text())
+        T.ok(fs.exists("/arcade/pine-face/face.lua"), "Pine Face installed")
+        T.ok(not fs.exists("/arcade/pinearcade.lua") and not fs.exists("/arcade/attract.lua"), "no arcade menu or attract mode")
+        T.ok(read("/startup.lua"):find(STARTUP, 1, true), read("/startup.lua"))
+        local state = readJSON("/.install.json")
+        T.eq(state.role_key, "faceball", "role saved")
+        T.eq(state.start.run, "/arcade/pine-face/face.lua", "boots straight into Pine Face")
+        T.ok(fs.getFreeSpace("/") >= 500000, "plenty of room: " .. fs.getFreeSpace("/"))
+    end },
+
     { "every file is checked: a cut-off download stops the install and changes nothing", function(T)
         computer({ bad = function(url) if url:find("pinearcade.lua", 1, true) then return "-- cut off" end end })
         put("/startup.lua", "print('mine')")

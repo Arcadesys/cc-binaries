@@ -1,0 +1,13 @@
+{
+  "more": true,
+  "_why": "Austen (2026-12-08): Pine Face gets its own install, and only Pine Face computers are ever on its network, so the computer boots straight into the game and the first one on hosts.",
+  "title": "PINE FACE",
+  "line": "Smiley tag: every computer on its network plays",
+  "color": "yellow",
+  "needs": "computer",
+  "arcade": ["pineface"],
+  "tools": [],
+  "aliases": { "face": "/arcade/pine-face/face.lua" },
+  "start": { "run": "/arcade/pine-face/face.lua" },
+  "done": "Boots straight into Pine Face. Put a wireless or ender modem on every Pine Face computer: the first one on hosts the game and the rest join it."
+}
