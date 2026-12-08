@@ -206,31 +206,34 @@ for n,a in ipairs(world.arenas) do
   end
   check(am.phase=="over","bots finish a match in "..a.name)
 end
--- Networking through a fake rednet hub: host plus two clients, then a dropout.
+-- Networking through a fake rednet hub: one game, found by broadcast; host plus clients.
 local net=require("lib.net")
 local clock=0
 local function now() return clock end
-local hub={queue={},hosted={}}
+local hub={queue={}}
+local nodes={}
+local function copy(msg) return textutils.unserialize(textutils.serialize(msg)) end
 local function endpoint(id)
   return {isOpen=function() return true end,open=function() end,
-    host=function(p,n) hub.hosted[p]=id end,unhost=function(p) hub.hosted[p]=nil end,
-    lookup=function(p) return hub.hosted[p] end,
-    send=function(to,msg,proto) hub.queue[#hub.queue+1]={to=to,from=id,msg=textutils.unserialize(textutils.serialize(msg)),proto=proto} end}
+    send=function(to,msg,proto) hub.queue[#hub.queue+1]={to=to,from=id,msg=copy(msg),proto=proto} end,
+    broadcast=function(msg,proto)
+      for other in pairs(nodes) do if other~=id then hub.queue[#hub.queue+1]={to=other,from=id,msg=copy(msg),proto=proto} end end
+    end}
 end
 local function find(kind,fn) fn("top",{}) end
-local nodes={}
 local function pump()
   while #hub.queue>0 do
     local m=table.remove(hub.queue,1)
     if nodes[m.to] then nodes[m.to]:handle(m.from,m.msg,m.proto) end
   end
 end
-local host=net.host({rn=endpoint(10),now=now,find=find,name="HOSTY",seed=9})
+local host=net.host({rn=endpoint(10),now=now,find=find,name="HOSTY",seed=9,id=10})
 nodes[10]=host
-check(host.online and hub.hosted[net.PROTOCOL]==10,"host advertises the protocol")
-local c1=net.client({rn=endpoint(11),now=now,find=find,name="ALICE"});nodes[11]=c1
-local c2=net.client({rn=endpoint(12),now=now,find=find,name="BOB",hostId=10});nodes[12]=c2
-check(c1:join() and c1.hostId==10,"client finds host by lookup");c2:join();pump()
+check(host.online and net.PROTOCOL=="pine-face-v3","host is online")
+local c1=net.client({rn=endpoint(11),now=now,find=find,name="ALICE",id=11});nodes[11]=c1
+local c2=net.client({rn=endpoint(12),now=now,find=find,name="BOB",hostId=10,id=12});nodes[12]=c2
+check(c1:join() and c1.phase=="finding","client looks for the game");pump()
+check(c1.hostId==10,"client finds the host by broadcast");c2:join();pump()
 check(c1.mySeat==2 and c2.mySeat==3 and c1.phase=="lobby","clients get seats 2 and 3")
 check(host.seats[2].kind=="R" and host.seats[4].kind=="B" and c2.names[2]=="ALICE","lobby lists seats")
 host:start();pump()
@@ -245,24 +248,76 @@ for _=1,35 do clock=clock+100;c1:tick(0);pump();host:tick(0);pump() end
 check(host.seats[3].kind=="B" and host.seats[2].kind=="R","silent client replaced by a bot")
 check(not c2:tick(0) and c2.phase=="play","dropped client still hears recent snapshots")
 clock=clock+net.TIMEOUT+1
-check(c2:tick(0) and c2.phase=="lost","silent host is noticed by the client")
-for _=1,5 do clock=clock+100;c1:tick(0);pump();host:tick(0);pump() end
-c2:join();pump()
+check(c2:tick(0) and c2.phase=="joining","a silent host is noticed and the client joins again")
+pump()
 check(c2.mySeat==3 and host.seats[3].kind=="R" and c2.phase=="play","dropped client rejoins its seat mid-match")
 c1:close();pump()
 check(host.seats[2].kind=="B","leaving frees the seat for a bot")
-local c3=net.client({rn=endpoint(13),now=now,find=find,name="CAROL",hostId=10});nodes[13]=c3
-local c4=net.client({rn=endpoint(14),now=now,find=find,name="DAN",hostId=10});nodes[14]=c4
-local c5=net.client({rn=endpoint(15),now=now,find=find,name="EVE",hostId=10});nodes[15]=c5
-c3:join();c4:join();c5:join();pump()
-check(c3.mySeat and c4.mySeat and c5.phase=="lost","a fifth player is turned away")
+-- A late arrival joins the match in progress with no options at all.
+local c3=net.client({rn=endpoint(13),now=now,find=find,name="CAROL",id=13,claim=true});nodes[13]=c3
+c3:join();pump()
+check(c3.hostId==10 and c3.phase=="play" and c3.mySeat,"a late arrival joins the running match")
+local c4=net.client({rn=endpoint(14),now=now,find=find,name="DAN",id=14,claim=true});nodes[14]=c4
+local c5=net.client({rn=endpoint(15),now=now,find=find,name="EVE",id=15,claim=true});nodes[15]=c5
+c4:join();pump();c5:join();pump()
+check(c4.mySeat and c5.phase=="waiting","a fifth player waits for a seat")
+for _=1,40 do clock=clock+100;c3:tick(0);c4:tick(0);check(c5:tick(0)~="claim","a waiting player never starts a second game");pump();host:tick(0);pump() end
+c4:close();pump()
+for _=1,40 do clock=clock+100;c3:tick(0);c5:tick(0);pump();host:tick(0);pump() end
+check(c5.phase=="play" and c5.mySeat,"the waiting player gets the freed seat")
+check(host.seats[c5.mySeat].kind=="R" and host.seats[c5.mySeat].name=="EVE","the freed seat goes to the waiting player")
+-- The host quits: its players look again, and one of them claims host. Still one game.
+for id in pairs(nodes) do nodes[id]=nil end
+local A=net.host({rn=endpoint(40),now=now,find=find,name="ANN",id=40});nodes[40]=A
+local B=net.client({rn=endpoint(41),now=now,find=find,name="BEN",id=41,claim=true});nodes[41]=B
+local Cc=net.client({rn=endpoint(42),now=now,find=find,name="CAT",id=42,claim=true});nodes[42]=Cc
+B:join();Cc:join();pump()
+check(B.mySeat==2 and Cc.mySeat==3,"two players join the first host")
+A:close();nodes[40]=nil;pump()
+check(B.phase=="finding" and Cc.phase=="finding","when the host leaves, players look for the game again")
+local claimed={}
+for _=1,20 do
+  clock=clock+100
+  for id,n in pairs(nodes) do
+    if n.role=="client" and n:tick(0)=="claim" then claimed[#claimed+1]=id end
+  end
+  for _,id in ipairs(claimed) do if nodes[id].role=="client" then
+    local h=net.host({rn=endpoint(id),now=now,find=find,name="NEW"..id,id=id});nodes[id]=h
+  end end
+  pump()
+  -- Two claims at once: the higher ID hands over to the lower and joins it.
+  for id,n in pairs(nodes) do if n.yieldTo then
+    local to=n.yieldTo;n:handOver(to)
+    local c=net.client({rn=endpoint(id),now=now,find=find,name="MOVED",id=id,claim=true});nodes[id]=c;c:joinHost(to)
+  end end
+  pump()
+  for _,n in pairs(nodes) do if n.role=="host" then n:tick(0) end end
+  pump()
+end
+local hosts=0;for _,n in pairs(nodes) do if n.role=="host" then hosts=hosts+1 end end
+check(hosts==1 and nodes[41].role=="host","one player takes over as host: "..hosts.." hosts")
+check(nodes[42].role=="client" and nodes[42].hostId==41 and nodes[42].mySeat,"and the other joins that game")
+-- Two computers open Pine Face at the same moment: still one game.
+for id in pairs(nodes) do nodes[id]=nil end
+local H1=net.host({rn=endpoint(51),now=now,find=find,name="ONE",id=51});nodes[51]=H1
+local H2=net.host({rn=endpoint(50),now=now,find=find,name="TWO",id=50});nodes[50]=H2
+local P=net.client({rn=endpoint(52),now=now,find=find,name="PAT",id=52,hostId=51});nodes[52]=P
+P:join();pump()
+check(H1.yieldTo==50 or P.mySeat,"the higher ID host hears the other")
+if H1.yieldTo then H1:handOver(50);local c=net.client({rn=endpoint(51),now=now,find=find,name="ONE",id=51,claim=true});nodes[51]=c;c:joinHost(50) end
+clock=clock+net.HERE_EVERY;H2:tick(0);pump()
+if nodes[51].yieldTo then nodes[51]:handOver(50);local c=net.client({rn=endpoint(51),now=now,find=find,name="ONE",id=51,claim=true});nodes[51]=c;c:joinHost(50) end
+pump()
+check(nodes[51].role=="client" and nodes[51].hostId==50,"the higher ID gives way and joins")
+check(P.hostId==50 and P.mySeat and H2.seats[P.mySeat].name=="PAT","its players move to the one game")
 local solo=net.host({rn=endpoint(20),now=now,find=function() end})
 check(not solo.online and solo.seats[2].kind=="B","no modem means solo against bots")
 solo:start();for _=1,20 do solo:tick(W.FWD) end
 check(solo.state.tick==20,"solo host steps locally")
 -- Arenas over the network, and a fire tap that comes and goes between two host ticks.
-local ah=net.host({rn=endpoint(30),now=now,find=find,name="ARENA",seed=3});nodes[30]=ah
-local ac=net.client({rn=endpoint(31),now=now,find=find,name="FRED",hostId=30});nodes[31]=ac
+for id in pairs(nodes) do nodes[id]=nil end
+local ah=net.host({rn=endpoint(30),now=now,find=find,name="ARENA",seed=3,id=30});nodes[30]=ah
+local ac=net.client({rn=endpoint(31),now=now,find=find,name="FRED",hostId=30,id=31});nodes[31]=ac
 ac:join();pump()
 check(ah:nextArena() and ah.arena==2,"host picks the next arena");pump()
 check(ac:view().arena==2,"players see the chosen arena in the lobby")
@@ -274,6 +329,50 @@ clock=clock+100;ac:tick(W.FIRE);pump();ac:tick(0);pump()
 ah:tick(0);pump()
 check(W.shots(ah.state,2)==1,"a quick fire tap between ticks still fires")
 ah:tick(0);check(ah.seats[2].fire==nil,"the latched shot is used once")
+-- Whole app, no options (as the arcade menu opens it): first one hosts, the rest join.
+do
+  local App=require("lib.app")
+  local silent={play=function() end,tick=function() end}
+  local apps={}
+  local q={}
+  local function rnFor(id)
+    return {isOpen=function() return true end,open=function() end,
+      send=function(to,msg,proto) q[#q+1]={to,id,copy(msg),proto} end,
+      broadcast=function(msg,proto) for other in pairs(apps) do if other~=id then q[#q+1]={other,id,copy(msg),proto} end end end}
+  end
+  local function open(id) apps[id]=App.new({rednet=rnFor(id),id=id,find=find,now=now,sound=silent,seed=id});return apps[id] end
+  local function run(ms)
+    for _=1,ms/50 do
+      clock=clock+50
+      for _,app in pairs(apps) do app:update(clock) end
+      while #q>0 do local m=table.remove(q,1);if apps[m[1]] then apps[m[1]]:handle({"rednet_message",m[2],m[3],m[4]}) end end
+    end
+  end
+  local function hosts() local n=0;for _,a in pairs(apps) do if a.session.role=="host" then n=n+1 end end;return n end
+  local first=open(7)
+  check(first.session.phase=="finding","the first computer looks for a game")
+  run(2000)
+  check(first.session.role=="host","no game found: the first computer claims host")
+  open(3);open(9);run(1000)
+  check(hosts()==1 and apps[3].session.hostId==7 and apps[9].session.hostId==7,"later computers join that game")
+  check(apps[3].session.phase=="lobby" and apps[9].session.mySeat,"joiners sit in the lobby")
+  first:command("start");run(500)
+  check(apps[3].session.phase=="play" and apps[9].session.state,"the host starts the one game for everyone")
+  -- Two computers opening at the same moment with nobody hosting still make one game.
+  apps={};q={}
+  open(21);open(22);open(23);run(6000)
+  check(hosts()==1,"three at once: one host, "..hosts().." hosts")
+  local h;for id,a in pairs(apps) do if a.session.role=="host" then h=id end end
+  for id,a in pairs(apps) do
+    if id~=h then check(a.session.hostId==h and a.session.mySeat and a.session.phase=="lobby","computer "..id.." is in the one game") end
+  end
+  -- The host quits mid-match: the others carry on in one new game.
+  apps[h]:command("start");run(500)
+  apps[h].session:close();apps[h]=nil;run(8000)
+  check(hosts()==1,"after the host quits there is again exactly one game: "..hosts())
+  local nh;for id,a in pairs(apps) do if a.session.role=="host" then nh=id end end
+  for id,a in pairs(apps) do if id~=nh then check(a.session.hostId==nh and a.session.mySeat,"computer "..id.." followed into the new game") end end
+end
 -- Input: held keys make a mask; taps pulse.
 local input=require("lib.input")
 local inp=input.new()

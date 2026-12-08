@@ -11,12 +11,12 @@ while i<=#args do
   if args[i]=="--terminal" then options.terminal=true
   elseif args[i]=="--monitor" then i=i+1;options.monitor=assert(args[i],"--monitor needs a name")
   elseif args[i]=="--solo" then options.solo=true
-  elseif args[i]=="--host" then options.solo=false
+  elseif args[i]=="--host" then options.solo=false -- same as no option: join the game, or host one
   elseif args[i]=="--join" then
     -- An optional host computer ID follows; without one the host is found by rednet lookup.
     if args[i+1] and tonumber(args[i+1]) then i=i+1;options.join=args[i] else options.join=false end
   elseif args[i]=="--log" then i=i+1;options.log=assert(args[i],"--log needs a path")
-  else error("Unknown option: "..args[i].."\nUsage: face [--host|--join [id]|--solo] [--terminal|--monitor name]") end
+  else error("Unknown option: "..args[i].."\nUsage: face [--join [id]|--solo] [--terminal|--monitor name]") end
   i=i+1
 end
 local log

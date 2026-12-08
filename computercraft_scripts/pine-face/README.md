@@ -6,15 +6,20 @@ Each player uses their own Advanced Computer (or a computer with a color monitor
 
 ## Playing
 
-Copy the whole `pine-face` folder to each computer, then:
+There is only ever one game on the network. Every computer just opens Pine Face (from the Pine Arcade menu, or `/pine-face/face.lua`):
 
-| Computer | Command |
+- **The first computer to open it claims host.** It looks for a game for about a second and a half, finds none, and becomes the host (seat 1).
+- **Every computer after that finds the game and joins it.** Players fill seats 2–4 in the lobby. The host presses ENTER (or START) when everyone is in; empty seats play as bots.
+- **Late arrivals** join the match in progress and take over a bot's seat. A fifth player waits and gets the next seat that opens.
+- **Two computers opening at the same moment** still end up in one game: the one with the higher computer ID gives way and joins the other, bringing its players with it.
+- **If a player's computer goes quiet** for three seconds, a bot takes their seat; when it comes back it gets the same seat.
+- **If the host quits,** its players look for the game again, one of them becomes the new host, and the rest join it.
+
+| Option | What it does |
 |---|---|
-| Host (seat 1, runs the game) | `/pine-face/face.lua` or `/pine-face/face.lua --host` |
-| Each other player | `/pine-face/face.lua --join`, or `--join <host computer ID>` to skip the lookup |
-| Alone against bots | `/pine-face/face.lua --solo` |
-
-Players join in the lobby and fill seats 2–4. The host presses ENTER (or START) when everyone is in; any empty seat gets a bot. A player who joins after the match starts takes over a bot's seat. If a player's computer goes quiet for three seconds, a bot takes over their seat, and running `--join` again gets them the same seat back. If the host goes away, players see "Lost the host" and can press R to rejoin.
+| (none) | Join the game, or host it if there is none. |
+| `--join` | Join only; never host. `--join <computer ID>` joins that computer's game. |
+| `--solo` | No network: you against three bots. |
 
 `--terminal` uses the computer's own screen; `--monitor NAME` picks a monitor. Without either, the first color monitor attached is used. The minimum display is 39×19 characters; at 46 columns or more a radar appears beside the view.
 
@@ -66,7 +71,7 @@ Each tap on a button holds that control briefly; for continuous movement, hold t
 
 `lib/world.lua` is the whole game: the arena, movement with wall sliding, bullets, hits, tags, respawns and the win. It runs at a fixed ten ticks per second and has no clock, terminal or network dependency, so a match from a given seed always plays the same way. `lib/bot.lua` routes bots through the maze by breadth-first search, turns them toward any rival in plain sight, and fires once they are lined up.
 
-`lib/net.lua` speaks rednet protocol `pine-face-v2` (every computer in a match needs this version). The host advertises itself with `rednet.host`, owns the only copy of the world, steps it, and sends every player a compact snapshot each tick. Players send only which keys they're holding. The host remembers a fire press until its next tick, so a quick tap is never lost between two ticks. `lib/render.lua` builds the walls, floor, Smileys and bullets as Pine3D objects once per arena, and each frame draws only those near you and in front of you. `lib/ui.lua` draws the scoreboard, hearts, radar, lobby and results.
+`lib/net.lua` speaks rednet protocol `pine-face-v3` (every computer in a match needs this version). Players find the game by broadcasting `find`; the host answers `here` and also broadcasts `here` every two seconds, which is how two hosts notice each other and merge. The host owns the only copy of the world, steps it, and sends every player a compact snapshot each tick. Players send only which keys they're holding. The host remembers a fire press until its next tick, so a quick tap is never lost between two ticks. `lib/render.lua` builds the walls, floor, Smileys and bullets as Pine3D objects once per arena, and each frame draws only those near you and in front of you. `lib/ui.lua` draws the scoreboard, hearts, radar, lobby and results.
 
 ## Tests
 
@@ -79,7 +84,8 @@ Run `tools/test_craftos.sh RESULT_DIRECTORY` (CraftOS-PC, headless). The tests c
 - the tenth tag ending the match
 - snapshot round trips
 - a deterministic four-bot match played to a winner
-- host and clients over a fake rednet: joining, a full lobby, dropouts, rejoining
+- host and clients over a fake rednet: finding the game, joining, a full game, dropouts, rejoining, the host quitting, two hosts at once
+- whole apps opened with no options: the first hosts, the rest join, always exactly one game
 - input
 - layouts at three sizes
 - rendering every phase, plus the real event loop

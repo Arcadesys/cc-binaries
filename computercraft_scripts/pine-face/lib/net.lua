@@ -1,9 +1,19 @@
--- Sessions over rednet protocol pine-face-v2 (v2 adds arenas and strafing). The host owns the only world and steps it;
--- clients send held-key masks and draw the host's snapshots. Seat 1 is always the host.
+-- Sessions over rednet protocol pine-face-v3. There is only ever one game: the first
+-- computer to open Pine Face claims host, and every one after it finds that game and joins.
+-- The host owns the only world and steps it; players send held-key masks and draw the
+-- host's snapshots. Seat 1 is always the host.
+--
+-- Finding the game: a player broadcasts {t="find"} and the host answers {t="here"}. The
+-- host also broadcasts "here" every few seconds. If two computers claim host at once,
+-- the one with the higher ID hands its players over ({t="moved"}) and joins the other,
+-- so they end up in one game. If the host goes away, its players look again and one of
+-- them claims host.
 -- `rn` is the rednet API (or a test double) and `now` returns milliseconds.
 local world=require("lib.world")
 local bot=require("lib.bot")
-local net={PROTOCOL="pine-face-v2",TIMEOUT=3000,KEEPALIVE=500}
+local net={PROTOCOL="pine-face-v3",TIMEOUT=3000,KEEPALIVE=500,FIND_WAIT=1500,FIND_EVERY=500,
+  HERE_EVERY=2000,FULL_RETRY=3000}
+local function myId() return os.getComputerID and os.getComputerID() or 0 end
 local function openModems(rn,find)
   local any=false
   if not rn then return false end
@@ -17,21 +27,30 @@ net.openModems=openModems
 local function defaultFind(kind,fn) if peripheral then peripheral.find(kind,fn) end end
 
 local Host={};Host.__index=Host
--- opts: rn, now, find, name, seed, solo
+-- opts: rn, now, find, name, seed, solo, id (this computer's ID), arena
 function net.host(opts)
   opts=opts or {}
   local self=setmetatable({rn=opts.rn,now=opts.now or function() return os.epoch("utc") end,
     phase="lobby",seed=opts.seed or 1,seats={},message="",role="host",mySeat=1,
-    arena=world.arenaIndex(opts.arena)},Host)
+    id=opts.id or myId(),arena=world.arenaIndex(opts.arena)},Host)
   self.seats[1]={kind="H",name=opts.name or "HOST",isLocal=true}
   for i=2,world.SEATS do self.seats[i]={kind="B",name="BOT"} end
   if not opts.solo and self.rn and openModems(self.rn,opts.find or defaultFind) then
     self.online=true
-    pcall(self.rn.host,net.PROTOCOL,opts.hostname or ("pineface-"..(os.getComputerID and os.getComputerID() or 0)))
+    self:here()
   end
-  self.message=self.online and "Tap START. Open seats play as bots."
+  self.message=self.online and "You are the host. Others just open Pine Face to join."
     or "No modem: you vs 3 bots. Tap START."
   return self
+end
+-- "Here is the game": answers a find (to one computer) or tells everyone (no id).
+function Host:here(to)
+  if not self.online then return end
+  local humans=0
+  for _,s in ipairs(self.seats) do if s.kind~="B" then humans=humans+1 end end
+  local msg={t="here",name=self.seats[1].name,ph=self.phase,p=humans}
+  if to then self.rn.send(to,msg,net.PROTOCOL) else pcall(self.rn.broadcast,msg,net.PROTOCOL) end
+  self.lastHere=self.now()
 end
 function Host:names()
   local n,k={},{}
@@ -57,6 +76,14 @@ end
 function Host:handle(sender,msg,protocol)
   if protocol~=net.PROTOCOL or type(msg)~="table" then return false end
   local now=self.now()
+  if msg.t=="find" then self:here(sender);return true end
+  if msg.t=="here" then
+    -- Another computer is hosting too. Outside a match, the higher ID gives way.
+    if sender==self.id then return false end
+    if self.phase~="play" and sender<self.id then self.yieldTo=sender;return "yield" end
+    self:here(sender) -- make sure the other one hears us and gives way
+    return true
+  end
   if msg.t=="join" then
     local seat,s=seatFor(self,sender)
     -- A computer that dropped gets its old seat back (seatFor matches the kept id);
@@ -121,6 +148,7 @@ end
 -- One fixed tick. localMask is the host keyboard's held keys.
 function Host:tick(localMask)
   self:checkTimeouts()
+  if self.online and self.now()-(self.lastHere or 0)>=net.HERE_EVERY then self:here() end
   if self.phase~="play" then
     -- Keep clients from timing out while nobody is playing.
     local now=self.now()
@@ -154,58 +182,92 @@ function Host:view()
     message=self.message,online=self.online,arena=self.arena}
 end
 function Host:close()
-  if self.online then
-    self:announce({t="end"})
-    pcall(self.rn.unhost,net.PROTOCOL)
-  end
+  if self.online then self:announce({t="end"}) end
+end
+-- Give way to the game on computer `to`: our players move there with us.
+function Host:handOver(to)
+  if self.online then self:announce({t="moved",to=to}) end
+  self.online=false
 end
 
 local Client={};Client.__index=Client
--- opts: rn, now, find, name, hostId
+-- opts: rn, now, find, name, hostId (join only that computer), claim (become host when
+-- no game is found), id
 function net.client(opts)
   opts=opts or {}
   local self=setmetatable({rn=opts.rn,now=opts.now or function() return os.epoch("utc") end,
-    name=opts.name or "PLAYER",hostId=opts.hostId,phase="joining",role="client",mask=0,
-    lastSent=0,lastHeard=0,message="Looking for a Pine Face host..."},Client)
+    name=opts.name or "PLAYER",hostId=opts.hostId,fixedHost=opts.hostId,claim=opts.claim,
+    id=opts.id or myId(),phase="finding",role="client",mask=0,
+    lastSent=0,lastHeard=0,message="Looking for a Pine Face game..."},Client)
   self.online=self.rn and openModems(self.rn,opts.find or defaultFind)
   if not self.online then self.phase="lost";self.message="No modem attached." end
   return self
 end
-function Client:join()
-  if not self.online then return false end
-  if not self.hostId then
-    local ok,id=pcall(self.rn.lookup,net.PROTOCOL)
-    self.hostId=ok and id or nil
-  end
-  if not self.hostId then self.phase="lost";self.message="No Pine Face host found. R retries.";return false end
-  self.phase="joining";self.message="Joining host #"..self.hostId.."..."
-  self.lastHeard=self.now()
+local function sendJoin(self)
+  self.phase="joining";self.lastHeard=self.now();self.lastJoin=self.lastHeard
+  self.message="Joining the game on #"..self.hostId.."..."
   self.rn.send(self.hostId,{t="join",name=self.name},net.PROTOCOL)
+end
+-- Start looking for the game (or join the given host). Returns false with no modem.
+function Client:join(message)
+  if not self.online then return false end
+  self.hostId=self.fixedHost
+  if self.hostId then sendJoin(self);return true end
+  self.phase="finding";self.findStart=self.now();self.lastFind=self.findStart
+  self.message=message or "Looking for a Pine Face game..."
+  pcall(self.rn.broadcast,{t="find"},net.PROTOCOL)
   return true
 end
+-- Join the game on computer id straight away (no search).
+function Client:joinHost(id)
+  if not self.online then return false end
+  self.hostId=id;sendJoin(self);return true
+end
 function Client:handle(sender,msg,protocol)
-  if protocol~=net.PROTOCOL or sender~=self.hostId or type(msg)~="table" then return false end
+  if protocol~=net.PROTOCOL or type(msg)~="table" then return false end
+  if msg.t=="here" and self.phase=="finding" and (not self.fixedHost or sender==self.fixedHost) then
+    self.hostId=sender;sendJoin(self);return true
+  end
+  if sender~=self.hostId then return false end
   self.lastHeard=self.now()
-  if msg.t=="seat" then self.mySeat=msg.seat;if self.phase=="joining" then self.phase="lobby" end
+  if msg.t=="seat" then self.mySeat=msg.seat;if self.phase=="joining" or self.phase=="waiting" then self.phase="lobby" end
     self.message="You are P"..msg.seat..". Waiting for the host to start."
   elseif msg.t=="lobby" then self.names=msg.n;self.kinds=msg.k;self.arena=msg.a or self.arena
-  elseif msg.t=="full" then self.phase="lost";self.message="That game is full."
+  elseif msg.t=="full" then self.phase="waiting";self.message="The game is full. You join when a seat opens."
   elseif msg.t=="start" then self.phase="play";self.message=""
-  elseif msg.t=="end" then self.phase="lost";self.message="The host closed the game."
+  elseif msg.t=="end" then self.mySeat=nil;self:join("The host left. Looking for the game...")
+  elseif msg.t=="moved" and tonumber(msg.to) then
+    self.hostId=tonumber(msg.to);self.fixedHost=self.fixedHost and self.hostId;self.mySeat=nil;sendJoin(self)
   elseif msg.t=="snap" and type(msg.s)=="table" then
+    if self.phase=="waiting" or self.phase=="joining" then return true end
     self.snap=msg.s;self.state=world.fromSnapshot(msg.s,self.state)
     self.names=msg.s.n or self.names;self.kinds=msg.s.k or self.kinds
-    if self.phase~="lost" then self.phase=msg.s.ph=="over" and "over" or "play" end
+    self.phase=msg.s.ph=="over" and "over" or "play"
     return "snap"
   end
   return true
 end
--- Send the held-key mask when it changes, and a keepalive otherwise.
+-- Send the held-key mask when it changes, and a keepalive otherwise. Returns "claim"
+-- when no game answered and this computer should become the host.
 function Client:tick(mask)
-  if not self.online or not self.hostId or self.phase=="lost" then return false end
+  if not self.online or self.phase=="lost" then return false end
   local now=self.now()
+  if self.phase=="finding" then
+    if now-self.lastFind>=net.FIND_EVERY then
+      self.lastFind=now;pcall(self.rn.broadcast,{t="find"},net.PROTOCOL)
+    end
+    if self.claim and now-self.findStart>=net.FIND_WAIT then return "claim" end
+    return false
+  end
+  if self.phase=="waiting" then
+    if now-self.lastJoin>=net.FULL_RETRY then
+      self.lastJoin=now;self.rn.send(self.hostId,{t="join",name=self.name},net.PROTOCOL)
+    end
+    if now-self.lastHeard>net.TIMEOUT+net.FULL_RETRY then self:join("Lost the game. Looking again...");return true end
+    return false
+  end
   if now-self.lastHeard>net.TIMEOUT then
-    self.phase="lost";self.message="Lost the host. R rejoins.";return true
+    self.mySeat=nil;self:join("Lost the host. Looking for the game...");return true
   end
   if mask~=self.mask or now-self.lastSent>=net.KEEPALIVE then
     self.mask=mask;self.lastSent=now
@@ -219,7 +281,7 @@ function Client:view()
     arena=self.arena or (self.state and self.state.arena)}
 end
 function Client:close()
-  if self.online and self.hostId and self.phase~="lost" then
+  if self.online and self.hostId and self.phase~="lost" and self.phase~="finding" then
     pcall(self.rn.send,self.hostId,{t="leave"},net.PROTOCOL)
   end
 end
