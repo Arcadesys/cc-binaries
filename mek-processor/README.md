@@ -42,7 +42,7 @@ Or press **2** for a ready-made one:
 | Pattern | Factory | Keeps |
 | --- | --- | --- |
 | Raw ores (`c:raw_materials`) | Enriching | none |
-| Dusts (`c:dusts`) | Smelting | none |
+| Dusts (`c:dusts`, never redstone, glowstone or other dusts no furnace smelts) | Smelting | none |
 | Iron for alloy | Infusing | 256 iron |
 | Redstone for alloy | Infusing | 256 redstone |
 | Cobblestone (to gravel) | Crushing | 1,024 |

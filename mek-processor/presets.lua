@@ -5,7 +5,7 @@ return {
     { name = "Raw ores", process = "enriching", tag = "c:raw_materials",
       about = "Every raw ore, into the Enriching Factory" },
     { name = "Dusts", process = "smelting", tag = "c:dusts",
-      about = "Every dust with a furnace recipe, smelted" },
+      about = "Every smeltable dust (never redstone)" },
     { name = "Iron for alloy", process = "infusing", item = "minecraft:iron_ingot", keep = 256,
       about = "Infused alloy, part 1: keeps 256 iron" },
     { name = "Redstone for alloy", process = "infusing", item = "minecraft:redstone", keep = 256,

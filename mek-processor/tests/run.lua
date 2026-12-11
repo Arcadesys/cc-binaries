@@ -115,6 +115,36 @@ do
     eq(w.store['alltheores:raw_tin'], 500, 'Tin the factory refuses stays in storage')
 end
 
+-- Smelting never takes redstone dust (or other dusts no furnace smelts) out of
+-- storage, even though the "Dusts" pattern's c:dusts tag matches them.
+do
+    local tags = { ['minecraft:redstone'] = { 'c:dusts', 'c:dusts/redstone' },
+        ['mekanism:dust_iron'] = { 'c:dusts', 'c:dusts/iron' },
+        ['mekanism:dust_lithium'] = { 'c:dusts', 'c:dusts/lithium' },
+        ['minecraft:glowstone_dust'] = { 'c:dusts', 'c:dusts/glowstone' } }
+    -- A smelter that takes anything you give it, like a furnace's top slot.
+    local w = world({ store = { ['minecraft:redstone'] = 5000, ['mekanism:dust_lithium'] = 900,
+        ['minecraft:glowstone_dust'] = 700, ['mekanism:dust_iron'] = 40 }, tags = tags,
+        machines = { { name = 'mekanism:smelting_factory_0' } } })
+    local dusts = engine.check({ process = 'smelting', tag = 'c:dusts' })
+    local red = engine.check({ process = 'smelting', item = 'minecraft:redstone' })
+    go(w, { dusts, red })
+    eq(w.store['minecraft:redstone'], 5000, 'Redstone dust stays in storage')
+    eq(w.store['mekanism:dust_lithium'], 900, 'Lithium dust stays in storage')
+    eq(w.store['minecraft:glowstone_dust'], 700, 'Glowstone dust stays in storage')
+    eq(w.machines['mekanism:smelting_factory_0'].items['minecraft:redstone'], nil, 'No redstone in the smelter')
+    eq(w.store['mekanism:dust_iron'], 24, 'Iron dust is still smelted')
+    eq(dusts.status, 'WORKING', 'Dusts pattern works')
+    eq(red.status, 'NOTHING', 'A redstone smelting pattern does nothing')
+end
+check(engine.wontSmelt('minecraft:redstone'), 'Redstone won\'t smelt')
+check(engine.wontSmelt('mekanism:dust_sulfur'), 'Sulfur dust won\'t smelt')
+check(not engine.wontSmelt('mekanism:dust_osmium'), 'Osmium dust smelts')
+check(not engine.wontSmelt('alltheores:tin_dust'), 'Tin dust smelts')
+check(not engine.wontSmelt('minecraft:raw_iron'), 'Raw iron smelts')
+check(not engine.wontSmelt('minecraft:beef'), 'Beef smelts')
+eq(engine.guessResult('mekanism:dust_lithium', 'smelting'), nil, 'No ingot guessed for lithium dust')
+
 -- Full factories, a missing factory, patterns turned off.
 do
     local w = world({ store = { ['minecraft:cobblestone'] = 999 }, machines = { { name = 'mekanism:crushing_factory_0', room = 0 } } })
