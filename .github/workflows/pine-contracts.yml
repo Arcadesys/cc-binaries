@@ -8,6 +8,7 @@ on:
       - 'computercraft_scripts/pine-*/**'
       - 'pinetube/**'
       - 'mek-processor/**'
+      - 'fission/**'
       - '.github/workflows/pine-contracts.yml'
   pull_request:
     paths:
@@ -16,6 +17,7 @@ on:
       - 'computercraft_scripts/pine-*/**'
       - 'pinetube/**'
       - 'mek-processor/**'
+      - 'fission/**'
       - '.github/workflows/pine-contracts.yml'
   workflow_dispatch:
 
@@ -84,6 +86,12 @@ jobs:
           lua${{ matrix.lua }} tests/run.lua
           mkdir -p "$RUNNER_TEMP/process"
           lua${{ matrix.lua }} tests/screens.lua "$RUNNER_TEMP/process"
+      - name: Test Fission Reactor
+        working-directory: fission
+        run: |
+          lua${{ matrix.lua }} tests/run.lua
+          mkdir -p "$RUNNER_TEMP/reactor"
+          lua${{ matrix.lua }} tests/screens.lua "$RUNNER_TEMP/reactor"
       - name: Test Pine Tube (converter + 3D player)
         working-directory: pinetube
         run: |
