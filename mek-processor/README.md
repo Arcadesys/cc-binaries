@@ -16,9 +16,9 @@ when the computer boots.
    kind share the work.
 2. Put a **wired modem** on the computer, the **RS Bridge** and every factory, and join
    them with networking cable. Right-click each modem so it turns red.
-3. Set each factory to send its output back into storage: auto-eject into a pipe, or an
-   RS Importer on the output side. Smelting Factories and Energized Smelters don't need
-   this: the computer takes their ingots back into storage itself.
+3. Nothing to set up for the output: every few seconds the computer takes what each
+   factory made back into storage itself (it asks Mekanism what is in the output
+   slots). To do it right now and see what it found, type `process empty`.
 4. Install with the installer: **MORE**, then **PROCESSING**. It starts on boot.
 
 It finds the bridge and the factories by itself, and looks again every 30 seconds and
@@ -65,8 +65,8 @@ time and they join in. Each round the computer:
 - gives back anything a furnace won't smelt (a Smoker only cooks food, a Blast Furnace
   only ores) and stops offering it that item. Redstone dust goes straight back.
 
-Smelting Factories and Energized Smelters get the same care: anything in one that a
-SMELT pattern doesn't feed it (its ingots, old redstone) goes back into storage. An
+Smelting Factories and Energized Smelters get the same care: their ingots, and anything
+in one that a SMELT pattern doesn't feed it (old redstone), go back into storage. An
 energy tablet in its battery slot is left alone.
 
 The screen says how many furnaces it found, or **NO FUEL** when they need coal.

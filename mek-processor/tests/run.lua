@@ -418,7 +418,7 @@ do
     local state = { patterns = { dusts }, factories = { smelting = { 'mekanism:smelting_factory_0' } },
         mover = engine.mover(bridge), snap = engine.snapshot(bridge), batch = 16,
         wrap = function(n) return n == 'mekanism:smelting_factory_0' and smelter or nil end }
-    eq(engine.collect(state), 25, 'Ingots and redstone came back')
+    eq((engine.collect(state)), 25, 'Ingots and redstone came back')
     eq(store['minecraft:iron_ingot'], 20, 'Iron ingots back in storage')
     eq(store['minecraft:redstone'], 5, 'Old redstone back in storage')
     eq(slots[1].count, 10, 'Iron dust still smelting')
@@ -426,7 +426,46 @@ do
     eq(state.snap.counts['minecraft:iron_ingot'], 20, 'Storage count updated')
     -- A machine that doesn't show its slots is skipped.
     state.wrap = function() return {} end
-    eq(engine.collect(state), 0, 'No list, nothing taken')
+    eq((engine.collect(state)), 0, 'No list, nothing taken')
+end
+-- Every factory is emptied, even when the modem can't show its slots: Mekanism's
+-- own getOutput(process) says what is in each output slot.
+do
+    local store = { ['minecraft:cobblestone'] = 500 }
+    local outs = { [0] = { name = 'minecraft:gravel', count = 12 }, [1] = { name = 'minecraft:air', count = 0 },
+        [2] = { name = 'minecraft:gravel', count = 4 } }
+    local crusher = { getOutput = function(p)
+        if type(p) ~= 'number' then error('Expected a number', 0) end
+        if p > 2 then error('Process out of range', 0) end
+        return outs[p]
+    end }
+    local smelter = { getOutput = function() return { name = 'minecraft:iron_ingot', count = 7 } end }
+    local held = { ['mekanism:crushing_factory_0'] = { ['minecraft:gravel'] = 16 },
+        ['mekanism:energized_smelter_0'] = { ['minecraft:iron_ingot'] = 7 } }
+    local bridge = { getItems = function()
+        local l = {}
+        for n, c in pairs(store) do l[#l + 1] = { name = n, count = c } end
+        return l
+    end }
+    function bridge.importItem(f, source)
+        local h = held[source]
+        local n = math.min(f.count, h and h[f.name] or 0)
+        if n <= 0 then return 0 end
+        h[f.name] = h[f.name] - n
+        store[f.name] = (store[f.name] or 0) + n
+        return n
+    end
+    local cobble = engine.check({ process = 'crushing', item = 'minecraft:cobblestone' })
+    local state = { patterns = { cobble },
+        factories = { crushing = { 'mekanism:crushing_factory_0' }, smelting = { 'mekanism:energized_smelter_0' } },
+        mover = engine.mover(bridge), snap = engine.snapshot(bridge), batch = 16,
+        wrap = function(n) return n == 'mekanism:crushing_factory_0' and crusher or smelter end }
+    local back, report = engine.collect(state)
+    eq(back, 23, 'Gravel and ingots came back')
+    eq(store['minecraft:gravel'], 16, 'Gravel from every process slot')
+    eq(store['minecraft:iron_ingot'], 7, 'Energized Smelter output too')
+    eq(#report, 2, 'A line per factory')
+    check(report[1].mekanism, 'Read through Mekanism')
 end
 eq(engine.guessResult('mekanism:dust_osmium', 'smelting'), 'mekanism:ingot_osmium', 'Osmium dust -> ingot')
 eq(engine.guessResult('minecraft:raw_gold', 'enriching'), 'mekanism:dust_gold', 'Raw gold -> gold dust')

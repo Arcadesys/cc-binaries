@@ -2,7 +2,7 @@
 --
 -- Wire the computer, an RS Bridge and one of each Mekanism factory together with
 -- wired modems (right-click each modem so it turns red). The factories send their
--- results back into storage themselves (auto-eject into pipes, an RS Importer).
+-- results back into storage (engine.collect asks Mekanism what is in the outputs).
 -- This program finds the bridge and the factories by itself, then keeps feeding
 -- them what your patterns say: an item, and what to do with it.
 --
@@ -464,8 +464,23 @@ local function command(args)
         say("FURNACES: " .. (#fl > 0 and table.concat(fl, ", ") or "none"))
         say("CRAFTER: " .. (#found.crafters > 0 and table.concat(found.crafters, ", ") or "none"))
         say("REDSTONE RELAY: " .. (#found.relays > 0 and table.concat(found.relays, ", ") or "none"))
+    elseif verb == "empty" then
+        -- Takes everything finished out of every factory now, and says what it saw.
+        local found = engine.discover(peripheral)
+        local b = found.bridge and peripheral.wrap(found.bridge)
+        if not b then say("RS Bridge: NOT FOUND", colors.red); return end
+        local mover = engine.mover(b, function(why) say(why, colors.red) end)
+        local state = { patterns = cfg.patterns, factories = found.factories, furnaces = found.furnaces,
+            mover = mover, snap = engine.snapshot(b), wrap = peripheral.wrap }
+        local back, report = engine.collect(state)
+        for _, r in ipairs(report) do
+            local how = r.mekanism and "outputs" or (r.slots and "slots" or "CAN'T SEE INSIDE")
+            say(r.name, colors.yellow)
+            say("  sees " .. r.sees .. " (" .. how .. "), " .. r.back .. " back", r.back > 0 and colors.lime or colors.white)
+        end
+        say(back .. " items back into storage", back > 0 and colors.lime or colors.white)
     else
-        say("process, process list, load, add, remove N, off N, on N, max N AMOUNT, factories", colors.yellow)
+        say("process, process list, load, add, remove N, off N, on N, max N AMOUNT, factories, empty", colors.yellow)
     end
 end
 
