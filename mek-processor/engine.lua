@@ -609,45 +609,94 @@ function M.tend(state)
     end
 end
 
--- Things in a smelter that stay put: batteries and tablets in its energy slot.
-local function keepInSmelter(item)
+-- Things in a factory that stay put: batteries and tablets in its energy slot.
+local function keepInFactory(item)
     return tostring(item):find("energy", 1, true) or tostring(item):find("battery", 1, true)
 end
 
--- Smelting Factories and Energized Smelters: what they made goes back into storage
--- (their own auto-eject isn't needed). Anything in one that no smelting pattern
--- feeds it is a result, or something it won't smelt (old redstone): taken back.
--- Needs the machine to show its slots to the computer (list); skipped otherwise.
--- Returns how many items came back.
-function M.collect(state)
-    local names = state.factories and state.factories.smelting
-    if not (names and state.wrap) then return 0 end
-    local furnaces, snap = state.furnaces or {}, state.snap
-    local feeds, back = nil, 0
-    for _, name in ipairs(names) do
-        local inv = not furnaces[name] and state.wrap(name) or nil
-        if inv and has(inv, "list") then
-            if not feeds then
-                feeds = {}
-                for _, pat in ipairs(state.patterns or {}) do
-                    if pat.process == "smelting" and not pat.off then
-                        local items = pat.item and { pat.item } or M.tagged(snap, pat.tag)
-                        for _, it in ipairs(items) do
-                            if not M.wontSmelt(it) then feeds[it] = true end
-                        end
-                    end
-                end
+-- What sits in a factory, two ways:
+--   its slots, when the modem shows them (list): { name, count, slot }
+--   Mekanism's own getOutput() / getOutput(process): { name, count, output = true }
+-- A Mekanism factory often hides its output slots from the modem's side, so both.
+function M.inside(inv)
+    local items, named = {}, {}
+    if has(inv, "list") then
+        for slot, it in pairs(contents(inv)) do
+            if type(it) == "table" and it.name then
+                items[#items + 1] = { name = it.name, count = it.count or 1, slot = slot }
             end
-            for slot, it in pairs(contents(inv)) do
-                if type(it) == "table" and it.name and not feeds[it.name] and not keepInSmelter(it.name) then
-                    local moved = state.mover.take(it.name, it.count or 64, name, slot)
-                    snap.counts[it.name] = (snap.counts[it.name] or 0) + moved
-                    back = back + moved
+        end
+    end
+    if has(inv, "getOutput") then
+        local outs = {}
+        local ok, one = pcall(inv.getOutput)
+        if ok then outs[1] = one else
+            for process = 0, 8 do
+                local good, it = pcall(inv.getOutput, process)
+                if not good then break end
+                outs[#outs + 1] = it
+            end
+        end
+        for _, it in ipairs(outs) do
+            local name = type(it) == "table" and it.name
+            local n = type(it) == "table" and tonumber(it.count) or 0
+            if name and name ~= "minecraft:air" and n > 0 then
+                local key = name
+                if named[key] then
+                    named[key].count = named[key].count + n
+                else
+                    named[key] = { name = name, count = n, output = true }
+                    items[#items + 1] = named[key]
                 end
             end
         end
     end
-    return back
+    return items
+end
+
+-- Every factory (not furnaces: M.tend does those): what it made goes back into
+-- storage, so its own auto-eject isn't needed. Taken back: whatever Mekanism says
+-- is in an output slot, and anything else in it that no pattern for that factory
+-- feeds it (old redstone in a smelter). Returns how many items came back, and a
+-- line per factory for "process empty".
+function M.collect(state)
+    if not (state.factories and state.wrap) then return 0, {} end
+    local furnaces, snap = state.furnaces or {}, state.snap
+    local back, report = 0, {}
+    local keys = {}
+    for key in pairs(state.factories) do keys[#keys + 1] = key end
+    table.sort(keys)
+    for _, key in ipairs(keys) do
+        local feeds = nil
+        for _, name in ipairs(state.factories[key]) do
+            local inv = not furnaces[name] and state.wrap(name) or nil
+            if inv then
+                if not feeds then
+                    feeds = {}
+                    for _, pat in ipairs(state.patterns or {}) do
+                        if pat.process == key and not pat.off and (pat.item or pat.tag) then
+                            local items = pat.item and { pat.item } or M.tagged(snap, pat.tag)
+                            for _, it in ipairs(items) do
+                                if not (key == "smelting" and M.wontSmelt(it)) then feeds[it] = true end
+                            end
+                        end
+                    end
+                end
+                local got, seen = 0, M.inside(inv)
+                for _, it in ipairs(seen) do
+                    if not keepInFactory(it.name) and (it.output or not feeds[it.name]) then
+                        local moved = state.mover.take(it.name, it.count, name, it.slot)
+                        snap.counts[it.name] = (snap.counts[it.name] or 0) + moved
+                        got = got + moved
+                    end
+                end
+                back = back + got
+                report[#report + 1] = { name = name, sees = #seen, back = got,
+                    slots = has(inv, "list"), mekanism = has(inv, "getOutput") }
+            end
+        end
+    end
+    return back, report
 end
 
 ---------------------------------------------------------------- the Crafter
