@@ -211,11 +211,16 @@ local function run()
     local boxes = {}
     local alarmLeft = 0
     local function devices()
+        -- Text scale is set only on monitors new to us: setting it queues a
+        -- monitor_resize, which must not lead back here.
+        local old = monitors
         monitors, speakers = {}, {}
         for _, n in ipairs(peripheral.getNames()) do
             local t = peripheral.getType(n)
             if t == "monitor" then
-                local m = peripheral.wrap(n); sizeMonitor(m); palette(m); monitors[n] = m
+                local m = old[n]
+                if not m then m = peripheral.wrap(n); sizeMonitor(m); palette(m) end
+                monitors[n] = m
             elseif t == "speaker" then speakers[#speakers + 1] = peripheral.wrap(n) end
         end
         name, p = safety.find(peripheral)
@@ -278,7 +283,7 @@ local function run()
         elseif ev == "peripheral" or ev == "peripheral_detach" then
             devices(); round(nil); screens()
         elseif ev == "monitor_resize" then
-            devices(); screens()
+            screens()
         elseif ev == "char" then
             if a == "s" or a == "S" or a == " " then press("stop")
             elseif a == "r" or a == "R" then press("start")

@@ -33,8 +33,8 @@ local mon = setmetatable({}, { __index = function(_, k)
     if monScreen[k] == nil then return nil end
     return function(...) return monScreen[k](...) end
 end })
-local monScale
-rawset(mon, 'setTextScale', function(scale) monScale = scale; monScreen = screen.new(monitorSize(5, 3, scale)) end)
+local monScale, scaleCalls = nil, 0
+rawset(mon, 'setTextScale', function(scale) monScale = scale; scaleCalls = scaleCalls + 1; monScreen = screen.new(monitorSize(5, 3, scale)) end)
 term = { current = function() return term_ end, isColor = function() return true end,
     setTextColor = term_.setTextColor, setBackgroundColor = term_.setBackgroundColor,
     clear = term_.clear, setCursorPos = term_.setCursorPos, getSize = term_.getSize }
@@ -63,6 +63,10 @@ local function want(v, msg) assert(v, msg) end
 
 local script = {
     'timer', function() both('reactor-1-running') end,
+    -- Setting the text scale queues monitor_resize in CC:Tweaked: it must not set it again
+    -- (that loops until the event queue overflows).
+    function() scaleCalls = 0 end, { 'monitor_resize', 'monitor_0' },
+    function() want(scaleCalls == 0, 'monitor_resize re-set the text scale') end,
     -- Burn rate up twice with the keyboard, once on the monitor's + button.
     { 'char', '+' }, { 'char', '+' }, function() want(s.burn == 10, 'burn 10: ' .. s.burn) end,
     -- Waste creeping up: WATCH.
