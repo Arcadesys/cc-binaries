@@ -478,6 +478,7 @@ function M.round(state)
     state.turn = state.turn or {}
     local furnaces = state.furnaces or {}
     if next(furnaces) then M.tend(state) end
+    M.collect(state)
     for i, pat in ipairs(state.patterns) do
         pat.moved = 0
         local names = state.factories[pat.process] or {}
@@ -588,7 +589,12 @@ function M.tend(state)
         local input = list[1]
         local key = input and (input.name .. "*" .. input.count) or nil
         local seen = mem.seen[name]
-        if input and have > 0 and not out and seen and seen.key == key then
+        if input and M.wontSmelt(input.name) then
+            -- Redstone dust and the like: straight back into storage.
+            local moved = state.mover.take(input.name, input.count, name, 1)
+            snap.counts[input.name] = (snap.counts[input.name] or 0) + moved
+            mem.seen[name] = nil
+        elseif input and have > 0 and not out and seen and seen.key == key then
             seen.rounds = seen.rounds + 1
             if seen.rounds >= STUCK then
                 local moved = state.mover.take(input.name, input.count, name, 1)
@@ -601,6 +607,47 @@ function M.tend(state)
             mem.seen[name] = key and { key = key, rounds = 0 } or nil
         end
     end
+end
+
+-- Things in a smelter that stay put: batteries and tablets in its energy slot.
+local function keepInSmelter(item)
+    return tostring(item):find("energy", 1, true) or tostring(item):find("battery", 1, true)
+end
+
+-- Smelting Factories and Energized Smelters: what they made goes back into storage
+-- (their own auto-eject isn't needed). Anything in one that no smelting pattern
+-- feeds it is a result, or something it won't smelt (old redstone): taken back.
+-- Needs the machine to show its slots to the computer (list); skipped otherwise.
+-- Returns how many items came back.
+function M.collect(state)
+    local names = state.factories and state.factories.smelting
+    if not (names and state.wrap) then return 0 end
+    local furnaces, snap = state.furnaces or {}, state.snap
+    local feeds, back = nil, 0
+    for _, name in ipairs(names) do
+        local inv = not furnaces[name] and state.wrap(name) or nil
+        if inv and has(inv, "list") then
+            if not feeds then
+                feeds = {}
+                for _, pat in ipairs(state.patterns or {}) do
+                    if pat.process == "smelting" and not pat.off then
+                        local items = pat.item and { pat.item } or M.tagged(snap, pat.tag)
+                        for _, it in ipairs(items) do
+                            if not M.wontSmelt(it) then feeds[it] = true end
+                        end
+                    end
+                end
+            end
+            for slot, it in pairs(contents(inv)) do
+                if type(it) == "table" and it.name and not feeds[it.name] and not keepInSmelter(it.name) then
+                    local moved = state.mover.take(it.name, it.count or 64, name, slot)
+                    snap.counts[it.name] = (snap.counts[it.name] or 0) + moved
+                    back = back + moved
+                end
+            end
+        end
+    end
+    return back
 end
 
 ---------------------------------------------------------------- the Crafter

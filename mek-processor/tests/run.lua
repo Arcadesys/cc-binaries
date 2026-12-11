@@ -375,6 +375,12 @@ do
     eq(iron.status, 'AT MAX', 'Stops at the maximum')
     check(engine.refuses({ memory = memory }, 'minecraft:smoker_0', 'minecraft:raw_iron'), 'Smoker refuses raw iron')
     eq(furnaces['minecraft:smoker_0'].slots[1], nil, 'Raw iron taken back out of the smoker')
+    -- Redstone left in a furnace goes straight back into storage.
+    furnaces['minecraft:furnace_0'].slots[1] = { name = 'minecraft:redstone', count = 3 }
+    local red = store['minecraft:redstone'] or 0
+    round()
+    eq(furnaces['minecraft:furnace_0'].slots[1], nil, 'Redstone taken out of the furnace at once')
+    eq(store['minecraft:redstone'], red + 3, 'Redstone back in storage')
     local left = store['minecraft:raw_iron']
     round()
     eq(store['minecraft:raw_iron'], left, 'Nothing more smelted at the maximum')
@@ -385,6 +391,42 @@ do
         mover = mover, snap = engine.snapshot(bridge), batch = 16, wrap = P.wrap, memory = { refuse = {}, seen = {} } }
     engine.round(st)
     eq(beef.status, 'AT MAX', 'Unknown result + maximum = wait')
+end
+-- A Smelting Factory's results come back into storage (no auto-eject needed), and
+-- leftover redstone goes back too. Its input and its energy tablet stay.
+do
+    local store = { ['mekanism:dust_iron'] = 50 }
+    local slots = { [1] = { name = 'mekanism:dust_iron', count = 10 }, [2] = { name = 'minecraft:iron_ingot', count = 20 },
+        [3] = { name = 'minecraft:redstone', count = 5 }, [4] = { name = 'mekanism:energy_tablet', count = 1 } }
+    local smelter = { list = function() return slots end }
+    local bridge = {}
+    function bridge.getItems()
+        local l = {}
+        for n, c in pairs(store) do l[#l + 1] = { name = n, count = c, tags = { 'c:dusts' } } end
+        return l
+    end
+    function bridge.exportItem(f, t) return 0 end
+    function bridge.importItem(f, source)
+        local cur = source == 'mekanism:smelting_factory_0' and slots[f.fromSlot]
+        if not cur or cur.name ~= f.name then return 0 end
+        local n = math.min(f.count, cur.count)
+        cur.count = cur.count - n; if cur.count == 0 then slots[f.fromSlot] = nil end
+        store[f.name] = (store[f.name] or 0) + n
+        return n
+    end
+    local dusts = engine.check({ process = 'smelting', tag = 'c:dusts' })
+    local state = { patterns = { dusts }, factories = { smelting = { 'mekanism:smelting_factory_0' } },
+        mover = engine.mover(bridge), snap = engine.snapshot(bridge), batch = 16,
+        wrap = function(n) return n == 'mekanism:smelting_factory_0' and smelter or nil end }
+    eq(engine.collect(state), 25, 'Ingots and redstone came back')
+    eq(store['minecraft:iron_ingot'], 20, 'Iron ingots back in storage')
+    eq(store['minecraft:redstone'], 5, 'Old redstone back in storage')
+    eq(slots[1].count, 10, 'Iron dust still smelting')
+    eq(slots[4].name, 'mekanism:energy_tablet', 'Energy tablet left alone')
+    eq(state.snap.counts['minecraft:iron_ingot'], 20, 'Storage count updated')
+    -- A machine that doesn't show its slots is skipped.
+    state.wrap = function() return {} end
+    eq(engine.collect(state), 0, 'No list, nothing taken')
 end
 eq(engine.guessResult('mekanism:dust_osmium', 'smelting'), 'mekanism:ingot_osmium', 'Osmium dust -> ingot')
 eq(engine.guessResult('minecraft:raw_gold', 'enriching'), 'mekanism:dust_gold', 'Raw gold -> gold dust')
