@@ -1,0 +1,11 @@
+{
+  "more": true,
+  "title": "FISSION REACTOR",
+  "line": "Watches a Mekanism fission reactor, stops it if unsafe",
+  "color": "red",
+  "needs": "computer",
+  "packages": ["reactor"],
+  "aliases": { "reactor": "/fission/reactor.lua" },
+  "start": { "run": "/fission/reactor.lua" },
+  "done": "Wired modems on this computer and the Fission Reactor Logic Adapter (or a Reactor Port). Type reactor to open it. It stops the reactor when it is too hot, damaged, low on coolant or a tank is nearly full."
+}

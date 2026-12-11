@@ -68,6 +68,12 @@
       "/mek-processor/autocraft_presets.json": "cc-turtleos/turtleos/autocraft_presets.json"
     }
   },
+  "reactor": {
+    "files": {
+      "/fission/reactor.lua": "fission/reactor.lua",
+      "/fission/safety.lua": "fission/safety.lua"
+    }
+  },
   "pockettodo": {
     "files": {
       "/pocket-todo/todo.lua": "pocket-todo/todo.lua",

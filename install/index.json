@@ -2869,6 +2869,20 @@
     "sum": 2415145496
    }
   ],
+  "reactor": [
+   {
+    "dest": "/fission/reactor.lua",
+    "size": 15156,
+    "src": "fission/reactor.lua",
+    "sum": 2411377411
+   },
+   {
+    "dest": "/fission/safety.lua",
+    "size": 10364,
+    "src": "fission/safety.lua",
+    "sum": 2864844032
+   }
+  ],
   "turtleos": [
    {
     "dest": "/boot.lua",
@@ -3386,6 +3400,24 @@
    },
    "title": "PROCESSING"
   },
+  "reactor": {
+   "aliases": {
+    "reactor": "/fission/reactor.lua"
+   },
+   "color": "red",
+   "done": "Wired modems on this computer and the Fission Reactor Logic Adapter (or a Reactor Port). Type reactor to open it. It stops the reactor when it is too hot, damaged, low on coolant or a tank is nearly full.",
+   "line": "Watches a Mekanism fission reactor, stops it if unsafe",
+   "more": true,
+   "needs": "computer",
+   "packages": [
+    "core",
+    "reactor"
+   ],
+   "start": {
+    "run": "/fission/reactor.lua"
+   },
+   "title": "FISSION REACTOR"
+  },
   "screensaver": {
    "done": "Screensaver installed.",
    "external": {
@@ -3493,5 +3525,5 @@
    "title": "ONE WALLPAPER"
   }
  },
- "version": "5f87ff887af0"
+ "version": "a0c5610dafe1"
 }

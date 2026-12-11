@@ -12,6 +12,7 @@ One line installs any of them. Every computer then keeps itself up to date.
 - [FACTORY: dashboard and storage genie](#factory)
 - [TURTLE: farming, mining and crafting jobs](#turtle)
 - [PROCESSING: Mekanism machines fed from storage](#processing)
+- [FISSION REACTOR: stops it before it gets hurt](#fission-reactor)
 - [POCKET TO-DO: what to do next](#pocket-to-do)
 - [PINE FACE: a network of Smiley tag computers](#pine-face)
 - [ARCADE: every game, free to play](#arcade)
@@ -47,7 +48,7 @@ A big menu asks what the computer is for. Tap a choice, or type its number.
 | **CASINO** | Every game costs credits and pays out in iron |
 | **DISCO** | 3D wallpapers on every colour monitor |
 | **THEATER** | Pine Tube: YouTube videos on a 3D cinema screen |
-| **MORE** | Single programs and older tools, **PROCESSING** (Mekanism factories), **POCKET TO-DO** and **PINE FACE** |
+| **MORE** | Single programs and older tools, **PROCESSING** (Mekanism factories), **FISSION REACTOR**, **POCKET TO-DO** and **PINE FACE** |
 
 To skip the menu, add the choice to the end of the line. For example, an arcade:
 
@@ -55,7 +56,7 @@ To skip the menu, add the choice to the end of the line. For example, an arcade:
 wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/install.lua arcade
 ```
 
-The other words are `factory`, `turtle`, `processing`, `pocket`, `faceball`, `casino`, `disco` and `theater`.
+The other words are `factory`, `turtle`, `processing`, `reactor`, `pocket`, `faceball`, `casino`, `disco` and `theater`.
 
 ---
 
@@ -110,6 +111,20 @@ Every furnace on the network smelts too: SMELT is spread across all of them and 
 A vanilla **Crafter** on the network can craft too (**0 CRAFT** after picking an item, or an Autocrafter recipe). It needs to touch the computer or a Redstone Relay.
 
 Press a pattern's number (or tap it on a monitor) to turn it off and on. **D** deletes one. More in the [Mekanism Processing README](./mek-processor/README.md).
+
+---
+
+## FISSION REACTOR
+
+Watches a Mekanism fission reactor and stops it (SCRAM) when it gets too hot, takes any damage, runs low on coolant, or its hot coolant or waste tank is nearly full. After a stop it stays off until you press **START** and every gauge reads OK.
+
+![Fission Reactor screen: RUNNING, Temperature 640 K OK, Damage 0 % OK, Coolant 97 % OK, Hot coolant 12 % OK, Waste 31 % OK, Fuel 86 % OK, with STOP, START and burn rate buttons](docs/img/reactor.png)
+
+1. Put a wired modem on the computer and on the reactor's Logic Adapter (or a Reactor Port). Right-click each modem so it turns red.
+2. Install it: **MORE**, then **FISSION REACTOR** (or add `reactor` to the end of the install line).
+3. A monitor and a speaker on the same network are used too: big text with touch buttons, and an alarm when it stops the reactor.
+
+**S** stops it, **R** starts it, **+** and **-** change the burn rate. Closing the program stops the reactor too. More in the [Fission Reactor README](./fission/README.md).
 
 ---
 
