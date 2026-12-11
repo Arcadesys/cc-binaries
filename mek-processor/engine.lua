@@ -404,12 +404,36 @@ end
 
 local VANILLA_METALS = { iron = true, gold = true, copper = true }
 
+-- Dusts and powders no furnace smelts. The "Dusts" pattern (c:dusts) also matches
+-- redstone, glowstone and Mekanism's non-metal dusts: those stay in storage.
+local NO_SMELT = {
+    ["minecraft:redstone"] = true, ["minecraft:glowstone_dust"] = true, ["minecraft:gunpowder"] = true,
+    ["minecraft:sugar"] = true, ["minecraft:bone_meal"] = true, ["minecraft:blaze_powder"] = true,
+}
+local NO_SMELT_STUFF = {
+    redstone = true, glowstone = true, lithium = true, sulfur = true, obsidian = true,
+    refined_obsidian = true, diamond = true, emerald = true, lapis = true, lapis_lazuli = true,
+    quartz = true, nether_quartz = true, certus_quartz = true, fluix = true, sky_stone = true,
+    coal = true, charcoal = true, fluorite = true, saltpeter = true, salt = true, sawdust = true,
+    wood = true, ender = true, ender_pearl = true, flour = true, sugar = true, niter = true,
+}
+
+-- true for an item a furnace won't smelt (redstone dust and friends).
+function M.wontSmelt(item)
+    item = tostring(item)
+    if NO_SMELT[item] then return true end
+    local id = item:match("^[%w_%.%-]+:(.+)$") or item
+    local stuff = id:match("^dusts?_(.+)$") or id:match("^(.+)_dusts?$") or id:match("^(.+)_powder$") or id
+    return NO_SMELT_STUFF[stuff] == true
+end
+
 -- What an item usually turns into, for maximums. nil when it can't tell.
 --   smelting:  raw iron, iron ore or iron dust -> iron ingot
 --   enriching: raw iron or iron ore -> iron dust;  crushing: iron ingot -> iron dust
 function M.guessResult(item, process)
     local id = tostring(item):match("^[%w_%.%-]+:(.+)$")
     if not id then return nil end
+    if process == "smelting" and M.wontSmelt(item) then return nil end
     local metal = id:match("^raw_(%a+)$") or id:match("^deepslate_(%a+)_ore$") or id:match("^(%a+)_ore$")
         or id:match("^dust_(%a+)$") or id:match("^(%a+)_dust$") or id:match("^ingot_(%a+)$") or id:match("^(%a+)_ingot$")
     if not metal then return nil end
@@ -469,7 +493,9 @@ function M.round(state)
             local items = pat.item and { pat.item } or M.tagged(snap, pat.tag)
             local ready, capped = {}, false
             for _, name in ipairs(items) do
-                if (snap.counts[name] or 0) > keep then
+                if pat.process == "smelting" and M.wontSmelt(name) then
+                    -- Redstone dust and the like: never taken out of storage to smelt.
+                elseif (snap.counts[name] or 0) > keep then
                     if room(state, pat, name) > 0 then ready[#ready + 1] = name else capped = true end
                 end
             end
