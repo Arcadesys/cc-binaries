@@ -15,16 +15,19 @@ with  pastebin put /pinetube/requests.txt  on that computer, or from the world f
 <world>/computercraft/computer/<id>/pinetube/requests.txt
 
 For the pocket computer's Pine Tube (sound only), add --sound-only: no picture, so
-about 2 minutes of sound fits in the default 700 KB (--max-kb 900 for 2.5 minutes).
+about 80 seconds of sound fits in the default 500 KB (--audio-rate 24000 for about
+2.5 minutes).
 
-A ComputerCraft computer has about 1 MB of disk, and Pine Tube itself uses about
-150 KB, so each file is kept under --max-kb (default 700). Sound is 6 KB a second
+Files are dragged onto the computer, and ComputerCraft refuses drops over 512 KB
+(upload_max_size in computercraft-server.toml), so each file is kept under --max-kb
+(default 500). A computer has about 1 MB of disk; Pine Tube itself uses about 150 KB. Sound is 6 KB a second
 at 48 kHz. When it does not fit, the sound is made at a lower rate (24, 16, then
 12 kHz: 3, 2 and 1.5 KB a second, duller but still there) and the frame rate drops
 (down to 4) until it all fits; only then is the sound left out. --audio-rate 24000
 asks for one rate; --audio-rate 48000 keeps full sound or none (the old way).
 Files with lower-rate sound need the Pine Tube from this same update to play.
-Raise computer_space_limit in computercraft-server.toml for more.
+For bigger files raise upload_max_size (and computer_space_limit) in
+computercraft-server.toml and pass a bigger --max-kb.
 """
 import argparse
 import os
@@ -136,7 +139,7 @@ def main():
     ap = argparse.ArgumentParser(description='Make Pine Tube .tube files from YouTube links')
     ap.add_argument('items', nargs='+', help='requests.txt files, links, or search words')
     ap.add_argument('--out', default='tubes', help='folder for the .tube files (default ./tubes)')
-    ap.add_argument('--max-kb', type=int, default=700, help='largest file to make (default 700)')
+    ap.add_argument('--max-kb', type=int, default=500, help='largest file to make (default 500: the drag-and-drop limit)')
     ap.add_argument('--res', default='32x18', help='picture squares, WxH (default 32x18)')
     ap.add_argument('--fps', type=int, default=10, help='frames a second to start from (default 10)')
     ap.add_argument('--quiet', action='store_true', help='never include sound')
