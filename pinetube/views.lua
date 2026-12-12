@@ -327,4 +327,79 @@ add{id='big',name='BIG SCREEN',house={gray=0x000000,lightGray=0xFFFFFF},
   return {-d,st.sh/2,0},{0,st.sh/2,0}
  end}
 
+-- 6. FULL SCREEN: no 3D at all. The video's own pixels, drawn straight onto the
+-- monitor with the 2x3 block characters (each block is square), as big as fits with
+-- the right shape, black bars at the sides or top. The most faithful picture.
+add{id='screen',name='FULL SCREEN',flat=true,house={gray=0x000000,lightGray=0xFFFFFF}}
+
+-- For FULL SCREEN: one frame as monitor rows. Returns a list of {text,fg,bg} strings
+-- for term.blit, W characters wide, H rows. C is the colours table.
+local HEX='0123456789abcdef'
+local function blitChar(c) local k=0 while c>1 do c=c/2; k=k+1 end return HEX:sub(k+1,k+1) end
+function M.cells(frame,fw,fh,W,H,C,cache)
+ cache=cache or {}
+ if cache.key~=table.concat({fw,fh,W,H},' ') then
+  -- Which video column/row each block-pixel shows (-1: the black bars).
+  local SW,SH=W*2,H*3
+  local s=math.min(SW/fw,SH/fh)
+  local dw,dh=math.floor(fw*s+.5),math.floor(fh*s+.5)
+  local ox,oy=math.floor((SW-dw)/2),math.floor((SH-dh)/2)
+  local xs,ys={},{}
+  for x=0,SW-1 do local v=math.floor((x-ox)/s) xs[x]=(x>=ox and x<ox+dw) and math.min(fw-1,v) or -1 end
+  for y=0,SH-1 do local v=math.floor((y-oy)/s) ys[y]=(y>=oy and y<oy+dh) and math.min(fh-1,v)*fw or -1 end
+  cache.key,cache.xs,cache.ys=table.concat({fw,fh,W,H},' '),xs,ys
+  cache.hex={}
+  for i,n in ipairs(M.VIDEO) do cache.hex[i-1]=blitChar(C[n]) end
+  cache.hex[-1]=blitChar(C.black)
+ end
+ local xs,ys,hex=cache.xs,cache.ys,cache.hex
+ local px,pal=frame.px,frame.pal
+ local rgb={[-1]=0}
+ for i=0,#M.VIDEO-1 do rgb[i]=pal[i+1] or 0 end
+ local function dist(a,b)
+  local x,y=rgb[a],rgb[b]
+  local dr=math.floor(x/65536)-math.floor(y/65536)
+  local dg=math.floor(x/256)%256-math.floor(y/256)%256
+  local db=x%256-y%256
+  return dr*dr*3+dg*dg*4+db*db*2
+ end
+ local rows={}
+ local v={}
+ local char,space=string.char,' '
+ for cy=0,H-1 do
+  local tx,fx,bx={},{},{}
+  local r0,r1,r2=ys[cy*3],ys[cy*3+1],ys[cy*3+2]
+  for cx=0,W-1 do
+   local a,b=xs[cx*2],xs[cx*2+1]
+   -- The six block-pixels: left, right of each of the three rows.
+   v[1]=(a<0 or r0<0) and -1 or px[r0+a+1] or 0
+   v[2]=(b<0 or r0<0) and -1 or px[r0+b+1] or 0
+   v[3]=(a<0 or r1<0) and -1 or px[r1+a+1] or 0
+   v[4]=(b<0 or r1<0) and -1 or px[r1+b+1] or 0
+   v[5]=(a<0 or r2<0) and -1 or px[r2+a+1] or 0
+   v[6]=(b<0 or r2<0) and -1 or px[r2+b+1] or 0
+   local c1=v[6]
+   local same=true
+   for k=1,5 do if v[k]~=c1 then same=false break end end
+   local i=cx+1
+   if same then
+    tx[i],fx[i],bx[i]=space,hex[c1],hex[c1]
+   else
+    -- Two colours a block: the bottom-right one is the background; the most common
+    -- other one the foreground; any third colour goes to the nearer of the two.
+    local count,c2,best={},nil,0
+    for k=1,5 do local c=v[k] if c~=c1 then count[c]=(count[c] or 0)+1 if count[c]>best then best,c2=count[c],c end end end
+    local bits=0
+    for k=1,5 do
+     local c=v[k]
+     if c==c2 or (c~=c1 and dist(c,c2)<dist(c,c1)) then bits=bits+2^(k-1) end
+    end
+    tx[i],fx[i],bx[i]=char(128+bits),hex[c2],hex[c1]
+   end
+  end
+  rows[cy+1]={table.concat(tx),table.concat(fx),table.concat(bx)}
+ end
+ return rows,cache
+end
+
 return M

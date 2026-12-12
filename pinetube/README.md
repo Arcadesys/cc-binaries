@@ -10,10 +10,12 @@ set instead of lying flat.
 | 2 | `drivein` DRIVE-IN | The screen up on poles over a neon grid, parked cars facing it |
 | 3 | `landscape` LANDSCAPE | The picture lies down like a map; its bright parts rise into hills |
 | 4 | `cube` TV CUBE | A spinning box with the video on all four sides |
-| 5 | `big` BIG SCREEN | No set: the picture fills the monitor. Easiest to watch |
+| 5 | `big` BIG SCREEN | No set: the picture fills the monitor, still drawn in 3D |
+| 6 | `screen` FULL SCREEN | **Where every video starts.** No 3D at all: the video's own pixels drawn straight onto the monitor, the right shape, black bars at the edges. The most faithful picture |
 
-The camera drifts slowly in every view. When a video starts its title shows in big
-letters at the top; when the view changes its name shows at the bottom for 3 seconds.
+The camera drifts slowly in the 3D views. In those, the video's title shows in big
+letters at the top when it starts, and a view's name shows at the bottom for 3 seconds
+when you change to it. FULL SCREEN shows only the picture.
 
 ## How it fits together
 
@@ -112,8 +114,8 @@ the computer) and reboot. Theater mode then loops that video instead of asking.
 - `tube ask LINK` saves a request; `tube requests` lists them.
 - `tube add FILE` adds a video; `tube remove 3` deletes one.
 - **Tap the monitor** for the next view. On the computer: **Right** or **Space** next,
-  **Left** back, **1** to **5** pick a view, **Q** stop.
-- `--view landscape` starts on one view. `--every 30` changes view every 30 seconds.
+  **Left** back, **1** to **6** pick a view, **Q** stop.
+- Videos start on FULL SCREEN; `--view landscape` starts on another. `--every 30` changes view every 30 seconds.
 - `--loop` plays again forever (good for a back wall). `--quiet` plays no sound.
 - `--res 48x27` asks for more squares (sharper, slower). `--fps 8` fewer frames.
 - `--chunky` uses bigger pixels (text scale 1): about 4 times less drawing.
