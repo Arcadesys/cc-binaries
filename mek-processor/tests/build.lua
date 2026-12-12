@@ -259,6 +259,25 @@ do
     check(true, 'essence plan runs')
 end
 
+-- The Meka-Tool: everything but the three things no factory makes.
+do
+    local store = {}
+    for _, n in ipairs({ 'minecraft:iron_ingot', 'minecraft:coal', 'mekanism:ingot_osmium', 'minecraft:sand',
+        'minecraft:redstone', 'minecraft:copper_ingot', 'minecraft:gold_ingot', 'minecraft:diamond',
+        'minecraft:obsidian', 'mekanism:ingot_tin', 'minecraft:glass' }) do store[n] = 10000 end
+    local p = plan(store, 'mekanism:meka_tool', 1)
+    local need = {}
+    for _, item in ipairs(p.missingList) do need[#need + 1] = item end
+    table.sort(need)
+    eq(table.concat(need, ' '), 'mekanism:dust_lithium mekanism:hdpe_pellet mekanism:pellet_polonium',
+        'Meka-Tool: only lithium, HDPE pellets and polonium by hand')
+    eq(made(p, 'mekanism:basic_induction_cell'), 1, 'One basic induction cell')
+    eq(made(p, 'mekanism:atomic_disassembler'), 1, 'The Atomic Disassembler')
+    eq(made(p, 'mekanism:ultimate_control_circuit'), 2, 'Two ultimate circuits')
+    eq(made(p, 'mekanism:hdpe_sheet'), 2, 'HDPE sheets enriched from pellets')
+    eq(made(p, 'mekanism:block_osmium'), 0, 'No osmium block crafted just for the compressor')
+end
+
 -- Essence is never taken below 64, even for a build.
 do
     local fake = { recipes = { { o = 'test:thing', n = 1, v = 'crafting', g = 'A', k = { A = 'mysticalagriculture:inferium_essence' },
@@ -357,6 +376,7 @@ do
     eq(hits[1], 'mekanism:steel_casing', 'Steel Casing found by name')
     hits = build.find(book, nil, 'enrichment chamber', 5)
     eq(hits[1], 'mekanism:enrichment_chamber', 'Enrichment Chamber found by name')
+    eq(build.find(book, nil, 'meka tool', 5)[1], 'mekanism:meka_tool', 'Meka-Tool found by "meka tool"')
 end
 
 print(count .. ' checks passed')

@@ -233,7 +233,8 @@ local need
 
 -- Which item gives a chemical, and how many. Enriched ones first (one enriched
 -- carbon is worth 8 coal, and the Enriching Factory makes it 1 for 1), then the
--- richest: the first that storage has or that can be made without anything missing.
+-- smallest (an osmium ingot, not a block of osmium crafted for one compress): the
+-- first that storage has or that can be made without anything missing.
 local function chemPlan(ctx, r, runs, stack, depth)
     local total = r.ca * runs
     local list = {}
@@ -241,7 +242,7 @@ local function chemPlan(ctx, r, runs, stack, depth)
     table.sort(list, function(a, b)
         local ea, eb = a[1]:find("enriched", 1, true) ~= nil, b[1]:find("enriched", 1, true) ~= nil
         if ea ~= eb then return ea end
-        return a[2] > b[2]
+        return a[2] < b[2]
     end)
     for _, pv in ipairs(list) do
         local n = math.ceil(total / pv[2])
@@ -525,11 +526,12 @@ end
 
 -- Every item with a recipe whose name or ID contains text, best matches first.
 function B.find(book, snap, text, limit)
-    text = tostring(text or ""):lower():gsub("^%s+", ""):gsub("%s+$", "")
+    -- "meka tool" finds the Meka-Tool: dashes and underscores count as spaces.
+    text = tostring(text or ""):lower():gsub("[%-_]", " "):gsub("^%s+", ""):gsub("%s+$", "")
     local list = {}
     for item in pairs(book.by) do
-        local label = B.label(book, snap, item):lower()
-        if text == "" or label:find(text, 1, true) or item:lower():find(text, 1, true) then
+        local label = B.label(book, snap, item):lower():gsub("[%-_]", " ")
+        if text == "" or label:find(text, 1, true) or item:lower():gsub("[%-_]", " "):find(text, 1, true) then
             list[#list + 1] = { item = item, label = label, exact = (label == text) }
         end
     end
