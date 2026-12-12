@@ -127,6 +127,20 @@ holds the amount, it says **DONE**.
   stack (64)**.
 - **D** stops an order. It keeps going after a restart.
 
+Some Mekanism parts come from machines that run on gases and liquids, not from a factory,
+so BUILD can't make them. Set those machines up to make them on their own into storage,
+and BUILD carries on when they arrive. For the **Meka-Tool** that's three things:
+
+| Part | Made by |
+| --- | --- |
+| HDPE Pellet | Pressurized Reaction Chamber, from ethylene |
+| Polonium Pellet | Solar Neutron Activator (fission reactor waste -> polonium), then a Chemical Crystallizer |
+| Lithium Dust | Thermal Evaporation Plant (water -> brine -> lithium), Rotary Condensentrator (liquid -> gas), then a Chemical Crystallizer |
+
+Everything else for it (circuits up to ultimate, steel, alloys up to atomic, refined
+obsidian, energy tablets, the energy cube, the basic induction cell, the configurator,
+the Atomic Disassembler, HDPE sheets from pellets) BUILD makes itself.
+
 Commands: `process plan NAME [N]` shows the plan without starting, `process build NAME
 [N]` starts it, `process builds` lists the orders, `process cancel N` stops one.
 
