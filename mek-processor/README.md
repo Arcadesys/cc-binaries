@@ -94,6 +94,57 @@ grid, everything goes back into storage and the pattern says **CAN'T CRAFT**. An
 else found in the grid is sent back first (**CRAFTER CLEARED**). Recipes that keep a
 tool in the grid (the essence tier-ups with an Infusion Crystal) aren't offered.
 
+## BUILD: make something, and everything it needs
+
+Press **B**, type part of a name (**steel casing**, **enrichment chamber**, **basic
+enriching factory**...), pick it, and say how many more. The computer works backwards:
+whatever storage doesn't have, it finds a recipe for, and the ingredients of that, all
+the way down. Then it shows the plan before anything starts:
+
+![BUILD plan](../docs/img/processing-build-plan.png)
+
+```
+ENRICH 4 Enriched Carbon       coal -> enriched carbon
+INFUSE 16 Enriched Iron        iron + carbon
+INFUSE 16 Steel Dust           enriched iron + carbon
+SMELT 16 Steel Ingot
+SMELT 16 Glass                 sand
+CRAFT 4 Steel Casing
+```
+
+Press **1** to start. Every round, each step whose ingredients are in storage runs:
+grid recipes go into the Crafter, the rest into the factories (and furnaces for
+smelting). The results come back into storage and the next steps run from them. The
+screen shows the order (**BUILD Steel Casing 1 / 4**) and what it's making; when storage
+holds the amount, it says **DONE**.
+
+- **NEEDS 4 Osmium Ingot** (orange): something nothing on the network can make. Put
+  some in storage and it carries on by itself.
+- Chemicals come from items: carbon from coal, redstone for circuits, osmium for the
+  compressor, flint for oxygen, salt for hydrogen chloride. It enriches first (one
+  enriched carbon is worth 8 coal).
+- It never takes storage below what a pattern keeps, and **essences always keep a full
+  stack (64)**.
+- **D** stops an order. It keeps going after a restart.
+
+Commands: `process plan NAME [N]` shows the plan without starting, `process build NAME
+[N]` starts it, `process builds` lists the orders, `process cancel N` stops one.
+
+The recipes come from Mekanism's, Mekanism Generators' and Minecraft's own recipe files
+(Minecraft 1.21.1) in `recipes.lua`. A modpack that changes a recipe isn't known to it.
+To rebuild it: `python3 tools/build_recipes.py MEKANISM NEOFORGE MCMETA_DATA
+MCMETA_ASSETS` (sparse checkouts of the Mekanism `1.21.x` branch, NeoForge `1.21.1`, and
+misode/mcmeta `1.21.1-data` and `1.21.1-assets`).
+
+## Unclogging
+
+A factory can end up holding a pile too small for any recipe: 2 raw iron in an
+Enriching Factory (it takes 3 at a time) sit there for ever. Every round the computer
+asks each factory what is in its inputs; a pile that is too small and hasn't changed for
+3 rounds goes back into storage, where it joins the rest. Patterns also send whole
+recipes only (15 raw iron, not 16), so this rarely happens. `process unclog` does it at
+once and says what it took out.
+
 ## The screen
 
 | Status | Means |
@@ -109,8 +160,8 @@ tool in the grid (the essence tier-ups with an Infusion Crystal) aren't offered.
 | PUT A REDSTONE RELAY ON THE CRAFTER | The computer can't pulse it: see above |
 | CAN'T CRAFT THAT | The Crafter has no recipe for that grid; items sent back |
 
-Keys: **1-9** turn a pattern off and on (or tap it on a monitor), **P** adds, **D**
-deletes, **Q** stops. A monitor anywhere on the network shows the same, as big as fits.
+Keys: **1-9** turn a pattern off and on (or tap it on a monitor), **B** builds, **P**
+adds, **D** deletes, **Q** stops. A monitor anywhere on the network shows the same, as big as fits.
 
 ## Commands
 
@@ -140,5 +191,5 @@ The RS Bridge exports straight into each factory by its network name. A factory 
 full, busy, or has no recipe for the item takes nothing, so it is safe to try again.
 It sends 16 at a time per factory (`"batch"` in `/process.json`) every 5 seconds (`"wait"`).
 
-Tests: `lua5.4 tests/run.lua` and `lua5.4 tests/screens.lua OUT_DIR` from this folder
+Tests: `lua5.4 tests/run.lua`, `lua5.4 tests/build.lua` and `lua5.4 tests/screens.lua OUT_DIR` from this folder
 (then `python3 ../cc-arcade/tools/screens/png.py OUT_DIR` for the pictures).

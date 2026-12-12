@@ -65,6 +65,8 @@
       "/mek-processor/process.lua": "mek-processor/process.lua",
       "/mek-processor/engine.lua": "mek-processor/engine.lua",
       "/mek-processor/presets.lua": "mek-processor/presets.lua",
+    "/mek-processor/build.lua": "mek-processor/build.lua",
+    "/mek-processor/recipes.lua": "mek-processor/recipes.lua",
       "/mek-processor/autocraft_presets.json": "cc-turtleos/turtleos/autocraft_presets.json"
     }
   },

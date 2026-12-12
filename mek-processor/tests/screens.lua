@@ -82,7 +82,8 @@ write = function(text) term_.write(text) end
 local store = { ['minecraft:raw_iron'] = 900, ['minecraft:raw_gold'] = 300, ['minecraft:cobblestone'] = 5000,
     ['minecraft:gravel'] = 500, ['minecraft:iron_ingot'] = 40, ['minecraft:redstone'] = 900,
     ['mysticalagriculture:water_essence'] = 200, ['mysticalagriculture:dirt_essence'] = 200,
-    ['minecraft:coal'] = 64, ['minecraft:raw_copper'] = 400, ['minecraft:copper_ingot'] = 900 }
+    ['minecraft:coal'] = 64, ['minecraft:raw_copper'] = 400, ['minecraft:copper_ingot'] = 900,
+    ['mekanism:ingot_osmium'] = 64, ['minecraft:sand'] = 64 }
 -- Two plain furnaces on the network: they take what they are given.
 local furnaceSlots = { ['minecraft:furnace_0'] = {}, ['minecraft:furnace_1'] = {} }
 local function furnace(name)
@@ -159,6 +160,9 @@ peripheral = {
     wrap = function(n) return devices[n] and devices[n][2] end,
 }
 shell = { getRunningProgram = function() return 'mek-processor/process.lua' end }
+-- The recipe book is a real file beside this test.
+local realDofile = dofile
+dofile = function(path) return realDofile((path:gsub('^/mek%-processor/', './'))) end
 
 local events = {}
 local timers = 0
@@ -205,6 +209,18 @@ local script = {
     -- A factory taken away: the screen names it.
     function() devices['mekanism:elite_sawing_factory_0'] = nil end, { 'peripheral_detach', 'mekanism:elite_sawing_factory_0' },
     function() shot('process-12-missing', term_) end,
+    -- BUILD: 4 steel casings, worked out backwards from iron, coal, osmium and sand.
+    function() typed = { 'steel casing' }; shotLater('build-1-what') end, { 'char', 'b' },
+    function() shot('build-2-which', term_) end, { 'char', '1' },
+    function() shot('build-3-how-many', term_) end, { 'char', '3' },
+    function() shot('build-4-plan', term_) end, { 'char', '1' },
+    function() shot('build-5-started', term_) end, { 'char', 'x' },
+    'timer', function() shot('build-6-running', term_); shot('build-monitor', mon) end,
+    -- Something with a missing ingredient: the plan names it in orange.
+    function() store['mekanism:ingot_osmium'] = 0 end,
+    function() typed = { 'electrolytic separator' } end, { 'char', 'b' }, { 'char', '1' }, { 'char', '1' },
+    function() shot('build-7-plan-missing', term_) end, { 'char', '1' }, { 'char', 'x' },
+    'timer', function() shot('build-8-needs', term_) end,
     'timer', { 'char', 'q' },
 }
 local step = 0
@@ -231,6 +247,8 @@ assert(store['minecraft:iron_ingot'] < 40, 'Iron ingots went into the Crafter: '
 assert(store['mysticalagriculture:water_essence'] < 200, 'Essence went into the Crafter')
 assert(next(grid) == nil, 'Crafter grid empty after crafting')
 assert(store['minecraft:cobblestone'] < 5000, 'Fed cobblestone')
+assert(files['/process.json']:find('steel_casing', 1, true), 'Saved the build order')
+assert(store['minecraft:coal'] < 64, 'BUILD fed coal into the enricher')
 -- The commands: adding your own pattern by pasting JSON, then the list.
 local function command(name, ...)
     term_.setBackgroundColor(colors.black); term_.clear(); term_.setCursorPos(1, 1)
