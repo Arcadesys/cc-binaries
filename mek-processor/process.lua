@@ -13,10 +13,25 @@
 --   process remove N     delete pattern N
 --   process off N / on N stop or restart pattern N
 --   process factories    what it found on the network
+--   process build ITEM [N]   make N more of ITEM, crafting and enriching what's missing
+--   process plan ITEM [N]    what BUILD would do, without doing it
+--   process builds           the build orders;  process cancel N  drops one
+--   process unclog       pull short piles that can never finish out of the factories now
 local dir = fs.getDir(shell and shell.getRunningProgram() or "mek-processor/process.lua")
 package.path = "/" .. dir .. "/?.lua;" .. package.path
 local engine = require("engine")
 local presets = require("presets")
+local build = require("build")
+build.setup(engine)
+
+-- The recipe book (recipes.lua, about 250 KB): loaded the first time it's needed.
+local book
+local function getBook()
+    if book == nil then
+        book = build.load("/" .. dir .. "/recipes.lua") or false
+    end
+    return book or nil
+end
 
 local CONFIG = "/process.json"
 local SAVED = { "name", "process", "item", "tag", "pattern", "key", "keep", "max", "makes", "off" }
@@ -36,11 +51,23 @@ local function load()
         if good then ok[#ok + 1] = good end
     end
     cfg.patterns = ok
+    local builds = {}
+    for _, b in ipairs(type(cfg.builds) == "table" and cfg.builds or {}) do
+        if type(b) == "table" and type(b.item) == "string" and tonumber(b.target) then
+            builds[#builds + 1] = { item = b.item, target = math.floor(tonumber(b.target)), name = b.name, more = b.more }
+        end
+    end
+    cfg.builds = builds
     return cfg
 end
 
 local function save(cfg)
-    local out = { batch = cfg.batch, wait = cfg.wait, patterns = {} }
+    local out = { batch = cfg.batch, wait = cfg.wait, patterns = {}, builds = {} }
+    for _, b in ipairs(cfg.builds or {}) do
+        if not b.done then
+            out.builds[#out.builds + 1] = { item = b.item, target = b.target, name = b.name, more = b.more }
+        end
+    end
     for _, p in ipairs(cfg.patterns) do
         local copy = {}
         for _, k in ipairs(SAVED) do copy[k] = p[k] end
@@ -103,6 +130,32 @@ local function statusWords(p, w)
     return short
 end
 
+-- A build order's second line: words, text colour, background.
+local function buildWords(b, w)
+    local s = b.status or "WAITING"
+    if s == "DONE" then return "  DONE", colors.lime end
+    if s == "WORKING" then
+        local parts, seen = {}, {}
+        for _, d in ipairs(b.doing or {}) do
+            if not seen[d[1]] then seen[d[1]] = true; parts[#parts + 1] = d.label or engine.pretty(d[1]) end
+        end
+        return "  MAKING " .. table.concat(parts, ", "), colors.lime
+    end
+    if s == "NEEDS" then
+        local parts = {}
+        for _, m in ipairs(b.missing or {}) do parts[#parts + 1] = amount(m[2]) .. " " .. (m.label or engine.pretty(m[1])) end
+        return " NEEDS " .. table.concat(parts, ", "), colors.black, colors.orange
+    end
+    if s == "STUCK" then
+        local why = b.why or "STUCK"
+        if why == "NO REDSTONE" then why = "PUT A REDSTONE RELAY ON THE CRAFTER" end
+        if why:sub(1, 3) == "NO " and why ~= "NO CRAFTER" and why ~= "NO REDSTONE" then why = why .. " FACTORY FOUND" end
+        return " " .. why, colors.white, colors.red
+    end
+    if s == "NO BOOK" then return " RECIPE BOOK MISSING: install again", colors.white, colors.red end
+    return "  WAITING for the factories", colors.white
+end
+
 local function fit(s, w) s = tostring(s); if #s > w then return s:sub(1, math.max(1, w)) end return s end
 
 local function line(t, y, text, fg, bg)
@@ -157,6 +210,17 @@ local function draw(t, view)
     end
     y = y + 1
     local bottom = view.help and h - 1 or h
+    for i, b in ipairs(view.builds or {}) do
+        if y + 1 > bottom then break end
+        local head = "BUILD " .. (b.name or engine.pretty(b.item))
+        local count = "  " .. amount(math.min(b.have or 0, b.target)) .. " / " .. amount(b.target)
+        line(t, y, #head + #count <= w and head .. count or head, colors.black, colors.white)
+        local words, fg, bg = buildWords(b, w)
+        line(t, y + 1, words, fg, bg)
+        rows[y], rows[y + 1] = -i, -i
+        y = y + 2
+    end
+    if #(view.builds or {}) > 0 then y = y + 1 end
     if #view.patterns == 0 then
         line(t, y, "No patterns yet.", colors.yellow); y = y + 1
         if view.help then line(t, y, "Press P to add one.", colors.yellow) end
@@ -171,7 +235,7 @@ local function draw(t, view)
         y = y + 2
     end
     if view.help then
-        line(t, h, " 1-9 ON/OFF   P ADD   D DELETE   Q QUIT", colors.black, colors.yellow)
+        line(t, h, w >= 46 and " 1-9 ON/OFF  B BUILD  P ADD  D DELETE  Q QUIT" or " B BUILD  P ADD  D DEL  Q QUIT", colors.black, colors.yellow)
     end
     return rows
 end
@@ -376,19 +440,111 @@ local function addMenu(cfg, snap)
     if p then notice("ADDED: " .. p.name .. "  " .. engine.BY_KEY[p.process].label) end
 end
 
--- D: delete a pattern.
-local function deleteMenu(cfg)
-    if #cfg.patterns == 0 then return end
-    local list = {}
-    for i, p in ipairs(cfg.patterns) do
-        if i > 9 then break end
-        list[#list + 1] = { p.name .. "  " .. engine.BY_KEY[p.process].label }
+-- What a build order should hold now: the pattern keeps (storage never goes below
+-- them for a build either).
+local function reserves(cfg)
+    local r = {}
+    for _, p in ipairs(cfg.patterns) do
+        if p.item and not p.off and (p.keep or 0) > 0 then r[p.item] = math.max(r[p.item] or 0, p.keep) end
     end
-    local n = choose("DELETE WHICH PATTERN?", list)
+    return r
+end
+
+-- The plan as lines on the screen: what gets made (white), what's missing (orange).
+local function showPlan(title, plan, snap)
+    local t = term.current()
+    local w, h = t.getSize()
+    t.setBackgroundColor(colors.black); t.clear()
+    line(t, 1, " " .. title, colors.black, colors.white)
+    local lines = build.describe(getBook(), snap, plan)
+    local y = 3
+    if #lines == 0 then
+        line(t, y, " ALREADY IN STORAGE", colors.black, colors.lime); y = y + 1
+    end
+    for i, l in ipairs(lines) do
+        if y > h - 2 then
+            line(t, y - 1, " + " .. (#lines - i + 2) .. " more steps", colors.lightGray)
+            break
+        end
+        if l.kind == "need" then line(t, y, " " .. l.text, colors.black, colors.orange)
+        else line(t, y, " " .. l.text, colors.white) end
+        y = y + 1
+    end
+    return lines
+end
+
+-- B: build something. Pick it from the recipe book, say how many more, see the
+-- plan, start it.
+local function buildMenu(cfg, snap)
+    local bk = getBook()
+    if not bk then notice("RECIPE BOOK MISSING: install again", colors.red); return end
+    if not snap then notice("NO RS BRIDGE: can't see storage", colors.red); return end
+    local text = ask("BUILD WHAT?", "Type part of its name, then Enter")
+    if text:gsub("%s", "") == "" then return end
+    local _, h = term.getSize()
+    local found = build.find(bk, snap, text, math.min(9, math.floor((h - 3) / 2)))
+    if #found == 0 then notice("NO RECIPE FOR \"" .. text:upper() .. "\"", colors.orange); return end
+    local list = {}
+    for _, item in ipairs(found) do
+        list[#list + 1] = { build.label(bk, snap, item), amount(snap.counts[item] or 0) .. " in storage" }
+    end
+    local n = choose("WHICH ONE?", list)
+    if not n then return end
+    local item = found[n]
+    local label = build.label(bk, snap, item)
+    local k = choose("HOW MANY MORE " .. label:upper() .. "?", {
+        { "1" }, { "2" }, { "4" }, { "8" }, { "16" }, { "64" }, { "TYPE A NUMBER" },
+    })
+    if not k then return end
+    local more = ({ 1, 2, 4, 8, 16, 64 })[k]
+    if k == 7 then
+        more = tonumber((ask("HOW MANY MORE?", "On top of what storage has"):gsub("[^%d]", "")))
+        if not more or more <= 0 then return end
+    end
+    local target = (snap.counts[item] or 0) + more
+    local plan = build.plan({ book = bk, snap = snap, reserve = reserves(cfg) }, item, target)
+    local t = term.current()
+    local _, hh = t.getSize()
+    showPlan("BUILD " .. amount(more) .. " " .. label:upper(), plan, snap)
+    local missing = #plan.missingList > 0
+    line(t, hh, missing and " 1 START (waits for what's missing)  other key: back"
+        or " 1 START   any other key: back", colors.black, colors.yellow)
+    local _, ch = os.pullEvent("char")
+    if ch ~= "1" then return end
+    for i = #cfg.builds, 1, -1 do if cfg.builds[i].done then table.remove(cfg.builds, i) end end
+    cfg.builds[#cfg.builds + 1] = { item = item, target = target, name = label, more = more }
+    save(cfg)
+    notice("BUILDING " .. amount(more) .. " " .. label)
+end
+
+-- D: delete a build order or a pattern.
+local function deleteMenu(cfg)
+    if #cfg.patterns == 0 and #cfg.builds == 0 then return end
+    local list, what = {}, {}
+    for i, b in ipairs(cfg.builds) do
+        if #list < 9 then
+            list[#list + 1] = { "BUILD " .. (b.name or engine.pretty(b.item)), color = colors.white }
+            what[#list] = { builds = i }
+        end
+    end
+    for i, p in ipairs(cfg.patterns) do
+        if #list < 9 then
+            list[#list + 1] = { p.name .. "  " .. engine.BY_KEY[p.process].label }
+            what[#list] = { patterns = i }
+        end
+    end
+    local n = choose("DELETE WHICH ONE?", list)
     if n then
-        local p = table.remove(cfg.patterns, n)
-        save(cfg)
-        notice("DELETED: " .. p.name, colors.orange)
+        local w = what[n]
+        if w.builds then
+            local b = table.remove(cfg.builds, w.builds)
+            save(cfg)
+            notice("STOPPED BUILDING: " .. (b.name or engine.pretty(b.item)), colors.orange)
+        else
+            local p = table.remove(cfg.patterns, w.patterns)
+            save(cfg)
+            notice("DELETED: " .. p.name, colors.orange)
+        end
     end
 end
 
@@ -479,8 +635,64 @@ local function command(args)
             say("  sees " .. r.sees .. " (" .. how .. "), " .. r.back .. " back", r.back > 0 and colors.lime or colors.white)
         end
         say(back .. " items back into storage", back > 0 and colors.lime or colors.white)
+    elseif verb == "build" or verb == "plan" then
+        -- process build steel casing 4   /   process plan mekanism:steel_casing 4
+        local n = tonumber(args[#args])
+        local words = table.concat(args, " ", 2, n and #args - 1 or #args)
+        local bk = getBook()
+        if not bk then say("Recipe book missing: install again", colors.red); return end
+        local found = engine.discover(peripheral)
+        local b = found.bridge and peripheral.wrap(found.bridge)
+        local snap = b and engine.snapshot(b) or { counts = {}, labels = {}, tags = {} }
+        if not b then say("No RS Bridge: planning as if storage were empty", colors.orange) end
+        local hits = build.find(bk, snap, words, 5)
+        if words == "" or #hits == 0 then say("No recipe for \"" .. words .. "\". process " .. verb .. " NAME [N]", colors.red); return end
+        local item = hits[1]
+        for _, h in ipairs(hits) do if h == words then item = h end end
+        local label = build.label(bk, snap, item)
+        local more = math.max(1, math.floor(n or 1))
+        local target = (snap.counts[item] or 0) + more
+        local plan = build.plan({ book = bk, snap = snap, reserve = reserves(cfg) }, item, target)
+        say((verb == "plan" and "Plan: " or "Building ") .. more .. " " .. label .. " (" .. item .. ")", colors.yellow)
+        for _, l in ipairs(build.describe(bk, snap, plan)) do
+            say("  " .. l.text, l.kind == "need" and colors.orange or colors.white)
+        end
+        if verb == "build" then
+            cfg.builds[#cfg.builds + 1] = { item = item, target = target, name = label, more = more }
+            save(cfg)
+            say("Added. It runs when process is running.", colors.lime)
+        end
+    elseif verb == "builds" then
+        say(#cfg.builds .. " build orders", colors.yellow)
+        for i, b in ipairs(cfg.builds) do
+            say(i .. " " .. (b.name or b.item) .. ": have " .. amount(b.target) .. " in storage")
+        end
+    elseif verb == "cancel" then
+        local n = tonumber(args[2])
+        local b = n and cfg.builds[n]
+        if not b then say("Which one? process cancel NUMBER", colors.red); return end
+        table.remove(cfg.builds, n)
+        save(cfg)
+        say("Stopped building: " .. (b.name or b.item), colors.lime)
+    elseif verb == "unclog" then
+        -- Short piles that can never finish (2 raw iron in an enricher): out, now.
+        local bk = getBook()
+        local found = engine.discover(peripheral)
+        local b = found.bridge and peripheral.wrap(found.bridge)
+        if not b then say("RS Bridge: NOT FOUND", colors.red); return end
+        if not bk then say("Recipe book missing: install again", colors.red); return end
+        local state = { factories = found.factories, furnaces = found.furnaces, wrap = peripheral.wrap,
+            mover = engine.mover(b, function(why) say(why, colors.red) end), snap = engine.snapshot(b),
+            minIn = build.minIn(bk), unclogNow = true, memory = {} }
+        local back, report = engine.unclog(state)
+        for _, r in ipairs(report) do
+            say(r.name .. ": " .. r.had .. " " .. engine.pretty(r.item) .. " (needs " .. r.per .. "), " .. r.n .. " back",
+                r.n > 0 and colors.lime or colors.orange)
+        end
+        say(back .. " items back into storage", back > 0 and colors.lime or colors.white)
     else
-        say("process, process list, load, add, remove N, off N, on N, max N AMOUNT, factories, empty", colors.yellow)
+        say("process, process list, load, add, remove N, off N, on N, max N AMOUNT, factories, empty,", colors.yellow)
+        say("  build NAME [N], plan NAME [N], builds, cancel N, unclog", colors.yellow)
     end
 end
 
@@ -492,6 +704,9 @@ local function run()
     local found, mover, bridge, snap = { factories = {}, count = 0, crafters = {}, relays = {}, furnaces = {} }, nil, nil, nil
     -- What the furnaces taught us (items a Smoker won't take, ...), kept between rounds.
     local memory = { refuse = {}, seen = {} }
+    -- BUILD's memory (what is on its way) and what it gave the factories last round.
+    local buildMemory, feeds = {}, {}
+    local minIn
     local fuelOK = true
     local pulse
     local function rediscover()
@@ -505,13 +720,13 @@ local function run()
     local monitorRows = {}
     local function screens()
         local view = { bridge = found.bridge, factories = found.factories, patterns = cfg.patterns, help = true,
-            furnaces = found.furnaces, fuelOK = fuelOK }
+            furnaces = found.furnaces, fuelOK = fuelOK, builds = cfg.builds }
         draw(term.current(), view)
         view.help = false
         for _, name in ipairs(peripheral.getNames()) do
             if peripheral.getType(name) == "monitor" then
                 local mon = peripheral.wrap(name)
-                sizeMonitor(mon, 4 + 2 * #cfg.patterns)
+                sizeMonitor(mon, 4 + 2 * #cfg.patterns + 2 * #cfg.builds + (#cfg.builds > 0 and 1 or 0))
                 monitorRows[name] = draw(mon, view)
             end
         end
@@ -533,12 +748,35 @@ local function run()
             if rounds % 6 == 0 then rediscover() end
             snap = bridge and engine.snapshot(bridge) or nil
             if snap then
+                local bk = getBook()
+                if bk and not minIn then minIn = build.minIn(bk) end
                 local state = { patterns = cfg.patterns, factories = found.factories,
                     mover = mover, snap = snap, batch = batch,
                     crafters = found.crafters, pulse = pulse, wrap = peripheral.wrap,
-                    furnaces = found.furnaces, memory = memory }
+                    furnaces = found.furnaces, memory = memory, minIn = minIn, feeds = feeds }
                 engine.round(state)
                 fuelOK = state.fuel ~= false
+                if #cfg.builds > 0 and bk then
+                    local wasDone = {}
+                    for i, o in ipairs(cfg.builds) do wasDone[i] = o.done end
+                    local bstate = { book = bk, orders = cfg.builds, memory = buildMemory, snap = snap,
+                        factories = found.factories, furnaces = found.furnaces, mover = mover, batch = batch,
+                        crafters = found.crafters, pulse = pulse, wrap = peripheral.wrap, clock = os.clock,
+                        reserve = reserves(cfg), feeds = {} }
+                    -- Furnace memory (items a furnace refuses) is shared with the patterns.
+                    bstate.memory.refuse = memory.refuse
+                    build.round(bstate)
+                    feeds = bstate.feeds
+                    local changed = false
+                    for i, o in ipairs(cfg.builds) do
+                        if o.done and not wasDone[i] then changed = true end
+                        for _, d in ipairs(o.doing or {}) do d.label = build.label(bk, snap, d[1]) end
+                        for _, m in ipairs(o.missing or {}) do m.label = build.label(bk, snap, m[1]) end
+                    end
+                    if changed then save(cfg) end
+                elseif #cfg.builds > 0 then
+                    for _, o in ipairs(cfg.builds) do o.status = "NO BOOK" end
+                end
             end
             screens()
             timer = os.startTimer(wait)
@@ -550,6 +788,9 @@ local function run()
             elseif a == "p" or a == "P" then
                 -- Menus wait for keys only, so the round timer may be lost: restart it.
                 addMenu(cfg, snap or (bridge and engine.snapshot(bridge))); screens()
+                timer = os.startTimer(0)
+            elseif a == "b" or a == "B" then
+                buildMenu(cfg, (bridge and engine.snapshot(bridge)) or snap); screens()
                 timer = os.startTimer(0)
             elseif a == "d" or a == "D" then
                 deleteMenu(cfg); screens()

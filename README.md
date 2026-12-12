@@ -110,6 +110,12 @@ Every furnace on the network smelts too: SMELT is spread across all of them and 
 
 A vanilla **Crafter** on the network can craft too (**0 CRAFT** after picking an item, or an Autocrafter recipe). It needs to touch the computer or a Redstone Relay.
 
+**B BUILD** works backwards from something you want: type **steel casing** (or any Mekanism machine), say how many, and it crafts, enriches, infuses and smelts whatever is missing, ingredient by ingredient, from what's in storage. Anything nothing can make is named in orange (**NEEDS 4 Osmium Ingot**).
+
+![BUILD plan for 4 steel casings: enrich carbon, infuse enriched iron and steel dust, smelt steel ingots and glass, craft the casings](docs/img/processing-build-plan.png)
+
+Stuck leftovers too small for any recipe (2 raw iron in an enricher) are pulled back into storage by themselves.
+
 Press a pattern's number (or tap it on a monitor) to turn it off and on. **D** deletes one. More in the [Mekanism Processing README](./mek-processor/README.md).
 
 ---

@@ -479,6 +479,7 @@ function M.round(state)
     local furnaces = state.furnaces or {}
     if next(furnaces) then M.tend(state) end
     M.collect(state)
+    M.unclog(state)
     for i, pat in ipairs(state.patterns) do
         pat.moved = 0
         local names = state.factories[pat.process] or {}
@@ -513,8 +514,13 @@ function M.round(state)
                     for c = 1, math.min(#ready, 3) do
                         local name = ready[c]
                         local spare = math.min((snap.counts[name] or 0) - keep, room(state, pat, name))
-                        if spare > 0 and not M.refuses(state, target, name) then
-                            local moved = state.mover.send(name, math.min(batch, spare), target, slot)
+                        -- Whole recipes only: raw ore enriches 3 at a time, so 16 would
+                        -- leave 1 sitting in the factory for ever.
+                        local per = state.minIn and state.minIn(pat.process, name) or 1
+                        local send = math.min(batch, spare)
+                        if per > 1 then send = math.max(send - send % per, math.min(spare - spare % per, per)) end
+                        if send > 0 and spare >= per and not M.refuses(state, target, name) then
+                            local moved = state.mover.send(name, send, target, slot)
                             if moved > 0 then
                                 snap.counts[name] = snap.counts[name] - moved
                                 pat.moved = pat.moved + moved
@@ -540,7 +546,7 @@ local FUEL_LOW, FUEL_TOP = 8, 16
 local STUCK = 3 -- rounds an item may sit unsmelted, with fuel, before it is sent back
 
 function M.refuses(state, furnace, item)
-    local no = state.memory and state.memory.refuse[furnace]
+    local no = state.memory and state.memory.refuse and state.memory.refuse[furnace]
     return no ~= nil and no[item] == true
 end
 
@@ -681,6 +687,8 @@ function M.collect(state)
                             end
                         end
                     end
+                    -- What BUILD gave this kind of factory stays in it too.
+                    for it in pairs(state.feeds and state.feeds[key] or {}) do feeds[it] = true end
                 end
                 local got, seen = 0, M.inside(inv)
                 for _, it in ipairs(seen) do
@@ -780,7 +788,7 @@ function M.craft(state, pat)
             -- one batch, and a stack.
             local most = 0
             for slot in pairs(cells) do most = math.max(most, list[slot] and list[slot].count or 0) end
-            local sets = batch
+            local sets = math.min(batch, pat.limit or batch)
             for item, n in pairs(per) do
                 sets = math.min(sets, math.floor(((snap.counts[item] or 0) - pat.keep) / n))
             end
@@ -811,6 +819,92 @@ function M.craft(state, pat)
             end
         end
     end
+end
+
+---------------------------------------------------------------- unclogging
+
+-- How many factory input slots each tier has.
+local SLOTS = { basic = 3, advanced = 5, elite = 7, ultimate = 9 }
+M.UNCLOG_ROUNDS = 3 -- rounds a short pile must sit unchanged before it comes out
+
+-- What waits in a factory's input slots: { {name, count, slot or process} }. From
+-- Mekanism's own getInput(process) when it has it, else the modem's slots that
+-- aren't outputs.
+function M.inputs(inv, name)
+    local items = {}
+    if has(inv, "getInput") then
+        local tier = tostring(name):lower():match("(%a+)_%a+_factory")
+        local n = SLOTS[tier] or 9
+        local ok, one = pcall(inv.getInput)
+        if ok and type(one) == "table" and one.name then
+            if one.name ~= "minecraft:air" and (tonumber(one.count) or 0) > 0 then
+                items[1] = { name = one.name, count = tonumber(one.count), process = 0 }
+            end
+            return items
+        end
+        local any = false
+        for process = 0, n - 1 do
+            local good, it = pcall(inv.getInput, process)
+            if not good then break end
+            any = true
+            if type(it) == "table" and it.name and it.name ~= "minecraft:air" and (tonumber(it.count) or 0) > 0 then
+                items[#items + 1] = { name = it.name, count = tonumber(it.count), process = process }
+            end
+        end
+        if any then return items end
+    end
+    if has(inv, "list") then
+        local outs = {}
+        for _, it in ipairs(M.inside({ getOutput = inv.getOutput })) do outs[it.name] = true end
+        for slot, it in pairs(contents(inv)) do
+            if type(it) == "table" and it.name and not outs[it.name] and not keepInFactory(it.name) then
+                items[#items + 1] = { name = it.name, count = it.count or 1, slot = slot }
+            end
+        end
+    end
+    return items
+end
+
+-- Unclogging: a pile in a factory's input that is too small for any recipe (2 raw
+-- iron in an Enriching Factory, which takes 3 at a time) never finishes. When one
+-- sits unchanged for a few rounds it goes back into storage, where it joins the
+-- rest and goes in again as whole recipes. state.minIn(process, item) gives the
+-- smallest pile a recipe takes (from the recipe book). Returns how many came back
+-- and a report { {name, item, n, had, per} }. state.unclogNow = don't wait.
+function M.unclog(state)
+    if not (state.factories and state.wrap and state.minIn) then return 0, {} end
+    local mem = state.memory or {}
+    state.memory = mem
+    mem.clog = mem.clog or {}
+    local furnaces = state.furnaces or {}
+    local back, report, seenNow = 0, {}, {}
+    local keys = {}
+    for key in pairs(state.factories) do keys[#keys + 1] = key end
+    table.sort(keys)
+    for _, key in ipairs(keys) do
+        for _, name in ipairs(state.factories[key]) do
+            local inv = not furnaces[name] and state.wrap(name) or nil
+            for _, it in ipairs(inv and M.inputs(inv, name) or {}) do
+                local per = state.minIn(key, it.name)
+                if per and it.count < per then
+                    local id = name .. "|" .. it.name .. "|" .. tostring(it.slot or it.process)
+                    seenNow[id] = true
+                    local c = mem.clog[id]
+                    if c and c.count == it.count then c.rounds = c.rounds + 1
+                    else c = { count = it.count, rounds = 1 }; mem.clog[id] = c end
+                    if c.rounds >= M.UNCLOG_ROUNDS or state.unclogNow then
+                        local moved = state.mover.take(it.name, it.count, name, it.slot)
+                        if state.snap then state.snap.counts[it.name] = (state.snap.counts[it.name] or 0) + moved end
+                        back = back + moved
+                        report[#report + 1] = { name = name, item = it.name, n = moved, had = it.count, per = per }
+                        mem.clog[id] = nil
+                    end
+                end
+            end
+        end
+    end
+    for id in pairs(mem.clog) do if not seenNow[id] then mem.clog[id] = nil end end
+    return back, report
 end
 
 return M

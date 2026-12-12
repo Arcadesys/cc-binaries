@@ -45,7 +45,7 @@ local function screen(T)
     T.alive("Mekanism Processing")
     -- Delete it.
     T.type("d")
-    T.waitFor("DELETE WHICH PATTERN?", { timeout = 10 })
+    T.waitFor("DELETE WHICH ONE?", { timeout = 10 })
     T.type("1")
     T.waitFor("DELETED: Cobblestone", { timeout = 10 })
     T.type("x")
