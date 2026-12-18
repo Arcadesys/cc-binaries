@@ -47,6 +47,10 @@ do
     end
   end
 end
-local ok,err=pcall(function() require("lib.app").run(options) end)
+-- Players on the lockout list see a notice instead of this computer's screen
+-- (cc-arcade/pinearcade/lockout.lua). Without the arcade installed there is no lockout.
+local hasLockout,lockout=pcall(require,'pinearcade.lockout')
+if not hasLockout or type(lockout)~='table' then lockout={run=function(main) return main() end} end
+local ok,err=pcall(function() lockout.run(function() require("lib.app").run(options) end) end)
 if log then log.close() end
 if not ok then printError(err) else print("Pine Face closed.") end

@@ -90,9 +90,9 @@
   "arcade/attract": [
    {
     "dest": "/arcade/attract.lua",
-    "size": 791,
+    "size": 1036,
     "src": "cc-arcade/attract.lua",
-    "sum": 61869791
+    "sum": 4261372913
    },
    {
     "dest": "/arcade/attract/app.lua",
@@ -213,6 +213,12 @@
     "size": 9938,
     "src": "cc-arcade/pinearcade/exit.lua",
     "sum": 3893626196
+   },
+   {
+    "dest": "/arcade/pinearcade/lockout.lua",
+    "size": 5967,
+    "src": "cc-arcade/pinearcade/lockout.lua",
+    "sum": 2690970043
    }
   ],
   "arcade/config": [
@@ -662,9 +668,9 @@
    },
    {
     "dest": "/arcade/pinearcade.lua",
-    "size": 320,
+    "size": 475,
     "src": "cc-arcade/pinearcade.lua",
-    "sum": 1796894436
+    "sum": 545301977
    },
    {
     "dest": "/arcade/pinearcade/app.lua",
@@ -695,6 +701,12 @@
     "size": 6637,
     "src": "cc-arcade/pinearcade/grid.lua",
     "sum": 2738255368
+   },
+   {
+    "dest": "/arcade/pinearcade/lockout.lua",
+    "size": 5967,
+    "src": "cc-arcade/pinearcade/lockout.lua",
+    "sum": 2690970043
    },
    {
     "dest": "/arcade/pinearcade/render.lua",
@@ -1080,9 +1092,9 @@
    },
    {
     "dest": "/arcade/pine-face/face.lua",
-    "size": 2453,
+    "size": 2809,
     "src": "computercraft_scripts/pine-face/face.lua",
-    "sum": 1004945272
+    "sum": 4010917901
    },
    {
     "dest": "/arcade/pine-face/lib/app.lua",
@@ -1131,6 +1143,12 @@
     "size": 16245,
     "src": "computercraft_scripts/pine-face/lib/world.lua",
     "sum": 2444803900
+   },
+   {
+    "dest": "/arcade/pinearcade/lockout.lua",
+    "size": 5967,
+    "src": "cc-arcade/pinearcade/lockout.lua",
+    "sum": 2690970043
    }
   ],
   "arcade/pinejack": [
@@ -1573,6 +1591,12 @@
     "size": 12774,
     "src": "computercraft_scripts/pine-lanes/lib/ui.lua",
     "sum": 1880797077
+   },
+   {
+    "dest": "/arcade/pinearcade/lockout.lua",
+    "size": 5967,
+    "src": "cc-arcade/pinearcade/lockout.lua",
+    "sum": 2690970043
    }
   ],
   "arcade/pinelinks": [
@@ -1779,6 +1803,12 @@
     "size": 7624,
     "src": "computercraft_scripts/pine-links/lib/ui.lua",
     "sum": 2832719065
+   },
+   {
+    "dest": "/arcade/pinearcade/lockout.lua",
+    "size": 5967,
+    "src": "cc-arcade/pinearcade/lockout.lua",
+    "sum": 2690970043
    }
   ],
   "arcade/pineroulette": [
@@ -3537,5 +3567,5 @@
    "title": "ONE WALLPAPER"
   }
  },
- "version": "0a1f08ef7f26"
+ "version": "d6aba8dbb749"
 }

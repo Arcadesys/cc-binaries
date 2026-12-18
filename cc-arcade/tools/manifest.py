@@ -73,6 +73,8 @@ for name, (title, folder, main, desc) in FURBALL.items():
     files = [entry(f'{folder}/{f}', f'computercraft_scripts/{folder}/{f}') for f in sorted(found) if not f.startswith('vendor/')]
     # Pay to play (casino/coin.lua) and the house client it uses, from cc-arcade.
     files += [entry(f) for f in sorted(deps(root, 'casino/coin.lua'))]
+    # The lockout (players who may not use the computer's own screen), also from cc-arcade.
+    files += [entry(f) for f in sorted(deps(root, 'pinearcade/lockout.lua'))]
     out['programs'][name] = {'title': title, 'entry': f'{folder}/{main}', 'description': desc,
         'files': sorted(files + [entry(v) for v in PINE], key=lambda f: f['path'])}
 # Each game's attract demo and menu clip, installed with the game.
