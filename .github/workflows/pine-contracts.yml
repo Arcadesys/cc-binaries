@@ -39,6 +39,8 @@ jobs:
         run: python3 cc-arcade/tools/test_contracts.py --lua lua${{ matrix.lua }} --suite tests/support_contracts.lua
       - name: Test the Pine Arcade exit guard
         run: python3 cc-arcade/tools/test_contracts.py --lua lua${{ matrix.lua }} --suite tests/exit_contracts.lua
+      - name: Test the Pine Arcade lockout (blocked players)
+        run: python3 cc-arcade/tools/test_contracts.py --lua lua${{ matrix.lua }} --suite tests/lockout.lua
       - name: Test production module contracts
         run: python3 cc-arcade/tools/test_contracts.py --lua lua${{ matrix.lua }}
       - name: Test players and WHO ARE YOU? sign-in (five letter words, mascots)
