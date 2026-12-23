@@ -1615,6 +1615,16 @@
      "size": 9615
     },
     {
+     "path": "derby/lib/big.lua",
+     "size": 6436,
+     "src": "computercraft_scripts/pine-lanes/lib/big.lua"
+    },
+    {
+     "path": "derby/lib/mascots.lua",
+     "size": 1939,
+     "src": "computercraft_scripts/pine-lanes/lib/mascots.lua"
+    },
+    {
      "path": "derby/palette.lua",
      "size": 432
     },
@@ -1665,11 +1675,6 @@
      "src": "computercraft_scripts/pine-links/lib/app.lua"
     },
     {
-     "path": "pine-links/lib/big.lua",
-     "size": 6436,
-     "src": "computercraft_scripts/pine-links/lib/big.lua"
-    },
-    {
      "path": "pine-links/lib/course.lua",
      "size": 1681,
      "src": "computercraft_scripts/pine-links/lib/course.lua"
@@ -1683,11 +1688,6 @@
      "path": "pine-links/lib/input.lua",
      "size": 2284,
      "src": "computercraft_scripts/pine-links/lib/input.lua"
-    },
-    {
-     "path": "pine-links/lib/mascots.lua",
-     "size": 1939,
-     "src": "computercraft_scripts/pine-links/lib/mascots.lua"
     },
     {
      "path": "pine-links/lib/physics.lua",
@@ -1778,6 +1778,16 @@
      "size": 9615
     },
     {
+     "path": "derby/lib/big.lua",
+     "size": 6436,
+     "src": "computercraft_scripts/pine-lanes/lib/big.lua"
+    },
+    {
+     "path": "derby/lib/mascots.lua",
+     "size": 1939,
+     "src": "computercraft_scripts/pine-lanes/lib/mascots.lua"
+    },
+    {
      "path": "derby/palette.lua",
      "size": 432
     },
@@ -1833,11 +1843,6 @@
      "src": "computercraft_scripts/pine-lanes/lib/app.lua"
     },
     {
-     "path": "pine-lanes/lib/big.lua",
-     "size": 6436,
-     "src": "computercraft_scripts/pine-lanes/lib/big.lua"
-    },
-    {
      "path": "pine-lanes/lib/input.lua",
      "size": 1962,
      "src": "computercraft_scripts/pine-lanes/lib/input.lua"
@@ -1846,11 +1851,6 @@
      "path": "pine-lanes/lib/lane.lua",
      "size": 1079,
      "src": "computercraft_scripts/pine-lanes/lib/lane.lua"
-    },
-    {
-     "path": "pine-lanes/lib/mascots.lua",
-     "size": 1939,
-     "src": "computercraft_scripts/pine-lanes/lib/mascots.lua"
     },
     {
      "path": "pine-lanes/lib/physics.lua",

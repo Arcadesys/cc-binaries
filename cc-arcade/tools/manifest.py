@@ -35,6 +35,10 @@ FURBALL = {
     'pinelanes': ('Pine Lanes', 'pine-lanes', 'bowl.lua', 'Ten-frame bowling for one to four players'),
     'pineface': ('Pine Face', 'pine-face', 'face.lua', 'Faceball-style Smiley tag for four players over rednet'),
 }
+# Files Pine Links and Pine Lanes both carry, byte for byte. The arcade installs one copy in
+# derby/lib, which their require() path already searches (as it does for derby/vendor).
+SHARED_LIBS = ['lib/big.lua', 'lib/mascots.lua']
+SHARED_BY = ['pine-lanes', 'pine-links']
 TOOLS = ['house', 'config', 'attract']
 KIOSKS = ['softstore']
 LAUNCHER = 'pinearcade'
@@ -71,7 +75,14 @@ for name, (title, folder, main, desc) in FURBALL.items():
     for v in PINE:
         mine = base / 'vendor' / Path(v).name
         assert mine.read_bytes() == (root / v).read_bytes(), f'{mine} differs from cc-arcade/{v}; run cc-arcade/tools/sync_pine3d.py'
-    files = [entry(f'{folder}/{f}', f'computercraft_scripts/{folder}/{f}') for f in sorted(found) if not f.startswith('vendor/')]
+    files = [entry(f'{folder}/{f}', f'computercraft_scripts/{folder}/{f}') for f in sorted(found)
+        if not f.startswith('vendor/') and not (folder in SHARED_BY and f in SHARED_LIBS)]
+    if folder in SHARED_BY:
+        for f in SHARED_LIBS:
+            if f not in found: continue
+            first = f'computercraft_scripts/{SHARED_BY[0]}/{f}'
+            assert (base / f).read_bytes() == (repo / first).read_bytes(), f'{base / f} differs from {first}; keep them the same'
+            files.append(entry(f'derby/{f}', first))
     # Pay to play (casino/coin.lua) and the house client it uses, from cc-arcade.
     files += [entry(f) for f in sorted(deps(root, 'casino/coin.lua'))]
     # The lockout (players who may not use the computer's own screen), also from cc-arcade.

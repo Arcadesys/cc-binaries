@@ -127,6 +127,16 @@ return {
                 "attract/clips/pineslots.txt", "attract/clips/race.txt" }) do
             T.ok(not fs.exists("/arcade/" .. f), "left out " .. f)
         end
+        -- Golf and bowling share one copy of lib/big.lua and lib/mascots.lua, in derby/lib.
+        for _, game in ipairs({ "pine-links", "pine-lanes" }) do
+            T.ok(not fs.exists("/arcade/" .. game .. "/lib/big.lua"), game .. " keeps no copy of its own")
+            local env = setmetatable({}, { __index = _G })
+            env.require, env.package = dofile("/rom/modules/main/cc/require.lua").make(env, "/arcade/" .. game)
+            env.package.path = env.package.path .. ";/arcade/derby/?.lua;/arcade/?.lua"
+            for _, m in ipairs({ "lib.big", "lib.mascots", "lib.app", "lib.render" }) do
+                T.ok(type(env.require(m)) == "table", game .. " loads " .. m)
+            end
+        end
         -- Room to spare on CC:Tweaked's default 1,000,000-byte disk (Austen hit "out of space").
         T.ok(fs.getFreeSpace("/") >= 150000, "free space " .. fs.getFreeSpace("/"))
         T.ok(not fs.exists("/house-config.json"), "not joined to the house: free play")
