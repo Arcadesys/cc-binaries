@@ -1,5 +1,5 @@
 local world=require("lib.world")
-local ui={}
+local ui={FOV=70} -- the 3D view's width in degrees
 local C=colors
 local seatBg={C.yellow,C.cyan,C.lime,C.red}
 local function put(t,x,y,s,fg,bg,width)
@@ -82,6 +82,39 @@ local function drawPad(t,pad)
   local cx=pad.x+math.floor(pad.w/2)-1
   chip(cx,pad.y,"^");chip(cx,pad.y+pad.h-1,"v")
 end
+-- A big solid arrow at the side of the view (or the top, for straight on) shows the way to
+-- the nearest rival. When a rival is lined up, brackets stand either side of it instead.
+local function drawGuide(t,view,pad)
+  local way=view.guide;if not way then return end
+  local n=math.max(3,math.floor(pad.h/6));local midY=pad.y+math.floor(pad.h/2)
+  local function bar(x,y,w)
+    local x2=math.min(pad.x+pad.w-1,x+w-1);x=math.max(pad.x,x)
+    if x2>=x and y>=pad.y and y<pad.y+pad.h then put(t,x,y,"",C.black,C.yellow,x2-x+1) end
+  end
+  if way=="fire" then
+    local d=1
+    local me,rival=view.state.players[view.mySeat],view.locked
+    if me and rival then d=math.max(.8,math.sqrt((rival.x-me.x)^2+(rival.z-me.z)^2)) end
+    local half=pad.w/2;local lens=half/math.tan(math.rad(ui.FOV/2))
+    local x=pad.x+half+lens*math.tan(math.rad(view.lockAngle or 0))
+    local r=math.min(half-3,math.max(3,lens*.45/d+1));local tall=math.max(2,math.min(math.floor(pad.h/2)-1,math.floor(r*2/3+.5)))
+    for _,side in ipairs({-1,1}) do
+      local edge=math.floor(x+side*r+.5)
+      for y=midY-tall,midY+tall do bar(side<0 and edge-1 or edge,y,2) end
+      for _,y in ipairs({midY-tall,midY+tall}) do bar(side<0 and edge-1 or edge-2,y,4) end
+    end
+  elseif way=="go" then
+    local cx=pad.x+math.floor(pad.w/2)
+    for i=0,n do bar(cx-2*i-1,pad.y+i,4*i+3) end
+  else
+    local right=way=="right" or (way=="back" and (view.lockAngle or 0)>0)
+    for i=-n,n do
+      local w=2*(n+1-math.abs(i))
+      bar(right and pad.x+pad.w-2*(n+1) or pad.x+2*(n+1)-w,midY+i,w)
+    end
+  end
+end
+local WAYS={go="RIVAL AHEAD: GO",left="RIVAL: TURN LEFT",right="RIVAL: TURN RIGHT",back="RIVAL BEHIND YOU"}
 local function name(view,i)
   local n=view.names and view.names[i] or "P"..i
   if i==view.mySeat then return "YOU" end
@@ -141,12 +174,13 @@ local help={
   "Q/E turn  SPACE fire (arrows work too)",
   "Grab the orange diamond: RAPID FIRE!",
   "Hurt? White box, red cross: full health.",
-  "3 hits tags a Smiley: +1 for you.",
-  "Fresh spawns flash white: shielded.",
+  "Yellow arrow: way to the nearest rival.",
+  "Yellow brackets and a chirp: FIRE! Close",
+  "is good enough, shots find the rival.",
+  "2 hits tag a bot. You can take "..world.HP..".",
   "First to "..world.WIN.." tags wins.",
   "TAB scores  P menu  BACKSPACE quit",
   "Host: M picks the arena in the lobby.",
-  "One game: the first to open it hosts.",
 }
 local function lobby(t,view,top)
   local w=t.getSize()
@@ -202,12 +236,14 @@ function ui.draw(t,view,layout)
   local me=s and s.players[view.mySeat or 1]
   local status=view.message or ""
   if view.phase=="play" and me then
-    local hearts=string.rep("\3",me.alive and me.hp or 0)..string.rep(" ",world.HP-(me.alive and me.hp or 0))
+    local hearts=string.rep("\3",me.alive and me.hp or 0)..string.rep(" ",math.max(0,world.HP-(me.alive and me.hp or 0)))
     put(t,1,2," "..hearts.." ",C.red,C.black,world.HP+2)
     local statusFg=nil
     if not me.alive then status="TAGGED! Back in "..math.max(1,math.ceil((me.respawn or 0)/10)).."s"
     elseif (me.rapid or 0)>0 then status="RAPID FIRE "..math.ceil(me.rapid/10).."s";statusFg=C.black
+    elseif view.guide=="fire" then status="LINED UP: FIRE!"
     elseif (me.shield or 0)>0 then status="SHIELDED"
+    elseif view.guide and not view.news then status=WAYS[view.guide]
     elseif s.message and s.message~="" then status=s.message end
     put(t,world.HP+3,2,status,statusFg or ((not me.alive) and C.red or C.yellow),statusFg and C.orange or C.black,statusFg and #status or w-world.HP-2)
   elseif view.phase=="joining" or view.phase=="finding" or view.phase=="waiting" or view.phase=="lost" then
@@ -234,7 +270,11 @@ function ui.draw(t,view,layout)
     center(t,sc.y+math.floor(sc.h/2),"  TAGGED  ",C.white,C.red)
   end
   if layout.radar and s and view.phase=="play" and not view.overlay then radar(t,view,layout.radar) end
-  if layout.showScene and layout.pad then drawPad(t,layout.pad) end
+  if layout.showScene and layout.pad then drawPad(t,layout.pad);drawGuide(t,view,layout.pad) end
+  if view.guide=="fire" and layout.showScene then
+    -- The FIRE button turns red and its words change, so colour is not the only sign.
+    for _,b in ipairs(layout.buttons) do if b.id=="fire" and not b.zone then b.label="FIRE NOW!";b.tone="stop" end end
+  end
   drawButtons(t,layout.buttons)
   t.setCursorPos(1,h)
 end

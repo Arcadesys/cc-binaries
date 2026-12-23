@@ -70,6 +70,9 @@ jobs:
           lua${{ matrix.lua }} tools/screens/pinegames.lua --test pine-lanes tests.input tests.display tests.app tests.rules tests.physics
           lua${{ matrix.lua }} tools/screens/pinegames.lua --test pine-links tests.input tests.app tests.rules tests.physics
           lua${{ matrix.lua }} tools/screens/pinegames.lua --test pine-links tests.display
+      - name: Test Pine Face (a beginner can win, no flicker)
+        working-directory: cc-arcade
+        run: lua${{ matrix.lua }} tools/screens/pinegames.lua --test pine-face tests.beginner tests.display
       - name: Test attract mode demos (silent, no writes, TOUCH TO PLAY)
         working-directory: cc-arcade
         run: |

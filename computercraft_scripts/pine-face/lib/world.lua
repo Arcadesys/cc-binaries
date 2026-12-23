@@ -150,9 +150,22 @@ world.HIT=.38         -- bullet-to-centre hit distance
 world.BULLET_SPEED=.6
 world.BULLET_LIFE=25
 world.COOLDOWN=4
-world.HP=3
+world.HP=5            -- hits a person can take
+world.SHOTS=2         -- a person's shots in the air at once
+-- People get help and bots are handicapped (state.players[n].bot), so a first match is
+-- winnable. Bots walk and turn slowly, their shots can be sidestepped, and two hits tag one.
+world.BOT_HP=2
+world.BOT_SPEED=.15
+world.BOT_TURN=9
+world.BOT_BULLET=.35
+-- Aim help for people: a shot fired within AIM degrees of a rival in plain sight goes
+-- straight at it, the view swings to face it, and shots at bots bend after them by HOMING.
+world.AIM=30
+world.AIM_RANGE=8     -- as far as the 3D view draws
+world.HOMING=12       -- degrees per tick
 world.RESPAWN=12
-world.SHIELD=15
+world.SHIELD=30
+world.BOT_SHIELD=8
 world.WIN=10
 -- Rapid fire: a glowing pickup in the middle of every arena. Grab it for RAPID ticks of
 -- fast shooting (up to RAPID_SHOTS shots in the air, RAPID_COOLDOWN ticks apart). Being
@@ -161,7 +174,7 @@ world.RAPID=80
 world.RAPID_SHOTS=3
 world.RAPID_COOLDOWN=1
 world.PICKUP_BACK=150
-world.PICKUP_REACH=.5
+world.PICKUP_REACH=.8
 -- Health packs ("+"): a hurt Smiley that touches one is healed to full. Each comes back
 -- HEALTH_BACK ticks after it is taken.
 world.HEALTH_BACK=100
@@ -258,10 +271,11 @@ end
 local function facingCentre(state,x,z)
   return world.bearing(x,z,(state.width+1)/2,(state.height+1)/2)
 end
+function world.maxHp(p) return p.bot and world.BOT_HP or world.HP end
 local function place(state,p,spawn)
   p.x,p.z=spawn.x,spawn.z
   p.yaw=math.floor(facingCentre(state,p.x,p.z)/90+.5)*90%360
-  p.hp=world.HP;p.alive=true;p.respawn=0;p.shield=world.SHIELD;p.cooldown=0;p.rapid=0
+  p.hp=world.maxHp(p);p.alive=true;p.respawn=0;p.shield=p.bot and world.BOT_SHIELD or world.SHIELD;p.cooldown=0;p.rapid=0
 end
 -- The spawn farthest from every living player; ties go to the seeded RNG.
 local function freeSpawn(state,who)
@@ -286,6 +300,24 @@ function world.new(seed,arena)
     state.players[seat]=p
   end
   return state
+end
+-- Say whether a bot or a person has this seat. A person taking over starts with full health.
+function world.setBot(state,seat,isBot)
+  local p=state.players[seat]
+  if (p.bot or false)~=isBot then p.bot=isBot;if p.alive then p.hp=world.maxHp(p) end end
+end
+-- The rival this player is lined up with: in plain sight, unshielded and nearest the middle
+-- of the view. Returns the rival and the angle to it, or nil.
+function world.aim(state,p)
+  if not p or not p.alive then return nil end
+  local best,angle
+  for _,o in ipairs(state.players) do
+    if o~=p and o.alive and (o.shield or 0)<=0 and (o.x-p.x)^2+(o.z-p.z)^2<=world.AIM_RANGE^2 then
+      local a=world.wrap(world.bearing(p.x,p.z,o.x,o.z)-p.yaw)
+      if math.abs(a)<=world.AIM and (not best or math.abs(a)<math.abs(angle)) and world.lineOfSight(state,p,o) then best,angle=o,a end
+    end
+  end
+  return best,angle
 end
 local function event(state,e) state.events[#state.events+1]=e end
 local function hit(state,victim,owner)
@@ -330,8 +362,9 @@ local function stepPlayer(state,p,mask)
   end
   if p.shield>0 then p.shield=p.shield-1 end
   if p.cooldown>0 then p.cooldown=p.cooldown-1 end
-  if bit(mask,world.LEFT) then p.yaw=(p.yaw-world.TURN)%360 end
-  if bit(mask,world.RIGHT) then p.yaw=(p.yaw+world.TURN)%360 end
+  local turn=p.bot and world.BOT_TURN or world.TURN
+  if bit(mask,world.LEFT) then p.yaw=(p.yaw-turn)%360 end
+  if bit(mask,world.RIGHT) then p.yaw=(p.yaw+turn)%360 end
   local dir=(bit(mask,world.FWD) and 1 or 0)-(bit(mask,world.BACK) and 1 or 0)
   local side=(bit(mask,world.SRIGHT) and 1 or 0)-(bit(mask,world.SLEFT) and 1 or 0)
   if dir~=0 or side~=0 then
@@ -339,7 +372,8 @@ local function stepPlayer(state,p,mask)
     local r=math.rad(p.yaw);local fx,fz=math.cos(r),math.sin(r)
     local mx,mz=fx*dir-fz*side,fz*dir+fx*side
     local len=math.sqrt(mx*mx+mz*mz)
-    move(state,p,mx/len*world.SPEED,mz/len*world.SPEED)
+    local speed=p.bot and world.BOT_SPEED or world.SPEED
+    move(state,p,mx/len*speed,mz/len*speed)
   end
   if p.rapid>0 then
     p.rapid=p.rapid-1
@@ -351,28 +385,43 @@ local function stepPlayer(state,p,mask)
     event(state,{kind="power",seat=p.seat})
     state.message="P"..p.seat.." GRABBED RAPID FIRE!"
   end
-  if p.hp<world.HP then
+  if p.hp<world.maxHp(p) then
     for _,h in ipairs(state.health or {}) do
       if h.ready and (p.x-h.x)^2+(p.z-h.z)^2<world.PICKUP_REACH^2 then
-        h.ready=false;h.back=world.HEALTH_BACK;p.hp=world.HP
+        h.ready=false;h.back=world.HEALTH_BACK;p.hp=world.maxHp(p)
         event(state,{kind="heal",seat=p.seat});break
       end
     end
   end
-  local limit=p.rapid>0 and world.RAPID_SHOTS or 1
+  local limit=p.rapid>0 and world.RAPID_SHOTS or p.bot and 1 or world.SHOTS
   if bit(mask,world.FIRE) and p.cooldown==0 and world.shots(state,p.seat)<limit then
-    local r=math.rad(p.yaw);local cx,cz=math.cos(r),math.sin(r)
+    local yaw,rival,angle=p.yaw,nil,nil
+    if not p.bot then rival,angle=world.aim(state,p) end
+    if rival then
+      yaw=p.yaw+angle
+      -- Swing the view round too, unless the player is turning it.
+      if not bit(mask,world.LEFT) and not bit(mask,world.RIGHT) then p.yaw=yaw%360 end
+    end
+    local r=math.rad(yaw);local cx,cz=math.cos(r),math.sin(r)
     local bx,bz=p.x+cx*.3,p.z+cz*.3
     p.cooldown=p.rapid>0 and world.RAPID_COOLDOWN or world.COOLDOWN
     if not world.solid(state,bx,bz) then
-      state.bullets[#state.bullets+1]={x=bx,z=bz,dx=cx*world.BULLET_SPEED,dz=cz*world.BULLET_SPEED,
-        life=world.BULLET_LIFE,owner=p.seat}
+      local speed=p.bot and world.BOT_BULLET or world.BULLET_SPEED
+      state.bullets[#state.bullets+1]={x=bx,z=bz,dx=cx*speed,dz=cz*speed,
+        life=world.BULLET_LIFE*world.BULLET_SPEED/speed,owner=p.seat,chase=rival and rival.bot and rival.seat or nil}
       event(state,{kind="fire",seat=p.seat})
     end
   end
 end
 local SUBSTEPS=4
 local function stepBullet(state,b)
+  local prey=b.chase and state.players[b.chase]
+  if prey and prey.alive then
+    local now=world.bearing(0,0,b.dx,b.dz)
+    local a=world.wrap(world.bearing(b.x,b.z,prey.x,prey.z)-now)
+    local r=math.rad(now+math.max(-world.HOMING,math.min(world.HOMING,a)))
+    b.dx,b.dz=math.cos(r)*world.BULLET_SPEED,math.sin(r)*world.BULLET_SPEED
+  end
   for _=1,SUBSTEPS do
     b.x=b.x+b.dx/SUBSTEPS;b.z=b.z+b.dz/SUBSTEPS
     if world.solid(state,b.x,b.z) then return false end
@@ -409,7 +458,7 @@ function world.snapshot(state,names,kinds)
   local p,b={},{}
   for i,pl in ipairs(state.players) do
     p[i]={round(pl.x),round(pl.z),math.floor(pl.yaw+.5)%360,pl.hp,pl.score,pl.alive and 1 or 0,
-      pl.shield,pl.respawn,pl.deaths,pl.rapid or 0}
+      pl.shield,pl.respawn,pl.deaths,pl.rapid or 0,pl.bot and 1 or 0}
   end
   for _,bl in ipairs(state.bullets) do b[#b+1]={round(bl.x),round(bl.z),bl.owner} end
   local pk=state.pickup
@@ -426,7 +475,7 @@ function world.fromSnapshot(snap,base)
   for i,v in ipairs(snap.p) do
     local pl=state.players[i] or {seat=i};state.players[i]=pl
     pl.x,pl.z,pl.yaw,pl.hp,pl.score=v[1],v[2],v[3],v[4],v[5]
-    pl.alive=v[6]==1;pl.shield=v[7];pl.respawn=v[8];pl.deaths=v[9];pl.rapid=v[10] or 0
+    pl.alive=v[6]==1;pl.shield=v[7];pl.respawn=v[8];pl.deaths=v[9];pl.rapid=v[10] or 0;pl.bot=v[11]==1
   end
   for _,v in ipairs(snap.b or {}) do state.bullets[#state.bullets+1]={x=v[1],z=v[2],owner=v[3]} end
   if state.pickup and snap.u then state.pickup.ready=snap.u[1]==1;state.pickup.back=snap.u[2] or 0 end

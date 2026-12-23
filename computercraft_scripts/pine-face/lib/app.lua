@@ -1,5 +1,7 @@
 local net=require("lib.net")
 local input=require("lib.input")
+local world=require("lib.world")
+local bot=require("lib.bot")
 local TICK=100 -- ms per game tick
 local App={};App.__index=App
 local function myName()
@@ -48,6 +50,13 @@ end
 function App:view()
   local v=self.session:view();v.overlay=self.overlay
   if self.notice then v.message=self.notice end
+  -- Arrows to the nearest rival, and who is lined up right now.
+  if v.phase=="play" and v.state and v.mySeat and not v.overlay then 
+    v.guide,v.locked,v.lockAngle=bot.guide(v.state,v.mySeat)
+    -- News (who tagged whom) shows for two seconds, then the way to the nearest rival.
+    if v.state.message~=self.newsText then self.newsText=v.state.message;self.newsTick=v.state.tick end
+    v.news=v.state.tick-self.newsTick>=0 and v.state.tick-self.newsTick<20
+  end
   return v
 end
 -- Sound is read off the world's per-tick events from this seat's point of view: your own
@@ -58,6 +67,12 @@ function App:hearEvents()
   if not state or state.tick==self.heardTick then return end
   self.heardTick=state.tick
   local me,tagged=s.mySeat,{}
+  -- A two-note chirp when a rival comes into your aim, so you can fire by ear.
+  local rival=me and world.aim(state,state.players[me])
+  if rival then
+    if state.tick-(self.lockTick or -99)>10 then self.sound:play("lock") end
+    self.lockTick=state.tick
+  end
   for _,e in ipairs(state.events or {}) do if e.kind=="tag" then tagged[e.seat]=true end end
   for _,e in ipairs(state.events or {}) do
     local cue
@@ -85,7 +100,7 @@ function App:hearPhase()
   local s=self.session
   if s.phase==self.heardPhase then return end
   local was=self.heardPhase;self.heardPhase=s.phase
-  if s.phase=="play" then self.heardTick=nil;self.sound:play("start")
+  if s.phase=="play" then self.heardTick=nil;self.lockTick=nil;self.sound:play("start")
   elseif s.phase=="over" and was=="play" then
     local mine=s.state and s.state.winner==s.mySeat
     self.sound:play(mine and "win" or "lose")

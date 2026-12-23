@@ -95,11 +95,11 @@
     },
     {
      "path": "derby/vendor/Pine3D.lua",
-     "size": 69417
+     "size": 60116
     },
     {
      "path": "derby/vendor/REVISION.txt",
-     "size": 422
+     "size": 540
     },
     {
      "path": "derby/vendor/betterblittle.lua",
@@ -250,11 +250,11 @@
     },
     {
      "path": "derby/vendor/Pine3D.lua",
-     "size": 69417
+     "size": 60116
     },
     {
      "path": "derby/vendor/REVISION.txt",
-     "size": 422
+     "size": 540
     },
     {
      "path": "derby/vendor/betterblittle.lua",
@@ -405,11 +405,11 @@
     },
     {
      "path": "derby/vendor/Pine3D.lua",
-     "size": 69417
+     "size": 60116
     },
     {
      "path": "derby/vendor/REVISION.txt",
-     "size": 422
+     "size": 540
     },
     {
      "path": "derby/vendor/betterblittle.lua",
@@ -560,11 +560,11 @@
     },
     {
      "path": "derby/vendor/Pine3D.lua",
-     "size": 69417
+     "size": 60116
     },
     {
      "path": "derby/vendor/REVISION.txt",
-     "size": 422
+     "size": 540
     },
     {
      "path": "derby/vendor/betterblittle.lua",
@@ -723,11 +723,11 @@
     },
     {
      "path": "derby/vendor/Pine3D.lua",
-     "size": 69417
+     "size": 60116
     },
     {
      "path": "derby/vendor/REVISION.txt",
-     "size": 422
+     "size": 540
     },
     {
      "path": "derby/vendor/betterblittle.lua",
@@ -946,11 +946,11 @@
     },
     {
      "path": "derby/vendor/Pine3D.lua",
-     "size": 69417
+     "size": 60116
     },
     {
      "path": "derby/vendor/REVISION.txt",
-     "size": 422
+     "size": 540
     },
     {
      "path": "derby/vendor/betterblittle.lua",
@@ -1062,11 +1062,11 @@
     },
     {
      "path": "derby/vendor/Pine3D.lua",
-     "size": 69417
+     "size": 60116
     },
     {
      "path": "derby/vendor/REVISION.txt",
-     "size": 422
+     "size": 540
     },
     {
      "path": "derby/vendor/betterblittle.lua",
@@ -1435,11 +1435,11 @@
     },
     {
      "path": "derby/vendor/Pine3D.lua",
-     "size": 69417
+     "size": 60116
     },
     {
      "path": "derby/vendor/REVISION.txt",
-     "size": 422
+     "size": 540
     },
     {
      "path": "derby/vendor/betterblittle.lua",
@@ -1533,11 +1533,11 @@
     },
     {
      "path": "derby/vendor/Pine3D.lua",
-     "size": 69417
+     "size": 60116
     },
     {
      "path": "derby/vendor/REVISION.txt",
-     "size": 422
+     "size": 540
     },
     {
      "path": "derby/vendor/betterblittle.lua",
@@ -1654,11 +1654,11 @@
     },
     {
      "path": "derby/vendor/Pine3D.lua",
-     "size": 69417
+     "size": 60116
     },
     {
      "path": "derby/vendor/REVISION.txt",
-     "size": 422
+     "size": 540
     },
     {
      "path": "derby/vendor/betterblittle.lua",
@@ -1817,11 +1817,11 @@
     },
     {
      "path": "derby/vendor/Pine3D.lua",
-     "size": 69417
+     "size": 60116
     },
     {
      "path": "derby/vendor/REVISION.txt",
-     "size": 422
+     "size": 540
     },
     {
      "path": "derby/vendor/betterblittle.lua",
@@ -1980,11 +1980,11 @@
     },
     {
      "path": "derby/vendor/Pine3D.lua",
-     "size": 69417
+     "size": 60116
     },
     {
      "path": "derby/vendor/REVISION.txt",
-     "size": 422
+     "size": 540
     },
     {
      "path": "derby/vendor/betterblittle.lua",
@@ -1997,12 +1997,12 @@
     },
     {
      "path": "pine-face/lib/app.lua",
-     "size": 9653,
+     "size": 10466,
      "src": "computercraft_scripts/pine-face/lib/app.lua"
     },
     {
      "path": "pine-face/lib/bot.lua",
-     "size": 4659,
+     "size": 6642,
      "src": "computercraft_scripts/pine-face/lib/bot.lua"
     },
     {
@@ -2012,27 +2012,27 @@
     },
     {
      "path": "pine-face/lib/net.lua",
-     "size": 12251,
+     "size": 12333,
      "src": "computercraft_scripts/pine-face/lib/net.lua"
     },
     {
      "path": "pine-face/lib/render.lua",
-     "size": 9712,
+     "size": 10135,
      "src": "computercraft_scripts/pine-face/lib/render.lua"
     },
     {
      "path": "pine-face/lib/sound.lua",
-     "size": 5235,
+     "size": 5293,
      "src": "computercraft_scripts/pine-face/lib/sound.lua"
     },
     {
      "path": "pine-face/lib/ui.lua",
-     "size": 11679,
+     "size": 13894,
      "src": "computercraft_scripts/pine-face/lib/ui.lua"
     },
     {
      "path": "pine-face/lib/world.lua",
-     "size": 16245,
+     "size": 18801,
      "src": "computercraft_scripts/pine-face/lib/world.lua"
     },
     {

@@ -227,9 +227,9 @@ Ten frames, one to four players.
 
 ### Pine Face: maze tag
 
-Four Smileys tag each other in a maze. Bots fill empty seats.
+Four Smileys tag each other in a maze. Bots fill empty seats. A big yellow arrow points to the nearest rival, and the button says FIRE NOW! when you are lined up.
 
-![Pine Face: a blue maze corridor with a radar on the right and a FIRE button](docs/img/game-face.png)
+![Pine Face: a Smiley between big yellow brackets, a radar on the right and a red FIRE NOW! button](docs/img/game-face.png)
 
 ### Pine 500: driving
 

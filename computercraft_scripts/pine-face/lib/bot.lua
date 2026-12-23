@@ -1,7 +1,9 @@
 -- Bot Smileys: chase the nearest rival through the maze, turn to face it, fire when lined up.
+-- They go easy on people: only the closest bot hunts a person, it takes REACT ticks to get
+-- its first shot off, waits PAUSE ticks between shots, and its aim wanders by up to WOBBLE.
 -- Each bot keeps a little memory (route, jitter, stuck counter) but reads only world state.
 local world=require("lib.world")
-local bot={}
+local bot={REACT=10,PAUSE=12,WOBBLE=9}
 local Bot={};Bot.__index=Bot
 function bot.new(seed)
   return setmetatable({rng=(seed or 7)%2147483646+1,route=nil,routeAge=0,jitter=0,
@@ -35,17 +37,56 @@ local function steer(mask,diff,tolerance)
   if diff>tolerance then mask=mask+world.RIGHT elseif diff<-tolerance then mask=mask+world.LEFT end
   return mask
 end
+-- Is another bot closer to this person than we are?
+local function hunted(state,me,person)
+  local mine=(person.x-me.x)^2+(person.z-me.z)^2
+  for _,o in ipairs(state.players) do
+    if o~=me and o.bot and o.alive then
+      local d=(person.x-o.x)^2+(person.z-o.z)^2
+      if d<mine or (d==mine and o.seat<me.seat) then return true end
+    end
+  end
+  return false
+end
+-- The way to the nearest rival, for the arrows on a player's screen: "fire" (lined up now),
+-- "go", "left", "right" or "back", then the rival when lined up and the angle to it.
+function bot.guide(state,seat)
+  local me=state.players[seat]
+  if not me or not me.alive then return nil end
+  local rival,angle=world.aim(state,me)
+  if rival then return "fire",rival,angle end
+  local near,best=nil,math.huge
+  for _,o in ipairs(state.players) do
+    local d=(o.x-me.x)^2+(o.z-me.z)^2
+    if o~=me and o.alive and d<best then near,best=o,d end
+  end
+  if not near then return nil end
+  local goal=near
+  if not world.lineOfSight(state,me,near) then
+    -- Round a corner: point at the farthest step of the route that is in plain sight.
+    local path=route(state,world.tileAt(me.x),world.tileAt(me.z),world.tileAt(near.x),world.tileAt(near.z)) or {}
+    for i,step in ipairs(path) do
+      local at={x=step[1],z=step[2]}
+      if i>1 and not world.lineOfSight(state,me,at) then break end
+      goal=at
+    end
+  end
+  local a=world.wrap(world.bearing(me.x,me.z,goal.x,goal.z)-me.yaw)
+  local way=math.abs(a)<=world.AIM and "go" or math.abs(a)>=135 and "back" or a<0 and "left" or "right"
+  return way,nil,a
+end
 function Bot:input(state,seat)
   local me=state.players[seat]
   if not me or not me.alive or state.phase~="play" then self.route=nil;return 0 end
   local target,best=nil,math.huge
   for _,o in ipairs(state.players) do
-    if o.seat~=seat and o.alive then
+    if o.seat~=seat and o.alive and (o.bot or not hunted(state,me,o)) then
       local d=(o.x-me.x)^2+(o.z-me.z)^2
       if d<best then best=d;target=o end
     end
   end
-  if state.tick%15==0 then self.jitter=self:random(13)-7 end
+  if state.tick%15==0 then self.jitter=self:random(2*bot.WOBBLE+1)-bot.WOBBLE-1 end
+  self.pause=math.max(0,(self.pause or 0)-1)
   -- Unstick: if pressing forward got us nowhere, back off and turn for a moment.
   if self.lastX and math.abs(me.x-self.lastX)+math.abs(me.z-self.lastZ)<.01 and self.pushing then
     self.stuck=self.stuck+1 else self.stuck=0 end
@@ -61,10 +102,12 @@ function Bot:input(state,seat)
   local mask=0
   if target and world.lineOfSight(state,me,target) then
     self.route=nil;self.seen=(self.seen or 0)+1
-    local diff=world.wrap(world.bearing(me.x,me.z,target.x,target.z)-me.yaw+self.jitter*.5)
-    mask=steer(mask,diff,world.TURN/2)
-    -- A short reaction time keeps bots from snap-firing the moment you round a corner.
-    if self.seen>3 and math.abs(diff)<9 and world.shots(state,seat)<((me.rapid or 0)>0 and world.RAPID_SHOTS or 1) then mask=mask+world.FIRE end
+    local diff=world.wrap(world.bearing(me.x,me.z,target.x,target.z)-me.yaw+self.jitter)
+    mask=steer(mask,diff,(me.bot and world.BOT_TURN or world.TURN)/2)
+    -- The reaction time gives you a moment to act when a bot rounds a corner.
+    if self.seen>bot.REACT and self.pause==0 and math.abs(diff)<9 then
+      mask=mask+world.FIRE;self.pause=(me.rapid or 0)>0 and math.floor(bot.PAUSE/3) or bot.PAUSE
+    end
     if best>2.5^2 and math.abs(diff)<40 then mask=mask+world.FWD;self.pushing=true
     elseif best<1.2^2 then mask=mask+world.BACK end
     return mask
@@ -79,7 +122,7 @@ function Bot:input(state,seat)
     local pk=state.pickup
     if pk and pk.ready and (me.rapid or 0)==0 and (not target or (pk.x-me.x)^2+(pk.z-me.z)^2<best) then goal=pk end
     -- Hurt bots go for the nearest health pack.
-    if me.hp<world.HP then
+    if me.hp<world.maxHp(me) then
       local near=math.huge
       for _,h in ipairs(state.health or {}) do
         local d=(h.x-me.x)^2+(h.z-me.z)^2
@@ -98,7 +141,7 @@ function Bot:input(state,seat)
   if step[1]~=tx and math.abs(me.z-tz)>.12 then aimX,aimZ=(tx+step[1])/2,tz
   elseif step[2]~=tz and math.abs(me.x-tx)>.12 then aimX,aimZ=tx,(tz+step[2])/2 end
   local diff=world.wrap(world.bearing(me.x,me.z,aimX,aimZ)-me.yaw)
-  mask=steer(mask,diff,world.TURN/2)
+  mask=steer(mask,diff,(me.bot and world.BOT_TURN or world.TURN)/2)
   if math.abs(diff)<35 then mask=mask+world.FWD;self.pushing=true end
   return mask
 end

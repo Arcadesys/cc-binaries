@@ -1,6 +1,6 @@
 # Pine Face
 
-A first-person maze tag game for CC:Tweaked in the style of early-90s Smiley shooters, drawn in Pine3D. Four Smileys roam a maze. Three hits tag a Smiley, the shooter scores a point, and the tagged Smiley respawns just over a second later at the spawn point farthest from everyone else, with a brief white-flashing shield. The first to 10 tags wins.
+A first-person maze tag game for CC:Tweaked in the style of early-90s Smiley shooters, drawn in Pine3D. Four Smileys roam a maze. Two hits tag a bot and five hits tag a person. The shooter scores a point, and the tagged Smiley respawns just over a second later at the spawn point farthest from everyone else, with a white-flashing shield (three seconds for a person). The first to 10 tags wins.
 
 Each player uses their own Advanced Computer (or a computer with a color monitor), connected by any modem, wired or wireless. Bots play any seat without a person, so a match always has four Smileys, and one computer with no modem plays you against three bots.
 
@@ -22,6 +22,18 @@ There is only ever one game on the network. Every computer just opens Pine Face 
 | `--solo` | No network: you against three bots. |
 
 `--terminal` uses the computer's own screen; `--monitor NAME` picks a monitor. Without either, the first color monitor attached is used. The minimum display is 39×19 characters; at 46 columns or more a radar appears beside the view.
+
+## Help for players
+
+The game is set up so a first match is winnable.
+
+- **Arrow:** a big yellow arrow points the way to the nearest rival, round corners too. The words above say the same thing ("RIVAL: TURN LEFT").
+- **Lined up:** when a rival is in your aim, big yellow brackets stand either side of it, the FIRE button changes to **FIRE NOW!**, and a speaker chirps. You can fire by ear.
+- **Aim help:** anywhere within 30 degrees is close enough. The shot goes to the rival, your view swings to face it, and shots at bots bend after them.
+- **More room for mistakes:** you can take five hits, have two shots in the air at once, and pick things up from further away.
+- **Gentler bots:** they walk and turn slowly, wait before their first shot and between shots, aim less well, and only the closest bot comes after you. Their shots are slow enough to sidestep.
+
+The numbers are at the top of `lib/world.lua` (`BOT_...`, `AIM`, `HP`) and `lib/bot.lua` (`REACT`, `PAUSE`, `WOBBLE`).
 
 ## Arenas
 
@@ -47,7 +59,7 @@ A white box with a red cross is a health pack. Touch it while hurt and you are b
 
 ## Rapid fire
 
-An orange diamond floats near the middle of every arena, and the radar marks it with an orange **R**. Run through it to grab **RAPID FIRE** for 8 seconds: three shots in the air at once instead of one, and a much shorter wait between shots. Your shots turn orange and the status line counts down. Getting tagged ends it early. The diamond comes back 15 seconds after someone takes it, and bots go for it too.
+An orange diamond floats near the middle of every arena, and the radar marks it with an orange **R**. Run through it to grab **RAPID FIRE** for 8 seconds: three shots in the air at once instead of two, and a much shorter wait between shots. Your shots turn orange and the status line counts down. Getting tagged ends it early. The diamond comes back 15 seconds after someone takes it, and bots go for it too.
 
 ## Controls
 
@@ -74,6 +86,8 @@ Each tap on a button holds that control briefly; for continuous movement, hold t
 `lib/net.lua` speaks rednet protocol `pine-face-v3` (every computer in a match needs this version). Players find the game by broadcasting `find`; the host answers `here` and also broadcasts `here` every two seconds, which is how two hosts notice each other and merge. The host owns the only copy of the world, steps it, and sends every player a compact snapshot each tick. Players send only which keys they're holding. The host remembers a fire press until its next tick, so a quick tap is never lost between two ticks. `lib/render.lua` builds the walls, floor, Smileys and bullets as Pine3D objects once per arena, and each frame draws only those near you and in front of you. `lib/ui.lua` draws the scoreboard, hearts, radar, lobby and results.
 
 ## Tests
+
+`tests/beginner.lua` plays a slow, clumsy pretend player against three bots in every arena and fails if it stops winning most matches. `tests/display.lua` checks that the screen never flickers. Both run in CI: `lua5.4 tools/screens/pinegames.lua --test pine-face tests.beginner tests.display` from `cc-arcade`.
 
 Run `tools/test_craftos.sh RESULT_DIRECTORY` (CraftOS-PC, headless). The tests cover:
 - an arena where every tile can be reached

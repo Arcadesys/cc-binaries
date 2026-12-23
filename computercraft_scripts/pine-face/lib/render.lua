@@ -19,7 +19,7 @@ end
 render.EYE=.45
 -- A faceted Smiley ball facing +x, centred at eye height so faces meet you eye to eye.
 local function smiley(color)
-  local m={};local R=.34;local cy=render.EYE;local slices,stacks=8,4
+  local m={};local R=.42;local cy=render.EYE;local slices,stacks=8,4
   local function at(i,j)
     local lat=math.pi*(j/stacks-.5);local lon=2*math.pi*i/slices
     return {math.cos(lat)*math.cos(lon)*R,cy+math.sin(lat)*R,math.cos(lat)*math.sin(lon)*R}
@@ -41,7 +41,7 @@ local seatColor={C.yellow,C.cyan,C.lime,C.red}
 render.seatColor=seatColor
 local smileys,shielded={},{}
 for i,c in ipairs(seatColor) do smileys[i]=smiley(c);shielded[i]=smiley(C.white) end
-local bulletModel=cube({},-.07,render.EYE-.07,-.07,.07,render.EYE+.07,.07,C.white)
+local bulletModel=cube({},-.1,render.EYE-.1,-.1,.1,render.EYE+.1,.1,C.white)
 local rapidBulletModel=cube({},-.06,render.EYE-.06,-.06,.06,render.EYE+.06,.06,C.orange)
 -- The rapid-fire pickup: a spinning orange diamond with a white cap, floating at eye height.
 local function diamond(top,bottom)
@@ -113,10 +113,14 @@ function render.new(target)
   local t=target or term.current();local oldTerm=term.current()
   local saved=savePalette(t);local oldFg,oldBg=t.getTextColor(),t.getBackgroundColor()
   if t.setPaletteColor then for c,rgb in pairs(render.palette) do pcall(t.setPaletteColor,c,rgb[1],rgb[2],rgb[3]) end end
-  local layout=ui.layout(t.getSize())
+  -- Hidden back buffer: each frame is composed here and shown in one pass. Drawing straight
+  -- on the monitor let players see the screen blank between frames, as a flicker.
+  local screen=t;local oldW,oldH=screen.getSize()
+  t=window.create(screen,1,1,oldW,oldH,false);term.redirect(t)
+  local layout=ui.layout(oldW,oldH)
   local scene=layout.scene
   local frame=pine.newFrame(scene.x,scene.y,scene.w,scene.h)
-  frame:setBackgroundColor(C.black);frame:setFoV(70)
+  frame:setBackgroundColor(C.black);frame:setFoV(ui.FOV)
   local closed=false;local api={buttons={}}
   -- Static geometry is built once; each frame only picks what is near and in front.
   local walls,floors,players,bullets=nil,nil,{},{}
@@ -194,7 +198,8 @@ function render.new(target)
   end
   function api:draw(view)
     if closed then return end
-    local tw,th=t.getSize()
+    local tw,th=screen.getSize()
+    if tw~=oldW or th~=oldH then oldW,oldH=tw,th;t.reposition(1,1,tw,th) end
     local layout=ui.layout(tw,th,view)
     self.buttons=layout.buttons
     local sc=layout.scene
@@ -205,11 +210,13 @@ function render.new(target)
     local count
     if layout.showScene and view.state then count=drawScene(view) end
     ui.draw(t,view,layout)
+    t.setVisible(true);t.setVisible(false)
     return count
   end
   function api:close()
     if closed then return end;closed=true
     if frame and frame.buffer and frame.buffer.blitWin then pcall(frame.buffer.blitWin.setVisible,false) end
+    t=screen
     if t.setPaletteColor then for i,rgb in pairs(saved) do pcall(t.setPaletteColor,2^i,rgb[1],rgb[2],rgb[3]) end end
     pcall(t.setTextColor,oldFg);pcall(t.setBackgroundColor,oldBg)
     t.clear();t.setCursorPos(1,1);if term.redirect then term.redirect(oldTerm) end

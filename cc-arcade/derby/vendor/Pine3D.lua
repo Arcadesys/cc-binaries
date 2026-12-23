@@ -8,14 +8,7 @@ local max = math.max
 local floor = math.floor
 local ceil = math.ceil
 
----Creates a new Buffer for rendering triangles
----@param x integer the new x position of the window
----@param y integer the new y position of the window
----@param w integer the new width of the window
----@param h integer the new height of the window
----@return Buffer
 local function newBuffer(x, y, w, h)
-	---@class Buffer
 	local buffer = {
 		width = w * 2,
 		height = h * 3,
@@ -25,11 +18,6 @@ local function newBuffer(x, y, w, h)
 		backgroundColor = colors.lightBlue
 	}
 
-	---Reposition the Buffer
-	---@param x integer the new x position of the window
-	---@param y integer the new y position of the window
-	---@param w integer the new width of the window
-	---@param h integer the new height of the window
 	function buffer:setSize(x, y, w, h)
 		self.width = w * 2
 		self.height = h * 3
@@ -37,7 +25,6 @@ local function newBuffer(x, y, w, h)
 		self:clear()
 	end
 
-	---Fully clear the Buffer
 	function buffer:clear()
 		self.colorValues = {}
 		self.depthValues = {}
@@ -74,7 +61,6 @@ local function newBuffer(x, y, w, h)
 		end
 	end
 
-	---Clear the Buffer quickly
 	function buffer:fastClear()
 		local bgColor = self.backgroundColor
 		local colors = self.colorValues
@@ -88,10 +74,6 @@ local function newBuffer(x, y, w, h)
 		end
 	end
 
-	---Set the color of an individual pixel
-	---@param x number teletext pixel x coordinate
-	---@param y number teletext pixel y coordinate
-	---@param c integer color for the pixel
 	function buffer:setPixel(x, y, c)
 		x = floor(x + 0.5)
 		y = floor(y + 0.5)
@@ -103,11 +85,6 @@ local function newBuffer(x, y, w, h)
 		end
 	end
 
-	---@alias PaintUtilsImage table
-	---Render an image to the Buffer at a given offset
-	---@param x integer teletext pixel x coordinate
-	---@param y integer teletext pixel y coordinate
-	---@param image PaintUtilsImage can be loaded with paintutils.loadImage (from .nfp)
 	function buffer:image(x, y, image)
 		local width = self.width
 		local colors = self.colorValues
@@ -461,12 +438,6 @@ local function newBuffer(x, y, w, h)
 	return buffer
 end
 
----Computes distance to comera for each polygon
----@param polygons Polygon[]
----@param objectX number
----@param objectY number
----@param objectZ number
----@param camera CollapsedCamera
 local function computePolyCamDistance(polygons, objectX, objectY, objectZ, camera)
 	local camX = camera[1]
 	local camY = camera[2]
@@ -508,12 +479,6 @@ local function rotatePolygonZ(x, y, z, rotS, rotC)
 	return x, y
 end
 
----Rotates a given CollapsedModel around three axes
----@param model CollapsedModel
----@param rotX number?
----@param rotY number?
----@param rotZ number?
----@return CollapsedModel
 local function rotateCollapsedModel(model, rotX, rotY, rotZ)
 	local rotXS, rotXC = 0, 1
 	local rotYS, rotYC = 0, 1
@@ -561,9 +526,6 @@ local function rotateCollapsedModel(model, rotX, rotY, rotZ)
 end
 
 local transforms = {}
----Model Inverts the direction of all triangles
----@param model Model
----@return Model
 function transforms.invertTriangles(model)
 	if not model or type(model) ~= "table" then
 		error("transforms.invertTriangles expected arg#1 to be a table (model)")
@@ -589,10 +551,6 @@ function transforms.invertTriangles(model)
 	return model
 end
 
----Change the outline colors of polygons in a Model
----@param model Model
----@param col number|table if number, will set the outline color for each Polygon, if table, uses it as a mapping from Polygon color to new outline color
----@return Model
 function transforms.setOutline(model, col)
 	if not model or type(model) ~= "table" then
 		error("transforms.invertTriangles expected arg#1 to be a table (model)")
@@ -609,10 +567,6 @@ function transforms.setOutline(model, col)
 	return model
 end
 
----Change the colors of polygons in a Model
----@param model Model
----@param col number|table if number, will set the color for each Polygon, if table, uses it as a mapping from Polygon color to new the new color
----@return Model
 function transforms.mapColor(model, col)
 	if not model or type(model) ~= "table" then
 		error("transforms.mapColor expected arg#1 to be a table (model)")
@@ -629,8 +583,6 @@ function transforms.mapColor(model, col)
 	return model
 end
 
----Center the Model such that the origin is in the middle of the bounding box
----@param model Model
 function transforms.center(model)
 	local minX, maxX = math.huge, -math.huge
 	local minY, maxY = math.huge, -math.huge
@@ -669,8 +621,6 @@ function transforms.center(model)
 	return model, offsetX, offsetY, offsetZ
 end
 
----Rescales the model such that the largest value of any coordinate is equal to 1
----@param model Model
 function transforms.normalizeScale(model)
 	local maxVal = -math.huge
 
@@ -703,8 +653,6 @@ function transforms.normalizeScale(model)
 	return model
 end
 
----Similar to normalizeScale, rescales the model, but only uses the y coordinate to determine how much it is scaled (normalizes height)
----@param model Model
 function transforms.normalizeScaleY(model)
 	local maxVal = -math.huge
 
@@ -731,9 +679,6 @@ function transforms.normalizeScaleY(model)
 	return model
 end
 
----Scales the model
----@param model Model
----@param scale number
 function transforms.scale(model, scale)
 	for i = 1, #model do
 		local poly = model[i]
@@ -751,11 +696,6 @@ function transforms.scale(model, scale)
 	return model
 end
 
----Translates the model
----@param model Model
----@param dx number?
----@param dy number?
----@param dz number?
 function transforms.translate(model, dx, dy, dz)
 	for i = 1, #model do
 		local poly = model[i]
@@ -773,12 +713,6 @@ function transforms.translate(model, dx, dy, dz)
 	return model
 end
 
----Rotates a given Model around three axes
----@param model Model
----@param rotX number? in radians
----@param rotY number? in radians
----@param rotZ number? in radians
----@return Model
 function transforms.rotate(model, rotX, rotY, rotZ)
 	local rotXS, rotXC = 0, 1
 	local rotYS, rotYC = 0, 1
@@ -824,8 +758,6 @@ function transforms.rotate(model, rotX, rotY, rotZ)
 	return model
 end
 
----Translates the model such that the bottom aligns with y = 0
----@param model Model
 function transforms.alignBottom(model)
 	local minY = math.huge
 
@@ -846,11 +778,6 @@ function transforms.alignBottom(model)
 	return model
 end
 
----Triangle decimation (reduce the quality / number of polygons in a model), default mode "ratio"
----@param model Model
----@param quality number
----@param mode? "ratio"|"polys"
----@return Model
 function transforms.decimate(model, quality, mode)
 	-- convert model format
 
@@ -900,12 +827,7 @@ function transforms.decimate(model, quality, mode)
 		return (dx * dx + dy * dy + dz * dz) ^ 0.5
 	end
 
-	---@class EdgeCandidate
-	---@field length number
-	---@field vA number vertex index
-	---@field vB number vertex index
 
-	---@type EdgeCandidate[]
 	local candidateEdges = {}
 	for i = 1, #triangles do
 		local triangle = triangles[i]
@@ -1013,7 +935,6 @@ function transforms.decimate(model, quality, mode)
 	end
 
 	-- build new model
-	---@type Model
 	local newModel = {}
 
 	for i = 1, #triangles do
@@ -1046,13 +967,9 @@ end
 
 local loadModel, loadModelRaw
 
----Create a new Level of Detail Model
----@param settings {minQuality: number?, variantCount: number?, qualityHalvingDistance: number?, quickInitWorseRuntime: boolean?}?
----@return LoDModel
 function transforms.toLoD(model, settings)
 	settings = settings or {}
 
-	---@class LoDModel
 	local LoDModel = {
 		minQuality = settings.minQuality or 0.1,
 		variantCount = settings.variantCount or 4,
@@ -1062,7 +979,6 @@ function transforms.toLoD(model, settings)
 
 	local objModel, modelSize = loadModelRaw(model)
 
-	---@type LoDVariant[]
 	local modelVariants = {
 		{
 			quality = 1,
@@ -1082,7 +998,6 @@ function transforms.toLoD(model, settings)
 		local objModel, modelSize = loadModelRaw(decreasedQualityModel)
 		prevQuality = decreasedQualityModel
 
-		---@class LoDVariant
 		local var = {
 			quality = quality,
 			collapsedModel = objModel,
@@ -1129,11 +1044,8 @@ function transforms.toLoD(model, settings)
 		return newVars
 	end
 
-	---@type LoDVariant[][]
 	local objectVariants = {}
 
-	---[INTERNAL] initialize new PineObject
-	---@param object PineObject
 	function LoDModel:initObject(object)
 		local variants
 		if LoDModel.quickInitWorseRuntime then
@@ -1148,9 +1060,6 @@ function transforms.toLoD(model, settings)
 		object[9] = LoDModel
 	end
 
-	---Update the LoD for a table of objects with respect to a camera position
-	---@param object PineObject
-	---@param camera CollapsedCamera
 	function LoDModel:update(object, camera)
 		local variants = objectVariants[object]
 
@@ -1174,12 +1083,7 @@ function transforms.toLoD(model, settings)
 end
 
 local sqrt = math.sqrt
----Used internally. Creates a CollapsedModel from a Model and also returns the biggest distance from its origin (for frustum culling)
----@param model Model
----@return CollapsedModel
----@return number biggestDistance largest distance of a vertex in the model from its origin
 function loadModelRaw(model)
-	---@class CollapsedModel
 	local transformedModel = {}
 	local biggestDistance = 0
 
@@ -1216,7 +1120,6 @@ function loadModelRaw(model)
 	return transformedModel, biggestDistance
 end
 
----@param path string
 function loadModel(path)
 	local modelFile = fs.open(path, "r")
 	if not modelFile then
@@ -1228,19 +1131,6 @@ function loadModel(path)
 		error("Failed to parse model for an object at path: " .. path)
 	end
 
-	---@class Model
-	---@field invertTriangles fun(self: Model): Model Inverts the direction of all triangles
-	---@field setOutline fun(self: Model, col: number|table): Model Change the outline colors of polygons in a Model. If number, will set the outline color for each Polygon, if table, uses it as a mapping from Polygon color to new outline color
-	---@field mapColor fun(self: Model, col: number|table): Model Change the colors of polygons in a Model. If number, will set the color for each Polygon, if table, uses it as a mapping from Polygon color to new the new color
-	---@field center fun(self: Model): Model Center the Model such that the origin is in the middle of the bounding box
-	---@field normalizeScale fun(self: Model): Model Rescales the model such that the largest value of any coordinate is equal to 1
-	---@field normalizeScaleY fun(self: Model): Model Similar to normalizeScale, rescales the model, but only uses the y coordinate to determine how much it is scaled (normalizes height)
-	---@field scale fun(self: Model, scale: number): Model Scales the model
-	---@field translate fun(self: Model, dx: number?, dy: number?, dz: number?): Model Translates the model
-	---@field rotate fun(self: Model, rotX: number?, rotY: number?, rotZ: number?): Model Rotates a given Model around three axes (radians)
-	---@field alignBottom fun(self: Model): Model Translates the model such that the bottom aligns with y = 0
-	---@field decimate fun(self: Model, quality: number, mode?: "ratio"|"polys"): Model Triangle decimation (reduce the quality / number of polygons in a model)
-	---@field toLoD fun(self: Model, settings: {minQuality: number?, variantCount: number?, qualityHalvingDistance: number?, quickInitWorseRuntime: boolean?}?): LoDModel Create a new Level of Detail Model
 	local model = textutils.unserialise(content)
 
 	for name, func in pairs(transforms) do
@@ -1257,12 +1147,6 @@ local cos = math.cos
 local tan = math.tan
 local sqrt = math.sqrt
 
----Creates a new ThreeDFrame
----@param x integer? the new x position of the ThreeDFrame on the screen
----@param y integer? the new y position of the ThreeDFrame on the screen
----@param w integer? the new width of the ThreeDFrame on the screen
----@param h integer? the new height of the ThreeDFrame on the screen
----@return ThreeDFrame
 local function newFrame(x, y, w, h)
 	local term_width, term_height = term.getSize()
 	x = x or 1
@@ -1270,9 +1154,7 @@ local function newFrame(x, y, w, h)
 	w = w or term_width
 	h = h or term_height
 
-	---@class ThreeDFrame
 	local frame = {
-		---@class CollapsedCamera
 		camera = {
 			0,
 			0,
@@ -1294,7 +1176,6 @@ local function newFrame(x, y, w, h)
 
 	function frame:setBackgroundColor(c)
 		local buff = self.buffer
-		---@diagnostic disable-next-line: inject-field
 		buff.backgroundColor = c
 		buff:fastClear()
 	end
@@ -1315,8 +1196,6 @@ local function newFrame(x, y, w, h)
 		updateMappingConstants()
 	end
 
-	---If enabled, uses depth interpolation (enabled by default)
-	---@param enabled boolean
 	function frame:depthInterpolation(enabled)
 		self.interpolateDepth = enabled
 		self.buffer:depthInterpolation(enabled)
@@ -1355,10 +1234,6 @@ local function newFrame(x, y, w, h)
 		return sX, sY, dX >= 0.0001
 	end
 
-	---Draw an object
-	---@param object PineObject
-	---@param camera CollapsedCamera
-	---@param cameraAngles CameraAngles
 	function frame:drawObject(object, camera, cameraAngles)
 		local oX = object[1]
 		local oY = object[2]
@@ -1759,12 +1634,9 @@ local function newFrame(x, y, w, h)
 		end
 	end
 
-	---Draw objects and render them to the internal Buffer
-	---@param objects PineObject[]
 	function frame:drawObjects(objects)
 		self.buffer:clearDepth()
 		local camera = self.camera
-		---@class CameraAngles
 		local cameraAngles = {
 			sin(camera[4] or 0), cos(camera[4] or 0),
 			sin(-camera[5]), cos(-camera[5]),
@@ -1783,21 +1655,11 @@ local function newFrame(x, y, w, h)
 		buff:fastClear()
 	end
 
-	---@alias PineCamera {x: number?, y: number?, z: number?, rotX: number?, rotY: number?, rotZ: number?}
 
-	---Update any position or rotation value of the Camera. You can also pass a PineCamera
-	---@param cameraX number?
-	---@param cameraY number?
-	---@param cameraZ number?
-	---@param rotX number?
-	---@param rotY number?
-	---@param rotZ number?
-	---@overload fun(self, camera: PineCamera)
 	function frame:setCamera(cameraX, cameraY, cameraZ, rotX, rotY, rotZ)
 		local rad = math.rad
 		if type(cameraX) == "table" then
 			local camera = cameraX --[[@as PineCamera]]
-			---@class CollapsedCamera
 			self.camera = {
 				camera.x or self.camera[1] or 0,
 				camera.y or self.camera[2] or 0,
@@ -1809,7 +1671,6 @@ local function newFrame(x, y, w, h)
 				self.camera[8],
 			}
 		else
-			---@class CollapsedCamera
 			self.camera = {
 				cameraX or self.camera[1] or 0,
 				cameraY or self.camera[2] or 0,
@@ -1826,8 +1687,6 @@ local function newFrame(x, y, w, h)
 		end
 	end
 
-	---Set the Field of View (degrees)
-	---@param FoV number in degrees
 	function frame:setFoV(FoV)
 		self.FoV = FoV or 90
 		self.t = tan(rad(self.FoV / 2)) * 2 * 0.0001
@@ -1836,19 +1695,10 @@ local function newFrame(x, y, w, h)
 		self.camera[8] = 2 * math.atan(math.tan(rad(self.FoV) * 0.5) / (self.width / self.height / 1.5))
 	end
 
-	---If set to true, edges of triangles are colored differently to show the wireframe (useful for debugging)
-	---@param enabled boolean
 	function frame:setWireFrame(enabled)
 		self.buffer:useTriangleEdges(enabled)
 	end
 
-	---Get closest object and polygon trace
-	---@param objects PineObject[]
-	---@param x number
-	---@param y number
-	---@return number|nil objectIndex index of a PineObject that was found at the given coordinates in the given table
-	---@return number|nil polyIndex index of the Polygon in the Model of the PineObject if one was found
-	---@return number|nil depth depth from the camera to the Polygon found
 	function frame:getObjectIndexTrace(objects, x, y)
 		local function sign(x1, y1, x2, y2, x3, y3)
 			return (x1 - x3) * (y2 - y3) - (x2 - x3) * (y1 - y3)
@@ -1874,7 +1724,6 @@ local function newFrame(x, y, w, h)
 
 		local camera = self.camera
 
-		---@class CameraAngles
 		local cameraAngles = {
 			sin(camera[4] or 0), cos(camera[4] or 0),
 			sin(-camera[5]), cos(-camera[5]),
@@ -1992,15 +1841,6 @@ local function newFrame(x, y, w, h)
 		return solution.objectIndex, solution.polygonIndex, solution.depth
 	end
 
-	---Creates a new PineObject
-	---@param model string|Model|LoDModel either a string (path to the model file) or Model or LoDModel
-	---@param x number?
-	---@param y number?
-	---@param z number?
-	---@param rotX number?
-	---@param rotY number?
-	---@param rotZ number?
-	---@return PineObject
 	function frame:newObject(model, x, y, z, rotX, rotY, rotZ)
 		local objModel = nil
 		local modelSize = nil
@@ -2011,16 +1851,13 @@ local function newFrame(x, y, w, h)
 				-- objModel, modelSize = loadModelRaw(model)
 				-- model:initObject(object)
 			else
-				---@cast model Model
 				objModel, modelSize = loadModelRaw(model)
 			end
 		else
-			---@cast model string
 			local modelRaw = loadModel(model)
 			objModel, modelSize = loadModelRaw(modelRaw)
 		end
 
-		---@class PineObject
 		local object = {
 			x, y, z,
 			rotX, rotY, rotZ,
@@ -2028,36 +1865,24 @@ local function newFrame(x, y, w, h)
 		}
 		object.frame = self
 
-		---Set the object's position
-		---@param newX number?
-		---@param newY number?
-		---@param newZ number?
 		function object:setPos(newX, newY, newZ)
 			self[1] = newX or self[1]
 			self[2] = newY or self[2]
 			self[3] = newZ or self[3]
 		end
 
-		---Set the object's rotation
-		---@param newRotX number?
-		---@param newRotY number?
-		---@param newRotZ number?
 		function object:setRot(newRotX, newRotY, newRotZ)
 			self[4] = newRotX or self[4]
 			self[5] = newRotY or self[5]
 			self[6] = newRotZ or self[6]
 		end
 
-		---Set the object's position
-		---@param ref string|Model either a string (path to the model file) or Model
 		function object:setModel(ref)
 			if type(ref) == "table" then
-				---@cast ref Model
 				objModel, modelSize = loadModelRaw(ref)
 				self[7] = objModel
 				self[8] = modelSize
 			else
-				---@cast ref string
 				local modelRaw = loadModel(ref)
 				objModel, modelSize = loadModelRaw(modelRaw)
 				self[7] = objModel
@@ -2067,7 +1892,6 @@ local function newFrame(x, y, w, h)
 
 		if type(model) == "table" then
 			if model.initObject then
-				---@cast model LoDModel
 				model:initObject(object)
 			end
 		end
@@ -2082,20 +1906,7 @@ end
 
 local models = {}
 local function newPoly(x1, y1, z1, x2, y2, z2, x3, y3, z3, c)
-	---@class Polygon
-	---@field x1 number
-	---@field y1 number
-	---@field z1 number
-	---@field x2 number
-	---@field y2 number
-	---@field z2 number
-	---@field x3 number
-	---@field y3 number
-	---@field z3 number
-	---@field c number color
-	---@field forceRender boolean?
 
-	---@type Polygon
 	local poly = {
 		x1 = x1,
 		y1 = y1,
@@ -2111,10 +1922,8 @@ local function newPoly(x1, y1, z1, x2, y2, z2, x3, y3, z3, c)
 	return poly
 end
 
----@param options {color: number?, top: number?, side: number?, side2: number?, bottom: number?, bottom2: number?}
 function models:cube(options)
 	options.color = options.color or colors.red
-	---@class Model
 	local cube = {
 		newPoly(-.5, -.5, -.5, .5, -.5, .5, -.5, -.5, .5, options.bottom or options.color),
 		newPoly(-.5, -.5, -.5, .5, -.5, -.5, .5, -.5, .5, options.bottom2 or options.bottom or options.color),
@@ -2137,11 +1946,9 @@ function models:cube(options)
 	return cube
 end
 
----@param options {res: number?, color: number?, color2: number?, colors: number?, top: number?, bottom: number?}
 function models:sphere(options)
 	options.res = options.res or 32
 	options.color = options.color or colors.red
-	---@class Model
 	local model = {}
 	local prevPoints = {}
 	for i = 0, options.res do
@@ -2209,7 +2016,6 @@ function models:sphere(options)
 	return model
 end
 
----@param options {res: number?, color: number?, color2: number?, colors: number[]?, top: number?, bottom: number?, colorsFractal: boolean?}
 function models:icosphere(options)
 	options.res = options.res or 1
 
@@ -2234,7 +2040,6 @@ function models:icosphere(options)
 			options.colors and 1 or options.color)
 	end
 
-	---@class Model
 	local model = {
 		buildPoly(11, 2, 12),
 		buildPoly(11, 8, 2),
@@ -2334,12 +2139,10 @@ function models:icosphere(options)
 	return model
 end
 
----@param options {size: number?, color: number?, y: number?}
 function models:plane(options)
 	options.color = options.color or colors.lime
 	options.size = options.size or 1
 	options.y = options.y or 0
-	---@class Model
 	local plane = {
 		newPoly(-1 * options.size, options.y, 1 * options.size, 1 * options.size, options.y, -1 * options.size, -1 * options.size, options.y,
 			-1 * options.size, options.color),
@@ -2354,7 +2157,6 @@ function models:plane(options)
 	return plane
 end
 
----@param options {res: number?, randomOffset: number?, height: number?, randomHeight: number?, y: number?, scale: number?, color: number?, snowColor: number?, snow: boolean?, snowHeight: number?}
 function models:mountains(options)
 	options.res = options.res or 20
 	options.randomOffset = options.randomOffset or 0
@@ -2368,7 +2170,6 @@ function models:mountains(options)
 	local minHeight = 3 / options.res * options.height / (options.randomHeight + 1)
 	local maxHeight = 3 / options.res * options.height * (options.randomHeight + 1)
 
-	---@class Model
 	local model = {}
 	for i = 0, options.res do
 		local offset = math.random(-options.randomOffset * 100, options.randomOffset * 100) / 100
