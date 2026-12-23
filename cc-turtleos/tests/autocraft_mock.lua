@@ -727,5 +727,60 @@ chests = {} tslots = {}
 ok, err = runJob(1)
 check(not ok and tostring(err):find("No chest next to the turtle"), "no chest: " .. tostring(err))
 
+-- 24. ULTIMATE INDUCTION CELL: a goal and its parts through an RS Bridge below.
+-- Exactly what one cell takes is used, nothing extra is made, then it stops.
+do
+    local M = "mekanism:"
+    local SET = decode(realFile("/turtleos/autocraft_presets.json")).induction.patterns
+    for _, p in ipairs(SET) do
+        local g, i = { cells = {}, out = p.makes, count = 1 }, 0
+        for line in (p.pattern .. "|"):gmatch("([^|]*)|") do
+            for c = 1, #line do
+                local item = p.key[line:sub(c, c)]
+                g.cells[i * 4 + c] = type(item) == "table" and item[1] or item
+            end
+            i = i + 1
+        end
+        GAME[#GAME + 1] = g
+    end
+    files, tslots, chests = {}, {}, {}
+    files["/autocraft.json"] = '{"patterns":[{"name":"Obsidian","pattern":"EEE|E E|EEE","key":{"E":"mysticalagriculture:obsidian_essence"}}]}'
+    command(nil, "focus", "induction")
+    check(#config().patterns == 11 and config().patterns[1].off == true, "focus induction adds its 10 recipes, the old one is only OFF")
+    command(nil, "focus", "induction")
+    check(#config().patterns == 11, "asking twice adds nothing twice")
+    local exact = { ["minecraft:redstone"] = 564 * 4 + 64 * 4 + 21 * 4, ["minecraft:gold_ingot"] = 1702, [M .. "alloy_infused"] = 564 * 2 + 21 * 4,
+        [M .. "alloy_reinforced"] = 20, [M .. "alloy_atomic"] = 4, ["minecraft:iron_ingot"] = 170, ["minecraft:diamond"] = 2,
+        [M .. "ingot_osmium"] = 85 + 42, [M .. "ingot_steel"] = 340, ["minecraft:glass"] = 340, [M .. "dust_lithium"] = 256 }
+    local function stockUp(spare)
+        network = {}
+        for k, v in pairs(exact) do network[k] = v + spare end
+    end
+    bridgeSide, bridgeWay = "bottom", "@up"
+    -- basic cubes also go into advanced ones: 85 of them, 4 redstone each
+    exact["minecraft:redstone"] = 564 * 4 + 85 * 4
+    stockUp(100)
+    network[M .. "dust_lithium"] = 0
+    local ok1, _, logs = runJob(3)
+    check(ok1 and (network[M .. "ultimate_induction_cell"] or 0) == 0, "no lithium: no cell yet")
+    local told = false
+    for _, l in ipairs(logs) do if l:find("dust lithium", 1, true) then told = true end end
+    check(told, "and it says lithium is what's missing: " .. tostring(logs[#logs]))
+    network[M .. "dust_lithium"] = 356
+    local ok2, err2 = runJob(3)
+    check(ok2 and network[M .. "ultimate_induction_cell"] == 1, "one Ultimate Induction Cell " .. tostring(err2))
+    local right = true
+    for k in pairs(exact) do if network[k] ~= 100 then right = false print("  left over: " .. k .. " " .. network[k]) end end
+    check(right, "exactly the shopping list was used")
+    for _, p in ipairs(SET) do
+        if p.part and (network[p.makes] or 0) ~= 0 then check(false, "spare " .. p.makes .. ": " .. network[p.makes]) end
+    end
+    local before = crafts
+    runJob(3)
+    check(crafts == before, "then it stops")
+    check(turtleEmpty(), "turtle empty after")
+    bridgeSide, network = nil, nil
+end
+
 print(fails == 0 and "All passed" or (fails .. " failed"))
 os.exit(fails == 0 and 0 or 1)

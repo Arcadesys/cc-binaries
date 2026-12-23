@@ -2722,15 +2722,15 @@
   "autocraft": [
    {
     "dest": "/turtleos/autocraft_presets.json",
-    "size": 56212,
+    "size": 58763,
     "src": "cc-turtleos/turtleos/autocraft_presets.json",
-    "sum": 2391603576
+    "sum": 3973734125
    },
    {
     "dest": "/turtleos/strategies/crafter/autocraft.lua",
-    "size": 68310,
+    "size": 70719,
     "src": "cc-turtleos/turtleos/strategies/crafter/autocraft.lua",
-    "sum": 4101609739
+    "sum": 2770678718
    }
   ],
   "core": [
@@ -2876,21 +2876,21 @@
   "process": [
    {
     "dest": "/mek-processor/autocraft_presets.json",
-    "size": 56212,
+    "size": 58763,
     "src": "cc-turtleos/turtleos/autocraft_presets.json",
-    "sum": 2391603576
+    "sum": 3973734125
    },
    {
     "dest": "/mek-processor/build.lua",
-    "size": 23290,
+    "size": 26974,
     "src": "mek-processor/build.lua",
-    "sum": 4144942140
+    "sum": 3025936622
    },
    {
     "dest": "/mek-processor/engine.lua",
-    "size": 42207,
+    "size": 50637,
     "src": "mek-processor/engine.lua",
-    "sum": 80255673
+    "sum": 3425997598
    },
    {
     "dest": "/mek-processor/presets.lua",
@@ -2900,9 +2900,9 @@
    },
    {
     "dest": "/mek-processor/process.lua",
-    "size": 37676,
+    "size": 39831,
     "src": "mek-processor/process.lua",
-    "sum": 1708303603
+    "sum": 629289475
    },
    {
     "dest": "/mek-processor/recipes.lua",
@@ -2940,9 +2940,9 @@
    },
    {
     "dest": "/turtleos/autocraft_presets.json",
-    "size": 56212,
+    "size": 58763,
     "src": "cc-turtleos/turtleos/autocraft_presets.json",
-    "sum": 2391603576
+    "sum": 3973734125
    },
    {
     "dest": "/turtleos/lib/core.lua",
@@ -3000,9 +3000,9 @@
    },
    {
     "dest": "/turtleos/strategies/crafter/autocraft.lua",
-    "size": 68310,
+    "size": 70719,
     "src": "cc-turtleos/turtleos/strategies/crafter/autocraft.lua",
-    "sum": 4101609739
+    "sum": 2770678718
    },
    {
     "dest": "/turtleos/strategies/farmer/crops.lua",
@@ -3429,7 +3429,7 @@
     "process": "/mek-processor/process.lua"
    },
    "color": "lime",
-   "done": "Wired modems on the RS Bridge and each machine. Type f to open it. Press P to add a pattern.",
+   "done": "Each Mekanism machine touches an RS Bridge, with a wired modem on both. Type f to open it. Press P to add a pattern.",
    "line": "Feeds Mekanism machines from the RS network",
    "more": true,
    "needs": "computer",
@@ -3567,5 +3567,5 @@
    "title": "ONE WALLPAPER"
   }
  },
- "version": "d6aba8dbb749"
+ "version": "9410e6bd3136"
 }
