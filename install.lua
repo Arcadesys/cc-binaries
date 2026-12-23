@@ -220,8 +220,61 @@ local function holderFor(index, roleKey, jobKey)
     return role, role
 end
 
+-- ComputerCraft charges every file and every folder at least 500 bytes.
+local function charge(size) return math.max(500, size) end
+local function spent(path)
+    if not fs.exists(path) then return 0 end
+    if not fs.isDir(path) then return charge(fs.getSize(path)) end
+    local n = 500
+    for _, name in ipairs(fs.list(path)) do n = n + spent(fs.combine(path, name)) end
+    return n
+end
+-- What the folders for these files will cost, under root ("" or PREV).
+local function newFolders(dests, root)
+    local seen, n = {}, 0
+    for _, dest in ipairs(dests) do
+        local d = fs.getDir(root .. dest)
+        while d ~= "" and d ~= ".." and not seen[d] do
+            seen[d] = true
+            if not fs.exists(d) then n = n + 500 end
+            d = fs.getDir(d)
+        end
+    end
+    return n
+end
+
+-- The biggest things on this computer that the install would neither replace nor
+-- remove, so a full disk can be cleared by hand. ours = paths it replaces or removes.
+local function biggest(ours)
+    local folders, list = {}, {}
+    for dest in pairs(ours) do
+        local top = dest:match("^/([^/]+)/")
+        if top then folders[top] = true end
+    end
+    local function size(path)
+        if not fs.isDir(path) then return ours["/" .. path] and 0 or charge(fs.getSize(path)) end
+        local n = 0
+        for _, name in ipairs(fs.list(path)) do n = n + size(fs.combine(path, name)) end
+        return n
+    end
+    local function add(path)
+        if fs.isReadOnly(path) or fs.getDrive(path) ~= fs.getDrive("/") then return end
+        local n = size(path)
+        if n >= 5000 then list[#list + 1] = { "/" .. path, n } end
+    end
+    for _, name in ipairs(fs.list("/")) do
+        if folders[name] and fs.isDir(name) then
+            for _, inner in ipairs(fs.list(name)) do add(fs.combine(name, inner)) end
+        elseif "/" .. name ~= PREV then add(name) end
+    end
+    table.sort(list, function(a, b) return a[2] > b[2] end)
+    return list
+end
+
 -- Download what changed, check it all, then write it. Returns the number of
--- files written, or nil and why. Nothing on disk changes unless it all worked.
+-- files written, or nil and why. Nothing on disk changes unless it all fits.
+-- When it doesn't fit, also returns the biggest other things on the disk; when
+-- writing itself fails partway, "partway" instead.
 -- show(text) reports progress; tries = attempts per file.
 -- backup = keep the replaced files in PREV, so this update can be taken back.
 local function apply(index, holder, state, src, show, tries, backup)
@@ -257,19 +310,37 @@ local function apply(index, holder, state, src, show, tries, backup)
     end
     local stale = {}
     for dest in pairs(have) do if not files[dest] then stale[#stale + 1] = dest end end
-    local need = 0
-    for _, g in ipairs(got) do need = need + #g[2] - (fs.exists(g[1]) and fs.getSize(g[1]) or 0) end
-    for _, dest in ipairs(stale) do if fs.exists(dest) and not fs.isDir(dest) then need = need - fs.getSize(dest) end end
-    local free = fs.getFreeSpace("/")
-    if need > free then
-        return nil, ("Not enough disk space: needs %dK more, %dK free."):format(math.ceil(need / 1024), math.floor(free / 1024))
+    local record, dests = {}, {}
+    for dest, f in pairs(files) do record[dest] = { size = f.size, sum = f.sum } end
+    -- Room for the files, their folders, and the lists saved after them (STATE, .get.json).
+    local need = charge(#textutils.serializeJSON(record)) - spent(STATE) + 4000
+    if holder.arcade then need = need + #textutils.serializeJSON(index.arcade) end
+    local full, growth = 0, {}
+    for n, g in ipairs(got) do
+        dests[n] = g[1]
+        full = full + charge(#g[2])
+        growth[g] = charge(#g[2]) - spent(g[1])
+        need = need + growth[g]
     end
+    need = need + newFolders(dests, "")
+    for _, dest in ipairs(stale) do if fs.exists(dest) and not fs.isDir(dest) then need = need - spent(dest) end end
+    -- The older saved version goes either way: a new backup or a new role replaces it.
+    local free = fs.getFreeSpace("/") + (#got > 0 and spent(PREV) or 0)
+    if need > free then
+        local ours = { [STATE] = true, [ARCADE .. "/.get.json"] = true }
+        for dest in pairs(files) do ours[dest] = true end
+        for _, dest in ipairs(stale) do ours[dest] = true end
+        return nil, ("Not enough disk space: needs %dK more, %dK free."):format(math.ceil(need / 1024), math.floor(free / 1024)), biggest(ours)
+    end
+    if #got > 0 and fs.exists(PREV) then fs.delete(PREV) end
     if backup and #got > 0 then
         -- Keeping the old files costs the new files' full size. No room: no backup.
-        local full = 0
-        for _, g in ipairs(got) do full = full + #g[2] end
-        if fs.exists(PREV) then fs.delete(PREV) end
-        if full + 2048 <= fs.getFreeSpace("/") then
+        local kept = { "/state.json" }
+        for _, list in ipairs({ dests, stale }) do for _, dest in ipairs(list) do kept[#kept + 1] = dest end end
+        -- Its state.json is about the size of STATE, .get.json and the added files' names.
+        local lists = spent(STATE) + spent(ARCADE .. "/.get.json") * 2 + #textutils.serializeJSON(dests)
+        local extra = newFolders(kept, PREV) + newFolders(dests, "") + lists + 8000
+        if full + extra <= fs.getFreeSpace("/") then
             local prev = { version = state.version, files = state.files, start = state.start, aliases = state.aliases,
                 get = readText(ARCADE .. "/.get.json"), added = {} }
             local function keep(dest)
@@ -284,15 +355,22 @@ local function apply(index, holder, state, src, show, tries, backup)
         end
     end
     for _, dest in ipairs(stale) do if fs.exists(dest) and not fs.isDir(dest) then fs.delete(dest) end end
+    -- Files that shrink go first, so the disk is never fuller than at the end.
+    table.sort(got, function(a, b)
+        if growth[a] ~= growth[b] then return growth[a] < growth[b] end
+        return a[1] < b[1]
+    end)
     for _, g in ipairs(got) do
-        fs.makeDir(fs.getDir(g[1]))
-        if fs.exists(g[1]) then fs.delete(g[1]) end
-        local h = fs.open(g[1], "wb")
-        if not h then return nil, "Cannot write " .. g[1] end
-        h.write(g[2]); h.close()
+        local h
+        local ok, err = pcall(function()
+            fs.makeDir(fs.getDir(g[1]))
+            if fs.exists(g[1]) then fs.delete(g[1]) end
+            h = assert(fs.open(g[1], "wb"))
+            h.write(g[2])
+        end)
+        if h then pcall(h.close) end
+        if not ok then return nil, "Cannot write " .. g[1] .. ": " .. tostring(err), "partway" end
     end
-    local record = {}
-    for dest, f in pairs(files) do record[dest] = { size = f.size, sum = f.sum } end
     state.files, state.version = record, index.version
     return #got
 end
@@ -583,12 +661,22 @@ local function installRole(index, src, roleKey, jobKey, saved)
         host = saved and saved.host, pin = saved and saved.pin }
     local _, y = term.getCursorPos()
     local function show(text) term.setCursorPos(1, y); term.clearLine(); term.write(text:sub(1, (term.getSize()))) end
-    local n, err = apply(index, holder, state, src, show, 4)
+    local n, err, extra = apply(index, holder, state, src, show, 4)
     print()
     if not n then
         say("INSTALL STOPPED", colors.red)
         say(err)
-        say("Nothing was changed. Try again in a minute.", colors.yellow)
+        if type(extra) == "table" then
+            say("Nothing was changed.", colors.yellow)
+            if extra[1] then
+                say("")
+                say("The biggest other things on this computer:")
+                for i = 1, math.min(3, #extra) do say(("  %dK  %s"):format(math.ceil(extra[i][2] / 1024), extra[i][1])) end
+                say("To delete one you don't need, type:", colors.yellow)
+                say("  rm " .. extra[1][1])
+            end
+        elseif extra == "partway" then say("Only part of it was written. Install it again.", colors.yellow)
+        else say("Nothing was changed. Try again in a minute.", colors.yellow) end
         error("", 0)
     end
     if fs.exists(PREV) then fs.delete(PREV) end -- a backup of another role's files is no use
