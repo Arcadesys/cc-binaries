@@ -138,7 +138,7 @@ local quiet={play=noop,engine=noop,tyres=noop,tick=noop}
 function M.run(ctx)
  local bot=require('pine500.bot')
  local driver,since,phase
- require('pine500.app').run({target=ctx.target,solo=true,sound=quiet,now=function() return ctx.clock()*1000 end,
+ require('pine500.app').run({target=ctx.target,solo=true,hard=true,sound=quiet,now=function() return ctx.clock()*1000 end,
   seed=math.random(1,99999),course=math.random(1,2),
   brain=function(app)
    local s=app.session
@@ -13106,7 +13106,7 @@ local function myName()
  return (label and label~='' and label or 'PC'..(os.getComputerID and os.getComputerID() or 0)):sub(1,8)
 end
 -- options: watch (a spectator screen: follows the race, never drives or hosts), solo, join (false: join only; an id: that computer), rednet, find, now, id,
--- seed, sound, coin (pay to play), prize, prepaid, course, laps
+-- seed, sound, coin (pay to play), prize, prepaid, course, laps, hard (starts on HARD)
 function M.new(options)
  options=options or {}
  local self=setmetatable({options=options,prepaid=options.prepaid,running=true,input=input.new(),camera=1,assist=true,
@@ -13124,7 +13124,7 @@ function M.new(options)
 end
 function App:becomeHost()
  local o=self.options
- self.session=net.host({rn=self.rn,solo=o.solo,name=myName(),id=o.id,find=o.find,now=self.now,course=o.course,laps=o.laps,
+ self.session=net.host({rn=self.rn,solo=o.solo,name=myName(),id=o.id,find=o.find,now=self.now,course=o.course,laps=o.laps,hard=o.hard,
   seed=o.seed or os.epoch('utc')%100000})
  self.phase=nil
 end
@@ -13196,10 +13196,10 @@ function App:hear()
  local s=self.session; local st=s.state
  if s.phase~=self.phase then
   local was=self.phase; self.phase=s.phase
-  if s.phase=='play' then self.heard,self.lapAt,self.warned,self.lastLap=nil,nil,nil,nil; self.felt,self.tyre,self.tapAt=nil,nil,nil; self.notice=nil
+  if s.phase=='play' then self.heard,self.lapAt,self.warned,self.lastLap=nil,nil,nil,nil; self.felt,self.tyre,self.tapAt,self.bend=nil,nil,nil,nil; self.notice=nil
   elseif s.phase=='over' and was=='play' and st then
    local me=st.cars[s.mySeat or 0]
-   if me and me.fin==1 and self.options.prize then
+   if me and me.fin==1 and self.options.prize and not st.easy then
     local ok,_,message=pcall(self.options.prize,1)
     if ok and message then self.notice=message end
    end
@@ -13227,6 +13227,10 @@ function App:hear()
  local _,_,who=world.hazard(st,me or 1)
  if who and who~=self.warned and car.state=='drive' then self.sound:play('yellow') end
  self.warned=who
+ -- And so does each bend, before it: down for LEFT, up for RIGHT.
+ local bend=st.phase=='race' and car.state=='drive' and not car.fin and world.bend(car) or nil
+ if bend and bend~=self.bend then self.sound:play(bend=='LEFT' and 'left' or 'right') end
+ self.bend=bend
 end
 function App:command(cmd)
  local s=self.session
@@ -13245,7 +13249,7 @@ function App:command(cmd)
   if not self:pay() then return true end
   self.overlay=nil; self.input:clear(); self.last=self.now(); s:start(); self:hear(); return true
  end
- if (cmd=='course' or cmd=='laps') and s.role=='host' then self.notice=nil; return s:choose(cmd) end
+ if (cmd=='course' or cmd=='laps' or cmd=='level') and s.role=='host' then self.notice=nil; return s:choose(cmd) end
  if cmd=='retry' and s.role=='client' and s.phase=='lost' then
   if not self:pay() then return true end
   self:reconnect(); return true
@@ -13389,6 +13393,8 @@ function Bot:pace(st,i,humans)
  local best
  for j,p in ipairs(st.cars) do if humans and humans[j] and (not best or p.dist>best) then best=p.dist end end
  local gap=best and st.cars[i].dist-best or 0
+ -- On EASY they drive at the people's own pace, wait for them, and never run away.
+ if st.easy and best then return (self.skill+math.max(-.22,math.min(.10,.05-gap*.004)))*world.EASY end
  return self.skill+math.max(-.07,math.min(.04,-gap*.0012))
 end
 function Bot:input(st,i,humans)
@@ -13458,7 +13464,7 @@ M.bits={gas=world.GAS,brake=world.BRAKE,left=world.LEFT,right=world.RIGHT}
 local HOLD={up=world.GAS,w=world.GAS,down=world.BRAKE,s=world.BRAKE,space=world.BRAKE,
  left=world.LEFT,a=world.LEFT,right=world.RIGHT,d=world.RIGHT}
 local COMMAND={enter='start',numPadEnter='start',r='retry',f1='help',h='help',p='menu',backspace='quit',
- m='course',l='laps',v='camera',t='assist'}
+ m='course',l='laps',e='level',v='camera',t='assist'}
 local function codes(names)
  local out={}
  for name,v in pairs(names) do if keys and keys[name] then out[keys[name]]=v end end
@@ -13565,7 +13571,7 @@ function net.host(opts)
   opts=opts or {}
   local self=setmetatable({rn=opts.rn,now=opts.now or function() return os.epoch("utc") end,
     phase="lobby",seed=opts.seed or 1,seats={},watchers={},message="",role="host",mySeat=1,
-    id=opts.id or myId(),course=opts.course or 1,laps=opts.laps or 1},Host)
+    id=opts.id or myId(),course=opts.course or 1,laps=opts.laps or 1,easy=not opts.hard},Host)
   self.seats[1]={kind="H",name=opts.name or "HOST",isLocal=true}
   for i=2,world.SEATS do self.seats[i]={kind="B",name="BOT"} end
   if not opts.solo and self.rn and openModems(self.rn,opts.find or defaultFind) then
@@ -13600,7 +13606,7 @@ function Host:remotes()
 end
 function Host:lobbyMsg()
   local n,k=self:names()
-  return {t="lobby",n=n,k=k,ph=self.phase,co=self.course,l=self.laps}
+  return {t="lobby",n=n,k=k,ph=self.phase,co=self.course,l=self.laps,z=self.easy}
 end
 function Host:announce(msg)
   for _,r in ipairs(self:remotes()) do self:send(r.id,msg) end
@@ -13673,8 +13679,9 @@ end
 function Host:choose(what)
   if self.phase=="play" then return false end
   if what=="course" then self.course=self.course%#world.courses+1
+  elseif what=="level" then self.easy=not self.easy
   else self.laps=self.laps%#world.laps+1 end
-  self.message=world.courses[self.course].name..", "..world.laps[self.laps].." laps."
+  self.message=world.courses[self.course].name..", "..world.laps[self.laps].." laps, "..(self.easy and "easy." or "hard.")
   self.snap=nil;self.state=nil -- the last race's cars don't belong on another course
   if self.phase=="over" then self.phase="lobby" end
   self:announce(self:lobbyMsg())
@@ -13682,7 +13689,7 @@ function Host:choose(what)
 end
 function Host:start()
   self.seed=self.seed+1
-  self.state=world.new(self.seed,self.course,world.laps[self.laps],world.SEATS)
+  self.state=world.new(self.seed,self.course,world.laps[self.laps],world.SEATS,self.easy)
   for i,s in ipairs(self.seats) do s.bot=nil;s.mask=0 end
   self.phase="play";self.message=""
   self:announce(self:lobbyMsg())
@@ -13729,7 +13736,7 @@ end
 function Host:view()
   local n,k=self:names()
   return {role="host",phase=self.phase,state=self.state,mySeat=1,names=n,kinds=k,
-    message=self.message,online=self.online,course=self.course,laps=world.laps[self.laps],stateAt=self.stateAt}
+    message=self.message,online=self.online,course=self.course,laps=world.laps[self.laps],easy=self.easy,stateAt=self.stateAt}
 end
 function Host:close()
   if self.online then self:announce({t="end"}) end
@@ -13787,6 +13794,7 @@ function Client:handle(sender,msg,protocol)
     self.names=msg.n;self.kinds=msg.k
     if world.courses[msg.co] then self.course=msg.co end
     if world.laps[msg.l] then self.laps=msg.l end
+    self.easy=msg.z
     if msg.ph=="lobby" and (self.phase=="over" or self.phase=="play") then self.phase="lobby";self.state=nil end
   elseif msg.t=="full" then self.phase="waiting";self.message="The game is full. You join when a seat opens."
   elseif msg.t=="start" then self.phase="play";self.message=""
@@ -13837,7 +13845,7 @@ end
 function Client:view()
   return {role="client",watch=self.watch,phase=self.phase,state=self.state,mySeat=self.mySeat,names=self.names or {},
     kinds=self.kinds or "",message=self.message,online=self.online,hostId=self.hostId,
-    course=self.course or 1,laps=world.laps[self.laps or 1],stateAt=self.stateAt}
+    course=self.course or 1,laps=world.laps[self.laps or 1],easy=self.easy,stateAt=self.stateAt}
 end
 function Client:close()
   if self.online and self.hostId and self.phase~="lost" and self.phase~="finding" then
@@ -14098,6 +14106,8 @@ local CUES={ -- {ms to wait, instrument, volume, pitch 0-24}
  lap={{0,'bit',.8,12},{90,'bit',.8,19}},
  last={{0,'bit',1,12},{90,'bit',1,19},{180,'bit',1,12},{270,'bit',1,24}},
  yellow={{0,'bit',.9,18},{140,'bit',.9,12},{280,'bit',.9,18}},
+ left={{0,'pling',1,8},{110,'pling',1,3}},    -- two notes down
+ right={{0,'pling',1,15},{110,'pling',1,22}}, -- two notes up
  back={{0,'bit',.8,7},{90,'bit',.8,12},{180,'bit',.8,19}},
  win={{0,'bit',1,12},{130,'bit',1,16},{260,'bit',1,19},{390,'bit',1,24},{650,'bit',1,19},{780,'bit',1.2,24}},
  home={{0,'bit',1,12},{160,'bit',1,12},{320,'bit',1,19}},
@@ -14368,15 +14378,19 @@ local function banner(t,box,y,text,fg,bg,note)
   put(t,box.x+math.max(0,math.floor((box.w-#note)/2)),y+2,note,C.white,C.black)
  end
 end
-local function buttonsFor(v)
+local function buttonsFor(v,w)
  if v.watch then return {} end
  if v.overlay then return {{'resume','RESUME','go',2},{'camera','VIEW','plain',1},{'assist','STEER HELP','plain',2},{'quit','QUIT','stop',1}} end
  if v.phase=='play' then
-  return {{'left','< LEFT','plain',2},{'gas',v.auto and 'GAS ON' or 'GAS','go',2},{'brake','BRAKE','stop',2},{'right','RIGHT >','plain',2},{'menu','MENU','plain',1}}
+  return {{'left','< LEFT','plain',2},{'gas',(v.auto or v.state and v.state.easy) and 'GAS ON' or 'GAS','go',2},{'brake','BRAKE','stop',2},{'right','RIGHT >','plain',2},{'menu','MENU','plain',1}}
  end
  local host=v.role=='host'
  if v.phase=='lobby' or v.phase=='over' then
-  if host then return {{'start',v.phase=='over' and 'RACE AGAIN' or 'START','go',2},{'course','TRACK','plain',1},{'laps','LAPS','plain',1},{'help','HELP','plain',1},{'quit','QUIT','stop',1}} end
+  if host then
+   local narrow=w<48
+   return {{'start',v.phase=='over' and not narrow and 'RACE AGAIN' or 'START','go',narrow and 1 or 2},{'level',v.easy and 'EASY' or 'HARD','plain',1},{'course','TRACK','plain',1},
+    {'laps','LAPS','plain',1},{'help','HELP','plain',1},{'quit','QUIT','stop',1}}
+  end
   return {{'help','HELP','plain',1},{'quit','QUIT','stop',1}}
  end
  if v.phase=='lost' then return {{'retry','RETRY','go',2},{'quit','QUIT','stop',1}} end
@@ -14393,7 +14407,7 @@ function M.layout(w,h,v)
  -- A wall of monitors gets letters that can be read from across the room.
  out.huge=v.watch and w>=120 and h>=50
  local bh=v.watch and 0 or out.big and 4 or 2
- local list=buttonsFor(v); local units=0
+ local list=buttonsFor(v,w); local units=0
  for _,b in ipairs(list) do units=units+b[4] end
  local free,x,used=w-(#list-1),1,0
  for i,b in ipairs(list) do
@@ -14449,7 +14463,7 @@ M.name=name
 -- What the middle of the screen should shout: text, letters, band, small note.
 function M.shout(v,L)
  local s=v.state; local me=s.cars[v.mySeat or 1]
- if s.phase=='grid' then return tostring(math.max(1,math.ceil(s.count/10))),C.black,C.yellow,'HOLD THE GAS: W OR UP' end
+ if s.phase=='grid' then return tostring(math.max(1,math.ceil(s.count/10))),C.black,C.yellow,s.easy and 'JUST STEER: A AND D' or 'HOLD THE GAS: W OR UP' end
  if me.fin then
   return me.fin==1 and 'YOU WIN' or 'FINISHED '..M.ordinal[me.fin],C.black,me.fin==1 and C.yellow or C.white
  end
@@ -14477,11 +14491,11 @@ local function dashboard(t,v,L)
  big(t,w-X-bigtext.width(long),1,long,C.yellow,C.black,16)
  -- Damage: a word, a number and a bar.
  local y=L.scene.y+L.scene.h
- local label=' DAMAGE '..math.floor(me.dmg+.5)..'% '
+ local label=s.easy and ' EASY' or ' DAMAGE '..math.floor(me.dmg+.5)..'% '
  put(t,1,y,label,C.white,C.black,14)
  local room=w-14-(me.draft and 13 or 0)
  local fill=math.floor(room*me.dmg/100+.5)
- put(t,15,y,'',C.white,C.gray,room); if fill>0 then put(t,15,y,'',C.white,C.red,fill) end
+ put(t,15,y,'',C.white,s.easy and C.black or C.gray,room); if fill>0 then put(t,15,y,'',C.white,C.red,fill) end
  if me.draft then put(t,w-12,y,' SLIPSTREAM ',C.black,C.yellow,13) end
  -- Who is where: everyone on a big screen, else the car ahead, you, and the car behind.
  local order={}; for i,p in ipairs(s.cars) do order[p.place]=i end
@@ -14514,10 +14528,29 @@ local function dashboard(t,v,L)
    banner(t,{x=x,w=w-x+1},L.scene.y+(L.big and 2 or 0),text,fg,bg,note)
   end
  end
+ -- The next bend, before you reach it: a word and an arrow, on the side it goes.
+ local bend=s.phase=='race' and me.state=='drive' and not me.fin and not text and world.bend(me)
+ if bend then
+  local left=bend=='LEFT'; local say=left and '< LEFT' or 'RIGHT >'
+  local from=L.big and 26 or 16
+  local gw=bigtext.giantWidth(say)
+  if L.big and gw+8<=w-from then
+   local x=left and from or w-gw-7
+   band(t,x,L.scene.y,gw+8,12,C.white); bigtext.giant(t,x+4,L.scene.y+1,say,C.black)
+  else
+   local bw=bigtext.width(say)+4; local x=left and from or w-bw+1
+   band(t,x,L.scene.y,bw,2,C.white); bigtext.draw(t,x+2,L.scene.y,say,C.black,C.white)
+  end
+ end
  -- The spotter: a car right beside you.
  local l,r=world.beside(v.cars or s.cars,v.mySeat or 1)
  if s.phase=='race' and me.state=='drive' and me.shield==0 then
   local my=L.scene.y+math.floor(L.scene.h*.6)
+  if L.big then
+   if l then band(t,1,my,bigtext.width('< CAR')+3,4,C.white); bigtext.draw(t,2,my+1,'< CAR',C.black,C.white) end
+   if r then local x=w-bigtext.width('CAR >')-2; band(t,x,my,w-x+1,4,C.white); bigtext.draw(t,x+1,my+1,'CAR >',C.black,C.white) end
+   return
+  end
   if l then band(t,1,my,10,2,C.white); put(t,1,my,' < CAR',C.black,C.white,10); put(t,1,my+1,'   LEFT',C.black,C.white,10) end
   if r then band(t,w-9,my,10,2,C.white); put(t,w-9,my,'   CAR >',C.black,C.white,10); put(t,w-9,my+1,'  RIGHT',C.black,C.white,10) end
  end
@@ -14595,7 +14628,7 @@ local function lobby(t,v,L)
  local y=L.scene.y+L.scene.h
  band(t,1,y,L.w,L.info,C.black)
  local course=world.courses[v.course or 1]
- local head=course.name..'  '..(v.laps or world.laps[1])..' LAPS'
+ local head=course.name..'  '..(v.laps or world.laps[1])..' LAPS'..(v.easy~=nil and (v.easy and '  EASY' or '  HARD') or '')
  local step=1
  if L.big then big(t,2,y,head,C.white,C.black,L.w-2); step=2
  else put(t,2,y,head,C.white,C.black,L.w-2) end
@@ -14660,17 +14693,17 @@ local function results(t,v,L)
  local message=v.message~='' and v.message or (v.role=='host' and 'ENTER or RACE AGAIN for another.' or v.watch and 'The next race starts soon.' or 'Waiting for the host to start another.')
  if L.big then big(t,2,26,message,C.yellow,C.black,L.w-2) else put(t,2,14,message,C.yellow,C.black,L.w-2) end
 end
-local HELP={
+local HELP={ -- ten lines: more would lose the big letters on a 100 x 40 screen
+ 'EASY: the car does the gas and brakes.',
+ 'A D or < >   steer (or tap the sides)',
  'W or UP      gas (or tap GAS: it stays on)',
  'S or SPACE   brake',
- 'A D or < >   steer (or tap the sides)',
- 'V  view: behind, driver, above',
- 'T  steering help on or off',
+ 'V  view      T  steering help on or off',
  'P  menu      BACKSPACE  quit',
- 'Walls and cars are solid. Damage slows you.',
- 'A hard hit wrecks the car: a new one comes.',
+ 'HARD: a hard hit wrecks the car.',
  'YELLOW FLAG: a crash ahead, and which side.',
- 'Host: ENTER start, M track, L laps.',
+ 'Host: ENTER start, E easy or hard,',
+ '      M track, L laps.',
 }
 function M.draw(t,v,L)
  if L.small then
@@ -14694,7 +14727,7 @@ function M.draw(t,v,L)
    title(t,L)
    big(t,2,5,'MENU',C.white,C.black,L.w)
    local step=L.w>=60 and 3 or 2
-   for k,line in ipairs({{'THE RACE KEEPS GOING',C.yellow},{'VIEW: '..M.cameras[v.camera or 1],C.white},{'STEER HELP: '..(v.assist and 'ON' or 'OFF'),C.white}}) do
+   for k,line in ipairs({{'THE RACE KEEPS GOING',C.yellow},{'VIEW: '..M.cameras[v.camera or 1],C.white},{'STEER HELP: '..((v.assist or v.state and v.state.easy) and 'ON' or 'OFF'),C.white}}) do
     big(t,2,5+k*step,line[1],line[2],C.black,L.w-2)
    end
   elseif v.phase=='over' and v.state then results(t,v,L)
@@ -14720,6 +14753,10 @@ writeFile('pine500/world.lua', [=[
 -- solid, a scrape adds damage and costs top speed, a glancing hit spins you, and a hard
 -- one wrecks the car. A wreck stays on the road for everyone else to miss (or not)
 -- until it is towed; then the driver gets a fresh car where they crashed.
+--
+-- EASY (st.easy, the usual way to play) is for the people in the race, not the bots: the car
+-- works its own gas and brakes, never leaves the driver short of road, and shrugs off
+-- walls and other cars. The driver steers.
 local scene=require('derby.scene')
 local M={}
 local sin,cos,abs,min,max,floor,pi=math.sin,math.cos,math.abs,math.min,math.max,math.floor,math.pi
@@ -14731,6 +14768,7 @@ M.MPH=4.6         -- what the dashboard shows for each of those
 M.ACC,M.STOP=17,34
 M.GRIP=56         -- sideways pull the tyres hold
 M.KERB=.7
+M.EASY=.68        -- share of top speed on EASY
 M.NOSE,M.R=.9,.85 -- a car is two circles, this far ahead of and behind its middle
 M.COUNT=40        -- ticks of 3, 2, 1
 M.TOW=35          -- ticks a wreck sits on the road
@@ -14786,9 +14824,9 @@ function M.limits()
  return -(edge+(scene.apron or 0))+M.R,edge+.4-M.R
 end
 function M.speed(p) return p.vx*cos(p.a)-p.vz*sin(p.a) end
-function M.new(seed,course,laps,cars)
+function M.new(seed,course,laps,cars,easy)
  M.use(course)
- local st={tick=0,phase='grid',count=M.COUNT,course=course,laps=laps,rnd=seed%2147483648,cars={},order={},events={}}
+ local st={easy=easy or nil,tick=0,phase='grid',count=M.COUNT,course=course,laps=laps,rnd=seed%2147483648,cars={},order={},events={}}
  for i=1,cars or M.SEATS do
   -- Two by two behind the line.
   local back=5+floor((i-1)/2)*7+(i-1)%2*2
@@ -14808,13 +14846,13 @@ local function wreck(st,p,i,big)
  event(st,{k='crash',i=i,big=p.big})
 end
 local function spin(st,p,i,way)
- if not st or p.state~='drive' then return end
+ if not st or p.easy or p.state~='drive' then return end
  p.state,p.t='spin',0
  p.w=(way<0 and -1 or 1)*(6+random(st)*2)
  event(st,{k='spin',i=i})
 end
 local function hurt(st,p,i,amount)
- if not st or p.state=='wreck' or amount<=0 then return end
+ if not st or p.easy or p.state=='wreck' or amount<=0 then return end
  p.dmg=min(100,p.dmg+amount)
  if p.dmg>=100 then wreck(st,p,i,false) end
 end
@@ -14827,27 +14865,35 @@ function M.move(st,p,i,mask,dt)
  local grass=M.onGrass(p)
  if p.state=='drive' then
   local gas,brake=M.bit(mask,M.GAS),M.bit(mask,M.BRAKE)
+  if p.easy and not p.fin then gas=not brake end
   local want=(M.bit(mask,M.LEFT) and 1 or 0)-(M.bit(mask,M.RIGHT) and 1 or 0)
   local rate=(want==0 and 9 or 5)*dt
   p.st=p.st+max(-rate,min(rate,want-p.st))
-  local top=M.TOP*(1-.18*p.dmg/100)*(p.pace or 1)*(p.draft and 1.07 or 1)*(grass and .55 or 1)
+  local top=M.TOP*(1-.18*p.dmg/100)*(p.pace or 1)*(p.draft and 1.07 or 1)*(grass and (p.easy and .8 or .55) or 1)*(p.easy and M.EASY or 1)
   if brake then
    if u>.5 then u=max(0,u-M.STOP*dt) elseif not gas then u=max(-8,u-10*dt) end
   elseif gas then
    if u<top then u=min(top,u+M.ACC*max(.12,1-(u/top)^2)*dt+(u<0 and 20*dt or 0)) else u=max(top,u-16*dt) end
   else u=u-min(abs(u),4*dt)*(u<0 and -1 or 1) end
+  if p.easy and p.cap and u>p.cap then u=max(p.cap,u-22*dt) end
   local grip=M.GRIP*(grass and .5 or 1)
   -- How fast the wheel can turn the car: tight when slow, limited by the tyres when fast.
   local v=abs(u)
   local limit=min(2.2,v*.22,grip/max(v,1))
   local turn=p.st*limit*(u<0 and -1 or 1)
   local rel=wrap(p.a-p.road)
-  if M.bit(mask,M.HELP) and abs(rel)<1.3 and u>0 then
+  if (p.easy or M.bit(mask,M.HELP)) and abs(rel)<1.3 and u>0 then
    -- Steering help: the car follows most of the bend by itself, LEFT and RIGHT lean it
    -- across the road at a gentle angle, and hands off straightens it up. A long lean still
    -- ends in the wall, and so does a bend taken faster than the tyres can hold.
-   local lean=p.st*min(.6,13/max(v,1))
-   turn=p.k/max(.2,1+p.k*p.off)*u*cos(rel)*.82+(lean-rel)*5
+   local lean=p.st*min(.6,(p.easy and 10 or 13)/max(v,1))
+   -- (On EASY it follows the bend closer, and stops leaning when it runs out of road.)
+   if p.easy then
+    local _,hi=M.limits()
+    local room=lean>0 and p.off+scene.half+1 or hi-p.off -- LEFT leans toward the inside, up to the grass
+    lean=lean*max(-.5,min(1,(room-1.3)/3))
+   end
+   turn=p.k/max(.2,1+p.k*p.off)*u*cos(rel)*(p.easy and .92 or .82)+(lean-rel)*5
    turn=max(-limit*.97,min(limit*.97,turn))
   else turn=turn*1.18 end
   p.w=p.w-p.w*min(1,7*dt) -- a knock dies away
@@ -14896,7 +14942,7 @@ function M.move(st,p,i,mask,dt)
     p.vx,p.vz=p.vx*(1-drag),p.vz*(1-drag)
     if st then
      if -vn>2 then event(st,{k='wall',i=i,p=-vn}) end
-     if -vn>M.WALLWRECK then wreck(st,p,i,-vn>22)
+     if -vn>M.WALLWRECK and not p.easy then wreck(st,p,i,-vn>22)
      else
       hurt(st,p,i,(-vn-2)*2.6)
       if -vn>9 then spin(st,p,i,over*e) end
@@ -14946,11 +14992,11 @@ local function touch(st,i,j)
   -- Being pushed at the nose or tail turns the car: + is a turn to the left.
   local side=(nx*-sin(car.a)+nz*-cos(car.a))*c[4]
   local kick=side*c[3]*imp*.55
-  if close>M.WRECK and car.state~='wreck' then car.w=kick; wreck(st,car,c[2],close>28)
+  if close>M.WRECK and car.state~='wreck' and not car.easy then car.w=kick; wreck(st,car,c[2],close>28)
   else
    hurt(st,car,c[2],(close-2)*2)
    if car.state=='drive' then
-    car.w=car.w+max(-4,min(4,kick))
+    car.w=car.w+max(-4,min(4,kick))*(car.easy and .3 or 1)
     if abs(kick)>2.4 then spin(st,car,c[2],kick) end
    end
   end
@@ -14980,6 +15026,28 @@ local function tow(st,p,i)
  p.state,p.t,p.dmg,p.shield,p.big='drive',0,0,M.SHIELD,false
  event(st,{k='back',i=i})
 end
+-- How fast an EASY car may go here: slow enough for the bends it can see, and for a wreck
+-- in its way.
+function M.safe(st,p,i)
+ local u=max(0,M.speed(p)); local cap=M.TOP
+ for d=0,u*u/40+6,3 do
+  local _,_,_,k=scene.centre(p.s+d)
+  if abs(k)>.001 then cap=min(cap,math.sqrt(M.GRIP*.66/abs(k)+2*18*d)) end
+ end
+ for j,q in ipairs(st.cars) do
+  local ahead=(q.s-p.s)%scene.length
+  if j~=i and q.state~='drive' and ahead<5+u*.8 and abs(q.off-p.off)<2.2 then cap=min(cap,14) end
+ end
+ return cap
+end
+-- The next bend, as soon as there are seconds enough to get ready for it: 'LEFT' or 'RIGHT'.
+function M.bend(p,seconds)
+ local u=max(12,M.speed(p))
+ for d=u*.4,u*(seconds or 2.4),3 do
+  local _,_,_,k=scene.centre(p.s+d)
+  if abs(k)>.015 then return k>0 and 'LEFT' or 'RIGHT' end
+ end
+end
 -- One tick. inputs[i] is what driver i holds.
 function M.step(st,inputs)
  st.tick=st.tick+1; st.events={}
@@ -14994,6 +15062,8 @@ function M.step(st,inputs)
  end
  for i,p in ipairs(st.cars) do
   p.m=inputs[i] or 0
+  p.easy=st.easy and st.humans and st.humans[i] or nil
+  p.cap=p.easy and M.safe(st,p,i) or nil
   if p.fin then p.m=M.HELP end -- over the line: roll on and slow down
   p.t=p.t+1
   if p.shield>0 then p.shield=p.shield-1 end
@@ -15045,6 +15115,7 @@ function M.glide(st,me,mask,dt)
  local out={}
  for i,p in ipairs(st.cars) do
   local q={}; for k,v in pairs(p) do q[k]=v end
+  if q.easy and i==me then q.cap=M.safe(st,q,i) end
   if st.phase=='race' and dt>0 then M.move(nil,q,i,i==me and not p.fin and mask or p.m,dt) end
   out[i]=q
  end
@@ -15084,18 +15155,20 @@ local CODE={}; for k,v in ipairs(STATES) do CODE[v]=k end
 local function r3(v) return floor(v*1000+.5)/1000 end
 function M.snapshot(st)
  local c={}
+ local easy=st.easy and ''
  for i,p in ipairs(st.cars) do
+  if easy then easy=easy..(st.humans and st.humans[i] and 'y' or 'n') end
   c[i]={r3(p.x),r3(p.z),r3(wrap(p.a)),r3(p.vx),r3(p.vz),r3(p.st),r3(p.w),p.m,floor(p.dmg+.5),CODE[p.state],p.t,p.shield,
    r3(p.dist),p.lap,p.crashes,p.place,p.fin or 0,(p.big and 1 or 0)+(p.draft and 2 or 0),r3(p.pace or 1)}
  end
- return {i=st.tick,ph=st.phase,n=st.count,co=st.course,l=st.laps,c=c,e=st.events,o=st.order}
+ return {i=st.tick,ph=st.phase,n=st.count,co=st.course,l=st.laps,c=c,e=st.events,o=st.order,z=easy or nil}
 end
 function M.fromSnapshot(s)
  M.use(s.co)
- local st={tick=s.i,phase=s.ph,count=s.n,course=s.co,laps=s.l,events=s.e or {},order=s.o or {},cars={}}
+ local st={easy=s.z and true or nil,tick=s.i,phase=s.ph,count=s.n,course=s.co,laps=s.l,events=s.e or {},order=s.o or {},cars={}}
  for i,v in ipairs(s.c) do
   local p={x=v[1],z=v[2],a=v[3],vx=v[4],vz=v[5],st=v[6],w=v[7],m=v[8],dmg=v[9],state=STATES[v[10]] or 'drive',t=v[11],shield=v[12],
-   dist=v[13],lap=v[14],crashes=v[15],place=v[16],fin=v[17]>0 and v[17] or nil,big=v[18]%2==1,draft=v[18]>=2,pace=v[19]}
+   dist=v[13],lap=v[14],crashes=v[15],place=v[16],fin=v[17]>0 and v[17] or nil,big=v[18]%2==1,draft=v[18]>=2,pace=v[19],easy=s.z and s.z:sub(i,i)=='y' or nil}
   p.s,p.off,p.road,p.k=M.project(p.x,p.z,p.dist%scene.length)
   st.cars[i]=p
  end
@@ -15110,6 +15183,7 @@ writeFile('pine500.lua', [[
 --   pine500 --join [ID]   join only, never host
 --   pine500 --solo        you against three bots, no network
 --   pine500 --watch       spectator screen: shows the race on this network, never drives
+--   pine500 --hard        host on HARD (E in the lobby changes it): gas, brakes, damage and all
 --   --terminal | --monitor NAME   which screen (default: the first colour monitor)
 local args={...}
 local options={}
@@ -15119,10 +15193,11 @@ while i<=#args do
  if a=='--terminal' then options.terminal=true
  elseif a=='--monitor' then i=i+1; options.monitor=assert(args[i],'--monitor needs a name')
  elseif a=='--solo' then options.solo=true
+ elseif a=='--hard' then options.hard=true
  elseif a=='--watch' then options.watch=true
  elseif a=='--join' then
   if tonumber(args[i+1] or '') then i=i+1; options.join=args[i] else options.join=false end
- else error('Unknown option: '..a..'\nUsage: pine500 [--join [ID] | --solo | --watch] [--terminal | --monitor NAME]',0) end
+ else error('Unknown option: '..a..'\nUsage: pine500 [--join [ID] | --solo | --watch] [--hard] [--terminal | --monitor NAME]',0) end
  i=i+1
 end
 -- On a house station each race costs a credit (casino/coin.lua); anywhere else it's free.

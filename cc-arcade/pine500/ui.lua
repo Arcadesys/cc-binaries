@@ -43,15 +43,19 @@ local function banner(t,box,y,text,fg,bg,note)
   put(t,box.x+math.max(0,math.floor((box.w-#note)/2)),y+2,note,C.white,C.black)
  end
 end
-local function buttonsFor(v)
+local function buttonsFor(v,w)
  if v.watch then return {} end
  if v.overlay then return {{'resume','RESUME','go',2},{'camera','VIEW','plain',1},{'assist','STEER HELP','plain',2},{'quit','QUIT','stop',1}} end
  if v.phase=='play' then
-  return {{'left','< LEFT','plain',2},{'gas',v.auto and 'GAS ON' or 'GAS','go',2},{'brake','BRAKE','stop',2},{'right','RIGHT >','plain',2},{'menu','MENU','plain',1}}
+  return {{'left','< LEFT','plain',2},{'gas',(v.auto or v.state and v.state.easy) and 'GAS ON' or 'GAS','go',2},{'brake','BRAKE','stop',2},{'right','RIGHT >','plain',2},{'menu','MENU','plain',1}}
  end
  local host=v.role=='host'
  if v.phase=='lobby' or v.phase=='over' then
-  if host then return {{'start',v.phase=='over' and 'RACE AGAIN' or 'START','go',2},{'course','TRACK','plain',1},{'laps','LAPS','plain',1},{'help','HELP','plain',1},{'quit','QUIT','stop',1}} end
+  if host then
+   local narrow=w<48
+   return {{'start',v.phase=='over' and not narrow and 'RACE AGAIN' or 'START','go',narrow and 1 or 2},{'level',v.easy and 'EASY' or 'HARD','plain',1},{'course','TRACK','plain',1},
+    {'laps','LAPS','plain',1},{'help','HELP','plain',1},{'quit','QUIT','stop',1}}
+  end
   return {{'help','HELP','plain',1},{'quit','QUIT','stop',1}}
  end
  if v.phase=='lost' then return {{'retry','RETRY','go',2},{'quit','QUIT','stop',1}} end
@@ -68,7 +72,7 @@ function M.layout(w,h,v)
  -- A wall of monitors gets letters that can be read from across the room.
  out.huge=v.watch and w>=120 and h>=50
  local bh=v.watch and 0 or out.big and 4 or 2
- local list=buttonsFor(v); local units=0
+ local list=buttonsFor(v,w); local units=0
  for _,b in ipairs(list) do units=units+b[4] end
  local free,x,used=w-(#list-1),1,0
  for i,b in ipairs(list) do
@@ -124,7 +128,7 @@ M.name=name
 -- What the middle of the screen should shout: text, letters, band, small note.
 function M.shout(v,L)
  local s=v.state; local me=s.cars[v.mySeat or 1]
- if s.phase=='grid' then return tostring(math.max(1,math.ceil(s.count/10))),C.black,C.yellow,'HOLD THE GAS: W OR UP' end
+ if s.phase=='grid' then return tostring(math.max(1,math.ceil(s.count/10))),C.black,C.yellow,s.easy and 'JUST STEER: A AND D' or 'HOLD THE GAS: W OR UP' end
  if me.fin then
   return me.fin==1 and 'YOU WIN' or 'FINISHED '..M.ordinal[me.fin],C.black,me.fin==1 and C.yellow or C.white
  end
@@ -152,11 +156,11 @@ local function dashboard(t,v,L)
  big(t,w-X-bigtext.width(long),1,long,C.yellow,C.black,16)
  -- Damage: a word, a number and a bar.
  local y=L.scene.y+L.scene.h
- local label=' DAMAGE '..math.floor(me.dmg+.5)..'% '
+ local label=s.easy and ' EASY' or ' DAMAGE '..math.floor(me.dmg+.5)..'% '
  put(t,1,y,label,C.white,C.black,14)
  local room=w-14-(me.draft and 13 or 0)
  local fill=math.floor(room*me.dmg/100+.5)
- put(t,15,y,'',C.white,C.gray,room); if fill>0 then put(t,15,y,'',C.white,C.red,fill) end
+ put(t,15,y,'',C.white,s.easy and C.black or C.gray,room); if fill>0 then put(t,15,y,'',C.white,C.red,fill) end
  if me.draft then put(t,w-12,y,' SLIPSTREAM ',C.black,C.yellow,13) end
  -- Who is where: everyone on a big screen, else the car ahead, you, and the car behind.
  local order={}; for i,p in ipairs(s.cars) do order[p.place]=i end
@@ -189,10 +193,29 @@ local function dashboard(t,v,L)
    banner(t,{x=x,w=w-x+1},L.scene.y+(L.big and 2 or 0),text,fg,bg,note)
   end
  end
+ -- The next bend, before you reach it: a word and an arrow, on the side it goes.
+ local bend=s.phase=='race' and me.state=='drive' and not me.fin and not text and world.bend(me)
+ if bend then
+  local left=bend=='LEFT'; local say=left and '< LEFT' or 'RIGHT >'
+  local from=L.big and 26 or 16
+  local gw=bigtext.giantWidth(say)
+  if L.big and gw+8<=w-from then
+   local x=left and from or w-gw-7
+   band(t,x,L.scene.y,gw+8,12,C.white); bigtext.giant(t,x+4,L.scene.y+1,say,C.black)
+  else
+   local bw=bigtext.width(say)+4; local x=left and from or w-bw+1
+   band(t,x,L.scene.y,bw,2,C.white); bigtext.draw(t,x+2,L.scene.y,say,C.black,C.white)
+  end
+ end
  -- The spotter: a car right beside you.
  local l,r=world.beside(v.cars or s.cars,v.mySeat or 1)
  if s.phase=='race' and me.state=='drive' and me.shield==0 then
   local my=L.scene.y+math.floor(L.scene.h*.6)
+  if L.big then
+   if l then band(t,1,my,bigtext.width('< CAR')+3,4,C.white); bigtext.draw(t,2,my+1,'< CAR',C.black,C.white) end
+   if r then local x=w-bigtext.width('CAR >')-2; band(t,x,my,w-x+1,4,C.white); bigtext.draw(t,x+1,my+1,'CAR >',C.black,C.white) end
+   return
+  end
   if l then band(t,1,my,10,2,C.white); put(t,1,my,' < CAR',C.black,C.white,10); put(t,1,my+1,'   LEFT',C.black,C.white,10) end
   if r then band(t,w-9,my,10,2,C.white); put(t,w-9,my,'   CAR >',C.black,C.white,10); put(t,w-9,my+1,'  RIGHT',C.black,C.white,10) end
  end
@@ -270,7 +293,7 @@ local function lobby(t,v,L)
  local y=L.scene.y+L.scene.h
  band(t,1,y,L.w,L.info,C.black)
  local course=world.courses[v.course or 1]
- local head=course.name..'  '..(v.laps or world.laps[1])..' LAPS'
+ local head=course.name..'  '..(v.laps or world.laps[1])..' LAPS'..(v.easy~=nil and (v.easy and '  EASY' or '  HARD') or '')
  local step=1
  if L.big then big(t,2,y,head,C.white,C.black,L.w-2); step=2
  else put(t,2,y,head,C.white,C.black,L.w-2) end
@@ -335,17 +358,17 @@ local function results(t,v,L)
  local message=v.message~='' and v.message or (v.role=='host' and 'ENTER or RACE AGAIN for another.' or v.watch and 'The next race starts soon.' or 'Waiting for the host to start another.')
  if L.big then big(t,2,26,message,C.yellow,C.black,L.w-2) else put(t,2,14,message,C.yellow,C.black,L.w-2) end
 end
-local HELP={
+local HELP={ -- ten lines: more would lose the big letters on a 100 x 40 screen
+ 'EASY: the car does the gas and brakes.',
+ 'A D or < >   steer (or tap the sides)',
  'W or UP      gas (or tap GAS: it stays on)',
  'S or SPACE   brake',
- 'A D or < >   steer (or tap the sides)',
- 'V  view: behind, driver, above',
- 'T  steering help on or off',
+ 'V  view      T  steering help on or off',
  'P  menu      BACKSPACE  quit',
- 'Walls and cars are solid. Damage slows you.',
- 'A hard hit wrecks the car: a new one comes.',
+ 'HARD: a hard hit wrecks the car.',
  'YELLOW FLAG: a crash ahead, and which side.',
- 'Host: ENTER start, M track, L laps.',
+ 'Host: ENTER start, E easy or hard,',
+ '      M track, L laps.',
 }
 function M.draw(t,v,L)
  if L.small then
@@ -369,7 +392,7 @@ function M.draw(t,v,L)
    title(t,L)
    big(t,2,5,'MENU',C.white,C.black,L.w)
    local step=L.w>=60 and 3 or 2
-   for k,line in ipairs({{'THE RACE KEEPS GOING',C.yellow},{'VIEW: '..M.cameras[v.camera or 1],C.white},{'STEER HELP: '..(v.assist and 'ON' or 'OFF'),C.white}}) do
+   for k,line in ipairs({{'THE RACE KEEPS GOING',C.yellow},{'VIEW: '..M.cameras[v.camera or 1],C.white},{'STEER HELP: '..((v.assist or v.state and v.state.easy) and 'ON' or 'OFF'),C.white}}) do
     big(t,2,5+k*step,line[1],line[2],C.black,L.w-2)
    end
   elseif v.phase=='over' and v.state then results(t,v,L)

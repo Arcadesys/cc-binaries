@@ -518,15 +518,15 @@
   "arcade/pine500": [
    {
     "dest": "/arcade/attract/clips/pine500.txt",
-    "size": 3633,
+    "size": 4128,
     "src": "cc-arcade/attract/clips/pine500.txt",
-    "sum": 899869473
+    "sum": 340561884
    },
    {
     "dest": "/arcade/attract/demos/pine500.lua",
-    "size": 963,
+    "size": 973,
     "src": "cc-arcade/attract/demos/pine500.lua",
-    "sum": 3634381994
+    "sum": 3310241906
    },
    {
     "dest": "/arcade/casino/bigtext.lua",
@@ -674,33 +674,33 @@
    },
    {
     "dest": "/arcade/pine500.lua",
-    "size": 1576,
+    "size": 1725,
     "src": "cc-arcade/pine500.lua",
-    "sum": 2930905952
+    "sum": 2180923870
    },
    {
     "dest": "/arcade/pine500/app.lua",
-    "size": 12124,
+    "size": 12473,
     "src": "cc-arcade/pine500/app.lua",
-    "sum": 3114029607
+    "sum": 1091290666
    },
    {
     "dest": "/arcade/pine500/bot.lua",
-    "size": 2738,
+    "size": 2925,
     "src": "cc-arcade/pine500/bot.lua",
-    "sum": 2505409351
+    "sum": 2533539788
    },
    {
     "dest": "/arcade/pine500/input.lua",
-    "size": 2903,
+    "size": 2913,
     "src": "cc-arcade/pine500/input.lua",
-    "sum": 3830372959
+    "sum": 3699039635
    },
    {
     "dest": "/arcade/pine500/net.lua",
-    "size": 14313,
+    "size": 14493,
     "src": "cc-arcade/pine500/net.lua",
-    "sum": 2338845689
+    "sum": 1288319503
    },
    {
     "dest": "/arcade/pine500/render.lua",
@@ -710,9 +710,9 @@
    },
    {
     "dest": "/arcade/pine500/sound.lua",
-    "size": 3248,
+    "size": 3374,
     "src": "cc-arcade/pine500/sound.lua",
-    "sum": 1086461372
+    "sum": 2616409015
    },
    {
     "dest": "/arcade/pine500/tv.lua",
@@ -722,15 +722,15 @@
    },
    {
     "dest": "/arcade/pine500/ui.lua",
-    "size": 18468,
+    "size": 19765,
     "src": "cc-arcade/pine500/ui.lua",
-    "sum": 2618499300
+    "sum": 1067889623
    },
    {
     "dest": "/arcade/pine500/world.lua",
-    "size": 16456,
+    "size": 18440,
     "src": "cc-arcade/pine500/world.lua",
-    "sum": 3847915277
+    "sum": 2568421430
    },
    {
     "dest": "/arcade/pinearcade/lockout.lua",
@@ -3862,5 +3862,5 @@
    "title": "ONE WALLPAPER"
   }
  },
- "version": "a68cf1408e1b"
+ "version": "78be484ac99e"
 }

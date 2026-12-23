@@ -169,15 +169,17 @@ If the host is switched off, the others find each other and one of them takes ov
 
 ## PINE 500
 
-A driving game for up to four players, one computer each. Walls and cars are solid, and hard hits wreck cars.
+A driving game for up to four players, one computer each. It starts on **EASY**: you only steer. On **HARD**, hard hits wreck cars.
 
-![Pine 500: your red car from behind on a wide grey road, three other cars ahead, 4TH, LAP 2/5, 205 MPH, and a yellow banner saying CRASH LEFT](docs/img/game-500.png)
+![Pine 500 on EASY: a giant white sign says RIGHT with an arrow, before a bend to the right](docs/img/game-500-easy.png)
+
+![Pine 500 on HARD: your red car from behind on a wide grey road, three other cars ahead, 4TH, LAP 2/5, 205 MPH, and a yellow banner saying CRASH LEFT](docs/img/game-500.png)
 
 1. Put a wireless or ender modem on every racing computer. With no modem you race three bots.
 2. Install it on each one: **MORE**, then **PINE 500** (or add `pine500` to the end of the install line).
 3. The first computer on hosts the race, and every other one joins it. The host presses **ENTER** (or **START**).
 4. The host picks the track with **M**: the Pine Speedway oval, the Grand Prix circuit, or **Laguna Seca**, the real track with its Corkscrew.
-5. Hold **W** for gas and steer with **A** and **D**. **S** brakes. **V** changes the view. On a touch screen, tap **GAS** once and it stays on.
+5. Steer with **A** and **D**. On **EASY**, which is how it starts, the car does the gas and brakes, and nothing wrecks you. Press **E** in the lobby for **HARD**: then **W** is gas and **S** brakes. **V** changes the view. On a touch screen, tap **GAS** once and it stays on.
 
 ![Pine 500 at Laguna Seca: turning left into the Corkscrew at the top of the hill, with the rest of the track far below](docs/img/game-500-laguna.png)
 
@@ -327,7 +329,7 @@ Each arcade game costs 1 credit. The cashier turns each credit into one iron ing
 | Pine Lanes | Score 120: 1 iron. 160: 2. 200: 4. 250: 8. A perfect 300: 25 |
 | Pine Links | Par: 1 iron. Birdie: 3. Hole in one: 10 |
 | Pine Face | Win the match: 2 iron |
-| Pine 500 | Win the race: 2 iron |
+| Pine 500 | Win the race on HARD: 2 iron |
 | Daily Wordle | 1 to 5 iron, once a day per player |
 
 To change them, edit `/casino-prizes.json` on a game computer. The defaults are in [`cc-arcade/casino/prizes.lua`](./cc-arcade/casino/prizes.lua).
