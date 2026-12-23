@@ -36,7 +36,7 @@ local function put(i,s,off,v)
  p.vx,p.vz=math.cos(a)*v,-math.sin(a)*v
 end
 put(1,back,1,44); cars[1].dmg=34; put(3,back+34,-3.4,0); cars[3].state,cars[3].t,cars[3].dmg='wreck',3,100
-put(2,back+13,3.6,44); put(4,back+22,1,44); put(5,back+90,-2,44); put(6,back-25,-2,40)
+put(2,back+13,3.6,44); put(4,back+22,1,44);
 run(3); shot('8-yellow-flag')
 local me=cars[1]
 me.a=me.road-1.2; me.vx,me.vz=math.cos(me.a)*46,-math.sin(me.a)*46

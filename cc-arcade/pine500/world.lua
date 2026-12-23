@@ -13,7 +13,7 @@
 local scene=require('derby.scene')
 local M={}
 local sin,cos,abs,min,max,floor,pi=math.sin,math.cos,math.abs,math.min,math.max,math.floor,math.pi
-M.SEATS=6
+M.SEATS=4
 M.DT=.1; M.SUB=3
 M.GAS,M.BRAKE,M.LEFT,M.RIGHT,M.HELP=1,2,4,8,16
 M.TOP=48          -- top speed, road units a second
@@ -34,6 +34,15 @@ M.courses={
  {name='PINE SPEEDWAY',about='Fast oval. Flat out, if you dare.',half=5.6,apron=3.5,title='PINE 500',
   pieces={{70},{90,42},{30},{90,42},{140},{90,42},{30},{90,42},{70}}},
  {name='GRAND PRIX',about='The casino race track. Brake for the bends!',half=4.6,apron=2.4,title='PINE 500',pieces=scene.pieces},
+ -- The real circuit's layout at about a third of its size, all eleven turns of it, and its
+ -- hills to the same scale. Measured from OpenStreetMap (c) OpenStreetMap contributors and
+ -- the AWS terrain tiles; the tightest corners are a little wider than life.
+ {name='LAGUNA SECA',about='Eleven turns, and the Corkscrew over the top.',half=4.6,apron=2.4,title='PINE 500',
+  pieces={{46.4},{12,90.4},{42.1},{26,90.7},{48.7},{199,14},{3},{-30,95.7},{15.1},{-93,16.1},{70.35376055},{-72,22.7},{37.7},
+   {-21,115.5},{62.5},{115,22.1},{112.9},{53,14.1},{13.9},{28,101},{87.9},{-35,15.5},{3},{110,13},{3},{-76,13},{37.1},
+   {109,27.9},{54.01840549},{-86,23.5},{67.6},{121,13},{57.1}},
+  heights={{0,0},{70,.5},{115,2},{150,1},{185,0},{590,0},{646,1.8},{698,4.7},{750,6.1},{780,7.2},{827,12.2},{879,16.6},{915,18},
+   {931,17.6},{956,13.7},{982,10.8},{1008,7.9},{1060,4},{1111,1.4},{1163,.4},{1200,0}}},
 }
 function M.bit(m,b) return floor((m or 0)/b)%2==1 end
 -- Lay a course. Every computer in a race does this before it drives or draws.
@@ -105,7 +114,7 @@ function M.move(st,p,i,mask,dt)
  local fx,fz=cos(p.a),-sin(p.a)
  local u,w=p.vx*fx+p.vz*fz,p.vx*-fz+p.vz*fx -- forward, and sideways to the right
  local edge=scene.half+M.KERB
- local grass=p.off<-edge
+ local grass=M.onGrass(p)
  if p.state=='drive' then
   local gas,brake=M.bit(mask,M.GAS),M.bit(mask,M.BRAKE)
   local want=(M.bit(mask,M.LEFT) and 1 or 0)-(M.bit(mask,M.RIGHT) and 1 or 0)
@@ -318,6 +327,7 @@ function M.step(st,inputs)
  if done then st.ends=min(st.ends,st.lastHome or st.tick+40); st.lastHome=st.ends end
  if st.ends and st.tick>=st.ends then st.phase='over'; event(st,{k='over'}) end
 end
+function M.onGrass(p) return p.off<-(scene.half+M.KERB) end
 function M.fast(p) return math.sqrt(p.vx*p.vx+p.vz*p.vz) end
 -- Where every car has got to dt seconds after this state, for smooth pictures between
 -- ticks: each keeps doing what it was doing, and seat me does what its driver holds now.

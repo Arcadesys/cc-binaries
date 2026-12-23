@@ -1,7 +1,7 @@
--- Pine 500: drive the Grand Prix cars yourself, up to six players, one computer each.
+-- Pine 500: drive the Grand Prix cars yourself, up to four players, one computer each.
 --   pine500               join the race on the network, or host it if there is none
 --   pine500 --join [ID]   join only, never host
---   pine500 --solo        you against five bots, no network
+--   pine500 --solo        you against three bots, no network
 --   pine500 --watch       spectator screen: shows the race on this network, never drives
 --   --terminal | --monitor NAME   which screen (default: the first colour monitor)
 local args={...}

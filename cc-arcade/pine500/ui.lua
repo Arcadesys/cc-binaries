@@ -6,9 +6,9 @@ local bigtext=require('casino.bigtext')
 local scene=require('derby.scene')
 local M={}
 local C=colors
-M.carBg={C.red,C.lightBlue,C.lime,C.yellow,C.white,C.blue}
-M.carFg={C.white,C.black,C.black,C.black,C.black,C.white}
-M.ordinal={'1ST','2ND','3RD','4TH','5TH','6TH'}
+M.carBg={C.red,C.lightBlue,C.lime,C.yellow}
+M.carFg={C.white,C.black,C.black,C.black}
+M.ordinal={'1ST','2ND','3RD','4TH'}
 M.cameras={'BEHIND','DRIVER','ABOVE'}
 M.minW,M.minH=39,19
 local function put(t,x,y,s,fg,bg,width)
@@ -162,13 +162,14 @@ local function dashboard(t,v,L)
  local order={}; for i,p in ipairs(s.cars) do order[p.place]=i end
  local from,to=1,#order
  if not L.big then from=math.max(1,math.min(me.place-1,#order-2)); to=math.min(#order,from+2) end
+ local function short(i) return name(v,i)=='BOT' and '' or ' '..clean(name(v,i)):sub(1,5) end
  for k=from,to do
   local i=order[k]
   if i then
    local row=L.scene.y+(L.big and (k-from)*3+1 or k-from)
    if L.big then
-    local who=name(v,i)=='BOT' and '' or ' '..clean(name(v,i)):sub(1,5)
-    local text=M.ordinal[k]..who; local bw=bigtext.width(text)
+    local text=M.ordinal[k]..short(i); local bw=bigtext.width(text)
+    band(t,1,row-1,bw+3,4,C.black) -- a black edge, so a blue row doesn't run into the sky
     band(t,1,row,bw+2,2,M.carBg[i]); bigtext.draw(t,2,row,text,M.carFg[i],M.carBg[i])
    else
     put(t,1,row,' '..M.ordinal[k]..' ',M.carFg[i],M.carBg[i])
@@ -206,7 +207,7 @@ function M.tvShout(v)
  if shot.name=='crash' then return 'CRASH',C.white,C.red end
  if s.tick<world.COUNT+12 then return 'GO',C.black,C.lime end
  if not lead.fin and lead.lap==s.laps and lead.dist%scene.length<110 then return 'LAST LAP',C.black,C.white end
- if shot.ledAt and s.tick-shot.ledAt<30 and not lead.fin then return name(v,shot.lead)..' LEADS',C.black,C.yellow end
+ if shot.ledAt and s.tick-shot.ledAt<30 and not lead.fin and shot.name~='finish' then return name(v,shot.lead)..' LEADS',C.black,C.yellow end
 end
 -- The spectator screen over the picture: laps, everybody's place, and whose car this is.
 local function broadcast(t,v,L)
@@ -287,9 +288,9 @@ local function lobby(t,v,L)
    return
   end
  end
- local cell=math.floor(L.w/3)
+ local cell=math.floor(L.w/2)
  for i=1,world.SEATS do
-  local x,row=1+(i-1)%3*cell,y+math.floor((i-1)/3)*(L.big and 3 or 1)+(L.big and 1 or 0)
+  local x,row=1+(i-1)%2*cell,y+math.floor((i-1)/2)*(L.big and 3 or 1)+(L.big and 1 or 0)
   local text=i..' '..name(v,i)
   if L.big then band(t,x,row,cell-1,2,M.carBg[i]); big(t,x+1,row,text,M.carFg[i],M.carBg[i],cell-3)
   else put(t,x,row,' '..text,M.carFg[i],M.carBg[i],cell-1) end
@@ -301,7 +302,7 @@ local function results(t,v,L)
  title(t,L)
  local s=v.state; local order={}
  for i,p in ipairs(s.cars) do order[p.place]=i end
- if L.huge and L.h>=78 then
+ if L.huge and L.h>=5+#order*12 then
   -- A wall of monitors: every place in giant letters.
   for k,i in ipairs(order) do
    local y=4+(k-1)*12; local fg,bg=M.carFg[i],M.carBg[i]
@@ -310,7 +311,7 @@ local function results(t,v,L)
    local n=s.cars[i].crashes; local note=n==1 and '1 CRASH' or n..' CRASHES'
    big(t,L.w-bigtext.width(note)-1,y+4,note,fg,bg,24)
   end
-  big(t,3,77,'THE NEXT RACE STARTS SOON',C.yellow,C.black,L.w-3)
+  big(t,3,4+#order*12,'THE NEXT RACE STARTS SOON',C.yellow,C.black,L.w-3)
   return
  end
  local win=order[1]

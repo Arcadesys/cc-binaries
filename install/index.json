@@ -19,7 +19,7 @@
    "title": "House setup"
   },
   "pine500": {
-   "description": "Drive the Grand Prix cars: six racers over rednet, walls, wrecks and all",
+   "description": "Drive the Grand Prix cars: four racers over rednet, walls, wrecks and all",
    "entry": "pine500.lua",
    "kind": "game",
    "title": "Pine 500"
@@ -102,9 +102,9 @@
    },
    {
     "dest": "/arcade/attract/app.lua",
-    "size": 5674,
+    "size": 5675,
     "src": "cc-arcade/attract/app.lua",
-    "sum": 619947230
+    "sum": 3184108870
    },
    {
     "dest": "/arcade/attract/harness.lua",
@@ -420,9 +420,9 @@
    },
    {
     "dest": "/arcade/derby/scene.lua",
-    "size": 19799,
+    "size": 23448,
     "src": "cc-arcade/derby/scene.lua",
-    "sum": 3250365531
+    "sum": 2199403268
    },
    {
     "dest": "/arcade/derby/server.lua",
@@ -518,15 +518,15 @@
   "arcade/pine500": [
    {
     "dest": "/arcade/attract/clips/pine500.txt",
-    "size": 3878,
+    "size": 3633,
     "src": "cc-arcade/attract/clips/pine500.txt",
-    "sum": 3222089845
+    "sum": 899869473
    },
    {
     "dest": "/arcade/attract/demos/pine500.lua",
-    "size": 952,
+    "size": 963,
     "src": "cc-arcade/attract/demos/pine500.lua",
-    "sum": 4173873230
+    "sum": 3634381994
    },
    {
     "dest": "/arcade/casino/bigtext.lua",
@@ -620,9 +620,9 @@
    },
    {
     "dest": "/arcade/derby/scene.lua",
-    "size": 19799,
+    "size": 23448,
     "src": "cc-arcade/derby/scene.lua",
-    "sum": 3250365531
+    "sum": 2199403268
    },
    {
     "dest": "/arcade/derby/sha256.lua",
@@ -674,15 +674,15 @@
    },
    {
     "dest": "/arcade/pine500.lua",
-    "size": 1574,
+    "size": 1576,
     "src": "cc-arcade/pine500.lua",
-    "sum": 2901938826
+    "sum": 2930905952
    },
    {
     "dest": "/arcade/pine500/app.lua",
-    "size": 10987,
+    "size": 12124,
     "src": "cc-arcade/pine500/app.lua",
-    "sum": 2019742090
+    "sum": 3114029607
    },
    {
     "dest": "/arcade/pine500/bot.lua",
@@ -700,37 +700,37 @@
     "dest": "/arcade/pine500/net.lua",
     "size": 14313,
     "src": "cc-arcade/pine500/net.lua",
-    "sum": 2091643897
+    "sum": 2338845689
    },
    {
     "dest": "/arcade/pine500/render.lua",
-    "size": 8568,
+    "size": 9571,
     "src": "cc-arcade/pine500/render.lua",
-    "sum": 1166653978
+    "sum": 825490823
    },
    {
     "dest": "/arcade/pine500/sound.lua",
-    "size": 2407,
+    "size": 3248,
     "src": "cc-arcade/pine500/sound.lua",
-    "sum": 2952002381
+    "sum": 1086461372
    },
    {
     "dest": "/arcade/pine500/tv.lua",
-    "size": 7537,
+    "size": 7883,
     "src": "cc-arcade/pine500/tv.lua",
-    "sum": 2845624501
+    "sum": 2354723754
    },
    {
     "dest": "/arcade/pine500/ui.lua",
-    "size": 18246,
+    "size": 18363,
     "src": "cc-arcade/pine500/ui.lua",
-    "sum": 2570835623
+    "sum": 3863739973
    },
    {
     "dest": "/arcade/pine500/world.lua",
-    "size": 15494,
+    "size": 16456,
     "src": "cc-arcade/pine500/world.lua",
-    "sum": 912092287
+    "sum": 3847915277
    },
    {
     "dest": "/arcade/pinearcade/lockout.lua",
@@ -2672,9 +2672,9 @@
    },
    {
     "dest": "/arcade/derby/scene.lua",
-    "size": 19799,
+    "size": 23448,
     "src": "cc-arcade/derby/scene.lua",
-    "sum": 3250365531
+    "sum": 2199403268
    },
    {
     "dest": "/arcade/derby/server.lua",
@@ -3850,5 +3850,5 @@
    "title": "ONE WALLPAPER"
   }
  },
- "version": "c3c3f87f9a68"
+ "version": "e82b24a98991"
 }

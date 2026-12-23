@@ -7,7 +7,7 @@ local clock,queue=0,{}
 local silent=setmetatable({},{__index=function() return function() end end})
 local function computer(id,w,h,options)
  local m=screen.new(w,h); local env=sim.computer(m); env.term.redirect(m)
- local o={id=id,seed=4,sound=silent,now=function() return clock end,find=function(_,fn) fn('modem') end,
+ local o={id=id,seed=4,course=tonumber(arg[4] or 1),sound=silent,now=function() return clock end,find=function(_,fn) fn('modem') end,
   rednet={isOpen=function() return true end,open=function() end,send=function(to,msg) queue[#queue+1]={from=id,to=to,msg=msg} end,
    broadcast=function(msg) queue[#queue+1]={from=id,msg=msg} end}}
  for k,v in pairs(options) do o[k]=v end
@@ -20,7 +20,7 @@ local function run(n,till)
  for _=1,n do
   clock=clock+100
   local q=queue; queue={}
-  for _,m in ipairs(q) do for _,pc in ipairs(pcs) do if pc.id~=m.from and (not m.to or m.to==pc.id) then pc.app:handle({'rednet_message',m.from,m.msg,'pine-500-v1'}) end end end
+  for _,m in ipairs(q) do for _,pc in ipairs(pcs) do if pc.id~=m.from and (not m.to or m.to==pc.id) then pc.app:handle({'rednet_message',m.from,m.msg,'pine-500-v2'}) end end end
   for _,pc in ipairs(pcs) do pc.app:update() end
   v=tv.app:view(); if v.phase=='play' then r:draw(v) end
   if till and till() then return true end

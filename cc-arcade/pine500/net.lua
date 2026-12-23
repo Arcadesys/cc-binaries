@@ -1,4 +1,4 @@
--- Sessions over rednet protocol pine-500-v1. There is only ever one game: the first
+-- Sessions over rednet protocol pine-500-v2. There is only ever one game: the first
 -- computer to open Pine 500 claims host, and every one after it finds that game and joins.
 -- The host owns the only world and steps it; players send held-key masks and draw the
 -- host's snapshots. Seat 1 is always the host.
@@ -15,7 +15,7 @@
 -- `rn` is the rednet API (or a test double) and `now` returns milliseconds.
 local world=require("pine500.world")
 local bot=require("pine500.bot")
-local net={PROTOCOL="pine-500-v1",TIMEOUT=3000,KEEPALIVE=500,FIND_WAIT=1500,FIND_EVERY=500,
+local net={PROTOCOL="pine-500-v2",TIMEOUT=3000,KEEPALIVE=500,FIND_WAIT=1500,FIND_EVERY=500,
   HERE_EVERY=2000,FULL_RETRY=3000}
 local function myId() return os.getComputerID and os.getComputerID() or 0 end
 local function openModems(rn,find)
@@ -45,7 +45,7 @@ function net.host(opts)
     self:here()
   end
   self.message=self.online and "You are the host. Others just open Pine 500 to join."
-    or "No modem: you vs 5 bots. Press START."
+    or "No modem: you vs 3 bots. Press START."
   return self
 end
 -- "Here is the game": answers a find (to one computer) or tells everyone (no id).

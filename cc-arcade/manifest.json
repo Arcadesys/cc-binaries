@@ -898,7 +898,7 @@
     },
     {
      "path": "derby/scene.lua",
-     "size": 19799
+     "size": 23448
     },
     {
      "path": "derby/server.lua",
@@ -966,15 +966,15 @@
   "pine500": {
    "title": "Pine 500",
    "entry": "pine500.lua",
-   "description": "Drive the Grand Prix cars: six racers over rednet, walls, wrecks and all",
+   "description": "Drive the Grand Prix cars: four racers over rednet, walls, wrecks and all",
    "files": [
     {
      "path": "attract/clips/pine500.txt",
-     "size": 3878
+     "size": 3633
     },
     {
      "path": "attract/demos/pine500.lua",
-     "size": 952
+     "size": 963
     },
     {
      "path": "casino/bigtext.lua",
@@ -1038,7 +1038,7 @@
     },
     {
      "path": "derby/scene.lua",
-     "size": 19799
+     "size": 23448
     },
     {
      "path": "derby/sha256.lua",
@@ -1074,11 +1074,11 @@
     },
     {
      "path": "pine500.lua",
-     "size": 1574
+     "size": 1576
     },
     {
      "path": "pine500/app.lua",
-     "size": 10987
+     "size": 12124
     },
     {
      "path": "pine500/bot.lua",
@@ -1094,23 +1094,23 @@
     },
     {
      "path": "pine500/render.lua",
-     "size": 8568
+     "size": 9571
     },
     {
      "path": "pine500/sound.lua",
-     "size": 2407
+     "size": 3248
     },
     {
      "path": "pine500/tv.lua",
-     "size": 7537
+     "size": 7883
     },
     {
      "path": "pine500/ui.lua",
-     "size": 18246
+     "size": 18363
     },
     {
      "path": "pine500/world.lua",
-     "size": 15494
+     "size": 16456
     },
     {
      "path": "pinearcade/lockout.lua",
@@ -1387,7 +1387,7 @@
     },
     {
      "path": "derby/scene.lua",
-     "size": 19799
+     "size": 23448
     },
     {
      "path": "derby/server.lua",
@@ -1473,7 +1473,7 @@
     },
     {
      "path": "attract/app.lua",
-     "size": 5674
+     "size": 5675
     },
     {
      "path": "attract/harness.lua",

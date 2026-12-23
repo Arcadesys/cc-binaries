@@ -78,12 +78,31 @@ function App:hearAll(st)
   if cue then self.sound:play(cue) end
  end
 end
+-- What the tyres of the car on this screen are doing, for the sound: worked out from how
+-- it moved since the last word of the race, so it is the same for a host, a player who
+-- joined and a spectator screen.
+function App:feel(st)
+ local i=self.onScreen or self.session.mySeat or 1
+ local car,was=st.cars[i],self.felt
+ local v=world.fast(car)
+ local kind
+ if car.state=='spin' then kind=v>3 and 'skid' or nil
+ elseif car.state=='drive' and was and was.i==i and was.state=='drive' and st.tick>was.tick and st.tick-was.tick<=5 then
+  local dt=(st.tick-was.tick)*TICK/1000
+  local load=math.abs(world.wrap(car.a-was.a))/dt*v/world.GRIP -- 1 is all the tyres can hold
+  if v>10 and load>(self.tyre=='skid' and .78 or .86) then kind='skid'
+  elseif v>4 and world.onGrass(car) then kind='grass'
+  elseif was.v>8 and (was.v-v)/dt>world.STOP*.7 then kind='brake' end
+ end
+ self.tyre=kind
+ self.felt={i=i,tick=st.tick,a=car.a,v=v,state=car.state}
+end
 -- Sounds and notices from what happened this tick, from this driver's seat.
 function App:hear()
  local s=self.session; local st=s.state
  if s.phase~=self.phase then
   local was=self.phase; self.phase=s.phase
-  if s.phase=='play' then self.heard,self.lapAt,self.warned,self.lastLap=nil,nil,nil,nil; self.notice=nil
+  if s.phase=='play' then self.heard,self.lapAt,self.warned,self.lastLap=nil,nil,nil,nil; self.felt,self.tyre,self.tapAt=nil,nil,nil; self.notice=nil
   elseif s.phase=='over' and was=='play' and st then
    local me=st.cars[s.mySeat or 0]
    if me and me.fin==1 and self.options.prize then
@@ -94,6 +113,7 @@ function App:hear()
  end
  if s.phase~='play' or not st or st.tick==self.heard then return end
  self.heard=st.tick
+ self:feel(st)
  if self.options.watch then return self:hearAll(st) end
  local me=s.mySeat
  for _,e in ipairs(st.events) do
@@ -101,8 +121,9 @@ function App:hear()
   local cue
   if e.k=='count' then cue='count' elseif e.k=='green' then cue='green'
   elseif e.k=='crash' then cue=mine and 'crash' or 'crash_far'
-  elseif mine and (e.k=='hit' or e.k=='wall') then cue=e.p>5 and e.k or nil
-  elseif mine and (e.k=='spin' or e.k=='back') then cue=e.k
+  elseif mine and (e.k=='hit' or e.k=='wall') then
+   if e.p>5 then cue=e.k elseif st.tick>=(self.tapAt or 0) then cue='tap'; self.tapAt=st.tick+3 end
+  elseif mine and e.k=='back' then cue='back'
   elseif mine and e.k=='lap' then self.lapAt=st.tick; cue=e.n==st.laps and 'last' or 'lap'
   elseif mine and e.k=='finish' then cue=e.place==1 and 'win' or 'home' end
   if cue then self.sound:play(cue) end
@@ -173,6 +194,7 @@ function App:update()
    local revs=s.state.phase=='grid' and (world.bit(self:mask(),world.GAS) and .5 or .05) or world.fast(car)/world.TOP
    self.sound:engine(revs)
   end
+  if car then self.sound:tyres(self.tyre,world.fast(car)/world.TOP) end
  end
  return changed
 end

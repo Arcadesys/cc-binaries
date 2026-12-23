@@ -44,7 +44,7 @@ M.games={
  pinejack={title='Pine Jack',entry='pinejack.lua',description='Blackjack against the house'},
  pinebox={title='Pine Shut the Box',entry='pinebox.lua',description='Roll the dice and shut the tiles'},
  pineroulette={title='Pine Roulette',entry='pineroulette.lua',description='Spin the wheel: bet on 0 to 15'},
- pine500={title='Pine 500',entry='pine500.lua',description='Drive! Six racers, walls and wrecks'},
+ pine500={title='Pine 500',entry='pine500.lua',description='Drive! Four racers, walls and wrecks'},
  race={title='Pine Grand Prix',entry='race.lua',description='Four cars, one winner',monitor=false},
  wordle={title='Daily Wordle',entry='wordle.lua',description="Guess the day's Minecraft word in six tries"},
 }
@@ -134,7 +134,7 @@ writeFile('attract/demos/pine500.lua', [[
 -- so the demo never shows up on other computers as a race to join.
 local M={}
 local noop=function() end
-local quiet={play=noop,engine=noop,tick=noop}
+local quiet={play=noop,engine=noop,tyres=noop,tick=noop}
 function M.run(ctx)
  local bot=require('pine500.bot')
  local driver,since,phase
@@ -6908,10 +6908,13 @@ M.pieces={
 }
 M.title='PINE GP' -- on the gantry over the start line
 -- Another course can be laid with M.use (Pine 500 does): {pieces=, half= (half the road
--- width), title=, apron= (a strip of grass this wide, then a wall, on the inside too)}.
+-- width), title=, apron= (a strip of grass this wide, then a wall, on the inside too),
+-- heights= ({{distance, height}, ...} round the lap, for a course with hills)}.
 local N=480
 local segs,px,pz={},{},{}
 local centre
+local lumps={}
+local hills -- the course's heights, with the slope at each, or nil when it is flat
 -- Walk the pieces once: where each starts (x, z, heading) and how far along it is.
 -- Heading a means travel along (cos a, -sin a), the way Pine3D turns a model that
 -- points along +x; left of travel is (-sin a, -cos a).
@@ -6936,6 +6939,17 @@ function M.use(course)
  end
  M.length=s
  assert(math.abs(x)<1e-6 and math.abs(z)<1e-6 and math.abs(a-2*pi)<1e-6,'scene: the circuit must close')
+ M.long=s>700 -- too big to draw the whole of it every frame
+ M.setPosts()
+ hills,lumps=nil,{}
+ if course.heights then
+  local k=course.heights; hills={}
+  for i,p in ipairs(k) do
+   local a,b=k[i-1],k[i+1]
+   local s0,h0=a and a[1] or k[#k][1]-s,a and a[2] or k[#k][2]; local s1,h1=b and b[1] or k[1][1]+s,b and b[2] or k[1][2]
+   hills[i]={p[1],p[2],(h1-h0)/(s1-s0)}
+  end
+ end
  -- Sample the centre line for tree placement.
  for i=0,N-1 do px[i],pz[i]=centre(i/N*M.length) end
 end
@@ -6952,14 +6966,64 @@ function centre(s)
  return g.cx-side*g.r*-sin(a),g.cz-side*g.r*-cos(a),a,side/g.r
 end
 M.centre=function(s) return centre(s) end
+-- Height of the road at a distance along it: a smooth curve through the course's heights.
+function M.height(s)
+ if not hills then return 0 end
+ s=s%M.length
+ local n=#hills
+ while n>1 and hills[n][1]>s do n=n-1 end
+ local a,b=hills[n],hills[n+1] or hills[1]
+ local len=(b[1]-a[1])%M.length; local u=(s-a[1])/len
+ local v=u*u
+ return math.max(0,(2*v*u-3*v+1)*a[2]+(v*u-2*v+u)*len*a[3]+(3*v-2*v*u)*b[2]+(v*u-v)*len*b[3])
+end
+-- Height of the ground anywhere: just under the road beside it, levelling out further off.
+function M.ground(x,z)
+ if not hills then return 0 end
+ local sum,weight,near=0,0,math.huge
+ for i=0,N-1,3 do
+  local d=(px[i]-x)^2+(pz[i]-z)^2
+  local w=1/(d*d+400); sum,weight=sum+w*M.height(i/N*M.length),weight+w
+  if d<near then near=d end
+ end
+ local far=math.max(0,math.min(1,(110-sqrt(near))/70))
+ return math.max(0,sum/weight-.4)*far
+end
+-- Does a hill stand between the eye and a point? The picture is painted flat things first,
+-- so without this a car over the brow shows through the road. Heights are looked up on a
+-- coarse grid and remembered.
+local function lump(i,k)
+ local n=i*10000+k; local y=lumps[n]
+ if not y then y=M.ground(i*10,k*10); lumps[n]=y end
+ return y
+end
+function M.behindHill(ex,ey,ez,x,y,z)
+ if not hills then return false end
+ local far=sqrt((x-ex)^2+(z-ez)^2); local n=floor(far/8)
+ for q=1,n-1 do
+  local u=q/n; local gx,gz=(ex+(x-ex)*u)/10,(ez+(z-ez)*u)/10
+  local i,k=floor(gx),floor(gz); local a,b=gx-i,gz-k
+  local ground=(lump(i,k)*(1-a)+lump(i+1,k)*a)*(1-b)+(lump(i,k+1)*(1-a)+lump(i+1,k+1)*a)*b
+  if ground>ey+(y-ey)*u then return true end
+ end
+ return false
+end
+-- Fixed TV camera posts beside the track (lap fraction, side, height): the director
+-- cuts to the post just ahead of the car it is following.
+M.posts={}
+function M.setPosts()
+ local n=M.long and 28 or 14
+ M.posts={}
+ for k=0,n-1 do M.posts[k+1]={(k+.5)/n,k%2==0 and 10 or -9,k%2==0 and 6.5 or 2.5+k%3} end
+end
 M.use({pieces=M.pieces})
 
 -- Track position for a fraction of one lap and a lane: x, z, heading, height, slope.
--- Lane 0 is on the inside of the circuit (left of travel). The circuit is flat.
+-- Lane 0 is on the inside of the circuit (left of travel). The race's own circuit is flat.
 function M.pose(progress,lane)
  local x,z,a=centre((progress%1)*M.length)
  local off=(1.5-(lane or 1.5))*M.laneWidth
- return x-sin(a)*off,z-cos(a)*off,a,0,0
+ return x-sin(a)*off,z-cos(a)*off,a,M.height((progress%1)*M.length),0
 end
 -- Where a car is for its share of the race (0..1) and lane.
 -- A little past 1 lets finished cars roll on down the straight.
@@ -7087,10 +7151,6 @@ M.signs={
  {.37,'IRON OIL',colors.red,colors.white},{.55,'GO GO',colors.white,colors.blue},
  {.73,'FAST',colors.yellow,colors.black},{.88,'PINE GP',colors.blue,colors.yellow},
 }
--- Fixed TV camera posts beside the track (lap fraction, side, height): the director
--- cuts to the post just ahead of the car it is following.
-M.posts={}
-for k=0,13 do M.posts[#M.posts+1]={(k+.5)/14,k%2==0 and 10 or -9,k%2==0 and 6.5 or 2.5+k%3} end
 
 -- The world, in layers that render.lua draws in order, each over the last:
 --  sky    the horizon ring and distant hills (follows the camera)
@@ -7121,21 +7181,40 @@ function M.world()
  -- lawn, out to the hills.
  do
   local size=40
-  for gx=-5,4 do for gz=-5,3 do
+  local gx0,gx1,gz0,gz1=-5,4,-5,3
+  if M.long then
+   local x0,x1,z0,z1=M.bounds()
+   gx0,gx1,gz0,gz1=floor(x0/size)-2,floor(x1/size)+2,floor(z0/size)-2,floor(z1/size)+2
+  end
+  for gx=gx0,gx1 do for gz=gz0,gz1 do
    local m={}
    local x,z=gx*size,gz*size
-   mesh.quad(m,{x,0,z},{x+size,0,z},{x+size,0,z+size},{x,0,z+size},(gx+gz)%2==0 and colors.green or colors.brown,{0,1,0})
+   local c=(gx+gz)%2==0 and colors.green or colors.brown
+   local up=0
+   if hills then for i=0,2 do for k=0,2 do up=math.max(up,M.ground(x+i*size/2,z+k*size/2)) end end end
+   if up<.3 then mesh.quad(m,{x,0,z},{x+size,0,z},{x+size,0,z+size},{x,0,z+size},c,{0,1,0})
+   else
+    -- On a hill the tile bends in the middle.
+    local h=size/2
+    for i=0,1 do for k=0,1 do
+     local ax,az=x+i*h,z+k*h
+     local function at(ex,ez) return {ex,M.ground(ex,ez),ez} end
+     mesh.quad(m,at(ax,az),at(ax+h,az),at(ax+h,az+h),at(ax,az+h),c)
+    end end
+   end
    add(W.ground,m)
   end end
   local m={}; local F=900
-  mesh.quad(m,{-F,-.05,-F},{F,-.05,-F},{F,-.05,-200},{-F,-.05,-200},colors.green,{0,1,0})
-  mesh.quad(m,{-F,-.05,160},{F,-.05,160},{F,-.05,F},{-F,-.05,F},colors.green,{0,1,0})
-  mesh.quad(m,{-F,-.05,-200},{-200,-.05,-200},{-200,-.05,160},{-F,-.05,160},colors.green,{0,1,0})
-  mesh.quad(m,{160,-.05,-200},{F,-.05,-200},{F,-.05,160},{160,-.05,160},colors.green,{0,1,0})
+  local x0,x1,z0,z1=gx0*size,(gx1+1)*size,gz0*size,(gz1+1)*size
+  if not M.long then x1=160 end
+  mesh.quad(m,{-F,-.05,-F},{F,-.05,-F},{F,-.05,z0},{-F,-.05,z0},colors.green,{0,1,0})
+  mesh.quad(m,{-F,-.05,z1},{F,-.05,z1},{F,-.05,F},{-F,-.05,F},colors.green,{0,1,0})
+  mesh.quad(m,{-F,-.05,z0},{x0,-.05,z0},{x0,-.05,z1},{-F,-.05,z1},colors.green,{0,1,0})
+  mesh.quad(m,{x1,-.05,z0},{F,-.05,z0},{F,-.05,z1},{x1,-.05,z1},colors.green,{0,1,0})
   W.far=m
  end
  -- Road, kerbs on the bends, and a low wall on the outside.
- local steps=216
+ local steps=M.long and floor(M.length/3.4/12)*12 or 216
  local kerb=.7
  local function edge(u,off,h)
   local x,z,a,y=M.pose(u,1.5)
@@ -7200,8 +7279,8 @@ function M.world()
   box(g,-34,6.2,z0+10.6,58,1.4,.4,colors.red)
   add(W.solid,g)
   local t={}
-  local tx,_,tz=table.unpack(edge(.2,14))
-  box(t,tx-1,0,tz-1,2,12,2,colors.lightGray); box(t,tx-2.2,12,tz-2.2,4.4,2,4.4,colors.blue,colors.white)
+  local tx,ty,tz=table.unpack(edge(.2,14))
+  box(t,tx-1,ty,tz-1,2,12,2,colors.lightGray); box(t,tx-2.2,ty+12,tz-2.2,4.4,2,4.4,colors.blue,colors.white)
   add(W.solid,t)
  end
  -- Billboards on posts behind the outside wall, letters facing the road.
@@ -7226,24 +7305,35 @@ function M.world()
   local function rnd() seed=(seed*1103515245+12345)%2147483648; return seed/2147483648 end
   local groups={{},{},{},{}}
   local placed=0
-  while placed<44 do
-   local x,z=-110+rnd()*220,-110+rnd()*125
+  local x0,z0,wide,deep=-110,-110,220,125
+  if M.long then local a,b,c,d=M.bounds(); x0,z0,wide,deep=a-40,c-40,b-a+80,d-c+80 end
+  while placed<(M.long and 90 or 44) do
+   local x,z=x0+rnd()*wide,z0+rnd()*deep
    local near=math.huge
    for i=0,N-1,4 do local d=(px[i]-x)^2+(pz[i]-z)^2; if d<near then near=d end end
+   -- Nor just below a drop in the road, where it would show through the brow.
+   if hills and near<70*70 then
+    local y=M.ground(x,z)
+    for i=0,N-1,4 do if (px[i]-x)^2+(pz[i]-z)^2<70*70 and M.height(i/N*M.length)>y+3 then near=0 end end
+   end
    if near>20*20 and not (z>4 and z<26 and x>-40 and x<30) then
-    local g=groups[(x<-20 and 1 or 2)+(z<-40 and 2 or 0)]
+    local g
+    if M.long then local k=#groups+1; groups[k]={top=M.ground(x,z)+2}; g=groups[k] -- each on its own, to hide behind hills
+    else g=groups[(x<-20 and 1 or 2)+(z<-40 and 2 or 0)] end
+    local y=M.ground(x,z)
     local h,r=4+rnd()*3,1.4+rnd()*.8
-    local top={x,h,z}
-    local base={{x-r,1,z-r},{x+r,1,z-r},{x+r,1,z+r},{x-r,1,z+r}}
+    local top={x,y+h,z}
+    local base={{x-r,y+1,z-r},{x+r,y+1,z-r},{x+r,y+1,z+r},{x-r,y+1,z+r}}
     for k=1,4 do
      local p,q=base[k],base[k%4+1]
      mesh.tri(g,p,q,top,k%2==0 and colors.green or colors.brown,{(p[1]+q[1])/2-x,.5,(p[3]+q[3])/2-z})
     end
-    box(g,x-.25,0,z-.25,.5,1,.5,colors.pink)
+    box(g,x-.25,y,z-.25,.5,1,.5,colors.pink)
     placed=placed+1
    end
   end
-  for _,g in ipairs(groups) do add(W.solid,g) end
+  local order={}; for k in pairs(groups) do order[#order+1]=k end
+  table.sort(order); for _,k in ipairs(order) do add(W.solid,groups[k]); if groups[k].top then W.solid[#W.solid].top=groups[k].top end end
  end
  return W
 end
@@ -7259,8 +7349,7 @@ end
 -- Car colours (body, trim). Numbers on the engine cover and nose say which car is
 -- which, so colour is never the only cue.
 M.carScale=.82
-M.bodies={{colors.red,colors.white},{colors.lightBlue,colors.white},{colors.lime,colors.black},{colors.yellow,colors.black},
- {colors.white,colors.red},{colors.blue,colors.yellow}} -- 5 and 6 race in Pine 500 only
+M.bodies={{colors.red,colors.white},{colors.lightBlue,colors.white},{colors.lime,colors.black},{colors.yellow,colors.black}}
 -- A chunky open-wheel racer facing +x, wheels on y=0. Flat shaded: bright tops, dark
 -- sides. pitch tips the nose up (+) or down (-) for hills; spin turns the wheel marks.
 -- wreck draws what is left after a big crash: no wings, and one wheel still on.
@@ -13081,12 +13170,31 @@ function App:hearAll(st)
   if cue then self.sound:play(cue) end
  end
 end
+-- What the tyres of the car on this screen are doing, for the sound: worked out from how
+-- it moved since the last word of the race, so it is the same for a host, a player who
+-- joined and a spectator screen.
+function App:feel(st)
+ local i=self.onScreen or self.session.mySeat or 1
+ local car,was=st.cars[i],self.felt
+ local v=world.fast(car)
+ local kind
+ if car.state=='spin' then kind=v>3 and 'skid' or nil
+ elseif car.state=='drive' and was and was.i==i and was.state=='drive' and st.tick>was.tick and st.tick-was.tick<=5 then
+  local dt=(st.tick-was.tick)*TICK/1000
+  local load=math.abs(world.wrap(car.a-was.a))/dt*v/world.GRIP -- 1 is all the tyres can hold
+  if v>10 and load>(self.tyre=='skid' and .78 or .86) then kind='skid'
+  elseif v>4 and world.onGrass(car) then kind='grass'
+  elseif was.v>8 and (was.v-v)/dt>world.STOP*.7 then kind='brake' end
+ end
+ self.tyre=kind
+ self.felt={i=i,tick=st.tick,a=car.a,v=v,state=car.state}
+end
 -- Sounds and notices from what happened this tick, from this driver's seat.
 function App:hear()
  local s=self.session; local st=s.state
  if s.phase~=self.phase then
   local was=self.phase; self.phase=s.phase
-  if s.phase=='play' then self.heard,self.lapAt,self.warned,self.lastLap=nil,nil,nil,nil; self.notice=nil
+  if s.phase=='play' then self.heard,self.lapAt,self.warned,self.lastLap=nil,nil,nil,nil; self.felt,self.tyre,self.tapAt=nil,nil,nil; self.notice=nil
   elseif s.phase=='over' and was=='play' and st then
    local me=st.cars[s.mySeat or 0]
    if me and me.fin==1 and self.options.prize then
@@ -13097,6 +13205,7 @@ function App:hear()
  end
  if s.phase~='play' or not st or st.tick==self.heard then return end
  self.heard=st.tick
+ self:feel(st)
  if self.options.watch then return self:hearAll(st) end
  local me=s.mySeat
  for _,e in ipairs(st.events) do
@@ -13104,8 +13213,9 @@ function App:hear()
   local cue
   if e.k=='count' then cue='count' elseif e.k=='green' then cue='green'
   elseif e.k=='crash' then cue=mine and 'crash' or 'crash_far'
-  elseif mine and (e.k=='hit' or e.k=='wall') then cue=e.p>5 and e.k or nil
-  elseif mine and (e.k=='spin' or e.k=='back') then cue=e.k
+  elseif mine and (e.k=='hit' or e.k=='wall') then
+   if e.p>5 then cue=e.k elseif st.tick>=(self.tapAt or 0) then cue='tap'; self.tapAt=st.tick+3 end
+  elseif mine and e.k=='back' then cue='back'
   elseif mine and e.k=='lap' then self.lapAt=st.tick; cue=e.n==st.laps and 'last' or 'lap'
   elseif mine and e.k=='finish' then cue=e.place==1 and 'win' or 'home' end
   if cue then self.sound:play(cue) end
@@ -13176,6 +13286,7 @@ function App:update()
    local revs=s.state.phase=='grid' and (world.bit(self:mask(),world.GAS) and .5 or .05) or world.fast(car)/world.TOP
    self.sound:engine(revs)
   end
+  if car then self.sound:tyres(self.tyre,world.fast(car)/world.TOP) end
  end
  return changed
 end
@@ -13413,7 +13524,7 @@ return M
 ]=])
 
 writeFile('pine500/net.lua', [[
--- Sessions over rednet protocol pine-500-v1. There is only ever one game: the first
+-- Sessions over rednet protocol pine-500-v2. There is only ever one game: the first
 -- computer to open Pine 500 claims host, and every one after it finds that game and joins.
 -- The host owns the only world and steps it; players send held-key masks and draw the
 -- host's snapshots. Seat 1 is always the host.
@@ -13430,7 +13541,7 @@ writeFile('pine500/net.lua', [[
 -- `rn` is the rednet API (or a test double) and `now` returns milliseconds.
 local world=require("pine500.world")
 local bot=require("pine500.bot")
-local net={PROTOCOL="pine-500-v1",TIMEOUT=3000,KEEPALIVE=500,FIND_WAIT=1500,FIND_EVERY=500,
+local net={PROTOCOL="pine-500-v2",TIMEOUT=3000,KEEPALIVE=500,FIND_WAIT=1500,FIND_EVERY=500,
   HERE_EVERY=2000,FULL_RETRY=3000}
 local function myId() return os.getComputerID and os.getComputerID() or 0 end
 local function openModems(rn,find)
@@ -13460,7 +13571,7 @@ function net.host(opts)
     self:here()
   end
   self.message=self.online and "You are the host. Others just open Pine 500 to join."
-    or "No modem: you vs 5 bots. Press START."
+    or "No modem: you vs 3 bots. Press START."
   return self
 end
 -- "Here is the game": answers a find (to one computer) or tells everyone (no id).
@@ -13769,6 +13880,7 @@ local function larger(model,k)
  end
  return out
 end
+local SIGHT=230^2
 local ROLLS=8
 function M.new(target)
  local t=target or term.current()
@@ -13786,10 +13898,10 @@ function M.new(target)
   local w=scene.world()
   W={sky=f:newObject(w.sky,0,0,0),far=f:newObject(w.far,0,0,0),ground={},road={},solid={}}
   for _,layer in ipairs({'ground','road','solid'}) do
-   for _,p in ipairs(w[layer]) do W[layer][#W[layer]+1]={x=p.x,z=p.z,o=f:newObject(p.model,p.x,p.y,p.z)} end
+   for _,p in ipairs(w[layer]) do W[layer][#W[layer]+1]={x=p.x,z=p.z,top=p.top,o=f:newObject(p.model,p.x,p.y,p.z)} end
   end
   W.cars={}
-  for i=1,world.SEATS do W.cars[i]={f:newObject(scene.car(i,0),0,0,0),scene.car(i,0),scene.car(i,pi/2),{}} end
+  for i=1,world.SEATS do W.cars[i]={f:newObject(scene.car(i,0),0,0,0),scene.car(i,0),scene.car(i,pi/2),{},tilted={}} end
   W.bits={}
  end
  -- Bits flying about: wheels, bodywork, smoke and sparks. Just for show, so each screen
@@ -13804,9 +13916,10 @@ function M.new(target)
  local rnd={rnd=77}
  local function r(a,b) return a+(b-a)*world.random(rnd) end
  local function throw(kind,p,life,speed,up)
+  local base=scene.height(p.s)
   if #bits>=34 then table.remove(bits,1) end
   local a=r(0,2*pi)
-  bits[#bits+1]={kind=kind,x=p.x+r(-.6,.6),y=.6,z=p.z+r(-.6,.6),vx=(p.vx or 0)*.6+cos(a)*speed,vz=(p.vz or 0)*.6+sin(a)*speed,
+  bits[#bits+1]={kind=kind,base=base,x=p.x+r(-.6,.6),y=base+.6,z=p.z+r(-.6,.6),vx=(p.vx or 0)*.6+cos(a)*speed,vz=(p.vz or 0)*.6+sin(a)*speed,
    vy=up,life=life,age=0,spin=r(-9,9),rot=a}
  end
  local heard,smokeAt
@@ -13824,9 +13937,9 @@ function M.new(target)
    end
    if st.tick%2==0 then
     for i,p in ipairs(cars) do
-     if p.state=='wreck' then throw('dark',{x=p.x,z=p.z},1.5,.6,3)
-     elseif p.state=='spin' and world.fast(p)>6 then throw('smoke',{x=p.x,z=p.z},.8,1,1.2)
-     elseif p.dmg>70 then throw('dark',{x=p.x,z=p.z},.7,.4,2) end
+     if p.state=='wreck' then throw('dark',{x=p.x,z=p.z,s=p.s},1.5,.6,3)
+     elseif p.state=='spin' and world.fast(p)>6 then throw('smoke',{x=p.x,z=p.z,s=p.s},.8,1,1.2)
+     elseif p.dmg>70 then throw('dark',{x=p.x,z=p.z,s=p.s},.7,.4,2) end
     end
    end
   end
@@ -13839,12 +13952,14 @@ function M.new(target)
     b.x,b.y,b.z=b.x+b.vx*dt,b.y+b.vy*dt,b.z+b.vz*dt
     if not smoke then
      b.vy=b.vy-26*dt; b.rot=b.rot+b.spin*dt
-     if b.y<.15 then b.y,b.vy=.15,-b.vy*.45; b.vx,b.vz,b.spin=b.vx*.6,b.vz*.6,b.spin*.5 end
+     if b.y<b.base+.15 then b.y,b.vy=b.base+.15,-b.vy*.45; b.vx,b.vz,b.spin=b.vx*.6,b.vz*.6,b.spin*.5 end
     else b.vx,b.vz=b.vx*(1-min(1,3*dt)),b.vz*(1-min(1,3*dt)) end
    end
   end
  end
- local function look(ex,ey,ez,tx,ty,tz,fov)
+ local eye
+ local function look(ex,ey,ez,tx,ty,tz,fov,all)
+  eye=not all and {ex,ey,ez}
   f:setFoV(fov); mesh.look(f,ex,ey,ez,tx,ty,tz)
   W.sky:setPos(ex,ey,ez)
   -- Leave out scenery that is well behind the camera.
@@ -13854,7 +13969,9 @@ function M.new(target)
   for _,layer in ipairs({'ground','road','solid'}) do
    out[layer]={}
    for _,p in ipairs(W[layer]) do
-    if (p.x-ex)*dx+(p.z-ez)*dz>-32 then out[layer][#out[layer]+1]=p.o end
+    -- (and on a long course, what is too far off to matter)
+    if (p.x-ex)*dx+(p.z-ez)*dz>-32 and (all or not scene.long or layer=='ground' or (p.x-ex)^2+(p.z-ez)^2<SIGHT)
+     and not (p.top and not all and scene.behindHill(ex,ey,ez,p.x,p.top,p.z)) then out[layer][#out[layer]+1]=p.o end
    end
   end
   f:drawObjects({W.sky})
@@ -13868,8 +13985,8 @@ function M.new(target)
   local cx,cz=(x0+x1)/2,(z0+z1)/2
   -- Far enough back for the width and the depth of it, whatever the screen's shape.
   local wide=L.scene.w*2/(L.scene.h*3)
-  local d=max((x1-x0)/min(wide,2.6)*2.1,(z1-z0)*2.15)
-  return look(cx,d*.8,cz+d*.62,cx,0,cz+7,60)
+  local d=max((x1-x0)/min(wide,2.6)*2.1,(z1-z0)*(scene.long and .95*wide or 2.15))
+  return look(cx,d*.8,cz+d*.62,cx,0,cz+(scene.long and 26 or 7),60,true)
  end
  local yaw,last,director
  local function driving(v)
@@ -13884,6 +14001,7 @@ function M.new(target)
   local fx,fz=cos(yaw),-sin(yaw)
   local solid
   local whole
+  local h=scene.height; local here=h(me.s)
   if v.watch then
    director=director or tv.new()
    local shot=director:update(st,cars,v.kinds,v.time,v.skip); v.tv=shot; whole=shot.overhead
@@ -13893,21 +14011,21 @@ function M.new(target)
    -- The replay camera: from the infield side, drifting round.
    local a=me.road+pi/2+(me.t%100)*.012-.25
    local back=me.fin and 13 or 9
-   solid=look(me.x+cos(a)*back,4.2,me.z-sin(a)*back,me.x,.8,me.z,62)
+   solid=look(me.x+cos(a)*back,here+4.2,me.z-sin(a)*back,me.x,here+.8,me.z,62)
   elseif v.camera==2 then
-   solid=look(me.x-fx*1.15,1.3,me.z-fz*1.15,me.x+fx*10,.1,me.z+fz*10,80)
+   solid=look(me.x-fx*1.15,here+1.3,me.z-fz*1.15,me.x+fx*10,max(h(me.s+10),here-3)+.1,me.z+fz*10,80)
   elseif v.camera==3 then
-   solid=look(me.x-fx*6,40,me.z-fz*6,me.x+fx*7,0,me.z+fz*7,60)
+   solid=look(me.x-fx*6,here+40,me.z-fz*6,me.x+fx*7,here,me.z+fz*7,60)
   else
-   solid=look(me.x-fx*7.4,3.1,me.z-fz*7.4,me.x+fx*8,1.35,me.z+fz*8,66)
+   solid=look(me.x-fx*7.4,max(h(me.s-7.4),here-1.5)+3.1,me.z-fz*7.4,me.x+fx*8,h(me.s+8)+1.35,me.z+fz*8,66)
   end
   for i,p in ipairs(cars) do
    local c=W.cars[i]
    -- A fresh car blinks while the others pass through it.
    if p.shield==0 or p.shield%4<2 or i==v.mySeat then
-    local y=0
+    local road=h(p.s); local y=0
     if whole then
-     c[5]=c[5] or larger(c[2],4); c[1]:setModel(c[5])
+     c[5]=c[5] or larger(c[2],scene.long and 8 or 4); c[1]:setModel(c[5])
     elseif p.state=='wreck' then
      local k=1
      if p.big then
@@ -13916,9 +14034,16 @@ function M.new(target)
      end
      c[4][k]=c[4][k] or rolled(scene.car(i,0,0,true),(k-1)/ROLLS*2*pi)
      c[1]:setModel(c[4][k])
-    else c[1]:setModel(c[2+(world.fast(p)>1 and floor(v.time*12+i)%2 or 0)]) end
-    c[1]:setPos(p.x,y,p.z); c[1]:setRot(0,p.a,0)
-    solid[#solid+1]=c[1]
+    else
+     -- Wheels turning, and the nose up or down with the road.
+     local turn=world.fast(p)>1 and floor(v.time*12+i)%2 or 0
+     local lean=floor(math.deg((h(p.s+1.5)-h(p.s-1.5))/3*cos(p.a-p.road))/3+.5)
+     local key=lean*2+turn
+     if lean~=0 and not c.tilted[key] then c.tilted[key]=scene.car(i,turn*pi/2,math.rad(lean*3)) end
+     c[1]:setModel(c.tilted[key] or c[2+turn])
+    end
+    c[1]:setPos(p.x,road+y,p.z); c[1]:setRot(0,p.a,0)
+    if not eye or not scene.behindHill(eye[1],eye[2],eye[3],p.x,road+y+.7,p.z) then solid[#solid+1]=c[1] end
    end
   end
   for n,b in ipairs(bits) do
@@ -13954,30 +14079,39 @@ return M
 ]])
 
 writeFile('pine500/sound.lua', [[
--- Pine 500's sounds: an engine that follows your speed, and a cue for each thing that
--- happens to you. Notes wait in a queue the frame loop plays, so sound never sleeps the
--- game. No speaker means silence.
+-- Pine 500's sounds, in the manner of an eighties arcade racer: one buzzing engine note, a
+-- squeal when the tyres slide, a chirp under braking, and short beeps and thumps for the
+-- rest. One clear sound per thing, so each can be told apart without looking. All of it is
+-- note blocks played live; nothing is taken from any game. Notes wait in a queue the frame
+-- loop plays, so sound never sleeps the game. No speaker means silence.
 local M={}
-local CUES={
- count={{0,'pling',1,12}},
- green={{0,'pling',1.2,24},{0,'snare',1,12},{80,'didgeridoo',1,8},{160,'didgeridoo',1,14},{240,'didgeridoo',1,20}},
- crash={{0,'basedrum',2,2},{0,'snare',2,4},{60,'basedrum',1.5,0},{120,'snare',1.2,8},{200,'hat',1,6},{330,'iron_xylophone',.8,4},{450,'iron_xylophone',.6,9}},
+local CUES={ -- {ms to wait, instrument, volume, pitch 0-24}
+ count={{0,'bit',1,12}},
+ green={{0,'bit',1.2,24},{100,'bit',1.2,24}},
+ crash={{0,'basedrum',2,2},{0,'snare',2,4},{80,'snare',1.6,2},{160,'basedrum',1.4,0},{260,'snare',1,0},{380,'snare',.6,0}},
  crash_far={{0,'basedrum',.5,4},{60,'snare',.4,6}},
- hit={{0,'snare',1.4,10},{0,'basedrum',1,8}},
- wall={{0,'snare',1,16},{50,'hat',.8,10}},
- spin={{0,'flute',.7,22},{70,'flute',.7,20},{140,'flute',.6,18},{210,'flute',.5,16}},
- lap={{0,'bell',.8,12},{90,'bell',.8,16}},
- last={{0,'bell',1,12},{90,'bell',1,16},{180,'bell',1,19},{270,'bell',1,24}},
+ hit={{0,'snare',1.4,8},{0,'basedrum',1.2,8}},
+ wall={{0,'snare',1.2,14},{60,'snare',.8,10}},
+ tap={{0,'basedrum',.8,14}},
+ lap={{0,'bit',.8,12},{90,'bit',.8,19}},
+ last={{0,'bit',1,12},{90,'bit',1,19},{180,'bit',1,12},{270,'bit',1,24}},
  yellow={{0,'bit',.9,18},{140,'bit',.9,12},{280,'bit',.9,18}},
- back={{0,'harp',.8,14},{90,'harp',.8,19}},
- win={{0,'bell',1,12},{130,'bell',1,16},{260,'bell',1,19},{390,'bell',1,24},{650,'bell',1,19},{780,'bell',1.2,24}},
- home={{0,'bell',1,12},{160,'bell',1,12},{320,'bell',1,19}},
+ back={{0,'bit',.8,7},{90,'bit',.8,12},{180,'bit',.8,19}},
+ win={{0,'bit',1,12},{130,'bit',1,16},{260,'bit',1,19},{390,'bit',1,24},{650,'bit',1,19},{780,'bit',1.2,24}},
+ home={{0,'bit',1,12},{160,'bit',1,12},{320,'bit',1,19}},
+}
+-- What the tyres are doing, played for as long as they do it: two notes in turn.
+-- high warble: sliding. Falling, lower chirp with a hiss: braking. Soft rumble: grass.
+local TYRES={
+ skid={{'flute',.8,23},{'flute',.8,21}},
+ brake={{'flute',.6,12,8},{'hat',.7,4}},
+ grass={{'basedrum',.5,4},{'snare',.3,0}},
 }
 -- Minecraft's own sounds on top (a speaker plays one of these at a time).
 local SAMPLE={crash={'entity.generic.explode',1,1.1},wall={'block.anvil.land',.4,1.6},hit={'block.anvil.land',.5,1.2}}
 function M.new(speaker)
  speaker=speaker or (peripheral and peripheral.find and peripheral.find('speaker'))
- local queue,engineAt,beat={},0,0
+ local queue,engineAt,beat,tyreAt,turn={},0,0,0,0
  local self={}
  function self:play(name)
   if not speaker then return end
@@ -13991,8 +14125,18 @@ function M.new(speaker)
   if not speaker or not pace then return end
   local now=os.epoch('utc')
   if now<engineAt then return end
-  engineAt=now+140; beat=beat+1
-  pcall(speaker.playNote,'didgeridoo',.5,math.floor(math.max(0,math.min(23,2+pace*20))+.5)+beat%2)
+  engineAt=now+100; beat=beat+1
+  pcall(speaker.playNote,'bit',.35,math.floor(math.max(0,math.min(1,pace))*14+.5)+beat%2)
+ end
+ -- kind: 'skid', 'brake', 'grass' or nil. Braking falls in pitch with the pace.
+ function self:tyres(kind,pace)
+  local notes=TYRES[kind]
+  if not speaker or not notes then return end
+  local now=os.epoch('utc')
+  if now<tyreAt then return end
+  tyreAt=now+100; turn=turn%2+1
+  local n=notes[turn]
+  pcall(speaker.playNote,n[1],n[2],n[3]+math.floor((n[4] or 0)*math.max(0,math.min(1,pace or 0))+.5))
  end
  function self:tick()
   if not speaker then return end
@@ -14100,6 +14244,7 @@ function M.new()
    self.crashAt=now; self:cut('crash',fresh,nil,now)
   elseif not self.shot or self.shot=='grid' or self.shot=='finish' or skip and skip~=self.skip
    or now-self.since>=(self.shot=='crash' and M.crashHold or M.hold)
+   or self.shot=='battle' and gap(st.cars[self.car],st.cars[self.other])>M.close*1.7
    or self.shot~='crash' and st.cars[self.car].fin then self:nextShot(st,ranks,kinds,now) end
   self.skip=skip or self.skip
   return self:camera(st,cars,now)
@@ -14107,7 +14252,9 @@ function M.new()
  function d:camera(st,cars,now)
   local p=cars[self.car]; local t=now-self.since
   local shot={name=self.shot,car=self.car,other=self.other,ledAt=self.ledAt,lead=self.lead}
-  local function at(ex,ey,ez,tx,ty,tz,fov) shot.eye,shot.target,shot.fov={ex,ey,ez},{tx,ty,tz},fov end
+  -- Heights are above the car's own bit of road, unless they come from the course.
+  local here=scene.height(p.s)
+  local function at(ex,ey,ez,tx,ty,tz,fov) shot.eye,shot.target,shot.fov={ex,here+ey,ez},{tx,here+ty,tz},fov end
   local name=self.shot
   if name=='trackside' then
    local post=self.post and scene.posts[self.post]
@@ -14116,7 +14263,7 @@ function M.new()
    if post then
     local x,y,z=scene.beside(post[1],post[2],post[3])
     local far=sqrt((p.x-x)^2+(p.z-z)^2)
-    at(x,y,z,p.x,.6,p.z,max(18,min(62,900/max(far,1))))
+    at(x,y-here,z,p.x,.6,p.z,max(18,min(62,900/max(far,1))))
    else name='chase' end
   end
   local fx,fz=cos(p.road),-sin(p.road) -- along the road: steadier than the car itself
@@ -14126,11 +14273,11 @@ function M.new()
   elseif name=='finish' then
    -- Just past the line on the infield side, turning with the winner as it goes by.
    local x,z=world.place(16,-(scene.half+2)); at(x,2.6,z,p.x,.8,p.z,58)
-  elseif name=='chase' then at(p.x-fx*8,3.4,p.z-fz*8,p.x+fx*7,.9,p.z+fz*7,66)
+  elseif name=='chase' then at(p.x-fx*8,max(scene.height(p.s-8)-here,-1.5)+3.4,p.z-fz*8,p.x+fx*7,scene.height(p.s+7)-here+.9,p.z+fz*7,66)
   elseif name=='incar' then
-   local cx,cz=cos(p.a),-sin(p.a); at(p.x-cx*1.15,1.3,p.z-cz*1.15,p.x+cx*10,.1,p.z+cz*10,80)
+   local cx,cz=cos(p.a),-sin(p.a); at(p.x-cx*1.15,1.3,p.z-cz*1.15,p.x+cx*10,max(scene.height(p.s+10)-here,-3)+.1,p.z+cz*10,80)
   elseif name=='headon' then
-   local x,z=world.place(p.s+9.5-min(t,6)*.4,p.off*.8); at(x,1.7,z,p.x,.7,p.z,60)
+   local x,z=world.place(p.s+9.5-min(t,6)*.4,p.off*.8); at(x,max(scene.height(p.s+9.5)-here,-1.2)+1.7,z,p.x,.7,p.z,60)
   elseif name=='heli' then
    local a=t*.22-p.road; at(p.x+cos(a)*13,13,p.z+sin(a)*13,p.x+fx*3,0,p.z+fz*3,60)
   elseif name=='battle' then
@@ -14160,9 +14307,9 @@ local bigtext=require('casino.bigtext')
 local scene=require('derby.scene')
 local M={}
 local C=colors
-M.carBg={C.red,C.lightBlue,C.lime,C.yellow,C.white,C.blue}
-M.carFg={C.white,C.black,C.black,C.black,C.black,C.white}
-M.ordinal={'1ST','2ND','3RD','4TH','5TH','6TH'}
+M.carBg={C.red,C.lightBlue,C.lime,C.yellow}
+M.carFg={C.white,C.black,C.black,C.black}
+M.ordinal={'1ST','2ND','3RD','4TH'}
 M.cameras={'BEHIND','DRIVER','ABOVE'}
 M.minW,M.minH=39,19
 local function put(t,x,y,s,fg,bg,width)
@@ -14316,13 +14463,14 @@ local function dashboard(t,v,L)
  local order={}; for i,p in ipairs(s.cars) do order[p.place]=i end
  local from,to=1,#order
  if not L.big then from=math.max(1,math.min(me.place-1,#order-2)); to=math.min(#order,from+2) end
+ local function short(i) return name(v,i)=='BOT' and '' or ' '..clean(name(v,i)):sub(1,5) end
  for k=from,to do
   local i=order[k]
   if i then
    local row=L.scene.y+(L.big and (k-from)*3+1 or k-from)
    if L.big then
-    local who=name(v,i)=='BOT' and '' or ' '..clean(name(v,i)):sub(1,5)
-    local text=M.ordinal[k]..who; local bw=bigtext.width(text)
+    local text=M.ordinal[k]..short(i); local bw=bigtext.width(text)
+    band(t,1,row-1,bw+3,4,C.black) -- a black edge, so a blue row doesn't run into the sky
     band(t,1,row,bw+2,2,M.carBg[i]); bigtext.draw(t,2,row,text,M.carFg[i],M.carBg[i])
    else
     put(t,1,row,' '..M.ordinal[k]..' ',M.carFg[i],M.carBg[i])
@@ -14360,7 +14508,7 @@ function M.tvShout(v)
  if shot.name=='crash' then return 'CRASH',C.white,C.red end
  if s.tick<world.COUNT+12 then return 'GO',C.black,C.lime end
  if not lead.fin and lead.lap==s.laps and lead.dist%scene.length<110 then return 'LAST LAP',C.black,C.white end
- if shot.ledAt and s.tick-shot.ledAt<30 and not lead.fin then return name(v,shot.lead)..' LEADS',C.black,C.yellow end
+ if shot.ledAt and s.tick-shot.ledAt<30 and not lead.fin and shot.name~='finish' then return name(v,shot.lead)..' LEADS',C.black,C.yellow end
 end
 -- The spectator screen over the picture: laps, everybody's place, and whose car this is.
 local function broadcast(t,v,L)
@@ -14441,9 +14589,9 @@ local function lobby(t,v,L)
    return
   end
  end
- local cell=math.floor(L.w/3)
+ local cell=math.floor(L.w/2)
  for i=1,world.SEATS do
-  local x,row=1+(i-1)%3*cell,y+math.floor((i-1)/3)*(L.big and 3 or 1)+(L.big and 1 or 0)
+  local x,row=1+(i-1)%2*cell,y+math.floor((i-1)/2)*(L.big and 3 or 1)+(L.big and 1 or 0)
   local text=i..' '..name(v,i)
   if L.big then band(t,x,row,cell-1,2,M.carBg[i]); big(t,x+1,row,text,M.carFg[i],M.carBg[i],cell-3)
   else put(t,x,row,' '..text,M.carFg[i],M.carBg[i],cell-1) end
@@ -14455,7 +14603,7 @@ local function results(t,v,L)
  title(t,L)
  local s=v.state; local order={}
  for i,p in ipairs(s.cars) do order[p.place]=i end
- if L.huge and L.h>=78 then
+ if L.huge and L.h>=5+#order*12 then
   -- A wall of monitors: every place in giant letters.
   for k,i in ipairs(order) do
    local y=4+(k-1)*12; local fg,bg=M.carFg[i],M.carBg[i]
@@ -14464,7 +14612,7 @@ local function results(t,v,L)
    local n=s.cars[i].crashes; local note=n==1 and '1 CRASH' or n..' CRASHES'
    big(t,L.w-bigtext.width(note)-1,y+4,note,fg,bg,24)
   end
-  big(t,3,77,'THE NEXT RACE STARTS SOON',C.yellow,C.black,L.w-3)
+  big(t,3,4+#order*12,'THE NEXT RACE STARTS SOON',C.yellow,C.black,L.w-3)
   return
  end
  local win=order[1]
@@ -14549,7 +14697,7 @@ writeFile('pine500/world.lua', [=[
 local scene=require('derby.scene')
 local M={}
 local sin,cos,abs,min,max,floor,pi=math.sin,math.cos,math.abs,math.min,math.max,math.floor,math.pi
-M.SEATS=6
+M.SEATS=4
 M.DT=.1; M.SUB=3
 M.GAS,M.BRAKE,M.LEFT,M.RIGHT,M.HELP=1,2,4,8,16
 M.TOP=48          -- top speed, road units a second
@@ -14570,6 +14718,15 @@ M.courses={
  {name='PINE SPEEDWAY',about='Fast oval. Flat out, if you dare.',half=5.6,apron=3.5,title='PINE 500',
   pieces={{70},{90,42},{30},{90,42},{140},{90,42},{30},{90,42},{70}}},
  {name='GRAND PRIX',about='The casino race track. Brake for the bends!',half=4.6,apron=2.4,title='PINE 500',pieces=scene.pieces},
+ -- The real circuit's layout at about a third of its size, all eleven turns of it, and its
+ -- hills to the same scale. Measured from OpenStreetMap (c) OpenStreetMap contributors and
+ -- the AWS terrain tiles; the tightest corners are a little wider than life.
+ {name='LAGUNA SECA',about='Eleven turns, and the Corkscrew over the top.',half=4.6,apron=2.4,title='PINE 500',
+  pieces={{46.4},{12,90.4},{42.1},{26,90.7},{48.7},{199,14},{3},{-30,95.7},{15.1},{-93,16.1},{70.35376055},{-72,22.7},{37.7},
+   {-21,115.5},{62.5},{115,22.1},{112.9},{53,14.1},{13.9},{28,101},{87.9},{-35,15.5},{3},{110,13},{3},{-76,13},{37.1},
+   {109,27.9},{54.01840549},{-86,23.5},{67.6},{121,13},{57.1}},
+  heights={{0,0},{70,.5},{115,2},{150,1},{185,0},{590,0},{646,1.8},{698,4.7},{750,6.1},{780,7.2},{827,12.2},{879,16.6},{915,18},
+   {931,17.6},{956,13.7},{982,10.8},{1008,7.9},{1060,4},{1111,1.4},{1163,.4},{1200,0}}},
 }
 function M.bit(m,b) return floor((m or 0)/b)%2==1 end
 -- Lay a course. Every computer in a race does this before it drives or draws.
@@ -14641,7 +14798,7 @@ function M.move(st,p,i,mask,dt)
  local fx,fz=cos(p.a),-sin(p.a)
  local u,w=p.vx*fx+p.vz*fz,p.vx*-fz+p.vz*fx -- forward, and sideways to the right
  local edge=scene.half+M.KERB
- local grass=p.off<-edge
+ local grass=M.onGrass(p)
  if p.state=='drive' then
   local gas,brake=M.bit(mask,M.GAS),M.bit(mask,M.BRAKE)
   local want=(M.bit(mask,M.LEFT) and 1 or 0)-(M.bit(mask,M.RIGHT) and 1 or 0)
@@ -14854,6 +15011,7 @@ function M.step(st,inputs)
  if done then st.ends=min(st.ends,st.lastHome or st.tick+40); st.lastHome=st.ends end
  if st.ends and st.tick>=st.ends then st.phase='over'; event(st,{k='over'}) end
 end
+function M.onGrass(p) return p.off<-(scene.half+M.KERB) end
 function M.fast(p) return math.sqrt(p.vx*p.vx+p.vz*p.vz) end
 -- Where every car has got to dt seconds after this state, for smooth pictures between
 -- ticks: each keeps doing what it was doing, and seat me does what its driver holds now.
@@ -14921,10 +15079,10 @@ return M
 ]=])
 
 writeFile('pine500.lua', [[
--- Pine 500: drive the Grand Prix cars yourself, up to six players, one computer each.
+-- Pine 500: drive the Grand Prix cars yourself, up to four players, one computer each.
 --   pine500               join the race on the network, or host it if there is none
 --   pine500 --join [ID]   join only, never host
---   pine500 --solo        you against five bots, no network
+--   pine500 --solo        you against three bots, no network
 --   pine500 --watch       spectator screen: shows the race on this network, never drives
 --   --terminal | --monitor NAME   which screen (default: the first colour monitor)
 local args={...}

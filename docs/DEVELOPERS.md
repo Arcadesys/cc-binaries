@@ -91,7 +91,7 @@ wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/cc-arcade/
 | `pinebox` | [Pine Shut the Box](../cc-arcade/pinebox/README.md): High Rollers–style grand prize round with thrown dice |
 | `pineroulette` | [Pine Roulette](../cc-arcade/pineroulette/README.md): touchscreen roulette, wheel 0 to 15 |
 | `race` | Pine Grand Prix: four-car race wall, touch betting kiosk or exhibition. `race practice` runs the kiosk with pretend players (ALPHA, BRAVO, DELTA) and a pretend house (derby/practice.lua); `race podium` shows the last race's podium and bets (derby/podium.lua) |
-| `pine500` | [Pine 500](../cc-arcade/pine500/README.md): drive the Grand Prix cars, up to six networked players, bots in the rest; `--watch` is a spectator screen |
+| `pine500` | [Pine 500](../cc-arcade/pine500/README.md): drive the Grand Prix cars, up to four networked players, bots in the rest; `--watch` is a spectator screen |
 | `pinelinks` | [Pine Links](../computercraft_scripts/pine-links/README.md): mini golf |
 | `pinelanes` | [Pine Lanes](../computercraft_scripts/pine-lanes/README.md): bowling |
 | `pineface` | [Pine Face](../computercraft_scripts/pine-face/README.md): Faceball-style Smiley tag for up to four networked players, bots filling empty seats |

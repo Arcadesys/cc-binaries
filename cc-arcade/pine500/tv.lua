@@ -90,6 +90,7 @@ function M.new()
    self.crashAt=now; self:cut('crash',fresh,nil,now)
   elseif not self.shot or self.shot=='grid' or self.shot=='finish' or skip and skip~=self.skip
    or now-self.since>=(self.shot=='crash' and M.crashHold or M.hold)
+   or self.shot=='battle' and gap(st.cars[self.car],st.cars[self.other])>M.close*1.7
    or self.shot~='crash' and st.cars[self.car].fin then self:nextShot(st,ranks,kinds,now) end
   self.skip=skip or self.skip
   return self:camera(st,cars,now)
@@ -97,7 +98,9 @@ function M.new()
  function d:camera(st,cars,now)
   local p=cars[self.car]; local t=now-self.since
   local shot={name=self.shot,car=self.car,other=self.other,ledAt=self.ledAt,lead=self.lead}
-  local function at(ex,ey,ez,tx,ty,tz,fov) shot.eye,shot.target,shot.fov={ex,ey,ez},{tx,ty,tz},fov end
+  -- Heights are above the car's own bit of road, unless they come from the course.
+  local here=scene.height(p.s)
+  local function at(ex,ey,ez,tx,ty,tz,fov) shot.eye,shot.target,shot.fov={ex,here+ey,ez},{tx,here+ty,tz},fov end
   local name=self.shot
   if name=='trackside' then
    local post=self.post and scene.posts[self.post]
@@ -106,7 +109,7 @@ function M.new()
    if post then
     local x,y,z=scene.beside(post[1],post[2],post[3])
     local far=sqrt((p.x-x)^2+(p.z-z)^2)
-    at(x,y,z,p.x,.6,p.z,max(18,min(62,900/max(far,1))))
+    at(x,y-here,z,p.x,.6,p.z,max(18,min(62,900/max(far,1))))
    else name='chase' end
   end
   local fx,fz=cos(p.road),-sin(p.road) -- along the road: steadier than the car itself
@@ -116,11 +119,11 @@ function M.new()
   elseif name=='finish' then
    -- Just past the line on the infield side, turning with the winner as it goes by.
    local x,z=world.place(16,-(scene.half+2)); at(x,2.6,z,p.x,.8,p.z,58)
-  elseif name=='chase' then at(p.x-fx*8,3.4,p.z-fz*8,p.x+fx*7,.9,p.z+fz*7,66)
+  elseif name=='chase' then at(p.x-fx*8,max(scene.height(p.s-8)-here,-1.5)+3.4,p.z-fz*8,p.x+fx*7,scene.height(p.s+7)-here+.9,p.z+fz*7,66)
   elseif name=='incar' then
-   local cx,cz=cos(p.a),-sin(p.a); at(p.x-cx*1.15,1.3,p.z-cz*1.15,p.x+cx*10,.1,p.z+cz*10,80)
+   local cx,cz=cos(p.a),-sin(p.a); at(p.x-cx*1.15,1.3,p.z-cz*1.15,p.x+cx*10,max(scene.height(p.s+10)-here,-3)+.1,p.z+cz*10,80)
   elseif name=='headon' then
-   local x,z=world.place(p.s+9.5-min(t,6)*.4,p.off*.8); at(x,1.7,z,p.x,.7,p.z,60)
+   local x,z=world.place(p.s+9.5-min(t,6)*.4,p.off*.8); at(x,max(scene.height(p.s+9.5)-here,-1.2)+1.7,z,p.x,.7,p.z,60)
   elseif name=='heli' then
    local a=t*.22-p.road; at(p.x+cos(a)*13,13,p.z+sin(a)*13,p.x+fx*3,0,p.z+fz*3,60)
   elseif name=='battle' then

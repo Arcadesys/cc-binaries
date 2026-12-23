@@ -32,6 +32,7 @@ local function larger(model,k)
  end
  return out
 end
+local SIGHT=230^2
 local ROLLS=8
 function M.new(target)
  local t=target or term.current()
@@ -49,10 +50,10 @@ function M.new(target)
   local w=scene.world()
   W={sky=f:newObject(w.sky,0,0,0),far=f:newObject(w.far,0,0,0),ground={},road={},solid={}}
   for _,layer in ipairs({'ground','road','solid'}) do
-   for _,p in ipairs(w[layer]) do W[layer][#W[layer]+1]={x=p.x,z=p.z,o=f:newObject(p.model,p.x,p.y,p.z)} end
+   for _,p in ipairs(w[layer]) do W[layer][#W[layer]+1]={x=p.x,z=p.z,top=p.top,o=f:newObject(p.model,p.x,p.y,p.z)} end
   end
   W.cars={}
-  for i=1,world.SEATS do W.cars[i]={f:newObject(scene.car(i,0),0,0,0),scene.car(i,0),scene.car(i,pi/2),{}} end
+  for i=1,world.SEATS do W.cars[i]={f:newObject(scene.car(i,0),0,0,0),scene.car(i,0),scene.car(i,pi/2),{},tilted={}} end
   W.bits={}
  end
  -- Bits flying about: wheels, bodywork, smoke and sparks. Just for show, so each screen
@@ -67,9 +68,10 @@ function M.new(target)
  local rnd={rnd=77}
  local function r(a,b) return a+(b-a)*world.random(rnd) end
  local function throw(kind,p,life,speed,up)
+  local base=scene.height(p.s)
   if #bits>=34 then table.remove(bits,1) end
   local a=r(0,2*pi)
-  bits[#bits+1]={kind=kind,x=p.x+r(-.6,.6),y=.6,z=p.z+r(-.6,.6),vx=(p.vx or 0)*.6+cos(a)*speed,vz=(p.vz or 0)*.6+sin(a)*speed,
+  bits[#bits+1]={kind=kind,base=base,x=p.x+r(-.6,.6),y=base+.6,z=p.z+r(-.6,.6),vx=(p.vx or 0)*.6+cos(a)*speed,vz=(p.vz or 0)*.6+sin(a)*speed,
    vy=up,life=life,age=0,spin=r(-9,9),rot=a}
  end
  local heard,smokeAt
@@ -87,9 +89,9 @@ function M.new(target)
    end
    if st.tick%2==0 then
     for i,p in ipairs(cars) do
-     if p.state=='wreck' then throw('dark',{x=p.x,z=p.z},1.5,.6,3)
-     elseif p.state=='spin' and world.fast(p)>6 then throw('smoke',{x=p.x,z=p.z},.8,1,1.2)
-     elseif p.dmg>70 then throw('dark',{x=p.x,z=p.z},.7,.4,2) end
+     if p.state=='wreck' then throw('dark',{x=p.x,z=p.z,s=p.s},1.5,.6,3)
+     elseif p.state=='spin' and world.fast(p)>6 then throw('smoke',{x=p.x,z=p.z,s=p.s},.8,1,1.2)
+     elseif p.dmg>70 then throw('dark',{x=p.x,z=p.z,s=p.s},.7,.4,2) end
     end
    end
   end
@@ -102,12 +104,14 @@ function M.new(target)
     b.x,b.y,b.z=b.x+b.vx*dt,b.y+b.vy*dt,b.z+b.vz*dt
     if not smoke then
      b.vy=b.vy-26*dt; b.rot=b.rot+b.spin*dt
-     if b.y<.15 then b.y,b.vy=.15,-b.vy*.45; b.vx,b.vz,b.spin=b.vx*.6,b.vz*.6,b.spin*.5 end
+     if b.y<b.base+.15 then b.y,b.vy=b.base+.15,-b.vy*.45; b.vx,b.vz,b.spin=b.vx*.6,b.vz*.6,b.spin*.5 end
     else b.vx,b.vz=b.vx*(1-min(1,3*dt)),b.vz*(1-min(1,3*dt)) end
    end
   end
  end
- local function look(ex,ey,ez,tx,ty,tz,fov)
+ local eye
+ local function look(ex,ey,ez,tx,ty,tz,fov,all)
+  eye=not all and {ex,ey,ez}
   f:setFoV(fov); mesh.look(f,ex,ey,ez,tx,ty,tz)
   W.sky:setPos(ex,ey,ez)
   -- Leave out scenery that is well behind the camera.
@@ -117,7 +121,9 @@ function M.new(target)
   for _,layer in ipairs({'ground','road','solid'}) do
    out[layer]={}
    for _,p in ipairs(W[layer]) do
-    if (p.x-ex)*dx+(p.z-ez)*dz>-32 then out[layer][#out[layer]+1]=p.o end
+    -- (and on a long course, what is too far off to matter)
+    if (p.x-ex)*dx+(p.z-ez)*dz>-32 and (all or not scene.long or layer=='ground' or (p.x-ex)^2+(p.z-ez)^2<SIGHT)
+     and not (p.top and not all and scene.behindHill(ex,ey,ez,p.x,p.top,p.z)) then out[layer][#out[layer]+1]=p.o end
    end
   end
   f:drawObjects({W.sky})
@@ -131,8 +137,8 @@ function M.new(target)
   local cx,cz=(x0+x1)/2,(z0+z1)/2
   -- Far enough back for the width and the depth of it, whatever the screen's shape.
   local wide=L.scene.w*2/(L.scene.h*3)
-  local d=max((x1-x0)/min(wide,2.6)*2.1,(z1-z0)*2.15)
-  return look(cx,d*.8,cz+d*.62,cx,0,cz+7,60)
+  local d=max((x1-x0)/min(wide,2.6)*2.1,(z1-z0)*(scene.long and .95*wide or 2.15))
+  return look(cx,d*.8,cz+d*.62,cx,0,cz+(scene.long and 26 or 7),60,true)
  end
  local yaw,last,director
  local function driving(v)
@@ -147,6 +153,7 @@ function M.new(target)
   local fx,fz=cos(yaw),-sin(yaw)
   local solid
   local whole
+  local h=scene.height; local here=h(me.s)
   if v.watch then
    director=director or tv.new()
    local shot=director:update(st,cars,v.kinds,v.time,v.skip); v.tv=shot; whole=shot.overhead
@@ -156,21 +163,21 @@ function M.new(target)
    -- The replay camera: from the infield side, drifting round.
    local a=me.road+pi/2+(me.t%100)*.012-.25
    local back=me.fin and 13 or 9
-   solid=look(me.x+cos(a)*back,4.2,me.z-sin(a)*back,me.x,.8,me.z,62)
+   solid=look(me.x+cos(a)*back,here+4.2,me.z-sin(a)*back,me.x,here+.8,me.z,62)
   elseif v.camera==2 then
-   solid=look(me.x-fx*1.15,1.3,me.z-fz*1.15,me.x+fx*10,.1,me.z+fz*10,80)
+   solid=look(me.x-fx*1.15,here+1.3,me.z-fz*1.15,me.x+fx*10,max(h(me.s+10),here-3)+.1,me.z+fz*10,80)
   elseif v.camera==3 then
-   solid=look(me.x-fx*6,40,me.z-fz*6,me.x+fx*7,0,me.z+fz*7,60)
+   solid=look(me.x-fx*6,here+40,me.z-fz*6,me.x+fx*7,here,me.z+fz*7,60)
   else
-   solid=look(me.x-fx*7.4,3.1,me.z-fz*7.4,me.x+fx*8,1.35,me.z+fz*8,66)
+   solid=look(me.x-fx*7.4,max(h(me.s-7.4),here-1.5)+3.1,me.z-fz*7.4,me.x+fx*8,h(me.s+8)+1.35,me.z+fz*8,66)
   end
   for i,p in ipairs(cars) do
    local c=W.cars[i]
    -- A fresh car blinks while the others pass through it.
    if p.shield==0 or p.shield%4<2 or i==v.mySeat then
-    local y=0
+    local road=h(p.s); local y=0
     if whole then
-     c[5]=c[5] or larger(c[2],4); c[1]:setModel(c[5])
+     c[5]=c[5] or larger(c[2],scene.long and 8 or 4); c[1]:setModel(c[5])
     elseif p.state=='wreck' then
      local k=1
      if p.big then
@@ -179,9 +186,16 @@ function M.new(target)
      end
      c[4][k]=c[4][k] or rolled(scene.car(i,0,0,true),(k-1)/ROLLS*2*pi)
      c[1]:setModel(c[4][k])
-    else c[1]:setModel(c[2+(world.fast(p)>1 and floor(v.time*12+i)%2 or 0)]) end
-    c[1]:setPos(p.x,y,p.z); c[1]:setRot(0,p.a,0)
-    solid[#solid+1]=c[1]
+    else
+     -- Wheels turning, and the nose up or down with the road.
+     local turn=world.fast(p)>1 and floor(v.time*12+i)%2 or 0
+     local lean=floor(math.deg((h(p.s+1.5)-h(p.s-1.5))/3*cos(p.a-p.road))/3+.5)
+     local key=lean*2+turn
+     if lean~=0 and not c.tilted[key] then c.tilted[key]=scene.car(i,turn*pi/2,math.rad(lean*3)) end
+     c[1]:setModel(c.tilted[key] or c[2+turn])
+    end
+    c[1]:setPos(p.x,road+y,p.z); c[1]:setRot(0,p.a,0)
+    if not eye or not scene.behindHill(eye[1],eye[2],eye[3],p.x,road+y+.7,p.z) then solid[#solid+1]=c[1] end
    end
   end
   for n,b in ipairs(bits) do
