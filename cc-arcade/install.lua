@@ -13014,14 +13014,16 @@ local function myName()
  local label=os.getComputerLabel and os.getComputerLabel()
  return (label and label~='' and label or 'PC'..(os.getComputerID and os.getComputerID() or 0)):sub(1,8)
 end
--- options: solo, join (false: join only; an id: that computer), rednet, find, now, id,
+-- options: watch (a spectator screen: follows the race, never drives or hosts), solo, join (false: join only; an id: that computer), rednet, find, now, id,
 -- seed, sound, coin (pay to play), prize, prepaid, course, laps
 function M.new(options)
  options=options or {}
  local self=setmetatable({options=options,prepaid=options.prepaid,running=true,input=input.new(),camera=1,assist=true,
   now=options.now or function() return os.epoch('utc') end,sound=options.sound or require('pine500.sound').new()},App)
  self.rn=options.rednet or rednet
- if options.solo then self:becomeHost()
+ if options.watch then
+  self.session=net.client({rn=self.rn,name=myName(),id=options.id,find=options.find,now=self.now,watch=true}); self.session:join()
+ elseif options.solo then self:becomeHost()
  else
   self.session=net.client({rn=self.rn,name=myName(),id=options.id,find=options.find,now=self.now,
    hostId=options.join and tonumber(options.join) or nil,claim=options.join==nil})
@@ -13052,6 +13054,7 @@ function App:pay()
  return ok
 end
 function App:mask()
+ if self.options.watch then return 0 end
  local m=self.overlay and 0 or self.input:mask()
  return m+(self.assist and world.HELP or 0)
 end
@@ -13060,7 +13063,7 @@ function App:view()
  v.overlay,v.camera,v.assist,v.auto=self.overlay,self.camera,self.assist,self.input.auto
  if self.notice then v.message=self.notice end
  v.time=self.now()/1000
- v.lapAt=self.lapAt
+ v.lapAt,v.skip=self.lapAt,self.skip
  if v.state and v.phase=='play' then
   local age=v.stateAt and math.max(0,math.min(.3,(self.now()-v.stateAt)/1000)) or 0
   world.use(v.state.course)
@@ -13068,12 +13071,22 @@ function App:view()
  end
  return v
 end
+-- What a spectator screen's speaker plays: the whole race rather than one driver's.
+function App:hearAll(st)
+ for _,e in ipairs(st.events) do
+  local cue
+  if e.k=='count' or e.k=='green' or e.k=='crash' then cue=e.k
+  elseif e.k=='lap' and e.n==st.laps and not self.lastLap then self.lastLap=true; cue='last'
+  elseif e.k=='finish' and e.place==1 then cue='win' end
+  if cue then self.sound:play(cue) end
+ end
+end
 -- Sounds and notices from what happened this tick, from this driver's seat.
 function App:hear()
  local s=self.session; local st=s.state
  if s.phase~=self.phase then
   local was=self.phase; self.phase=s.phase
-  if s.phase=='play' then self.heard,self.lapAt,self.warned=nil,nil,nil; self.notice=nil
+  if s.phase=='play' then self.heard,self.lapAt,self.warned,self.lastLap=nil,nil,nil,nil; self.notice=nil
   elseif s.phase=='over' and was=='play' and st then
    local me=st.cars[s.mySeat or 0]
    if me and me.fin==1 and self.options.prize then
@@ -13084,6 +13097,7 @@ function App:hear()
  end
  if s.phase~='play' or not st or st.tick==self.heard then return end
  self.heard=st.tick
+ if self.options.watch then return self:hearAll(st) end
  local me=s.mySeat
  for _,e in ipairs(st.events) do
   local mine=e.i==me or e.j==me
@@ -13105,6 +13119,10 @@ end
 function App:command(cmd)
  local s=self.session
  if cmd=='quit' then self.running=false; return true end
+ if self.options.watch then
+  if cmd=='camera' then self.skip=(self.skip or 0)+1; return true end
+  return false
+ end
  if cmd=='help' or cmd=='menu' then
   self.overlay=self.overlay~=cmd and cmd or nil; self.input:clear(); return true
  end
@@ -13117,11 +13135,15 @@ function App:command(cmd)
  end
  if (cmd=='course' or cmd=='laps') and s.role=='host' then self.notice=nil; return s:choose(cmd) end
  if cmd=='retry' and s.role=='client' and s.phase=='lost' then
-  s.online=s.rn and net.openModems(s.rn,self.options.find or function(kind,fn) if peripheral then peripheral.find(kind,fn) end end)
   if not self:pay() then return true end
-  s:join(); return true
+  self:reconnect(); return true
  end
  return false
+end
+function App:reconnect()
+ local s=self.session
+ s.online=s.rn and net.openModems(s.rn,self.options.find or function(kind,fn) if peripheral then peripheral.find(kind,fn) end end)
+ return s:join()
 end
 -- Keep up with the clock: the host steps the race, a player sends what they hold.
 function App:update()
@@ -13143,9 +13165,13 @@ function App:update()
  end
  if now-self.last>=TICK*3 then self.last=now end -- too far behind: let the time go
  local s=self.session
+ -- Nobody stands at a spectator screen to press RETRY: it notices a new modem by itself.
+ if self.options.watch and s.phase=='lost' and now-(self.triedAt or 0)>=2000 then
+  self.triedAt=now; if self:reconnect() then changed=true end
+ end
  if s.phase=='play' then
   changed=true
-  local car=s.state and s.state.cars[s.mySeat or 1]
+  local car=s.state and s.state.cars[self.onScreen or s.mySeat or 1]
   if car and car.state=='drive' then
    local revs=s.state.phase=='grid' and (world.bit(self:mask(),world.GAS) and .5 or .05) or world.fast(car)/world.TOP
    self.sound:engine(revs)
@@ -13182,11 +13208,19 @@ function M.run(options)
    assert(target.isColor and target.isColor(),'Use an Advanced Monitor')
   else peripheral.find('monitor',function(name,mon) if not monitorName and mon.isColor() then target,monitorName=mon,name end end) end
  end
+ -- A spectator screen is one big picture: the finest text, like the race wall.
+ local scale
+ if options.watch and target.setTextScale then
+  scale=target.getTextScale and target.getTextScale() or 1; target.setTextScale(.5)
+ end
  local app=M.new(options); app.monitorName=monitorName
  local renderer
  local ok,err=xpcall(function()
   renderer=render.new(target)
-  local function draw() renderer:draw(app:view()); app.buttons=renderer.buttons end
+  local function draw()
+   local v=app:view(); renderer:draw(v); app.buttons=renderer.buttons
+   app.onScreen=v.tv and v.tv.car
+  end
   draw()
   local w,h=target.getSize()
   local dirty=false
@@ -13196,6 +13230,12 @@ function M.run(options)
    if event[1]=='terminate' then app.running=false
    elseif event[1]=='peripheral_detach' and event[2]==monitorName and monitorName then
     renderer:close(); target,monitorName,app.monitorName=original,nil,nil
+    renderer=render.new(target); dirty=true
+   elseif options.watch and not options.terminal and not options.target and not monitorName and event[1]=='peripheral' and peripheral.getType(event[2])=='monitor'
+    and (not options.monitor or options.monitor==event[2]) and peripheral.wrap(event[2]).isColor() then
+    -- A spectator screen that was taken down and put back up (or made bigger) carries on.
+    renderer:close(); target,monitorName,app.monitorName=peripheral.wrap(event[2]),event[2],event[2]
+    if target.setTextScale then scale=scale or 1; target.setTextScale(.5) end
     renderer=render.new(target); dirty=true
    elseif event[1]=='timer' and event[2]==timer then
     local nw,nh=target.getSize()
@@ -13210,6 +13250,7 @@ function M.run(options)
  end,debug and debug.traceback or tostring)
  pcall(function() app.session:close() end)
  if renderer then renderer:close() end
+ if scale then pcall(target.setTextScale,scale) end
  term.redirect(original); original.setTextColor(fg); original.setBackgroundColor(bg)
  if not ok then error(err,0) end
  if not options.target then original.clear(); original.setCursorPos(1,1) end
@@ -13382,6 +13423,9 @@ writeFile('pine500/net.lua', [[
 -- the one with the higher ID hands its players over ({t="moved"}) and joins the other,
 -- so they end up in one game. If the host goes away, its players look again and one of
 -- them claims host.
+--
+-- A spectator screen (opts.watch) finds the game the same way but sends {t="watch"}: it
+-- gets every snapshot, takes no car, and never becomes the host.
 -- (The same way of finding the game as Pine Face, computercraft_scripts/pine-face/lib/net.lua.)
 -- `rn` is the rednet API (or a test double) and `now` returns milliseconds.
 local world=require("pine500.world")
@@ -13407,7 +13451,7 @@ local Host={};Host.__index=Host
 function net.host(opts)
   opts=opts or {}
   local self=setmetatable({rn=opts.rn,now=opts.now or function() return os.epoch("utc") end,
-    phase="lobby",seed=opts.seed or 1,seats={},message="",role="host",mySeat=1,
+    phase="lobby",seed=opts.seed or 1,seats={},watchers={},message="",role="host",mySeat=1,
     id=opts.id or myId(),course=opts.course or 1,laps=opts.laps or 1},Host)
   self.seats[1]={kind="H",name=opts.name or "HOST",isLocal=true}
   for i=2,world.SEATS do self.seats[i]={kind="B",name="BOT"} end
@@ -13434,9 +13478,11 @@ function Host:names()
   return n,table.concat(k)
 end
 function Host:send(id,msg) if self.online then self.rn.send(id,msg,net.PROTOCOL) end end
+-- Everyone who follows the race from here: players and spectator screens.
 function Host:remotes()
   local out={}
   for i,s in ipairs(self.seats) do if s.kind=="R" then out[#out+1]={seat=i,id=s.id} end end
+  for id in pairs(self.watchers) do out[#out+1]={id=id} end
   return out
 end
 function Host:lobbyMsg()
@@ -13460,7 +13506,18 @@ function Host:handle(sender,msg,protocol)
     self:here(sender) -- make sure the other one hears us and gives way
     return true
   end
+  if msg.t=="watch" then
+    local new=not self.watchers[sender]
+    self.watchers[sender]=now
+    if new then
+      self:send(sender,{t="watching"});self:send(sender,self:lobbyMsg())
+      if self.phase=="lobby" then self.message="A spectator screen is watching." end
+    end
+    return true
+  end
+  if msg.t=="leave" and self.watchers[sender] then self.watchers[sender]=nil;return true end
   if msg.t=="join" then
+    self.watchers[sender]=nil
     local seat,s=seatFor(self,sender)
     -- A computer that dropped gets its old seat back (seatFor matches the kept id);
     -- otherwise take a bot seat, preferring one nobody has dropped from.
@@ -13497,6 +13554,7 @@ function Host:checkTimeouts()
   for i,s in ipairs(self.seats) do
     if s.kind=="R" and now-s.last>net.TIMEOUT then self:drop(i,"P"..i.." timed out; a bot takes over.") end
   end
+  for id,last in pairs(self.watchers) do if now-last>net.TIMEOUT then self.watchers[id]=nil end end
 end
 -- Pick the next course or race length (lobby or results screen only).
 function Host:choose(what)
@@ -13571,11 +13629,11 @@ end
 
 local Client={};Client.__index=Client
 -- opts: rn, now, find, name, hostId (join only that computer), claim (become host when
--- no game is found), id
+-- no game is found), watch (a spectator screen), id
 function net.client(opts)
   opts=opts or {}
   local self=setmetatable({rn=opts.rn,now=opts.now or function() return os.epoch("utc") end,
-    name=opts.name or "PLAYER",hostId=opts.hostId,fixedHost=opts.hostId,claim=opts.claim,
+    name=opts.name or "PLAYER",hostId=opts.hostId,fixedHost=opts.hostId,claim=opts.claim and not opts.watch,watch=opts.watch,
     id=opts.id or myId(),phase="finding",role="client",mask=0,
     lastSent=0,lastHeard=0,message="Looking for a Pine 500 game..."},Client)
   self.online=self.rn and openModems(self.rn,opts.find or defaultFind)
@@ -13585,7 +13643,7 @@ end
 local function sendJoin(self)
   self.phase="joining";self.lastHeard=self.now();self.lastJoin=self.lastHeard
   self.message="Joining the game on #"..self.hostId.."..."
-  self.rn.send(self.hostId,{t="join",name=self.name},net.PROTOCOL)
+  self.rn.send(self.hostId,{t=self.watch and "watch" or "join",name=self.name},net.PROTOCOL)
 end
 -- Start looking for the game (or join the given host). Returns false with no modem.
 function Client:join(message)
@@ -13611,6 +13669,7 @@ function Client:handle(sender,msg,protocol)
   self.lastHeard=self.now()
   if msg.t=="seat" then self.mySeat=msg.seat;if self.phase=="joining" or self.phase=="waiting" then self.phase="lobby" end
     self.message="You are P"..msg.seat..". Waiting for the host to start."
+  elseif msg.t=="watching" then if self.phase=="joining" then self.phase="lobby" end
   elseif msg.t=="lobby" then
     self.names=msg.n;self.kinds=msg.k
     if world.courses[msg.co] then self.course=msg.co end
@@ -13658,12 +13717,12 @@ function Client:tick(mask)
   end
   if mask~=self.mask or now-self.lastSent>=net.KEEPALIVE then
     self.mask=mask;self.lastSent=now
-    self.rn.send(self.hostId,{t="in",mask=mask},net.PROTOCOL)
+    self.rn.send(self.hostId,self.watch and {t="watch"} or {t="in",mask=mask},net.PROTOCOL)
   end
   return false
 end
 function Client:view()
-  return {role="client",phase=self.phase,state=self.state,mySeat=self.mySeat,names=self.names or {},
+  return {role="client",watch=self.watch,phase=self.phase,state=self.state,mySeat=self.mySeat,names=self.names or {},
     kinds=self.kinds or "",message=self.message,online=self.online,hostId=self.hostId,
     course=self.course or 1,laps=world.laps[self.laps or 1],stateAt=self.stateAt}
 end
@@ -13683,6 +13742,7 @@ local scene=require('derby.scene')
 local mesh=require('casino.mesh')
 local world=require('pine500.world')
 local ui=require('pine500.ui')
+local tv=require('pine500.tv')
 local M={}
 local pi,sin,cos,min,max,floor=math.pi,math.sin,math.cos,math.min,math.max,math.floor
 local function box(sx,sy,sz,c,top) local m={}; scene.box(m,-sx/2,-sy/2,-sz/2,sx,sy,sz,c,top); return m end
@@ -13695,6 +13755,16 @@ local function rolled(model,r)
    local y,z=t['y'..k]-.4,t['z'..k]
    q['x'..k],q['y'..k],q['z'..k]=t['x'..k],y*c-z*s+.4,y*s+z*c
   end
+  out[n]=q
+ end
+ return out
+end
+-- A car drawn larger, so it can be seen from right above the whole track.
+local function larger(model,k)
+ local out={}
+ for n,t in ipairs(model) do
+  local q={c=t.c,forceRender=true}
+  for _,a in ipairs({'1','2','3'}) do q['x'..a],q['y'..a],q['z'..a]=t['x'..a]*k,t['y'..a]*k,t['z'..a]*k end
   out[n]=q
  end
  return out
@@ -13801,7 +13871,7 @@ function M.new(target)
   local d=max((x1-x0)/min(wide,2.6)*2.1,(z1-z0)*2.15)
   return look(cx,d*.8,cz+d*.62,cx,0,cz+7,60)
  end
- local yaw,last
+ local yaw,last,director
  local function driving(v)
   local st,cars=v.state,v.cars or v.state.cars
   local me=cars[v.mySeat or 1]
@@ -13813,9 +13883,15 @@ function M.new(target)
   yaw=yaw+world.wrap(want-yaw)*min(1,dt*(v.camera==2 and 14 or 8))
   local fx,fz=cos(yaw),-sin(yaw)
   local solid
-  if me.state=='wreck' or me.fin then
+  local whole
+  if v.watch then
+   director=director or tv.new()
+   local shot=director:update(st,cars,v.kinds,v.time,v.skip); v.tv=shot; whole=shot.overhead
+   if whole then solid=overhead()
+   else solid=look(shot.eye[1],shot.eye[2],shot.eye[3],shot.target[1],shot.target[2],shot.target[3],shot.fov) end
+  elseif me.state=='wreck' or me.fin then
    -- The replay camera: from the infield side, drifting round.
-   local a=me.road-pi/2+(me.t%100)*.012-.25
+   local a=me.road+pi/2+(me.t%100)*.012-.25
    local back=me.fin and 13 or 9
    solid=look(me.x+cos(a)*back,4.2,me.z-sin(a)*back,me.x,.8,me.z,62)
   elseif v.camera==2 then
@@ -13830,7 +13906,9 @@ function M.new(target)
    -- A fresh car blinks while the others pass through it.
    if p.shield==0 or p.shield%4<2 or i==v.mySeat then
     local y=0
-    if p.state=='wreck' then
+    if whole then
+     c[5]=c[5] or larger(c[2],4); c[1]:setModel(c[5])
+    elseif p.state=='wreck' then
      local k=1
      if p.big then
       -- Over and over through the air, and down on its wheels (or not).
@@ -13862,7 +13940,7 @@ function M.new(target)
    elseif self.sw~=s.w or self.sh~=s.h or self.sy~=s.y then f:setSize(s.x,s.y,s.w,s.h) end
    self.sw,self.sh,self.sy=s.w,s.h,s.y
    local solid
-   if L.driving then solid=driving(v) else bits,yaw,last={},nil,nil; solid=overhead() end
+   if L.driving then solid=driving(v) else bits,yaw,last,director={},nil,nil,nil; solid=overhead() end
    f:drawObjects(solid); f:drawBuffer()
   end
   ui.draw(t,v,L)
@@ -13929,12 +14007,157 @@ end
 return M
 ]])
 
-writeFile('pine500/ui.lua', [[
+writeFile('pine500/tv.lua', [=[
+-- The spectator screen's camera director: cuts between cameras and cars like a race on
+-- television. It goes to wrecks and fights for the lead as they happen, shows people more
+-- often than bots, and waits at the line for the finish. Pure: no screen and no clock.
+--
+-- Shots:
+--  grid       from ahead of the grid, looking back at the cars
+--  chase      behind one car        incar   from its driver's seat
+--  headon     looking back at it    heli    circling above it
+--  trackside  a fixed camera beside the road, panning and zooming as it goes by
+--  overhead   the whole track, with the cars drawn large
+--  battle     side-on, two cars fighting over a place
+--  crash      circling a wreck      finish  at the line, for the winner
+local scene=require('derby.scene')
+local world=require('pine500.world')
+local M={}
+local cos,sin,min,max,sqrt=math.cos,math.sin,math.min,math.max,math.sqrt
+M.hold=6        -- seconds a shot lasts when nothing happens
+M.crashHold=4   -- seconds on a wreck
+M.crashRest=5   -- seconds before a second wreck can take the picture (a person's always does)
+M.leadHold=15   -- ticks a new leader has to stay ahead to count as leading
+M.close=15      -- how near two cars have to be to call it a fight
+M.finishFrom=75 -- how far from the end the leader is when the picture goes to the line
+M.order={'chase','trackside','battle','incar','heli','trackside','headon','overhead'}
+local function human(kinds,i) local k=(kinds or ''):sub(i,i); return k=='H' or k=='R' end
+local function gap(a,b) return sqrt((a.x-b.x)^2+(a.z-b.z)^2) end
+-- The camera post a car is coming up to (scene.posts), or nil across the start line, where
+-- the gantry would fill the picture.
+function M.post(s)
+ local u=(s+12)%scene.length/scene.length
+ for n,post in ipairs(scene.posts) do if post[1]>=u then return n end end
+end
+function M.new()
+ local d={step=0,turn=0,since=0,crashes={},skip=0}
+ function d:cut(shot,car,other,now) self.shot,self.car,self.other,self.since,self.post=shot,car,other,now,nil end
+ -- Whose turn it is: people every other time, and down the order in between.
+ function d:nextCar(st,ranks,kinds)
+  local all,people={},{}
+  for _,i in ipairs(ranks) do if not st.cars[i].fin then all[#all+1]=i; if human(kinds,i) then people[#people+1]=i end end end
+  if #all==0 then return ranks[1] end
+  self.turn=self.turn+1
+  local n=math.floor((self.turn-1)/2)
+  if #people>0 and self.turn%2==1 then return people[n%#people+1] end
+  return all[(#people>0 and n or self.turn-1)%#all+1]
+ end
+ function d:nextShot(st,ranks,kinds,now)
+  self.step=self.step+1
+  local shot=M.order[(self.step-1)%#M.order+1]
+  local car,other=nil,nil
+  if shot=='battle' then
+   -- The closest two on the road, if anybody is close.
+   local best=M.close
+   for n=1,#ranks-1 do
+    local a,b=st.cars[ranks[n]],st.cars[ranks[n+1]]
+    if not a.fin and a.state=='drive' and b.state=='drive' and gap(a,b)<best then best,car,other=gap(a,b),ranks[n],ranks[n+1] end
+   end
+   if not car then shot='chase' end
+  end
+  self:cut(shot,car or self:nextCar(st,ranks,kinds),other,now)
+ end
+ -- st: the race. cars: where the cars are at this moment. now: seconds. skip: how many
+ -- times somebody has asked for the next camera. Returns the shot to draw.
+ function d:update(st,cars,kinds,now,skip)
+  local ranks={}; for i,p in ipairs(st.cars) do ranks[p.place]=i end
+  local first=ranks[1]; local leader=st.cars[first]
+  -- A new leader counts once it has stayed in front for a moment.
+  if st.phase=='grid' then self.lead=nil
+  elseif first~=self.lead then
+   if first~=self.maybe then self.maybe,self.maybeAt=first,st.tick end
+   if st.tick-self.maybeAt>=M.leadHold then
+    local was=self.lead; self.lead=first
+    if was then
+     self.ledAt=st.tick
+     if self.shot~='crash' and self.shot~='finish' and not leader.fin and ranks[2] and gap(leader,st.cars[ranks[2]])<M.close then self:cut('battle',first,ranks[2],now) end
+    end
+   end
+  else self.maybe=nil end
+  local fresh
+  for i,p in ipairs(st.cars) do
+   if self.crashes[i] and p.crashes>self.crashes[i] and p.state=='wreck' and (not fresh or human(kinds,i)) then fresh=i end
+   self.crashes[i]=p.crashes
+  end
+  local atLine=not leader.fin and st.laps*scene.length-leader.dist<M.finishFrom and st.phase~='grid'
+  if leader.fin and not self.wonAt then self.wonAt=now elseif not leader.fin then self.wonAt=nil end
+  local home=true; for _,p in ipairs(st.cars) do if not p.fin then home=false end end
+  if st.phase=='grid' then if self.shot~='grid' then self:cut('grid',first,nil,now) end
+  elseif atLine or self.wonAt and (home or now-self.wonAt<5) then
+   if self.shot~='finish' then self:cut('finish',first,nil,now) end
+   self.car=first
+  elseif fresh and (self.shot~='crash' or human(kinds,fresh)) and (human(kinds,fresh) or now-(self.crashAt or -99)>=M.crashRest) then
+   self.crashAt=now; self:cut('crash',fresh,nil,now)
+  elseif not self.shot or self.shot=='grid' or self.shot=='finish' or skip and skip~=self.skip
+   or now-self.since>=(self.shot=='crash' and M.crashHold or M.hold)
+   or self.shot~='crash' and st.cars[self.car].fin then self:nextShot(st,ranks,kinds,now) end
+  self.skip=skip or self.skip
+  return self:camera(st,cars,now)
+ end
+ function d:camera(st,cars,now)
+  local p=cars[self.car]; local t=now-self.since
+  local shot={name=self.shot,car=self.car,other=self.other,ledAt=self.ledAt,lead=self.lead}
+  local function at(ex,ey,ez,tx,ty,tz,fov) shot.eye,shot.target,shot.fov={ex,ey,ez},{tx,ty,tz},fov end
+  local name=self.shot
+  if name=='trackside' then
+   local post=self.post and scene.posts[self.post]
+   -- Once the car is well past, the next camera along picks it up.
+   if not post or (p.s-post[1]*scene.length)%scene.length>32 and (p.s-post[1]*scene.length)%scene.length<scene.length/2 then self.post=M.post(p.s); post=self.post and scene.posts[self.post] end
+   if post then
+    local x,y,z=scene.beside(post[1],post[2],post[3])
+    local far=sqrt((p.x-x)^2+(p.z-z)^2)
+    at(x,y,z,p.x,.6,p.z,max(18,min(62,900/max(far,1))))
+   else name='chase' end
+  end
+  local fx,fz=cos(p.road),-sin(p.road) -- along the road: steadier than the car itself
+  if name=='grid' then
+   local x,z=world.place(9-min(t,4)*.8,sin(t*.4)*1.5); local tx,tz=world.place(-12,0)
+   at(x,2.6,z,tx,.4,tz,64)
+  elseif name=='finish' then
+   -- Just past the line on the infield side, turning with the winner as it goes by.
+   local x,z=world.place(16,-(scene.half+2)); at(x,2.6,z,p.x,.8,p.z,58)
+  elseif name=='chase' then at(p.x-fx*8,3.4,p.z-fz*8,p.x+fx*7,.9,p.z+fz*7,66)
+  elseif name=='incar' then
+   local cx,cz=cos(p.a),-sin(p.a); at(p.x-cx*1.15,1.3,p.z-cz*1.15,p.x+cx*10,.1,p.z+cz*10,80)
+  elseif name=='headon' then
+   local x,z=world.place(p.s+9.5-min(t,6)*.4,p.off*.8); at(x,1.7,z,p.x,.7,p.z,60)
+  elseif name=='heli' then
+   local a=t*.22-p.road; at(p.x+cos(a)*13,13,p.z+sin(a)*13,p.x+fx*3,0,p.z+fz*3,60)
+  elseif name=='battle' then
+   local q=cars[self.other] or p; local x,z=(p.x+q.x)/2,(p.z+q.z)/2
+   -- From the infield wall (trees and billboards stand further out), a little ahead of
+   -- them, so the pass reads across the picture.
+   local back=max(7,(p.off+q.off)/2+scene.half+(scene.apron or 0)+1.5)
+   at(x+fz*back+fx*3,3.4,z-fx*back+fz*3,x,.4,z,max(62,min(100,math.deg(2*math.atan((gap(p,q)/2+3.5)/back)))))
+  elseif name=='crash' then -- from the infield side
+   local a=p.road+math.pi/2+t*.12-.25; at(p.x+cos(a)*9.5,4.2,p.z-sin(a)*9.5,p.x,.8,p.z,62)
+  end
+  if name=='overhead' then shot.overhead=true end
+  shot.name=name
+  return shot
+ end
+ return d
+end
+return M
+]=])
+
+writeFile('pine500/ui.lua', [=[
 -- Everything on screen that isn't the 3D picture: the dashboard, banners, lobby, results
 -- and buttons. Made to be read at a glance with low vision: big block letters, dark on
 -- light or white on dark, and always a word or a number as well as a colour.
 local world=require('pine500.world')
 local bigtext=require('casino.bigtext')
+local scene=require('derby.scene')
 local M={}
 local C=colors
 M.carBg={C.red,C.lightBlue,C.lime,C.yellow,C.white,C.blue}
@@ -13957,6 +14180,11 @@ local function big(t,x,y,s,fg,bg,width)
  if bw<=width then bigtext.draw(t,x,y,text,fg,bg); return bw,true end
  put(t,x,y,s,fg,bg,math.min(#s,width)); return math.min(#s,width),false
 end
+-- Giant letters when they fit, else block letters.
+local function loud(t,x,y,s,fg,bg,width)
+ local text=clean(s)
+ if bigtext.giantWidth(text)<=width then bigtext.giant(t,x,y,text,fg) else big(t,x,y,text,fg,bg,width) end
+end
 local function band(t,x,y,w,rows,bg) for r=y,y+rows-1 do put(t,x,r,'',C.white,bg,w) end end
 -- A band across the picture with big words in it, and a plain line under it.
 local function banner(t,box,y,text,fg,bg,note)
@@ -13970,6 +14198,7 @@ local function banner(t,box,y,text,fg,bg,note)
  end
 end
 local function buttonsFor(v)
+ if v.watch then return {} end
  if v.overlay then return {{'resume','RESUME','go',2},{'camera','VIEW','plain',1},{'assist','STEER HELP','plain',2},{'quit','QUIT','stop',1}} end
  if v.phase=='play' then
   return {{'left','< LEFT','plain',2},{'gas',v.auto and 'GAS ON' or 'GAS','go',2},{'brake','BRAKE','stop',2},{'right','RIGHT >','plain',2},{'menu','MENU','plain',1}}
@@ -13985,11 +14214,14 @@ end
 function M.layout(w,h,v)
  local out={buttons={},w=w,h=h}
  if w<M.minW or h<M.minH then
-  out.small=true; out.buttons[1]={id='quit',label='QUIT',tone='stop',x=1,y=h,w=w,h=1}
+  out.small=true; if v.watch then return out end
+  out.buttons[1]={id='quit',label='QUIT',tone='stop',x=1,y=h,w=w,h=1}
   return out
  end
  out.big=w>=80 and h>=30
- local bh=out.big and 4 or 2
+ -- A wall of monitors gets letters that can be read from across the room.
+ out.huge=v.watch and w>=120 and h>=50
+ local bh=v.watch and 0 or out.big and 4 or 2
  local list=buttonsFor(v); local units=0
  for _,b in ipairs(list) do units=units+b[4] end
  local free,x,used=w-(#list-1),1,0
@@ -14000,8 +14232,14 @@ function M.layout(w,h,v)
   x=x2+2
  end
  local driving=v.phase=='play' and v.state and not v.overlay
- local text=v.overlay=='help' or v.phase=='over' or not v.state and v.phase~='lobby'
- if driving then
+ local text=v.overlay=='help' or v.phase=='over' or not v.watch and not v.state and v.phase~='lobby'
+ if driving and v.watch then
+  out.driving=true
+  out.caption=out.huge and 12 or 2
+  out.scene={x=1,y=3,w=w,h=h-2-out.caption}
+  -- Touching the picture asks for the next camera.
+  out.buttons[1]={id='camera',zone=true,x=1,y=1,w=w,h=h}
+ elseif driving then
   out.driving=true
   out.scene={x=1,y=3,w=w,h=h-bh-3}
   -- The picture is a touch pad too: left side, right side, and gas in the middle.
@@ -14011,13 +14249,14 @@ function M.layout(w,h,v)
   out.buttons[#out.buttons+1]={id='gas',zone=true,x=third+1,y=s.y,w=w-2*third,h=s.h}
  elseif not text and not v.overlay then
   out.lobby=true
-  out.info=out.big and 11 or 4
+  out.info=out.huge and 21 or out.big and 11 or 4
   out.scene={x=1,y=3,w=w,h=h-bh-2-out.info}
  end
  return out
 end
 local TONES={go={C.black,C.yellow},plain={C.black,C.white},stop={C.white,C.red}}
 local function drawButtons(t,L)
+ if not L.buttons[1] or L.buttons[1].id=='camera' and L.buttons[1].zone then return end
  band(t,1,L.buttons[1].y,L.w,L.h-L.buttons[1].y+1,C.black)
  for _,b in ipairs(L.buttons) do
   if not b.zone then
@@ -14032,7 +14271,7 @@ end
 local function name(v,i)
  if i==v.mySeat then return 'YOU' end
  local kind=(v.kinds or ''):sub(i,i)
- if kind=='B' or kind=='' then return 'BOT' end
+ if kind=='B' or kind=='' then return v.watch and 'CAR '..i or 'BOT' end
  return v.names and v.names[i] or 'P'..i
 end
 M.name=name
@@ -14111,6 +14350,68 @@ local function dashboard(t,v,L)
   if r then band(t,w-9,my,10,2,C.white); put(t,w-9,my,'   CAR >',C.black,C.white,10); put(t,w-9,my+1,'  RIGHT',C.black,C.white,10) end
  end
 end
+-- What a spectator screen shouts: the same kind of thing as M.shout, about everybody.
+function M.tvShout(v)
+ local s,shot=v.state,v.tv
+ if s.phase=='grid' then return tostring(math.max(1,math.ceil(s.count/10))),C.black,C.yellow end
+ local first; for i,p in ipairs(s.cars) do if p.place==1 then first=i end end
+ local lead=s.cars[first]
+ if lead.fin and shot.name=='finish' then return name(v,first)..' WINS',C.black,C.yellow end
+ if shot.name=='crash' then return 'CRASH',C.white,C.red end
+ if s.tick<world.COUNT+12 then return 'GO',C.black,C.lime end
+ if not lead.fin and lead.lap==s.laps and lead.dist%scene.length<110 then return 'LAST LAP',C.black,C.white end
+ if shot.ledAt and s.tick-shot.ledAt<30 and not lead.fin then return name(v,shot.lead)..' LEADS',C.black,C.yellow end
+end
+-- The spectator screen over the picture: laps, everybody's place, and whose car this is.
+local function broadcast(t,v,L)
+ local w=L.w; local s=v.state; local shot=v.tv
+ local order={}; for i,p in ipairs(s.cars) do order[p.place]=i end
+ local lead=s.cars[order[1]]
+ band(t,1,1,w,2,C.black)
+ local lap='LAP '..math.min(lead.lap,s.laps)..'/'..s.laps
+ local lw=big(t,2,1,lap,C.white,C.black,w-8)
+ local course=world.courses[s.course].name
+ if lw+bigtext.width(course)+10<w then big(t,w-bigtext.width(course)-6,1,course,C.yellow,C.black,w) end
+ -- On black, so no row's colour runs into the sky behind it.
+ if L.big then local wide=0; for i=1,#order do wide=math.max(wide,bigtext.width('1ST '..clean(name(v,i)))) end; band(t,1,L.scene.y,wide+3,#order*3+1,C.black) end
+ for k,i in ipairs(order) do
+  local who=name(v,i)
+  if L.big then
+   local row=L.scene.y+(k-1)*3+1; local text=M.ordinal[k]..' '..clean(who); local bw=bigtext.width(text)
+   band(t,1,row,bw+2,2,M.carBg[i]); bigtext.draw(t,2,row,text,M.carFg[i],M.carBg[i])
+  else put(t,1,L.scene.y+k-1,' '..M.ordinal[k]..' '..who..' ',M.carFg[i],M.carBg[i],14) end
+ end
+ -- The caption: this car's place and name, in its own colours.
+ local i=shot.car; local p=s.cars[i]; local y=L.scene.y+L.scene.h
+ local fg,bg=M.carFg[i],M.carBg[i]
+ local text,extra
+ if shot.overhead then text,extra,fg,bg='WHOLE TRACK','',C.white,C.black
+ else
+  text=(M.ordinal[p.place] or '')..' '..clean(name(v,i))
+  if shot.name=='battle' and shot.other then extra='VS '..clean(name(v,shot.other))
+  elseif p.state=='wreck' then extra='CRASHED'
+  else extra=math.floor(math.abs(world.speed(p))*world.MPH+.5)..' MPH' end
+ end
+ band(t,1,y,w,L.caption,bg)
+ local tall=L.huge and bigtext.giantWidth(text)
+ if tall and tall<=w-4 then
+  bigtext.giant(t,3,y+1,text,fg)
+  if tall+bigtext.giantWidth(extra)+12<=w then bigtext.giant(t,w-bigtext.giantWidth(extra)-2,y+1,extra,fg) end
+ else
+  local used=big(t,2,y,text,fg,bg,w-2)
+  if used+bigtext.width(extra)+5<=w then big(t,w-bigtext.width(extra),y,extra,fg,bg,w) end
+ end
+ local words,wfg,wbg=M.tvShout(v)
+ if words then
+  words=clean(words)
+  local x=L.big and 28 or 16
+  local gw=L.huge and bigtext.giantWidth(words) or L.big and #words==1 and bigtext.giantWidth(words)
+  if gw and gw+4<=w-x then
+   local gx=x+math.floor((w-x-gw)/2)
+   band(t,gx-3,L.scene.y+2,gw+6,12,wbg); bigtext.giant(t,gx,L.scene.y+3,words,wfg)
+  else banner(t,{x=x,w=w-x+1},L.scene.y+(L.big and 2 or 0),words,wfg,wbg) end
+ end
+end
 local function title(t,L)
  band(t,1,1,L.w,2,C.yellow)
  bigtext.draw(t,2,1,'PINE 500',C.black,C.yellow)
@@ -14125,6 +14426,21 @@ local function lobby(t,v,L)
  if L.big then big(t,2,y,head,C.white,C.black,L.w-2); step=2
  else put(t,2,y,head,C.white,C.black,L.w-2) end
  y=y+step
+ local message=v.message or ''
+ if v.watch then
+  message=v.phase=='lobby' and 'SPECTATOR SCREEN. The race starts soon.' or v.online==false and 'Put a modem on this computer.'
+   or 'No race yet. Open Pine 500 to race.'
+  if v.phase~='lobby' then
+   if L.huge then
+    loud(t,3,y+2,v.online==false and 'NEEDS A MODEM' or 'NO RACE YET',C.yellow,C.black,L.w-3)
+    big(t,3,y+14,v.online==false and 'PUT A WIRELESS MODEM ON THIS COMPUTER' or 'OPEN PINE 500 ON A COMPUTER TO RACE',C.white,C.black,L.w-3)
+   elseif L.big then
+    big(t,2,y+1,v.online==false and 'THIS SCREEN NEEDS A MODEM' or 'NO RACE YET',C.yellow,C.black,L.w-2)
+    big(t,2,y+4,v.online==false and 'THEN IT FINDS THE RACE' or 'OPEN PINE 500 TO RACE',C.white,C.black,L.w-2)
+   else put(t,2,y+1,'SPECTATOR SCREEN',C.white,C.black,L.w-2); put(t,2,y+2,message,C.yellow,C.black,L.w-2) end
+   return
+  end
+ end
  local cell=math.floor(L.w/3)
  for i=1,world.SEATS do
   local x,row=1+(i-1)%3*cell,y+math.floor((i-1)/3)*(L.big and 3 or 1)+(L.big and 1 or 0)
@@ -14132,14 +14448,27 @@ local function lobby(t,v,L)
   if L.big then band(t,x,row,cell-1,2,M.carBg[i]); big(t,x+1,row,text,M.carFg[i],M.carBg[i],cell-3)
   else put(t,x,row,' '..text,M.carFg[i],M.carBg[i],cell-1) end
  end
- if L.big then big(t,2,y+7,v.message or '',C.yellow,C.black,L.w-2) else put(t,2,y+2,v.message or '',C.yellow,C.black,L.w-2) end
+ if L.huge then loud(t,3,y+8,'RACE STARTS SOON',C.yellow,C.black,L.w-3)
+ elseif L.big then big(t,2,y+7,v.watch and 'THE RACE STARTS SOON' or message,C.yellow,C.black,L.w-2) else put(t,2,y+2,message,C.yellow,C.black,L.w-2) end
 end
 local function results(t,v,L)
  title(t,L)
  local s=v.state; local order={}
  for i,p in ipairs(s.cars) do order[p.place]=i end
+ if L.huge and L.h>=78 then
+  -- A wall of monitors: every place in giant letters.
+  for k,i in ipairs(order) do
+   local y=4+(k-1)*12; local fg,bg=M.carFg[i],M.carBg[i]
+   band(t,1,y,L.w,11,bg)
+   local text=M.ordinal[k]..' '..clean(name(v,i)); loud(t,3,y+1,text,fg,bg,L.w-26)
+   local n=s.cars[i].crashes; local note=n==1 and '1 CRASH' or n..' CRASHES'
+   big(t,L.w-bigtext.width(note)-1,y+4,note,fg,bg,24)
+  end
+  big(t,3,77,'THE NEXT RACE STARTS SOON',C.yellow,C.black,L.w-3)
+  return
+ end
  local win=order[1]
- local text=win and (name(v,win)=='YOU' and 'YOU WIN' or 'CAR '..win..' '..name(v,win)..' WINS') or 'RACE OVER'
+ local text=win and (name(v,win)=='YOU' and 'YOU WIN' or (v.watch and '' or 'CAR '..win..' ')..name(v,win)..' WINS') or 'RACE OVER'
  band(t,1,4,L.w,2,M.carBg[win or 1]); big(t,2,4,text,M.carFg[win or 1],M.carBg[win or 1],L.w-2)
  for k,i in ipairs(order) do
   local p=s.cars[i]
@@ -14154,7 +14483,7 @@ local function results(t,v,L)
    put(t,11,y,('%-9s %s'):format(name(v,i),crashes),i==v.mySeat and C.black or C.white,i==v.mySeat and C.white or C.black,L.w-10)
   end
  end
- local message=v.message~='' and v.message or (v.role=='host' and 'ENTER or RACE AGAIN for another.' or 'Waiting for the host to start another.')
+ local message=v.message~='' and v.message or (v.role=='host' and 'ENTER or RACE AGAIN for another.' or v.watch and 'The next race starts soon.' or 'Waiting for the host to start another.')
  if L.big then big(t,2,26,message,C.yellow,C.black,L.w-2) else put(t,2,14,message,C.yellow,C.black,L.w-2) end
 end
 local HELP={
@@ -14175,7 +14504,8 @@ function M.draw(t,v,L)
   put(t,1,1,'PINE 500',C.black,C.yellow,L.w); put(t,1,3,'Needs 39 x 19',C.white,C.black,L.w); put(t,1,4,'or a bigger screen.',C.white,C.black,L.w)
   drawButtons(t,L); return
  end
- if L.driving then dashboard(t,v,L)
+ if L.driving and v.watch then broadcast(t,v,L)
+ elseif L.driving then dashboard(t,v,L)
  elseif L.lobby then lobby(t,v,L)
  else
   t.setBackgroundColor(C.black); t.clear()
@@ -14201,7 +14531,7 @@ function M.draw(t,v,L)
  drawButtons(t,L)
 end
 return M
-]])
+]=])
 
 writeFile('pine500/world.lua', [=[
 -- Pine 500: the whole driving game, with no clock, screen or network, so a race from a
@@ -14595,6 +14925,7 @@ writeFile('pine500.lua', [[
 --   pine500               join the race on the network, or host it if there is none
 --   pine500 --join [ID]   join only, never host
 --   pine500 --solo        you against five bots, no network
+--   pine500 --watch       spectator screen: shows the race on this network, never drives
 --   --terminal | --monitor NAME   which screen (default: the first colour monitor)
 local args={...}
 local options={}
@@ -14604,21 +14935,23 @@ while i<=#args do
  if a=='--terminal' then options.terminal=true
  elseif a=='--monitor' then i=i+1; options.monitor=assert(args[i],'--monitor needs a name')
  elseif a=='--solo' then options.solo=true
+ elseif a=='--watch' then options.watch=true
  elseif a=='--join' then
   if tonumber(args[i+1] or '') then i=i+1; options.join=args[i] else options.join=false end
- else error('Unknown option: '..a..'\nUsage: pine500 [--join [ID] | --solo] [--terminal | --monitor NAME]',0) end
+ else error('Unknown option: '..a..'\nUsage: pine500 [--join [ID] | --solo | --watch] [--terminal | --monitor NAME]',0) end
  i=i+1
 end
 -- On a house station each race costs a credit (casino/coin.lua); anywhere else it's free.
+-- Watching is always free.
 local coin=require('casino.coin')
 local made,pay=pcall(coin.new,'pine500')
-if made then
+if made and not options.watch then
  local paid,message=pay()
  if not paid then coin.notice(message) return end
  options.coin,options.prepaid=pay,options.join==nil
 end
 local hasPrize,prize=pcall(coin.prizer,'pine500')
-if hasPrize then options.prize=prize end
+if hasPrize and not options.watch then options.prize=prize end
 require('pinearcade.lockout').run(function() require('pine500.app').run(options) end)
 ]])
 

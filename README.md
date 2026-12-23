@@ -180,7 +180,13 @@ A driving game for up to six players, one computer each. Walls and cars are soli
 
 ![Pine 500: a red banner says CRASH, the wrecked red car is against the concrete wall with its nose down and a wheel off](docs/img/game-500-crash.png)
 
-A wreck stays on the road for everyone else to dodge, then you get a new car. **YELLOW FLAG** tells you which side a crash ahead is on. From the shell: `drive`. More in the [Pine 500 README](./cc-arcade/pine500/README.md).
+A wreck stays on the road for everyone else to dodge, then you get a new car. **YELLOW FLAG** tells you which side a crash ahead is on.
+
+**Spectator screen.** Put a modem and a wall of Advanced Monitors on one more computer and install **MORE**, then **PINE 500 SCREEN** (or add `pine500tv` to the end of the install line). It finds the race by itself and shows it like television: it cuts from car to car, to crashes and to the finish, with everyone's place down the side. It never takes a car. Touch it for the next camera.
+
+![Pine 500 spectator screen: the red car from the driver's seat, the six places down the left side, and 1ST AUSTEN, 213 MPH in giant letters along the bottom](docs/img/game-500-screen.png)
+
+ From the shell: `drive`. More in the [Pine 500 README](./cc-arcade/pine500/README.md).
 
 ---
 

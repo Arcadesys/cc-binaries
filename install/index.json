@@ -674,15 +674,15 @@
    },
    {
     "dest": "/arcade/pine500.lua",
-    "size": 1357,
+    "size": 1574,
     "src": "cc-arcade/pine500.lua",
-    "sum": 2646984776
+    "sum": 2901938826
    },
    {
     "dest": "/arcade/pine500/app.lua",
-    "size": 8852,
+    "size": 10987,
     "src": "cc-arcade/pine500/app.lua",
-    "sum": 2622549102
+    "sum": 2019742090
    },
    {
     "dest": "/arcade/pine500/bot.lua",
@@ -698,15 +698,15 @@
    },
    {
     "dest": "/arcade/pine500/net.lua",
-    "size": 13264,
+    "size": 14313,
     "src": "cc-arcade/pine500/net.lua",
-    "sum": 268667242
+    "sum": 2091643897
    },
    {
     "dest": "/arcade/pine500/render.lua",
-    "size": 7805,
+    "size": 8568,
     "src": "cc-arcade/pine500/render.lua",
-    "sum": 3756899184
+    "sum": 1166653978
    },
    {
     "dest": "/arcade/pine500/sound.lua",
@@ -715,10 +715,16 @@
     "sum": 2952002381
    },
    {
+    "dest": "/arcade/pine500/tv.lua",
+    "size": 7537,
+    "src": "cc-arcade/pine500/tv.lua",
+    "sum": 2845624501
+   },
+   {
     "dest": "/arcade/pine500/ui.lua",
-    "size": 12568,
+    "size": 18246,
     "src": "cc-arcade/pine500/ui.lua",
-    "sum": 1533847315
+    "sum": 2570835623
    },
    {
     "dest": "/arcade/pine500/world.lua",
@@ -3653,6 +3659,33 @@
    "title": "PINE 500",
    "tools": []
   },
+  "pine500tv": {
+   "_why": "Austen (2026-12-23): Pine 500 has a spectator screen. It is a separate computer that only watches, so it never takes a car or hosts.",
+   "aliases": {
+    "drive": "/arcade/pine500.lua"
+   },
+   "arcade": [
+    "pine500"
+   ],
+   "color": "orange",
+   "done": "Shows the Pine 500 race to people who are not driving. Give it a wireless or ender modem and Advanced Monitors: it finds the race by itself.",
+   "line": "Big monitor that shows the Pine 500 race live",
+   "more": true,
+   "needs": "computer",
+   "packages": [
+    "core",
+    "arcade/pine500",
+    "arcade/get"
+   ],
+   "start": {
+    "args": [
+     "--watch"
+    ],
+    "run": "/arcade/pine500.lua"
+   },
+   "title": "PINE 500 SCREEN",
+   "tools": []
+  },
   "pocket": {
    "_why": "Under MORE on computers so the main menu keeps two lines per choice; first on the main menu of a pocket computer.",
    "aliases": {
@@ -3817,5 +3850,5 @@
    "title": "ONE WALLPAPER"
   }
  },
- "version": "69e325b9d2e9"
+ "version": "c3c3f87f9a68"
 }

@@ -214,6 +214,50 @@ check((one.app.session.role=='host')~=(two.app.session.role=='host'),'One game, 
 one.app:handle({'rednet_message',12,{t='in',mask='x'},'pine-500-v1'}); one.app:handle({'rednet_message',12,{t='in',mask=1e9},'pine-500-v1'})
 one.app:handle({'rednet_message',12,'hello','pine-500-v1'}); one.app:handle({'rednet_message',12,{t='in'},'other'}); net.run(500)
 
+-- A spectator screen follows the race and takes no car, whenever it is switched on.
+net=network(); local tvpc=net.pc(21,{watch=true}); net.run(5000)
+eq(tvpc.app.session.role,'client','A screen never hosts'); eq(tvpc.app.session.phase,'finding','It waits for a race')
+local h=net.pc(22); net.run(2500); local guest=net.pc(23); net.run(1000)
+eq(h.app.session.role,'host'); eq(tvpc.app.session.phase,'lobby','The screen found the lobby'); check(not tvpc.app.session.mySeat,'and has no car')
+eq(guest.app.session.mySeat,2,'The screen took nobody\'s car')
+for _,c in ipairs({'start','course','laps','help','menu','retry'}) do check(not tvpc.app:command(c),c..' does nothing on a screen') end
+h.app:command('start'); drives(h,GAS+HELP); drives(guest,GAS+HELP); net.run(6000)
+eq(tvpc.app.session.phase,'play'); check(math.abs(tvpc.app.session.state.tick-h.app.session.state.tick)<=2,'The screen is up to date')
+eq(tvpc.events.green,1,'It plays the start'); check(tvpc.app:view().watch and #tvpc.app:view().cars==6)
+local late=net.pc(24,{watch=true}); net.run(1500); eq(late.app.session.phase,'play','A second screen joins in the middle')
+local function watchers() local n=0; for _ in pairs(h.app.session.watchers) do n=n+1 end return n end
+eq(watchers(),2); net.off(24,true); net.run(200); eq(watchers(),1,'Switched off cleanly'); net.off(21); net.run(4000); eq(watchers(),0,'Unplugged is noticed'); check(h.app.session.phase=='play')
+tvpc=net.pc(21,{watch=true}); net.run(1500); net.off(22,true); net.run(5000)
+eq(guest.app.session.role,'host','The other player takes over, never the screen'); eq(tvpc.app.session.hostId,23,'and the screen follows'); eq(tvpc.app.session.phase,'lobby')
+-- With no modem it keeps looking for one.
+local plugged=false
+local lone=net.pc(25,{watch=true,find=function(_,fn) if plugged then fn('modem') end end}); net.run(3000); eq(lone.app.session.phase,'lost'); plugged=true; net.run(4000); eq(lone.app.session.phase,'lobby','Finds a modem added later')
+
+-- The director: every kind of shot turns up, the car it names is in the picture, a person
+-- gets more time than a bot, and wrecks and the finish are shown.
+do
+ local tv=env.require('pine500.tv'); local shots,time,behind,frames={},{},0,0
+ for c=1,2 do for seed=1,3 do
+  local s=world.new(seed*7+c,c,5); local b={}; for i=1,6 do b[i]=bot.new(seed*20+i) end; local d=tv.new(); local shown
+  while s.phase~='over' and s.tick<4000 do
+   local m={}; for i=1,6 do m[i]=b[i]:input(s,i) end
+   world.step(s,m); local shot=d:update(s,s.cars,'BBRBBB',s.tick/10,0)
+   shots[shot.name]=(shots[shot.name] or 0)+1; time[shot.car]=(time[shot.car] or 0)+1
+   if not shot.overhead then
+    local p=s.cars[shot.car]; local e,g=shot.eye,shot.target
+    local ax,az,bx,bz=g[1]-e[1],g[3]-e[3],p.x-e[1],p.z-e[3]
+    for _,n in ipairs({e[1],e[2],e[3],g[1],g[2],g[3],shot.fov}) do check(n==n and math.abs(n)<1e4,'Camera is somewhere') end
+    frames=frames+1; if ax*bx+az*bz<=0 then behind=behind+1 end
+   end
+   if saw(s,'finish') and saw(s,'finish').place==1 then shown=shot.name; eq(s.cars[shot.car].fin,1,'Shows the winner') end
+  end
+  eq(shown,'finish','At the line for the finish')
+ end end
+ for _,name in ipairs({'grid','chase','trackside','incar','heli','headon','overhead','battle','crash','finish'}) do check((shots[name] or 0)>20,name..' is used: '..tostring(shots[name])) end
+ check(behind==0,'The camera never faces away from its car: '..behind..'/'..frames)
+ for i=1,6 do if i~=3 then check(time[3]>(time[i] or 0),'The person is on screen most') end end
+end
+
 -- Controls: keys hold, a tap steers for a moment, GAS stays on until BRAKE.
 env=computer(); local keys=env.keys; local input=env.require('pine500.input').new()
 local buttons={{id='gas',x=1,y=1,w=5,h=1},{id='brake',x=6,y=1,w=5,h=1},{id='left',x=11,y=1,w=5,h=1}}
@@ -249,6 +293,20 @@ for _,size in ipairs({{39,19},{51,19},{100,40}}) do
 end
 local e2,m2=computer(20,10); e2.require('pine500.render').new(m2):draw({phase='lobby',role='host'}); check(m2.getLine(3):find('Needs 39',1,true),'Too small says so')
 
+-- The spectator screen at three sizes, from an empty lobby to the results.
+for _,size in ipairs({{39,19},{100,40},{164,81}}) do
+ local e,m=computer(size[1],size[2]); local r=e.require('pine500.render').new(m); local W=e.require('pine500.world')
+ local function text() local t={}; for y=1,size[2] do t[y]=m.getLine(y) end return table.concat(t,'\n') end
+ local v={watch=true,phase='finding',course=1,laps=5,online=true,names={},kinds='',time=0}
+ r:draw(v); eq(#r.buttons,0,'Nothing to press'); if size[1]<80 then check(text():find('SPECTATOR',1,true),'Says what it is') end
+ v.phase,v.names,v.kinds='lobby',{'AUSTEN','BOT','BOT','BOT','BOT','BOT'},'HBBBBB'; r:draw(v)
+ local s=W.new(3,2,5); v.state,v.phase=s,'play'
+ for t=1,120 do W.step(s,{GAS+HELP,GAS+HELP,GAS+HELP}); v.time=t/10; if t%6==0 then r:draw(v); check(v.tv.car and #r.buttons==1 and r.buttons[1].id=='camera','A touch changes the camera') end end
+ if size[1]<80 then check(text():find('AUSTEN',1,true),'Names in the standings') end
+ local was=v.tv.name; v.skip=1; r:draw(v); check(v.tv.name~=was or v.tv.car,'Skips')
+ v.phase='over'; s.phase='over'; r:draw(v)
+end
+
 -- The whole program through its event loop: start, drive, pause menu, quit.
 local e3,m3=computer(); local s3=e3.sim
 local done
@@ -258,4 +316,12 @@ local function ticks(k) for _=1,k do local id,at; for i,v in pairs(s3.timers) do
 send(); ticks(5); send('key',e3.keys.enter,false); send('key',e3.keys.w,false); ticks(160)
 check(not m3.getLine(1):find('PINE',1,true) and s3.sounds>0,'Racing, with sound')
 send('monitor_touch','top',49,18); ticks(3); send('key',e3.keys.backspace,false); check(done,'Backspace leaves')
+-- And as a spectator screen, which sets the monitor's finest text and puts it back.
+local e4,m4=computer(); done=false; local scale=1; m4.setTextScale=function(v) scale=v end; m4.getTextScale=function() return scale end
+e4.peripheral.find=function(kind,fn) if kind=='monitor' and fn then fn('top',m4) end end
+co=coroutine.create(function() e4.require('pine500.app').run({watch=true}); done=true end); s3=e4.sim
+send(); ticks(20); eq(scale,.5,'Finest text'); send('monitor_touch','top',5,5); send('key',e4.keys.enter,false); ticks(5); check(not done,'Still showing')
+e4.peripheral.getType=function() return 'monitor' end; e4.peripheral.wrap=function() return m4 end
+send('peripheral_detach','top'); ticks(3); scale=1; send('peripheral','top'); ticks(3); eq(scale,.5,'Put back up, it carries on')
+send('key',e4.keys.backspace,false); check(done,'Backspace leaves'); eq(scale,1,'Text size put back')
 print('PASS pine 500 ('..count..' checks)')

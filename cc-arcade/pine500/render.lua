@@ -5,6 +5,7 @@ local scene=require('derby.scene')
 local mesh=require('casino.mesh')
 local world=require('pine500.world')
 local ui=require('pine500.ui')
+local tv=require('pine500.tv')
 local M={}
 local pi,sin,cos,min,max,floor=math.pi,math.sin,math.cos,math.min,math.max,math.floor
 local function box(sx,sy,sz,c,top) local m={}; scene.box(m,-sx/2,-sy/2,-sz/2,sx,sy,sz,c,top); return m end
@@ -17,6 +18,16 @@ local function rolled(model,r)
    local y,z=t['y'..k]-.4,t['z'..k]
    q['x'..k],q['y'..k],q['z'..k]=t['x'..k],y*c-z*s+.4,y*s+z*c
   end
+  out[n]=q
+ end
+ return out
+end
+-- A car drawn larger, so it can be seen from right above the whole track.
+local function larger(model,k)
+ local out={}
+ for n,t in ipairs(model) do
+  local q={c=t.c,forceRender=true}
+  for _,a in ipairs({'1','2','3'}) do q['x'..a],q['y'..a],q['z'..a]=t['x'..a]*k,t['y'..a]*k,t['z'..a]*k end
   out[n]=q
  end
  return out
@@ -123,7 +134,7 @@ function M.new(target)
   local d=max((x1-x0)/min(wide,2.6)*2.1,(z1-z0)*2.15)
   return look(cx,d*.8,cz+d*.62,cx,0,cz+7,60)
  end
- local yaw,last
+ local yaw,last,director
  local function driving(v)
   local st,cars=v.state,v.cars or v.state.cars
   local me=cars[v.mySeat or 1]
@@ -135,9 +146,15 @@ function M.new(target)
   yaw=yaw+world.wrap(want-yaw)*min(1,dt*(v.camera==2 and 14 or 8))
   local fx,fz=cos(yaw),-sin(yaw)
   local solid
-  if me.state=='wreck' or me.fin then
+  local whole
+  if v.watch then
+   director=director or tv.new()
+   local shot=director:update(st,cars,v.kinds,v.time,v.skip); v.tv=shot; whole=shot.overhead
+   if whole then solid=overhead()
+   else solid=look(shot.eye[1],shot.eye[2],shot.eye[3],shot.target[1],shot.target[2],shot.target[3],shot.fov) end
+  elseif me.state=='wreck' or me.fin then
    -- The replay camera: from the infield side, drifting round.
-   local a=me.road-pi/2+(me.t%100)*.012-.25
+   local a=me.road+pi/2+(me.t%100)*.012-.25
    local back=me.fin and 13 or 9
    solid=look(me.x+cos(a)*back,4.2,me.z-sin(a)*back,me.x,.8,me.z,62)
   elseif v.camera==2 then
@@ -152,7 +169,9 @@ function M.new(target)
    -- A fresh car blinks while the others pass through it.
    if p.shield==0 or p.shield%4<2 or i==v.mySeat then
     local y=0
-    if p.state=='wreck' then
+    if whole then
+     c[5]=c[5] or larger(c[2],4); c[1]:setModel(c[5])
+    elseif p.state=='wreck' then
      local k=1
      if p.big then
       -- Over and over through the air, and down on its wheels (or not).
@@ -184,7 +203,7 @@ function M.new(target)
    elseif self.sw~=s.w or self.sh~=s.h or self.sy~=s.y then f:setSize(s.x,s.y,s.w,s.h) end
    self.sw,self.sh,self.sy=s.w,s.h,s.y
    local solid
-   if L.driving then solid=driving(v) else bits,yaw,last={},nil,nil; solid=overhead() end
+   if L.driving then solid=driving(v) else bits,yaw,last,director={},nil,nil,nil; solid=overhead() end
    f:drawObjects(solid); f:drawBuffer()
   end
   ui.draw(t,v,L)

@@ -8,6 +8,9 @@
 -- the one with the higher ID hands its players over ({t="moved"}) and joins the other,
 -- so they end up in one game. If the host goes away, its players look again and one of
 -- them claims host.
+--
+-- A spectator screen (opts.watch) finds the game the same way but sends {t="watch"}: it
+-- gets every snapshot, takes no car, and never becomes the host.
 -- (The same way of finding the game as Pine Face, computercraft_scripts/pine-face/lib/net.lua.)
 -- `rn` is the rednet API (or a test double) and `now` returns milliseconds.
 local world=require("pine500.world")
@@ -33,7 +36,7 @@ local Host={};Host.__index=Host
 function net.host(opts)
   opts=opts or {}
   local self=setmetatable({rn=opts.rn,now=opts.now or function() return os.epoch("utc") end,
-    phase="lobby",seed=opts.seed or 1,seats={},message="",role="host",mySeat=1,
+    phase="lobby",seed=opts.seed or 1,seats={},watchers={},message="",role="host",mySeat=1,
     id=opts.id or myId(),course=opts.course or 1,laps=opts.laps or 1},Host)
   self.seats[1]={kind="H",name=opts.name or "HOST",isLocal=true}
   for i=2,world.SEATS do self.seats[i]={kind="B",name="BOT"} end
@@ -60,9 +63,11 @@ function Host:names()
   return n,table.concat(k)
 end
 function Host:send(id,msg) if self.online then self.rn.send(id,msg,net.PROTOCOL) end end
+-- Everyone who follows the race from here: players and spectator screens.
 function Host:remotes()
   local out={}
   for i,s in ipairs(self.seats) do if s.kind=="R" then out[#out+1]={seat=i,id=s.id} end end
+  for id in pairs(self.watchers) do out[#out+1]={id=id} end
   return out
 end
 function Host:lobbyMsg()
@@ -86,7 +91,18 @@ function Host:handle(sender,msg,protocol)
     self:here(sender) -- make sure the other one hears us and gives way
     return true
   end
+  if msg.t=="watch" then
+    local new=not self.watchers[sender]
+    self.watchers[sender]=now
+    if new then
+      self:send(sender,{t="watching"});self:send(sender,self:lobbyMsg())
+      if self.phase=="lobby" then self.message="A spectator screen is watching." end
+    end
+    return true
+  end
+  if msg.t=="leave" and self.watchers[sender] then self.watchers[sender]=nil;return true end
   if msg.t=="join" then
+    self.watchers[sender]=nil
     local seat,s=seatFor(self,sender)
     -- A computer that dropped gets its old seat back (seatFor matches the kept id);
     -- otherwise take a bot seat, preferring one nobody has dropped from.
@@ -123,6 +139,7 @@ function Host:checkTimeouts()
   for i,s in ipairs(self.seats) do
     if s.kind=="R" and now-s.last>net.TIMEOUT then self:drop(i,"P"..i.." timed out; a bot takes over.") end
   end
+  for id,last in pairs(self.watchers) do if now-last>net.TIMEOUT then self.watchers[id]=nil end end
 end
 -- Pick the next course or race length (lobby or results screen only).
 function Host:choose(what)
@@ -197,11 +214,11 @@ end
 
 local Client={};Client.__index=Client
 -- opts: rn, now, find, name, hostId (join only that computer), claim (become host when
--- no game is found), id
+-- no game is found), watch (a spectator screen), id
 function net.client(opts)
   opts=opts or {}
   local self=setmetatable({rn=opts.rn,now=opts.now or function() return os.epoch("utc") end,
-    name=opts.name or "PLAYER",hostId=opts.hostId,fixedHost=opts.hostId,claim=opts.claim,
+    name=opts.name or "PLAYER",hostId=opts.hostId,fixedHost=opts.hostId,claim=opts.claim and not opts.watch,watch=opts.watch,
     id=opts.id or myId(),phase="finding",role="client",mask=0,
     lastSent=0,lastHeard=0,message="Looking for a Pine 500 game..."},Client)
   self.online=self.rn and openModems(self.rn,opts.find or defaultFind)
@@ -211,7 +228,7 @@ end
 local function sendJoin(self)
   self.phase="joining";self.lastHeard=self.now();self.lastJoin=self.lastHeard
   self.message="Joining the game on #"..self.hostId.."..."
-  self.rn.send(self.hostId,{t="join",name=self.name},net.PROTOCOL)
+  self.rn.send(self.hostId,{t=self.watch and "watch" or "join",name=self.name},net.PROTOCOL)
 end
 -- Start looking for the game (or join the given host). Returns false with no modem.
 function Client:join(message)
@@ -237,6 +254,7 @@ function Client:handle(sender,msg,protocol)
   self.lastHeard=self.now()
   if msg.t=="seat" then self.mySeat=msg.seat;if self.phase=="joining" or self.phase=="waiting" then self.phase="lobby" end
     self.message="You are P"..msg.seat..". Waiting for the host to start."
+  elseif msg.t=="watching" then if self.phase=="joining" then self.phase="lobby" end
   elseif msg.t=="lobby" then
     self.names=msg.n;self.kinds=msg.k
     if world.courses[msg.co] then self.course=msg.co end
@@ -284,12 +302,12 @@ function Client:tick(mask)
   end
   if mask~=self.mask or now-self.lastSent>=net.KEEPALIVE then
     self.mask=mask;self.lastSent=now
-    self.rn.send(self.hostId,{t="in",mask=mask},net.PROTOCOL)
+    self.rn.send(self.hostId,self.watch and {t="watch"} or {t="in",mask=mask},net.PROTOCOL)
   end
   return false
 end
 function Client:view()
-  return {role="client",phase=self.phase,state=self.state,mySeat=self.mySeat,names=self.names or {},
+  return {role="client",watch=self.watch,phase=self.phase,state=self.state,mySeat=self.mySeat,names=self.names or {},
     kinds=self.kinds or "",message=self.message,online=self.online,hostId=self.hostId,
     course=self.course or 1,laps=world.laps[self.laps or 1],stateAt=self.stateAt}
 end

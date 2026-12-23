@@ -14,6 +14,16 @@ Put a wireless, ender or wired modem on every computer and open Pine 500 on each
 
 With no modem, or with `--solo`, it is you against five bots. `--join [ID]` never hosts. `--terminal` and `--monitor NAME` pick the screen (39 x 19 or bigger, colour).
 
+## Spectator screen
+
+`pine500 --watch` (or the PINE 500 SCREEN install, which boots into it) shows the race to people who are not driving. Give that computer a modem and Advanced Monitors. An 8 x 6 wall is the best size; 39 x 19 characters is the smallest.
+
+- It finds the race by itself, waits when there is none, and never hosts or takes a car. Any number of screens can watch.
+- It cuts between cameras every few seconds: behind a car, from the driver's seat, trackside, from the air, head on, the whole track. It goes to crashes, fights for the lead and the finish as they happen. Cars with a person in them get more time than bots.
+- Everybody's place is down the left, and the car on screen is named along the bottom in its own colour, in giant letters on a wall.
+- Touch it, or press V, for the next camera. Backspace quits. There is no QUIT button for passers-by to press.
+- It is always free, also on a casino house station.
+
 ## Controls
 
 | Action | Keys | Touch or mouse |
@@ -49,6 +59,7 @@ With no modem, or with `--solo`, it is you against five bots. `--join [ID]` neve
 - `world.lua` is the whole game with no clock, screen or network: driving, walls, contact, wrecks, laps and the finish. It runs ten ticks a second, each in three steps, on the courses it lays with `derby/scene.lua` (`scene.use`).
 - `bot.lua` drives the other cars with the same controls a person has.
 - `net.lua` speaks rednet protocol `pine-500-v1`. The host owns the only copy of the race and sends each player a snapshot every tick; players send only what they are holding. It finds the game the way Pine Face does.
+- `tv.lua` directs the spectator screen: which car, which camera, and when to cut. A screen sends `watch` instead of `join` and gets the same snapshots.
 - `app.lua` guesses every car forward between snapshots (`world.glide`), so steering answers at once.
 - `render.lua` draws the 3D picture, `ui.lua` the dashboard, lobby and buttons.
 
@@ -56,6 +67,6 @@ On a casino house station a race costs one credit and winning pays 2 iron (`casi
 
 ## Tests
 
-`python3 cc-arcade/tools/test_contracts.py --suite tests/pine500.lua` runs the driving, the crashes, whole bot races, network games between up to seven pretend computers, the controls, the screens at three sizes and the real event loop. `lua5.4 tools/screens/pine500.lua OUTDIR` (from `cc-arcade`) draws the pictures.
+`python3 cc-arcade/tools/test_contracts.py --suite tests/pine500.lua` runs the driving, the crashes, whole bot races, network games between up to seven pretend computers, the controls, the screens at three sizes and the real event loop. `lua5.4 tools/screens/pine500.lua OUTDIR` (from `cc-arcade`) draws the pictures, and `tools/screens/pine500tv.lua` those of the spectator screen.
 
 It has not been played between real Minecraft computers yet.

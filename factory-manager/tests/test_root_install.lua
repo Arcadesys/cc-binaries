@@ -167,6 +167,15 @@ return {
         T.ok(fs.getFreeSpace("/") >= 500000, "plenty of room: " .. fs.getFreeSpace("/"))
     end },
 
+    { "install pine500tv: a spectator screen that only watches", function(T)
+        computer()
+        T.ok(shell.run(ROOT, "pine500tv", "--no-run"), "installer ran:\n" .. __screen.text())
+        local state = readJSON("/.install.json")
+        T.eq(state.start.run, "/arcade/pine500.lua", "starts Pine 500")
+        T.eq(state.start.args[1], "--watch", "as a spectator screen")
+        T.ok(fs.exists("/arcade/pine500/tv.lua"), "camera director installed")
+    end },
+
     { "every file is checked: a cut-off download stops the install and changes nothing", function(T)
         computer({ bad = function(url) if url:find("pinearcade.lua", 1, true) then return "-- cut off" end end })
         put("/startup.lua", "print('mine')")

@@ -1074,11 +1074,11 @@
     },
     {
      "path": "pine500.lua",
-     "size": 1357
+     "size": 1574
     },
     {
      "path": "pine500/app.lua",
-     "size": 8852
+     "size": 10987
     },
     {
      "path": "pine500/bot.lua",
@@ -1090,19 +1090,23 @@
     },
     {
      "path": "pine500/net.lua",
-     "size": 13264
+     "size": 14313
     },
     {
      "path": "pine500/render.lua",
-     "size": 7805
+     "size": 8568
     },
     {
      "path": "pine500/sound.lua",
      "size": 2407
     },
     {
+     "path": "pine500/tv.lua",
+     "size": 7537
+    },
+    {
      "path": "pine500/ui.lua",
-     "size": 12568
+     "size": 18246
     },
     {
      "path": "pine500/world.lua",
