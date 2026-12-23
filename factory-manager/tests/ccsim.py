@@ -48,11 +48,16 @@ class Disk:
             return os.path.join(self.mounts[out[0]], *out[1:]), True
         return os.path.join(self.root, *out), False
 
+    # CC:Tweaked (WritableFileMount) charges every file and folder at least 500 bytes.
+    MINIMUM = 500
+
     def used(self):
         n = 0
         for d, _, files in os.walk(self.root):
+            if d != self.root:
+                n += self.MINIMUM
             for f in files:
-                n += os.path.getsize(os.path.join(d, f))
+                n += max(self.MINIMUM, os.path.getsize(os.path.join(d, f)))
         return n
 
     def wipe(self):
@@ -73,7 +78,13 @@ class Disk:
         return [n.encode("latin-1") for n in sorted(os.listdir(self.real(p)[0]))]
 
     def makeDir(self, p):
-        os.makedirs(self.real(p)[0], exist_ok=True)
+        r, new = self.real(p)[0], 0
+        d = r
+        while not os.path.exists(d):
+            new, d = new + 1, os.path.dirname(d)
+        if new and self.used() + new * self.MINIMUM > self.capacity:
+            raise RuntimeError("Out of space")
+        os.makedirs(r, exist_ok=True)
 
     def delete(self, p):
         r, ro = self.real(p)
@@ -111,8 +122,10 @@ class Disk:
             return False
         if isinstance(data, str):
             data = data.encode("latin-1")
-        old = os.path.getsize(r) if os.path.isfile(r) and not append else 0
-        if self.used() - old + len(data) > self.capacity:
+        was = os.path.getsize(r) if os.path.isfile(r) else None
+        now = len(data) + (was or 0 if append else 0)
+        old = 0 if was is None else max(self.MINIMUM, was)
+        if self.used() - old + max(self.MINIMUM, now) > self.capacity:
             raise RuntimeError("Out of space")
         os.makedirs(os.path.dirname(r), exist_ok=True)
         with open(r, "ab" if append else "wb") as f:

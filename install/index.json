@@ -2978,9 +2978,9 @@
   "core": [
    {
     "dest": "/cc/install.lua",
-    "size": 43367,
+    "size": 47521,
     "src": "install.lua",
-    "sum": 4032096224
+    "sum": 910810039
    }
   ],
   "factory": [
@@ -3862,5 +3862,5 @@
    "title": "ONE WALLPAPER"
   }
  },
- "version": "aeb600b97bd8"
+ "version": "a68cf1408e1b"
 }

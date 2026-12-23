@@ -138,7 +138,7 @@ return {
             end
         end
         -- Room to spare on CC:Tweaked's default 1,000,000-byte disk (Austen hit "out of space").
-        T.ok(fs.getFreeSpace("/") >= 150000, "free space " .. fs.getFreeSpace("/"))
+        T.ok(fs.getFreeSpace("/") >= 130000, "free space " .. fs.getFreeSpace("/"))
         T.ok(not fs.exists("/house-config.json"), "not joined to the house: free play")
         T.ok(read("/startup.lua"):find(STARTUP, 1, true), read("/startup.lua"))
         T.ok(fs.exists(HOME), "installer kept for updates")
@@ -389,6 +389,57 @@ return {
         T.ok(not ok, "reports failure")
         T.ok(screenHas("Not enough disk space"), __screen.text())
         T.ok(not fs.exists("/arcade"), "nothing written")
+    end },
+
+    { "a nearly full disk: an install fits, or changes nothing, but never stops halfway", function(T)
+        -- Austen's computer (2026-12-23): 127 of 127 files downloaded, then "Out of space".
+        local fits, refused = 0, 0
+        for left = 840000, 880000, 2500 do
+            __disk.wipe(); computer()
+            put("/big.dat", ("x"):rep(fs.getFreeSpace("/") - left))
+            local ok = shell.run(ROOT, "arcade", "--no-run")
+            T.ok(not screenHas("Out of space"), "at " .. left .. ":\n" .. __screen.text())
+            if ok then
+                fits = fits + 1
+                T.eq(readJSON("/.install.json").role_key, "arcade", "finished at " .. left)
+            else
+                refused = refused + 1
+                T.ok(screenHas("Not enough disk space"), "at " .. left .. ":\n" .. __screen.text())
+                T.ok(screenHas("/big.dat"), "names what fills the disk:\n" .. __screen.text())
+                T.ok(not fs.exists("/arcade"), "nothing written at " .. left)
+                if refused == 1 then shot("full-disk") end
+            end
+        end
+        T.ok(fits > 0 and refused > 0, "both sides tried: " .. fits .. " fit, " .. refused .. " refused")
+    end },
+
+    { "a nearly full disk: an update never stops halfway, with or without a saved version", function(T)
+        local saved, without = 0, 0
+        for left = 210000, 270000, 2000 do
+            __disk.wipe(); computer()
+            T.ok(shell.run(ROOT, "factory", "--no-run"), "factory")
+            local state = readJSON("/.install.json")
+            state.version = "0123456789ab"
+            for _, f in pairs(state.files) do f.sum = 1 end
+            put("/.install.json", textutils.serializeJSON(state))
+            put("/big.dat", ("x"):rep(fs.getFreeSpace("/") - left))
+            T.ok(shell.run(HOME, "update"), "at " .. left .. ":\n" .. __screen.text())
+            T.ok(screenHas("Updated "), "at " .. left .. ":\n" .. __screen.text())
+            if fs.exists("/.install-prev/state.json") then saved = saved + 1 else without = without + 1 end
+        end
+        T.ok(saved > 0 and without > 0, "both sides tried: " .. saved .. " saved, " .. without .. " without")
+    end },
+
+    { "a new role may use the room of the old role's saved version", function(T)
+        computer()
+        T.ok(shell.run(ROOT, "vault", "--no-run"), "vault:\n" .. __screen.text())
+        for _, size in ipairs({ 150000, 155000, 300000 }) do
+            put("/.install-prev/old.lua", ("x"):rep(size))
+            put("/.install-prev/state.json", "{}")
+            T.ok(shell.run(HOME, "arcade", "--no-run"), "arcade over " .. size .. ":\n" .. __screen.text())
+            T.ok(not fs.exists("/.install-prev"), "old version cleared")
+            T.ok(shell.run(HOME, "vault", "--no-run"), "back to vault:\n" .. __screen.text())
+        end
     end },
 
     { "turtle: refused on a computer; on a turtle it installs, labels, holds updates mid-job", function(T)
