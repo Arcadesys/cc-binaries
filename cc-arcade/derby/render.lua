@@ -28,25 +28,8 @@ local function say(t,x,y,text,fg,bg,width,big)
  if bw and bw<=width then bigtext.draw(t,x,y,text,fg,bg); return 2 end
  put(t,x,y,text:sub(1,width),fg,bg); return 1
 end
--- Giant letters for the betting countdown on a big wall: each pixel of the big-screen
--- font is a block of 2 x 2 character cells, so a letter is 6 wide and 10 tall.
-function M.giantWidth(text)
- for ch in text:gmatch('.') do if not bigtext.glyphs[ch] then return nil end end
- return #text*8-2
-end
-function M.giant(t,x,y,text,fg)
- local px=x
- for ch in text:gmatch('.') do
-  for row,bits in ipairs(bigtext.glyphs[ch]) do
-   for col=1,#bits do
-    if bits:sub(col,col)=='#' then
-     for dy=0,1 do t.setCursorPos(px+(col-1)*2,y+(row-1)*2+dy); t.setBackgroundColor(fg); t.write('  ') end
-    end
-   end
-  end
-  px=px+8
- end
-end
+-- Giant letters for the betting countdown on a big wall (casino/bigtext.lua).
+M.giantWidth,M.giant=bigtext.giantWidth,bigtext.giant
 -- Nose up or down a little on the hill, picked from the road's slope.
 M.pitches={-.07,0,.07}
 local function pitchIndex(slope) return slope>.025 and 3 or slope<-.025 and 1 or 2 end

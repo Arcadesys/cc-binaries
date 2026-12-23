@@ -1,0 +1,13 @@
+{
+  "more": true,
+  "_why": "A driving game needs a computer per player, so like Pine Face it gets an install that boots straight into it. The first computer on hosts and the rest join.",
+  "title": "PINE 500",
+  "line": "Driving game: every computer on its network races",
+  "color": "yellow",
+  "needs": "computer",
+  "arcade": ["pine500"],
+  "tools": [],
+  "aliases": { "drive": "/arcade/pine500.lua" },
+  "start": { "run": "/arcade/pine500.lua" },
+  "done": "Boots straight into Pine 500. Put a wireless or ender modem on every racing computer: the first one on hosts and the rest join it."
+}

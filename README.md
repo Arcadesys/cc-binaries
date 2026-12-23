@@ -15,6 +15,7 @@ One line installs any of them. Every computer then keeps itself up to date.
 - [FISSION REACTOR: stops it before it gets hurt](#fission-reactor)
 - [POCKET TO-DO: what to do next](#pocket-to-do)
 - [PINE FACE: a network of Smiley tag computers](#pine-face)
+- [PINE 500: a network of racing computers](#pine-500)
 - [ARCADE: every game, free to play](#arcade)
 - [The games](#the-games)
 - [Attract mode: a cabinet that plays itself](#attract-mode)
@@ -48,7 +49,7 @@ A big menu asks what the computer is for. Tap a choice, or type its number.
 | **CASINO** | Every game costs credits and pays out in iron |
 | **DISCO** | 3D wallpapers on every colour monitor |
 | **THEATER** | Pine Tube: YouTube videos on a 3D cinema screen |
-| **MORE** | Single programs and older tools, **PROCESSING** (Mekanism factories), **FISSION REACTOR**, **POCKET TO-DO** and **PINE FACE** |
+| **MORE** | Single programs and older tools, **PROCESSING** (Mekanism factories), **FISSION REACTOR**, **POCKET TO-DO**, **PINE FACE** and **PINE 500** |
 
 To skip the menu, add the choice to the end of the line. For example, an arcade:
 
@@ -56,7 +57,7 @@ To skip the menu, add the choice to the end of the line. For example, an arcade:
 wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/install.lua arcade
 ```
 
-The other words are `factory`, `turtle`, `processing`, `reactor`, `pocket`, `faceball`, `casino`, `disco` and `theater`.
+The other words are `factory`, `turtle`, `processing`, `reactor`, `pocket`, `faceball`, `pine500`, `casino`, `disco` and `theater`.
 
 ---
 
@@ -163,6 +164,24 @@ A computer that is only for Pine Face, the four-player Smiley tag game. Use it f
 4. The host presses **ENTER** (or **START**). Empty seats play as bots.
 
 If the host is switched off, the others find each other and one of them takes over as host. Keys: **W/S** run, **A/D** sidestep, **Q/E** turn, **SPACE** fires, **BACKSPACE** quits. From the shell: `face`. More in the [Pine Face README](./computercraft_scripts/pine-face/README.md).
+
+---
+
+## PINE 500
+
+A driving game for up to six players, one computer each. Walls and cars are solid, and hard hits wreck cars.
+
+![Pine 500: your red car from behind on a wide grey road, three other cars ahead, 5TH, LAP 1/5, 205 MPH, and a yellow banner saying CRASH LEFT](docs/img/game-500.png)
+
+1. Put a wireless or ender modem on every racing computer. With no modem you race five bots.
+2. Install it on each one: **MORE**, then **PINE 500** (or add `pine500` to the end of the install line).
+3. The first computer on hosts the race, and every other one joins it. The host presses **ENTER** (or **START**).
+4. Hold **W** for gas and steer with **A** and **D**. **S** brakes. **V** changes the view. On a touch screen, tap **GAS** once and it stays on.
+
+![Pine 500: a red banner says CRASH, the wrecked red car is against the concrete wall with its nose down and a wheel off](docs/img/game-500-crash.png)
+
+A wreck stays on the road for everyone else to dodge, then you get a new car. **YELLOW FLAG** tells you which side a crash ahead is on. From the shell: `drive`. More in the [Pine 500 README](./cc-arcade/pine500/README.md).
+
 ---
 
 ## ARCADE
@@ -200,6 +219,10 @@ Ten frames, one to four players.
 Four Smileys tag each other in a maze. Bots fill empty seats.
 
 ![Pine Face: a blue maze corridor with a radar on the right and a FIRE button](docs/img/game-face.png)
+
+### Pine 500: driving
+
+Race five bots, or your friends. Try not to hit the wall. See [PINE 500](#pine-500).
 
 ### Daily Wordle
 
@@ -293,6 +316,7 @@ Each arcade game costs 1 credit. The cashier turns each credit into one iron ing
 | Pine Lanes | Score 120: 1 iron. 160: 2. 200: 4. 250: 8. A perfect 300: 25 |
 | Pine Links | Par: 1 iron. Birdie: 3. Hole in one: 10 |
 | Pine Face | Win the match: 2 iron |
+| Pine 500 | Win the race: 2 iron |
 | Daily Wordle | 1 to 5 iron, once a day per player |
 
 To change them, edit `/casino-prizes.json` on a game computer. The defaults are in [`cc-arcade/casino/prizes.lua`](./cc-arcade/casino/prizes.lua).
@@ -413,7 +437,7 @@ Install one game. `--startup` makes the computer start straight into it.
 wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/cc-arcade/get.lua pineslots --startup
 ```
 
-The game names are `pinelinks`, `pinelanes`, `pineface`, `wordle`, `pineslots`, `pinejack`, `pinebox`, `pineroulette` and `race`. Use `all` for every game.
+The game names are `pinelinks`, `pinelanes`, `pineface`, `wordle`, `pineslots`, `pinejack`, `pinebox`, `pineroulette`, `pine500` and `race`. Use `all` for every game.
 
 ### Pine Software: games on floppy disks
 

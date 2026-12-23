@@ -11,7 +11,7 @@
     },
     {
      "path": "casino/bigtext.lua",
-     "size": 3280
+     "size": 3869
     },
     {
      "path": "casino/buttons.lua",
@@ -123,7 +123,7 @@
     },
     {
      "path": "pinearcade/emblems.lua",
-     "size": 9463
+     "size": 10041
     },
     {
      "path": "pinearcade/exit.lua",
@@ -162,7 +162,7 @@
     },
     {
      "path": "casino/bigtext.lua",
-     "size": 3280
+     "size": 3869
     },
     {
      "path": "casino/buttons.lua",
@@ -309,7 +309,7 @@
     },
     {
      "path": "casino/bigtext.lua",
-     "size": 3280
+     "size": 3869
     },
     {
      "path": "casino/buttons.lua",
@@ -464,7 +464,7 @@
     },
     {
      "path": "casino/bigtext.lua",
-     "size": 3280
+     "size": 3869
     },
     {
      "path": "casino/buttons.lua",
@@ -627,7 +627,7 @@
     },
     {
      "path": "casino/bigtext.lua",
-     "size": 3280
+     "size": 3869
     },
     {
      "path": "casino/buttons.lua",
@@ -778,7 +778,7 @@
     },
     {
      "path": "casino/bigtext.lua",
-     "size": 3280
+     "size": 3869
     },
     {
      "path": "casino/buttons.lua",
@@ -894,11 +894,11 @@
     },
     {
      "path": "derby/render.lua",
-     "size": 13040
+     "size": 12547
     },
     {
      "path": "derby/scene.lua",
-     "size": 18974
+     "size": 19799
     },
     {
      "path": "derby/server.lua",
@@ -963,6 +963,157 @@
    ],
    "monitor": false
   },
+  "pine500": {
+   "title": "Pine 500",
+   "entry": "pine500.lua",
+   "description": "Drive the Grand Prix cars: six racers over rednet, walls, wrecks and all",
+   "files": [
+    {
+     "path": "attract/clips/pine500.txt",
+     "size": 3878
+    },
+    {
+     "path": "attract/demos/pine500.lua",
+     "size": 952
+    },
+    {
+     "path": "casino/bigtext.lua",
+     "size": 3869
+    },
+    {
+     "path": "casino/buttons.lua",
+     "size": 11203
+    },
+    {
+     "path": "casino/coin.lua",
+     "size": 6749
+    },
+    {
+     "path": "casino/font.lua",
+     "size": 1708
+    },
+    {
+     "path": "casino/mascots.lua",
+     "size": 5226
+    },
+    {
+     "path": "casino/mesh.lua",
+     "size": 1551
+    },
+    {
+     "path": "casino/prizes.lua",
+     "size": 2787
+    },
+    {
+     "path": "casino/signin.lua",
+     "size": 13202
+    },
+    {
+     "path": "casino/testmode.lua",
+     "size": 2611
+    },
+    {
+     "path": "credits.lua",
+     "size": 8380
+    },
+    {
+     "path": "derby/client.lua",
+     "size": 4748
+    },
+    {
+     "path": "derby/config.lua",
+     "size": 5292
+    },
+    {
+     "path": "derby/currency.lua",
+     "size": 9615
+    },
+    {
+     "path": "derby/palette.lua",
+     "size": 432
+    },
+    {
+     "path": "derby/players.lua",
+     "size": 3156
+    },
+    {
+     "path": "derby/scene.lua",
+     "size": 19799
+    },
+    {
+     "path": "derby/sha256.lua",
+     "size": 3708
+    },
+    {
+     "path": "derby/sign.lua",
+     "size": 5477
+    },
+    {
+     "path": "derby/store.lua",
+     "size": 4531
+    },
+    {
+     "path": "derby/ui.lua",
+     "size": 1530
+    },
+    {
+     "path": "derby/vendor/LICENSE",
+     "size": 1062
+    },
+    {
+     "path": "derby/vendor/Pine3D.lua",
+     "size": 69417
+    },
+    {
+     "path": "derby/vendor/REVISION.txt",
+     "size": 422
+    },
+    {
+     "path": "derby/vendor/betterblittle.lua",
+     "size": 6135
+    },
+    {
+     "path": "pine500.lua",
+     "size": 1357
+    },
+    {
+     "path": "pine500/app.lua",
+     "size": 8852
+    },
+    {
+     "path": "pine500/bot.lua",
+     "size": 2738
+    },
+    {
+     "path": "pine500/input.lua",
+     "size": 2903
+    },
+    {
+     "path": "pine500/net.lua",
+     "size": 13264
+    },
+    {
+     "path": "pine500/render.lua",
+     "size": 7805
+    },
+    {
+     "path": "pine500/sound.lua",
+     "size": 2407
+    },
+    {
+     "path": "pine500/ui.lua",
+     "size": 12568
+    },
+    {
+     "path": "pine500/world.lua",
+     "size": 15494
+    },
+    {
+     "path": "pinearcade/lockout.lua",
+     "size": 5967
+    }
+   ]
+  },
   "wordle": {
    "title": "Daily Wordle",
    "entry": "wordle.lua",
@@ -978,7 +1129,7 @@
     },
     {
      "path": "casino/bigtext.lua",
-     "size": 3280
+     "size": 3869
     },
     {
      "path": "casino/buttons.lua",
@@ -994,7 +1145,7 @@
     },
     {
      "path": "casino/prizes.lua",
-     "size": 2750
+     "size": 2787
     },
     {
      "path": "casino/signin.lua",
@@ -1116,7 +1267,7 @@
    "files": [
     {
      "path": "casino/bigtext.lua",
-     "size": 3280
+     "size": 3869
     },
     {
      "path": "casino/buttons.lua",
@@ -1228,11 +1379,11 @@
     },
     {
      "path": "derby/render.lua",
-     "size": 13040
+     "size": 12547
     },
     {
      "path": "derby/scene.lua",
-     "size": 18974
+     "size": 19799
     },
     {
      "path": "derby/server.lua",
@@ -1318,7 +1469,7 @@
     },
     {
      "path": "attract/app.lua",
-     "size": 5567
+     "size": 5674
     },
     {
      "path": "attract/harness.lua",
@@ -1330,7 +1481,7 @@
     },
     {
      "path": "attract/reel.lua",
-     "size": 3893
+     "size": 3909
     },
     {
      "path": "attract/title.lua",
@@ -1338,7 +1489,7 @@
     },
     {
      "path": "casino/bigtext.lua",
-     "size": 3280
+     "size": 3869
     },
     {
      "path": "casino/font.lua",
@@ -1390,7 +1541,7 @@
     },
     {
      "path": "pinearcade/emblems.lua",
-     "size": 9463
+     "size": 10041
     },
     {
      "path": "pinearcade/exit.lua",
@@ -1417,7 +1568,7 @@
     },
     {
      "path": "casino/bigtext.lua",
-     "size": 3280
+     "size": 3869
     },
     {
      "path": "casino/buttons.lua",
@@ -1433,7 +1584,7 @@
     },
     {
      "path": "casino/prizes.lua",
-     "size": 2750
+     "size": 2787
     },
     {
      "path": "casino/signin.lua",
@@ -1575,7 +1726,7 @@
     },
     {
      "path": "casino/bigtext.lua",
-     "size": 3280
+     "size": 3869
     },
     {
      "path": "casino/buttons.lua",
@@ -1591,7 +1742,7 @@
     },
     {
      "path": "casino/prizes.lua",
-     "size": 2750
+     "size": 2787
     },
     {
      "path": "casino/signin.lua",
@@ -1743,7 +1894,7 @@
     },
     {
      "path": "casino/bigtext.lua",
-     "size": 3280
+     "size": 3869
     },
     {
      "path": "casino/buttons.lua",
@@ -1759,7 +1910,7 @@
     },
     {
      "path": "casino/prizes.lua",
-     "size": 2750
+     "size": 2787
     },
     {
      "path": "casino/signin.lua",
@@ -1893,6 +2044,7 @@
   "pinebox",
   "pineroulette",
   "race",
+  "pine500",
   "pinelinks",
   "pinelanes",
   "pineface",
