@@ -59,8 +59,11 @@ function render.new(target)
   local t=target or term.current(); local oldTerm=term.current(); local oldW,oldH=t.getSize()
   local saved,oldFg,oldBg=paletteSave(t)
   for c,hex in pairs(alley.palette) do if t.setPaletteColor then pcall(t.setPaletteColor,c,hex) end end
-  t.setBackgroundColor(colors.black); t.setTextColor(colors.white); t.clear()
-  local w,h=t.getSize(); local controls=ui.layout(w,h,"AIM")
+  -- Hidden back buffer: each frame is composed here and shown in one pass. Drawing straight
+  -- on the monitor let players see the screen blank between frames, as a flicker.
+  local screen=t; local w,h=screen.getSize()
+  t=window.create(screen,1,1,w,h,false); term.redirect(t)
+  local controls=ui.layout(w,h,"AIM")
   local _,_,sceneY=big.metrics(h)
   local function roomFor(height) return math.max(1,height-sceneY+1-controls.rowH*(controls.rows or 3)) end
   local sceneH=roomFor(h)
@@ -109,7 +112,8 @@ function render.new(target)
   end
   function api:draw(view)
     if closed then return end
-    local tw,th=t.getSize()
+    local tw,th=screen.getSize()
+    if tw~=oldW or th~=oldH then t.reposition(1,1,tw,th) end
     controls=ui.layout(tw,th,view.phase,view.camera,view.playerCount)
     _,_,sceneY=big.metrics(th)
     -- Rolling needs fewer buttons, so the lane gets their room.
@@ -175,10 +179,12 @@ function render.new(target)
       end
     end
     t.setCursorPos(1,th)
+    t.setVisible(true); t.setVisible(false)
   end
   function api:close()
     if closed then return end; closed=true
     if frame and frame.buffer and frame.buffer.blitWin then pcall(frame.buffer.blitWin.setVisible,false) end
+    t=screen
     for i,rgb in pairs(saved) do if t.setPaletteColor then pcall(t.setPaletteColor,2^i,rgb[1],rgb[2],rgb[3]) end end
     if oldFg then pcall(t.setTextColor,oldFg) end; if oldBg then pcall(t.setBackgroundColor,oldBg) end
     t.clear(); t.setCursorPos(1,1); if term.redirect then term.redirect(oldTerm) end
