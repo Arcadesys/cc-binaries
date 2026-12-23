@@ -44,7 +44,7 @@ M.games={
  pinejack={title='Pine Jack',entry='pinejack.lua',description='Blackjack against the house'},
  pinebox={title='Pine Shut the Box',entry='pinebox.lua',description='Roll the dice and shut the tiles'},
  pineroulette={title='Pine Roulette',entry='pineroulette.lua',description='Spin the wheel: bet on 0 to 15'},
- pine500={title='Pine 500',entry='pine500.lua',description='Drive! Six racers, walls and wrecks'},
+ pine500={title='Pine 500',entry='pine500.lua',description='Drive! Four racers, walls and wrecks'},
  race={title='Pine Grand Prix',entry='race.lua',description='Four cars, one winner',monitor=false},
  wordle={title='Daily Wordle',entry='wordle.lua',description="Guess the day's Minecraft word in six tries"},
 }
@@ -134,7 +134,7 @@ writeFile('attract/demos/pine500.lua', [[
 -- so the demo never shows up on other computers as a race to join.
 local M={}
 local noop=function() end
-local quiet={play=noop,engine=noop,tick=noop}
+local quiet={play=noop,engine=noop,tyres=noop,tick=noop}
 function M.run(ctx)
  local bot=require('pine500.bot')
  local driver,since,phase
@@ -6908,10 +6908,13 @@ M.pieces={
 }
 M.title='PINE GP' -- on the gantry over the start line
 -- Another course can be laid with M.use (Pine 500 does): {pieces=, half= (half the road
--- width), title=, apron= (a strip of grass this wide, then a wall, on the inside too)}.
+-- width), title=, apron= (a strip of grass this wide, then a wall, on the inside too),
+-- heights= ({{distance, height}, ...} round the lap, for a course with hills)}.
 local N=480
 local segs,px,pz={},{},{}
 local centre
+local lumps={}
+local hills -- the course's heights, with the slope at each, or nil when it is flat
 -- Walk the pieces once: where each starts (x, z, heading) and how far along it is.
 -- Heading a means travel along (cos a, -sin a), the way Pine3D turns a model that
 -- points along +x; left of travel is (-sin a, -cos a).
@@ -6936,6 +6939,17 @@ function M.use(course)
  end
  M.length=s
  assert(math.abs(x)<1e-6 and math.abs(z)<1e-6 and math.abs(a-2*pi)<1e-6,'scene: the circuit must close')
+ M.long=s>700 -- too big to draw the whole of it every frame
+ M.setPosts()
+ hills,lumps=nil,{}
+ if course.heights then
+  local k=course.heights; hills={}
+  for i,p in ipairs(k) do
+   local a,b=k[i-1],k[i+1]
+   local s0,h0=a and a[1] or k[#k][1]-s,a and a[2] or k[#k][2]; local s1,h1=b and b[1] or k[1][1]+s,b and b[2] or k[1][2]
+   hills[i]={p[1],p[2],(h1-h0)/(s1-s0)}
+  end
+ end
  -- Sample the centre line for tree placement.
  for i=0,N-1 do px[i],pz[i]=centre(i/N*M.length) end
 end
@@ -6952,14 +6966,64 @@ function centre(s)
  return g.cx-side*g.r*-sin(a),g.cz-side*g.r*-cos(a),a,side/g.r
 end
 M.centre=function(s) return centre(s) end
+-- Height of the road at a distance along it: a smooth curve through the course's heights.
+function M.height(s)
+ if not hills then return 0 end
+ s=s%M.length
+ local n=#hills
+ while n>1 and hills[n][1]>s do n=n-1 end
+ local a,b=hills[n],hills[n+1] or hills[1]
+ local len=(b[1]-a[1])%M.length; local u=(s-a[1])/len
+ local v=u*u
+ return math.max(0,(2*v*u-3*v+1)*a[2]+(v*u-2*v+u)*len*a[3]+(3*v-2*v*u)*b[2]+(v*u-v)*len*b[3])
+end
+-- Height of the ground anywhere: just under the road beside it, levelling out further off.
+function M.ground(x,z)
+ if not hills then return 0 end
+ local sum,weight,near=0,0,math.huge
+ for i=0,N-1,3 do
+  local d=(px[i]-x)^2+(pz[i]-z)^2
+  local w=1/(d*d+400); sum,weight=sum+w*M.height(i/N*M.length),weight+w
+  if d<near then near=d end
+ end
+ local far=math.max(0,math.min(1,(110-sqrt(near))/70))
+ return math.max(0,sum/weight-.4)*far
+end
+-- Does a hill stand between the eye and a point? The picture is painted flat things first,
+-- so without this a car over the brow shows through the road. Heights are looked up on a
+-- coarse grid and remembered.
+local function lump(i,k)
+ local n=i*10000+k; local y=lumps[n]
+ if not y then y=M.ground(i*10,k*10); lumps[n]=y end
+ return y
+end
+function M.behindHill(ex,ey,ez,x,y,z)
+ if not hills then return false end
+ local far=sqrt((x-ex)^2+(z-ez)^2); local n=floor(far/8)
+ for q=1,n-1 do
+  local u=q/n; local gx,gz=(ex+(x-ex)*u)/10,(ez+(z-ez)*u)/10
+  local i,k=floor(gx),floor(gz); local a,b=gx-i,gz-k
+  local ground=(lump(i,k)*(1-a)+lump(i+1,k)*a)*(1-b)+(lump(i,k+1)*(1-a)+lump(i+1,k+1)*a)*b
+  if ground>ey+(y-ey)*u then return true end
+ end
+ return false
+end
+-- Fixed TV camera posts beside the track (lap fraction, side, height): the director
+-- cuts to the post just ahead of the car it is following.
+M.posts={}
+function M.setPosts()
+ local n=M.long and 28 or 14
+ M.posts={}
+ for k=0,n-1 do M.posts[k+1]={(k+.5)/n,k%2==0 and 10 or -9,k%2==0 and 6.5 or 2.5+k%3} end
+end
 M.use({pieces=M.pieces})
 
 -- Track position for a fraction of one lap and a lane: x, z, heading, height, slope.
--- Lane 0 is on the inside of the circuit (left of travel). The circuit is flat.
+-- Lane 0 is on the inside of the circuit (left of travel). The race's own circuit is flat.
 function M.pose(progress,lane)
  local x,z,a=centre((progress%1)*M.length)
  local off=(1.5-(lane or 1.5))*M.laneWidth
- return x-sin(a)*off,z-cos(a)*off,a,0,0
+ return x-sin(a)*off,z-cos(a)*off,a,M.height((progress%1)*M.length),0
 end
 -- Where a car is for its share of the race (0..1) and lane.
 -- A little past 1 lets finished cars roll on down the straight.
@@ -7087,10 +7151,6 @@ M.signs={
  {.37,'IRON OIL',colors.red,colors.white},{.55,'GO GO',colors.white,colors.blue},
  {.73,'FAST',colors.yellow,colors.black},{.88,'PINE GP',colors.blue,colors.yellow},
 }
--- Fixed TV camera posts beside the track (lap fraction, side, height): the director
--- cuts to the post just ahead of the car it is following.
-M.posts={}
-for k=0,13 do M.posts[#M.posts+1]={(k+.5)/14,k%2==0 and 10 or -9,k%2==0 and 6.5 or 2.5+k%3} end
 
 -- The world, in layers that render.lua draws in order, each over the last:
 --  sky    the horizon ring and distant hills (follows the camera)
@@ -7121,21 +7181,40 @@ function M.world()
  -- lawn, out to the hills.
  do
   local size=40
-  for gx=-5,4 do for gz=-5,3 do
+  local gx0,gx1,gz0,gz1=-5,4,-5,3
+  if M.long then
+   local x0,x1,z0,z1=M.bounds()
+   gx0,gx1,gz0,gz1=floor(x0/size)-2,floor(x1/size)+2,floor(z0/size)-2,floor(z1/size)+2
+  end
+  for gx=gx0,gx1 do for gz=gz0,gz1 do
    local m={}
    local x,z=gx*size,gz*size
-   mesh.quad(m,{x,0,z},{x+size,0,z},{x+size,0,z+size},{x,0,z+size},(gx+gz)%2==0 and colors.green or colors.brown,{0,1,0})
+   local c=(gx+gz)%2==0 and colors.green or colors.brown
+   local up=0
+   if hills then for i=0,2 do for k=0,2 do up=math.max(up,M.ground(x+i*size/2,z+k*size/2)) end end end
+   if up<.3 then mesh.quad(m,{x,0,z},{x+size,0,z},{x+size,0,z+size},{x,0,z+size},c,{0,1,0})
+   else
+    -- On a hill the tile bends in the middle.
+    local h=size/2
+    for i=0,1 do for k=0,1 do
+     local ax,az=x+i*h,z+k*h
+     local function at(ex,ez) return {ex,M.ground(ex,ez),ez} end
+     mesh.quad(m,at(ax,az),at(ax+h,az),at(ax+h,az+h),at(ax,az+h),c)
+    end end
+   end
    add(W.ground,m)
   end end
   local m={}; local F=900
-  mesh.quad(m,{-F,-.05,-F},{F,-.05,-F},{F,-.05,-200},{-F,-.05,-200},colors.green,{0,1,0})
-  mesh.quad(m,{-F,-.05,160},{F,-.05,160},{F,-.05,F},{-F,-.05,F},colors.green,{0,1,0})
-  mesh.quad(m,{-F,-.05,-200},{-200,-.05,-200},{-200,-.05,160},{-F,-.05,160},colors.green,{0,1,0})
-  mesh.quad(m,{160,-.05,-200},{F,-.05,-200},{F,-.05,160},{160,-.05,160},colors.green,{0,1,0})
+  local x0,x1,z0,z1=gx0*size,(gx1+1)*size,gz0*size,(gz1+1)*size
+  if not M.long then x1=160 end
+  mesh.quad(m,{-F,-.05,-F},{F,-.05,-F},{F,-.05,z0},{-F,-.05,z0},colors.green,{0,1,0})
+  mesh.quad(m,{-F,-.05,z1},{F,-.05,z1},{F,-.05,F},{-F,-.05,F},colors.green,{0,1,0})
+  mesh.quad(m,{-F,-.05,z0},{x0,-.05,z0},{x0,-.05,z1},{-F,-.05,z1},colors.green,{0,1,0})
+  mesh.quad(m,{x1,-.05,z0},{F,-.05,z0},{F,-.05,z1},{x1,-.05,z1},colors.green,{0,1,0})
   W.far=m
  end
  -- Road, kerbs on the bends, and a low wall on the outside.
- local steps=216
+ local steps=M.long and floor(M.length/3.4/12)*12 or 216
  local kerb=.7
  local function edge(u,off,h)
   local x,z,a,y=M.pose(u,1.5)
@@ -7200,8 +7279,8 @@ function M.world()
   box(g,-34,6.2,z0+10.6,58,1.4,.4,colors.red)
   add(W.solid,g)
   local t={}
-  local tx,_,tz=table.unpack(edge(.2,14))
-  box(t,tx-1,0,tz-1,2,12,2,colors.lightGray); box(t,tx-2.2,12,tz-2.2,4.4,2,4.4,colors.blue,colors.white)
+  local tx,ty,tz=table.unpack(edge(.2,14))
+  box(t,tx-1,ty,tz-1,2,12,2,colors.lightGray); box(t,tx-2.2,ty+12,tz-2.2,4.4,2,4.4,colors.blue,colors.white)
   add(W.solid,t)
  end
  -- Billboards on posts behind the outside wall, letters facing the road.
@@ -7226,24 +7305,35 @@ function M.world()
   local function rnd() seed=(seed*1103515245+12345)%2147483648; return seed/2147483648 end
   local groups={{},{},{},{}}
   local placed=0
-  while placed<44 do
-   local x,z=-110+rnd()*220,-110+rnd()*125
+  local x0,z0,wide,deep=-110,-110,220,125
+  if M.long then local a,b,c,d=M.bounds(); x0,z0,wide,deep=a-40,c-40,b-a+80,d-c+80 end
+  while placed<(M.long and 90 or 44) do
+   local x,z=x0+rnd()*wide,z0+rnd()*deep
    local near=math.huge
    for i=0,N-1,4 do local d=(px[i]-x)^2+(pz[i]-z)^2; if d<near then near=d end end
+   -- Nor just below a drop in the road, where it would show through the brow.
+   if hills and near<70*70 then
+    local y=M.ground(x,z)
+    for i=0,N-1,4 do if (px[i]-x)^2+(pz[i]-z)^2<70*70 and M.height(i/N*M.length)>y+3 then near=0 end end
+   end
    if near>20*20 and not (z>4 and z<26 and x>-40 and x<30) then
-    local g=groups[(x<-20 and 1 or 2)+(z<-40 and 2 or 0)]
+    local g
+    if M.long then local k=#groups+1; groups[k]={top=M.ground(x,z)+2}; g=groups[k] -- each on its own, to hide behind hills
+    else g=groups[(x<-20 and 1 or 2)+(z<-40 and 2 or 0)] end
+    local y=M.ground(x,z)
     local h,r=4+rnd()*3,1.4+rnd()*.8
-    local top={x,h,z}
-    local base={{x-r,1,z-r},{x+r,1,z-r},{x+r,1,z+r},{x-r,1,z+r}}
+    local top={x,y+h,z}
+    local base={{x-r,y+1,z-r},{x+r,y+1,z-r},{x+r,y+1,z+r},{x-r,y+1,z+r}}
     for k=1,4 do
      local p,q=base[k],base[k%4+1]
      mesh.tri(g,p,q,top,k%2==0 and colors.green or colors.brown,{(p[1]+q[1])/2-x,.5,(p[3]+q[3])/2-z})
     end
-    box(g,x-.25,0,z-.25,.5,1,.5,colors.pink)
+    box(g,x-.25,y,z-.25,.5,1,.5,colors.pink)
     placed=placed+1
    end
   end
-  for _,g in ipairs(groups) do add(W.solid,g) end
+  local order={}; for k in pairs(groups) do order[#order+1]=k end
+  table.sort(order); for _,k in ipairs(order) do add(W.solid,groups[k]); if groups[k].top then W.solid[#W.solid].top=groups[k].top end end
  end
  return W
 end
@@ -7259,8 +7349,7 @@ end
 -- Car colours (body, trim). Numbers on the engine cover and nose say which car is
 -- which, so colour is never the only cue.
 M.carScale=.82
-M.bodies={{colors.red,colors.white},{colors.lightBlue,colors.white},{colors.lime,colors.black},{colors.yellow,colors.black},
- {colors.white,colors.red},{colors.blue,colors.yellow}} -- 5 and 6 race in Pine 500 only
+M.bodies={{colors.red,colors.white},{colors.lightBlue,colors.white},{colors.lime,colors.black},{colors.yellow,colors.black}}
 -- A chunky open-wheel racer facing +x, wheels on y=0. Flat shaded: bright tops, dark
 -- sides. pitch tips the nose up (+) or down (-) for hills; spin turns the wheel marks.
 -- wreck draws what is left after a big crash: no wings, and one wheel still on.
@@ -13014,14 +13103,16 @@ local function myName()
  local label=os.getComputerLabel and os.getComputerLabel()
  return (label and label~='' and label or 'PC'..(os.getComputerID and os.getComputerID() or 0)):sub(1,8)
 end
--- options: solo, join (false: join only; an id: that computer), rednet, find, now, id,
+-- options: watch (a spectator screen: follows the race, never drives or hosts), solo, join (false: join only; an id: that computer), rednet, find, now, id,
 -- seed, sound, coin (pay to play), prize, prepaid, course, laps
 function M.new(options)
  options=options or {}
  local self=setmetatable({options=options,prepaid=options.prepaid,running=true,input=input.new(),camera=1,assist=true,
   now=options.now or function() return os.epoch('utc') end,sound=options.sound or require('pine500.sound').new()},App)
  self.rn=options.rednet or rednet
- if options.solo then self:becomeHost()
+ if options.watch then
+  self.session=net.client({rn=self.rn,name=myName(),id=options.id,find=options.find,now=self.now,watch=true}); self.session:join()
+ elseif options.solo then self:becomeHost()
  else
   self.session=net.client({rn=self.rn,name=myName(),id=options.id,find=options.find,now=self.now,
    hostId=options.join and tonumber(options.join) or nil,claim=options.join==nil})
@@ -13052,6 +13143,7 @@ function App:pay()
  return ok
 end
 function App:mask()
+ if self.options.watch then return 0 end
  local m=self.overlay and 0 or self.input:mask()
  return m+(self.assist and world.HELP or 0)
 end
@@ -13060,7 +13152,7 @@ function App:view()
  v.overlay,v.camera,v.assist,v.auto=self.overlay,self.camera,self.assist,self.input.auto
  if self.notice then v.message=self.notice end
  v.time=self.now()/1000
- v.lapAt=self.lapAt
+ v.lapAt,v.skip=self.lapAt,self.skip
  if v.state and v.phase=='play' then
   local age=v.stateAt and math.max(0,math.min(.3,(self.now()-v.stateAt)/1000)) or 0
   world.use(v.state.course)
@@ -13068,12 +13160,41 @@ function App:view()
  end
  return v
 end
+-- What a spectator screen's speaker plays: the whole race rather than one driver's.
+function App:hearAll(st)
+ for _,e in ipairs(st.events) do
+  local cue
+  if e.k=='count' or e.k=='green' or e.k=='crash' then cue=e.k
+  elseif e.k=='lap' and e.n==st.laps and not self.lastLap then self.lastLap=true; cue='last'
+  elseif e.k=='finish' and e.place==1 then cue='win' end
+  if cue then self.sound:play(cue) end
+ end
+end
+-- What the tyres of the car on this screen are doing, for the sound: worked out from how
+-- it moved since the last word of the race, so it is the same for a host, a player who
+-- joined and a spectator screen.
+function App:feel(st)
+ local i=self.onScreen or self.session.mySeat or 1
+ local car,was=st.cars[i],self.felt
+ local v=world.fast(car)
+ local kind
+ if car.state=='spin' then kind=v>3 and 'skid' or nil
+ elseif car.state=='drive' and was and was.i==i and was.state=='drive' and st.tick>was.tick and st.tick-was.tick<=5 then
+  local dt=(st.tick-was.tick)*TICK/1000
+  local load=math.abs(world.wrap(car.a-was.a))/dt*v/world.GRIP -- 1 is all the tyres can hold
+  if v>10 and load>(self.tyre=='skid' and .78 or .86) then kind='skid'
+  elseif v>4 and world.onGrass(car) then kind='grass'
+  elseif was.v>8 and (was.v-v)/dt>world.STOP*.7 then kind='brake' end
+ end
+ self.tyre=kind
+ self.felt={i=i,tick=st.tick,a=car.a,v=v,state=car.state}
+end
 -- Sounds and notices from what happened this tick, from this driver's seat.
 function App:hear()
  local s=self.session; local st=s.state
  if s.phase~=self.phase then
   local was=self.phase; self.phase=s.phase
-  if s.phase=='play' then self.heard,self.lapAt,self.warned=nil,nil,nil; self.notice=nil
+  if s.phase=='play' then self.heard,self.lapAt,self.warned,self.lastLap=nil,nil,nil,nil; self.felt,self.tyre,self.tapAt=nil,nil,nil; self.notice=nil
   elseif s.phase=='over' and was=='play' and st then
    local me=st.cars[s.mySeat or 0]
    if me and me.fin==1 and self.options.prize then
@@ -13084,14 +13205,17 @@ function App:hear()
  end
  if s.phase~='play' or not st or st.tick==self.heard then return end
  self.heard=st.tick
+ self:feel(st)
+ if self.options.watch then return self:hearAll(st) end
  local me=s.mySeat
  for _,e in ipairs(st.events) do
   local mine=e.i==me or e.j==me
   local cue
   if e.k=='count' then cue='count' elseif e.k=='green' then cue='green'
   elseif e.k=='crash' then cue=mine and 'crash' or 'crash_far'
-  elseif mine and (e.k=='hit' or e.k=='wall') then cue=e.p>5 and e.k or nil
-  elseif mine and (e.k=='spin' or e.k=='back') then cue=e.k
+  elseif mine and (e.k=='hit' or e.k=='wall') then
+   if e.p>5 then cue=e.k elseif st.tick>=(self.tapAt or 0) then cue='tap'; self.tapAt=st.tick+3 end
+  elseif mine and e.k=='back' then cue='back'
   elseif mine and e.k=='lap' then self.lapAt=st.tick; cue=e.n==st.laps and 'last' or 'lap'
   elseif mine and e.k=='finish' then cue=e.place==1 and 'win' or 'home' end
   if cue then self.sound:play(cue) end
@@ -13105,6 +13229,10 @@ end
 function App:command(cmd)
  local s=self.session
  if cmd=='quit' then self.running=false; return true end
+ if self.options.watch then
+  if cmd=='camera' then self.skip=(self.skip or 0)+1; return true end
+  return false
+ end
  if cmd=='help' or cmd=='menu' then
   self.overlay=self.overlay~=cmd and cmd or nil; self.input:clear(); return true
  end
@@ -13117,11 +13245,15 @@ function App:command(cmd)
  end
  if (cmd=='course' or cmd=='laps') and s.role=='host' then self.notice=nil; return s:choose(cmd) end
  if cmd=='retry' and s.role=='client' and s.phase=='lost' then
-  s.online=s.rn and net.openModems(s.rn,self.options.find or function(kind,fn) if peripheral then peripheral.find(kind,fn) end end)
   if not self:pay() then return true end
-  s:join(); return true
+  self:reconnect(); return true
  end
  return false
+end
+function App:reconnect()
+ local s=self.session
+ s.online=s.rn and net.openModems(s.rn,self.options.find or function(kind,fn) if peripheral then peripheral.find(kind,fn) end end)
+ return s:join()
 end
 -- Keep up with the clock: the host steps the race, a player sends what they hold.
 function App:update()
@@ -13143,13 +13275,18 @@ function App:update()
  end
  if now-self.last>=TICK*3 then self.last=now end -- too far behind: let the time go
  local s=self.session
+ -- Nobody stands at a spectator screen to press RETRY: it notices a new modem by itself.
+ if self.options.watch and s.phase=='lost' and now-(self.triedAt or 0)>=2000 then
+  self.triedAt=now; if self:reconnect() then changed=true end
+ end
  if s.phase=='play' then
   changed=true
-  local car=s.state and s.state.cars[s.mySeat or 1]
+  local car=s.state and s.state.cars[self.onScreen or s.mySeat or 1]
   if car and car.state=='drive' then
    local revs=s.state.phase=='grid' and (world.bit(self:mask(),world.GAS) and .5 or .05) or world.fast(car)/world.TOP
    self.sound:engine(revs)
   end
+  if car then self.sound:tyres(self.tyre,world.fast(car)/world.TOP) end
  end
  return changed
 end
@@ -13182,11 +13319,19 @@ function M.run(options)
    assert(target.isColor and target.isColor(),'Use an Advanced Monitor')
   else peripheral.find('monitor',function(name,mon) if not monitorName and mon.isColor() then target,monitorName=mon,name end end) end
  end
+ -- A spectator screen is one big picture: the finest text, like the race wall.
+ local scale
+ if options.watch and target.setTextScale then
+  scale=target.getTextScale and target.getTextScale() or 1; target.setTextScale(.5)
+ end
  local app=M.new(options); app.monitorName=monitorName
  local renderer
  local ok,err=xpcall(function()
   renderer=render.new(target)
-  local function draw() renderer:draw(app:view()); app.buttons=renderer.buttons end
+  local function draw()
+   local v=app:view(); renderer:draw(v); app.buttons=renderer.buttons
+   app.onScreen=v.tv and v.tv.car
+  end
   draw()
   local w,h=target.getSize()
   local dirty=false
@@ -13196,6 +13341,12 @@ function M.run(options)
    if event[1]=='terminate' then app.running=false
    elseif event[1]=='peripheral_detach' and event[2]==monitorName and monitorName then
     renderer:close(); target,monitorName,app.monitorName=original,nil,nil
+    renderer=render.new(target); dirty=true
+   elseif options.watch and not options.terminal and not options.target and not monitorName and event[1]=='peripheral' and peripheral.getType(event[2])=='monitor'
+    and (not options.monitor or options.monitor==event[2]) and peripheral.wrap(event[2]).isColor() then
+    -- A spectator screen that was taken down and put back up (or made bigger) carries on.
+    renderer:close(); target,monitorName,app.monitorName=peripheral.wrap(event[2]),event[2],event[2]
+    if target.setTextScale then scale=scale or 1; target.setTextScale(.5) end
     renderer=render.new(target); dirty=true
    elseif event[1]=='timer' and event[2]==timer then
     local nw,nh=target.getSize()
@@ -13210,6 +13361,7 @@ function M.run(options)
  end,debug and debug.traceback or tostring)
  pcall(function() app.session:close() end)
  if renderer then renderer:close() end
+ if scale then pcall(target.setTextScale,scale) end
  term.redirect(original); original.setTextColor(fg); original.setBackgroundColor(bg)
  if not ok then error(err,0) end
  if not options.target then original.clear(); original.setCursorPos(1,1) end
@@ -13372,7 +13524,7 @@ return M
 ]=])
 
 writeFile('pine500/net.lua', [[
--- Sessions over rednet protocol pine-500-v1. There is only ever one game: the first
+-- Sessions over rednet protocol pine-500-v2. There is only ever one game: the first
 -- computer to open Pine 500 claims host, and every one after it finds that game and joins.
 -- The host owns the only world and steps it; players send held-key masks and draw the
 -- host's snapshots. Seat 1 is always the host.
@@ -13382,11 +13534,14 @@ writeFile('pine500/net.lua', [[
 -- the one with the higher ID hands its players over ({t="moved"}) and joins the other,
 -- so they end up in one game. If the host goes away, its players look again and one of
 -- them claims host.
+--
+-- A spectator screen (opts.watch) finds the game the same way but sends {t="watch"}: it
+-- gets every snapshot, takes no car, and never becomes the host.
 -- (The same way of finding the game as Pine Face, computercraft_scripts/pine-face/lib/net.lua.)
 -- `rn` is the rednet API (or a test double) and `now` returns milliseconds.
 local world=require("pine500.world")
 local bot=require("pine500.bot")
-local net={PROTOCOL="pine-500-v1",TIMEOUT=3000,KEEPALIVE=500,FIND_WAIT=1500,FIND_EVERY=500,
+local net={PROTOCOL="pine-500-v2",TIMEOUT=3000,KEEPALIVE=500,FIND_WAIT=1500,FIND_EVERY=500,
   HERE_EVERY=2000,FULL_RETRY=3000}
 local function myId() return os.getComputerID and os.getComputerID() or 0 end
 local function openModems(rn,find)
@@ -13407,7 +13562,7 @@ local Host={};Host.__index=Host
 function net.host(opts)
   opts=opts or {}
   local self=setmetatable({rn=opts.rn,now=opts.now or function() return os.epoch("utc") end,
-    phase="lobby",seed=opts.seed or 1,seats={},message="",role="host",mySeat=1,
+    phase="lobby",seed=opts.seed or 1,seats={},watchers={},message="",role="host",mySeat=1,
     id=opts.id or myId(),course=opts.course or 1,laps=opts.laps or 1},Host)
   self.seats[1]={kind="H",name=opts.name or "HOST",isLocal=true}
   for i=2,world.SEATS do self.seats[i]={kind="B",name="BOT"} end
@@ -13416,7 +13571,7 @@ function net.host(opts)
     self:here()
   end
   self.message=self.online and "You are the host. Others just open Pine 500 to join."
-    or "No modem: you vs 5 bots. Press START."
+    or "No modem: you vs 3 bots. Press START."
   return self
 end
 -- "Here is the game": answers a find (to one computer) or tells everyone (no id).
@@ -13434,9 +13589,11 @@ function Host:names()
   return n,table.concat(k)
 end
 function Host:send(id,msg) if self.online then self.rn.send(id,msg,net.PROTOCOL) end end
+-- Everyone who follows the race from here: players and spectator screens.
 function Host:remotes()
   local out={}
   for i,s in ipairs(self.seats) do if s.kind=="R" then out[#out+1]={seat=i,id=s.id} end end
+  for id in pairs(self.watchers) do out[#out+1]={id=id} end
   return out
 end
 function Host:lobbyMsg()
@@ -13460,7 +13617,18 @@ function Host:handle(sender,msg,protocol)
     self:here(sender) -- make sure the other one hears us and gives way
     return true
   end
+  if msg.t=="watch" then
+    local new=not self.watchers[sender]
+    self.watchers[sender]=now
+    if new then
+      self:send(sender,{t="watching"});self:send(sender,self:lobbyMsg())
+      if self.phase=="lobby" then self.message="A spectator screen is watching." end
+    end
+    return true
+  end
+  if msg.t=="leave" and self.watchers[sender] then self.watchers[sender]=nil;return true end
   if msg.t=="join" then
+    self.watchers[sender]=nil
     local seat,s=seatFor(self,sender)
     -- A computer that dropped gets its old seat back (seatFor matches the kept id);
     -- otherwise take a bot seat, preferring one nobody has dropped from.
@@ -13497,6 +13665,7 @@ function Host:checkTimeouts()
   for i,s in ipairs(self.seats) do
     if s.kind=="R" and now-s.last>net.TIMEOUT then self:drop(i,"P"..i.." timed out; a bot takes over.") end
   end
+  for id,last in pairs(self.watchers) do if now-last>net.TIMEOUT then self.watchers[id]=nil end end
 end
 -- Pick the next course or race length (lobby or results screen only).
 function Host:choose(what)
@@ -13571,11 +13740,11 @@ end
 
 local Client={};Client.__index=Client
 -- opts: rn, now, find, name, hostId (join only that computer), claim (become host when
--- no game is found), id
+-- no game is found), watch (a spectator screen), id
 function net.client(opts)
   opts=opts or {}
   local self=setmetatable({rn=opts.rn,now=opts.now or function() return os.epoch("utc") end,
-    name=opts.name or "PLAYER",hostId=opts.hostId,fixedHost=opts.hostId,claim=opts.claim,
+    name=opts.name or "PLAYER",hostId=opts.hostId,fixedHost=opts.hostId,claim=opts.claim and not opts.watch,watch=opts.watch,
     id=opts.id or myId(),phase="finding",role="client",mask=0,
     lastSent=0,lastHeard=0,message="Looking for a Pine 500 game..."},Client)
   self.online=self.rn and openModems(self.rn,opts.find or defaultFind)
@@ -13585,7 +13754,7 @@ end
 local function sendJoin(self)
   self.phase="joining";self.lastHeard=self.now();self.lastJoin=self.lastHeard
   self.message="Joining the game on #"..self.hostId.."..."
-  self.rn.send(self.hostId,{t="join",name=self.name},net.PROTOCOL)
+  self.rn.send(self.hostId,{t=self.watch and "watch" or "join",name=self.name},net.PROTOCOL)
 end
 -- Start looking for the game (or join the given host). Returns false with no modem.
 function Client:join(message)
@@ -13611,6 +13780,7 @@ function Client:handle(sender,msg,protocol)
   self.lastHeard=self.now()
   if msg.t=="seat" then self.mySeat=msg.seat;if self.phase=="joining" or self.phase=="waiting" then self.phase="lobby" end
     self.message="You are P"..msg.seat..". Waiting for the host to start."
+  elseif msg.t=="watching" then if self.phase=="joining" then self.phase="lobby" end
   elseif msg.t=="lobby" then
     self.names=msg.n;self.kinds=msg.k
     if world.courses[msg.co] then self.course=msg.co end
@@ -13658,12 +13828,12 @@ function Client:tick(mask)
   end
   if mask~=self.mask or now-self.lastSent>=net.KEEPALIVE then
     self.mask=mask;self.lastSent=now
-    self.rn.send(self.hostId,{t="in",mask=mask},net.PROTOCOL)
+    self.rn.send(self.hostId,self.watch and {t="watch"} or {t="in",mask=mask},net.PROTOCOL)
   end
   return false
 end
 function Client:view()
-  return {role="client",phase=self.phase,state=self.state,mySeat=self.mySeat,names=self.names or {},
+  return {role="client",watch=self.watch,phase=self.phase,state=self.state,mySeat=self.mySeat,names=self.names or {},
     kinds=self.kinds or "",message=self.message,online=self.online,hostId=self.hostId,
     course=self.course or 1,laps=world.laps[self.laps or 1],stateAt=self.stateAt}
 end
@@ -13683,6 +13853,7 @@ local scene=require('derby.scene')
 local mesh=require('casino.mesh')
 local world=require('pine500.world')
 local ui=require('pine500.ui')
+local tv=require('pine500.tv')
 local M={}
 local pi,sin,cos,min,max,floor=math.pi,math.sin,math.cos,math.min,math.max,math.floor
 local function box(sx,sy,sz,c,top) local m={}; scene.box(m,-sx/2,-sy/2,-sz/2,sx,sy,sz,c,top); return m end
@@ -13699,6 +13870,17 @@ local function rolled(model,r)
  end
  return out
 end
+-- A car drawn larger, so it can be seen from right above the whole track.
+local function larger(model,k)
+ local out={}
+ for n,t in ipairs(model) do
+  local q={c=t.c,forceRender=true}
+  for _,a in ipairs({'1','2','3'}) do q['x'..a],q['y'..a],q['z'..a]=t['x'..a]*k,t['y'..a]*k,t['z'..a]*k end
+  out[n]=q
+ end
+ return out
+end
+local SIGHT=230^2
 local ROLLS=8
 function M.new(target)
  local t=target or term.current()
@@ -13716,10 +13898,10 @@ function M.new(target)
   local w=scene.world()
   W={sky=f:newObject(w.sky,0,0,0),far=f:newObject(w.far,0,0,0),ground={},road={},solid={}}
   for _,layer in ipairs({'ground','road','solid'}) do
-   for _,p in ipairs(w[layer]) do W[layer][#W[layer]+1]={x=p.x,z=p.z,o=f:newObject(p.model,p.x,p.y,p.z)} end
+   for _,p in ipairs(w[layer]) do W[layer][#W[layer]+1]={x=p.x,z=p.z,top=p.top,o=f:newObject(p.model,p.x,p.y,p.z)} end
   end
   W.cars={}
-  for i=1,world.SEATS do W.cars[i]={f:newObject(scene.car(i,0),0,0,0),scene.car(i,0),scene.car(i,pi/2),{}} end
+  for i=1,world.SEATS do W.cars[i]={f:newObject(scene.car(i,0),0,0,0),scene.car(i,0),scene.car(i,pi/2),{},tilted={}} end
   W.bits={}
  end
  -- Bits flying about: wheels, bodywork, smoke and sparks. Just for show, so each screen
@@ -13734,9 +13916,10 @@ function M.new(target)
  local rnd={rnd=77}
  local function r(a,b) return a+(b-a)*world.random(rnd) end
  local function throw(kind,p,life,speed,up)
+  local base=scene.height(p.s)
   if #bits>=34 then table.remove(bits,1) end
   local a=r(0,2*pi)
-  bits[#bits+1]={kind=kind,x=p.x+r(-.6,.6),y=.6,z=p.z+r(-.6,.6),vx=(p.vx or 0)*.6+cos(a)*speed,vz=(p.vz or 0)*.6+sin(a)*speed,
+  bits[#bits+1]={kind=kind,base=base,x=p.x+r(-.6,.6),y=base+.6,z=p.z+r(-.6,.6),vx=(p.vx or 0)*.6+cos(a)*speed,vz=(p.vz or 0)*.6+sin(a)*speed,
    vy=up,life=life,age=0,spin=r(-9,9),rot=a}
  end
  local heard,smokeAt
@@ -13754,9 +13937,9 @@ function M.new(target)
    end
    if st.tick%2==0 then
     for i,p in ipairs(cars) do
-     if p.state=='wreck' then throw('dark',{x=p.x,z=p.z},1.5,.6,3)
-     elseif p.state=='spin' and world.fast(p)>6 then throw('smoke',{x=p.x,z=p.z},.8,1,1.2)
-     elseif p.dmg>70 then throw('dark',{x=p.x,z=p.z},.7,.4,2) end
+     if p.state=='wreck' then throw('dark',{x=p.x,z=p.z,s=p.s},1.5,.6,3)
+     elseif p.state=='spin' and world.fast(p)>6 then throw('smoke',{x=p.x,z=p.z,s=p.s},.8,1,1.2)
+     elseif p.dmg>70 then throw('dark',{x=p.x,z=p.z,s=p.s},.7,.4,2) end
     end
    end
   end
@@ -13769,12 +13952,14 @@ function M.new(target)
     b.x,b.y,b.z=b.x+b.vx*dt,b.y+b.vy*dt,b.z+b.vz*dt
     if not smoke then
      b.vy=b.vy-26*dt; b.rot=b.rot+b.spin*dt
-     if b.y<.15 then b.y,b.vy=.15,-b.vy*.45; b.vx,b.vz,b.spin=b.vx*.6,b.vz*.6,b.spin*.5 end
+     if b.y<b.base+.15 then b.y,b.vy=b.base+.15,-b.vy*.45; b.vx,b.vz,b.spin=b.vx*.6,b.vz*.6,b.spin*.5 end
     else b.vx,b.vz=b.vx*(1-min(1,3*dt)),b.vz*(1-min(1,3*dt)) end
    end
   end
  end
- local function look(ex,ey,ez,tx,ty,tz,fov)
+ local eye
+ local function look(ex,ey,ez,tx,ty,tz,fov,all)
+  eye=not all and {ex,ey,ez}
   f:setFoV(fov); mesh.look(f,ex,ey,ez,tx,ty,tz)
   W.sky:setPos(ex,ey,ez)
   -- Leave out scenery that is well behind the camera.
@@ -13784,7 +13969,9 @@ function M.new(target)
   for _,layer in ipairs({'ground','road','solid'}) do
    out[layer]={}
    for _,p in ipairs(W[layer]) do
-    if (p.x-ex)*dx+(p.z-ez)*dz>-32 then out[layer][#out[layer]+1]=p.o end
+    -- (and on a long course, what is too far off to matter)
+    if (p.x-ex)*dx+(p.z-ez)*dz>-32 and (all or not scene.long or layer=='ground' or (p.x-ex)^2+(p.z-ez)^2<SIGHT)
+     and not (p.top and not all and scene.behindHill(ex,ey,ez,p.x,p.top,p.z)) then out[layer][#out[layer]+1]=p.o end
    end
   end
   f:drawObjects({W.sky})
@@ -13798,10 +13985,10 @@ function M.new(target)
   local cx,cz=(x0+x1)/2,(z0+z1)/2
   -- Far enough back for the width and the depth of it, whatever the screen's shape.
   local wide=L.scene.w*2/(L.scene.h*3)
-  local d=max((x1-x0)/min(wide,2.6)*2.1,(z1-z0)*2.15)
-  return look(cx,d*.8,cz+d*.62,cx,0,cz+7,60)
+  local d=max((x1-x0)/min(wide,2.6)*2.1,(z1-z0)*(scene.long and .95*wide or 2.15))
+  return look(cx,d*.8,cz+d*.62,cx,0,cz+(scene.long and 26 or 7),60,true)
  end
- local yaw,last
+ local yaw,last,director
  local function driving(v)
   local st,cars=v.state,v.cars or v.state.cars
   local me=cars[v.mySeat or 1]
@@ -13813,24 +14000,33 @@ function M.new(target)
   yaw=yaw+world.wrap(want-yaw)*min(1,dt*(v.camera==2 and 14 or 8))
   local fx,fz=cos(yaw),-sin(yaw)
   local solid
-  if me.state=='wreck' or me.fin then
+  local whole
+  local h=scene.height; local here=h(me.s)
+  if v.watch then
+   director=director or tv.new()
+   local shot=director:update(st,cars,v.kinds,v.time,v.skip); v.tv=shot; whole=shot.overhead
+   if whole then solid=overhead()
+   else solid=look(shot.eye[1],shot.eye[2],shot.eye[3],shot.target[1],shot.target[2],shot.target[3],shot.fov) end
+  elseif me.state=='wreck' or me.fin then
    -- The replay camera: from the infield side, drifting round.
-   local a=me.road-pi/2+(me.t%100)*.012-.25
+   local a=me.road+pi/2+(me.t%100)*.012-.25
    local back=me.fin and 13 or 9
-   solid=look(me.x+cos(a)*back,4.2,me.z-sin(a)*back,me.x,.8,me.z,62)
+   solid=look(me.x+cos(a)*back,here+4.2,me.z-sin(a)*back,me.x,here+.8,me.z,62)
   elseif v.camera==2 then
-   solid=look(me.x-fx*1.15,1.3,me.z-fz*1.15,me.x+fx*10,.1,me.z+fz*10,80)
+   solid=look(me.x-fx*1.15,here+1.3,me.z-fz*1.15,me.x+fx*10,max(h(me.s+10),here-3)+.1,me.z+fz*10,80)
   elseif v.camera==3 then
-   solid=look(me.x-fx*6,40,me.z-fz*6,me.x+fx*7,0,me.z+fz*7,60)
+   solid=look(me.x-fx*6,here+40,me.z-fz*6,me.x+fx*7,here,me.z+fz*7,60)
   else
-   solid=look(me.x-fx*7.4,3.1,me.z-fz*7.4,me.x+fx*8,1.35,me.z+fz*8,66)
+   solid=look(me.x-fx*7.4,max(h(me.s-7.4),here-1.5)+3.1,me.z-fz*7.4,me.x+fx*8,h(me.s+8)+1.35,me.z+fz*8,66)
   end
   for i,p in ipairs(cars) do
    local c=W.cars[i]
    -- A fresh car blinks while the others pass through it.
    if p.shield==0 or p.shield%4<2 or i==v.mySeat then
-    local y=0
-    if p.state=='wreck' then
+    local road=h(p.s); local y=0
+    if whole then
+     c[5]=c[5] or larger(c[2],scene.long and 8 or 4); c[1]:setModel(c[5])
+    elseif p.state=='wreck' then
      local k=1
      if p.big then
       -- Over and over through the air, and down on its wheels (or not).
@@ -13838,9 +14034,16 @@ function M.new(target)
      end
      c[4][k]=c[4][k] or rolled(scene.car(i,0,0,true),(k-1)/ROLLS*2*pi)
      c[1]:setModel(c[4][k])
-    else c[1]:setModel(c[2+(world.fast(p)>1 and floor(v.time*12+i)%2 or 0)]) end
-    c[1]:setPos(p.x,y,p.z); c[1]:setRot(0,p.a,0)
-    solid[#solid+1]=c[1]
+    else
+     -- Wheels turning, and the nose up or down with the road.
+     local turn=world.fast(p)>1 and floor(v.time*12+i)%2 or 0
+     local lean=floor(math.deg((h(p.s+1.5)-h(p.s-1.5))/3*cos(p.a-p.road))/3+.5)
+     local key=lean*2+turn
+     if lean~=0 and not c.tilted[key] then c.tilted[key]=scene.car(i,turn*pi/2,math.rad(lean*3)) end
+     c[1]:setModel(c.tilted[key] or c[2+turn])
+    end
+    c[1]:setPos(p.x,road+y,p.z); c[1]:setRot(0,p.a,0)
+    if not eye or not scene.behindHill(eye[1],eye[2],eye[3],p.x,road+y+.7,p.z) then solid[#solid+1]=c[1] end
    end
   end
   for n,b in ipairs(bits) do
@@ -13862,7 +14065,7 @@ function M.new(target)
    elseif self.sw~=s.w or self.sh~=s.h or self.sy~=s.y then f:setSize(s.x,s.y,s.w,s.h) end
    self.sw,self.sh,self.sy=s.w,s.h,s.y
    local solid
-   if L.driving then solid=driving(v) else bits,yaw,last={},nil,nil; solid=overhead() end
+   if L.driving then solid=driving(v) else bits,yaw,last,director={},nil,nil,nil; solid=overhead() end
    f:drawObjects(solid); f:drawBuffer()
   end
   ui.draw(t,v,L)
@@ -13876,30 +14079,39 @@ return M
 ]])
 
 writeFile('pine500/sound.lua', [[
--- Pine 500's sounds: an engine that follows your speed, and a cue for each thing that
--- happens to you. Notes wait in a queue the frame loop plays, so sound never sleeps the
--- game. No speaker means silence.
+-- Pine 500's sounds, in the manner of an eighties arcade racer: one buzzing engine note, a
+-- squeal when the tyres slide, a chirp under braking, and short beeps and thumps for the
+-- rest. One clear sound per thing, so each can be told apart without looking. All of it is
+-- note blocks played live; nothing is taken from any game. Notes wait in a queue the frame
+-- loop plays, so sound never sleeps the game. No speaker means silence.
 local M={}
-local CUES={
- count={{0,'pling',1,12}},
- green={{0,'pling',1.2,24},{0,'snare',1,12},{80,'didgeridoo',1,8},{160,'didgeridoo',1,14},{240,'didgeridoo',1,20}},
- crash={{0,'basedrum',2,2},{0,'snare',2,4},{60,'basedrum',1.5,0},{120,'snare',1.2,8},{200,'hat',1,6},{330,'iron_xylophone',.8,4},{450,'iron_xylophone',.6,9}},
+local CUES={ -- {ms to wait, instrument, volume, pitch 0-24}
+ count={{0,'bit',1,12}},
+ green={{0,'bit',1.2,24},{100,'bit',1.2,24}},
+ crash={{0,'basedrum',2,2},{0,'snare',2,4},{80,'snare',1.6,2},{160,'basedrum',1.4,0},{260,'snare',1,0},{380,'snare',.6,0}},
  crash_far={{0,'basedrum',.5,4},{60,'snare',.4,6}},
- hit={{0,'snare',1.4,10},{0,'basedrum',1,8}},
- wall={{0,'snare',1,16},{50,'hat',.8,10}},
- spin={{0,'flute',.7,22},{70,'flute',.7,20},{140,'flute',.6,18},{210,'flute',.5,16}},
- lap={{0,'bell',.8,12},{90,'bell',.8,16}},
- last={{0,'bell',1,12},{90,'bell',1,16},{180,'bell',1,19},{270,'bell',1,24}},
+ hit={{0,'snare',1.4,8},{0,'basedrum',1.2,8}},
+ wall={{0,'snare',1.2,14},{60,'snare',.8,10}},
+ tap={{0,'basedrum',.8,14}},
+ lap={{0,'bit',.8,12},{90,'bit',.8,19}},
+ last={{0,'bit',1,12},{90,'bit',1,19},{180,'bit',1,12},{270,'bit',1,24}},
  yellow={{0,'bit',.9,18},{140,'bit',.9,12},{280,'bit',.9,18}},
- back={{0,'harp',.8,14},{90,'harp',.8,19}},
- win={{0,'bell',1,12},{130,'bell',1,16},{260,'bell',1,19},{390,'bell',1,24},{650,'bell',1,19},{780,'bell',1.2,24}},
- home={{0,'bell',1,12},{160,'bell',1,12},{320,'bell',1,19}},
+ back={{0,'bit',.8,7},{90,'bit',.8,12},{180,'bit',.8,19}},
+ win={{0,'bit',1,12},{130,'bit',1,16},{260,'bit',1,19},{390,'bit',1,24},{650,'bit',1,19},{780,'bit',1.2,24}},
+ home={{0,'bit',1,12},{160,'bit',1,12},{320,'bit',1,19}},
+}
+-- What the tyres are doing, played for as long as they do it: two notes in turn.
+-- high warble: sliding. Falling, lower chirp with a hiss: braking. Soft rumble: grass.
+local TYRES={
+ skid={{'flute',.8,23},{'flute',.8,21}},
+ brake={{'flute',.6,12,8},{'hat',.7,4}},
+ grass={{'basedrum',.5,4},{'snare',.3,0}},
 }
 -- Minecraft's own sounds on top (a speaker plays one of these at a time).
 local SAMPLE={crash={'entity.generic.explode',1,1.1},wall={'block.anvil.land',.4,1.6},hit={'block.anvil.land',.5,1.2}}
 function M.new(speaker)
  speaker=speaker or (peripheral and peripheral.find and peripheral.find('speaker'))
- local queue,engineAt,beat={},0,0
+ local queue,engineAt,beat,tyreAt,turn={},0,0,0,0
  local self={}
  function self:play(name)
   if not speaker then return end
@@ -13913,8 +14125,18 @@ function M.new(speaker)
   if not speaker or not pace then return end
   local now=os.epoch('utc')
   if now<engineAt then return end
-  engineAt=now+140; beat=beat+1
-  pcall(speaker.playNote,'didgeridoo',.5,math.floor(math.max(0,math.min(23,2+pace*20))+.5)+beat%2)
+  engineAt=now+100; beat=beat+1
+  pcall(speaker.playNote,'bit',.35,math.floor(math.max(0,math.min(1,pace))*14+.5)+beat%2)
+ end
+ -- kind: 'skid', 'brake', 'grass' or nil. Braking falls in pitch with the pace.
+ function self:tyres(kind,pace)
+  local notes=TYRES[kind]
+  if not speaker or not notes then return end
+  local now=os.epoch('utc')
+  if now<tyreAt then return end
+  tyreAt=now+100; turn=turn%2+1
+  local n=notes[turn]
+  pcall(speaker.playNote,n[1],n[2],n[3]+math.floor((n[4] or 0)*math.max(0,math.min(1,pace or 0))+.5))
  end
  function self:tick()
   if not speaker then return end
@@ -13929,17 +14151,165 @@ end
 return M
 ]])
 
-writeFile('pine500/ui.lua', [[
+writeFile('pine500/tv.lua', [=[
+-- The spectator screen's camera director: cuts between cameras and cars like a race on
+-- television. It goes to wrecks and fights for the lead as they happen, shows people more
+-- often than bots, and waits at the line for the finish. Pure: no screen and no clock.
+--
+-- Shots:
+--  grid       from ahead of the grid, looking back at the cars
+--  chase      behind one car        incar   from its driver's seat
+--  headon     looking back at it    heli    circling above it
+--  trackside  a fixed camera beside the road, panning and zooming as it goes by
+--  overhead   the whole track, with the cars drawn large
+--  battle     side-on, two cars fighting over a place
+--  crash      circling a wreck      finish  at the line, for the winner
+local scene=require('derby.scene')
+local world=require('pine500.world')
+local M={}
+local cos,sin,min,max,sqrt=math.cos,math.sin,math.min,math.max,math.sqrt
+M.hold=6        -- seconds a shot lasts when nothing happens
+M.crashHold=4   -- seconds on a wreck
+M.crashRest=5   -- seconds before a second wreck can take the picture (a person's always does)
+M.leadHold=15   -- ticks a new leader has to stay ahead to count as leading
+M.close=15      -- how near two cars have to be to call it a fight
+M.finishFrom=75 -- how far from the end the leader is when the picture goes to the line
+M.order={'chase','trackside','battle','incar','heli','trackside','headon','overhead'}
+local function human(kinds,i) local k=(kinds or ''):sub(i,i); return k=='H' or k=='R' end
+local function gap(a,b) return sqrt((a.x-b.x)^2+(a.z-b.z)^2) end
+-- The camera post a car is coming up to (scene.posts), or nil across the start line, where
+-- the gantry would fill the picture.
+function M.post(s)
+ local u=(s+12)%scene.length/scene.length
+ for n,post in ipairs(scene.posts) do if post[1]>=u then return n end end
+end
+function M.new()
+ local d={step=0,turn=0,since=0,crashes={},skip=0}
+ function d:cut(shot,car,other,now) self.shot,self.car,self.other,self.since,self.post=shot,car,other,now,nil end
+ -- Whose turn it is: people every other time, and down the order in between.
+ function d:nextCar(st,ranks,kinds)
+  local all,people={},{}
+  for _,i in ipairs(ranks) do if not st.cars[i].fin then all[#all+1]=i; if human(kinds,i) then people[#people+1]=i end end end
+  if #all==0 then return ranks[1] end
+  self.turn=self.turn+1
+  local n=math.floor((self.turn-1)/2)
+  if #people>0 and self.turn%2==1 then return people[n%#people+1] end
+  return all[(#people>0 and n or self.turn-1)%#all+1]
+ end
+ function d:nextShot(st,ranks,kinds,now)
+  self.step=self.step+1
+  local shot=M.order[(self.step-1)%#M.order+1]
+  local car,other=nil,nil
+  if shot=='battle' then
+   -- The closest two on the road, if anybody is close.
+   local best=M.close
+   for n=1,#ranks-1 do
+    local a,b=st.cars[ranks[n]],st.cars[ranks[n+1]]
+    if not a.fin and a.state=='drive' and b.state=='drive' and gap(a,b)<best then best,car,other=gap(a,b),ranks[n],ranks[n+1] end
+   end
+   if not car then shot='chase' end
+  end
+  self:cut(shot,car or self:nextCar(st,ranks,kinds),other,now)
+ end
+ -- st: the race. cars: where the cars are at this moment. now: seconds. skip: how many
+ -- times somebody has asked for the next camera. Returns the shot to draw.
+ function d:update(st,cars,kinds,now,skip)
+  local ranks={}; for i,p in ipairs(st.cars) do ranks[p.place]=i end
+  local first=ranks[1]; local leader=st.cars[first]
+  -- A new leader counts once it has stayed in front for a moment.
+  if st.phase=='grid' then self.lead=nil
+  elseif first~=self.lead then
+   if first~=self.maybe then self.maybe,self.maybeAt=first,st.tick end
+   if st.tick-self.maybeAt>=M.leadHold then
+    local was=self.lead; self.lead=first
+    if was then
+     self.ledAt=st.tick
+     if self.shot~='crash' and self.shot~='finish' and not leader.fin and ranks[2] and gap(leader,st.cars[ranks[2]])<M.close then self:cut('battle',first,ranks[2],now) end
+    end
+   end
+  else self.maybe=nil end
+  local fresh
+  for i,p in ipairs(st.cars) do
+   if self.crashes[i] and p.crashes>self.crashes[i] and p.state=='wreck' and (not fresh or human(kinds,i)) then fresh=i end
+   self.crashes[i]=p.crashes
+  end
+  local atLine=not leader.fin and st.laps*scene.length-leader.dist<M.finishFrom and st.phase~='grid'
+  if leader.fin and not self.wonAt then self.wonAt=now elseif not leader.fin then self.wonAt=nil end
+  local home=true; for _,p in ipairs(st.cars) do if not p.fin then home=false end end
+  if st.phase=='grid' then if self.shot~='grid' then self:cut('grid',first,nil,now) end
+  elseif atLine or self.wonAt and (home or now-self.wonAt<5) then
+   if self.shot~='finish' then self:cut('finish',first,nil,now) end
+   self.car=first
+  elseif fresh and (self.shot~='crash' or human(kinds,fresh)) and (human(kinds,fresh) or now-(self.crashAt or -99)>=M.crashRest) then
+   self.crashAt=now; self:cut('crash',fresh,nil,now)
+  elseif not self.shot or self.shot=='grid' or self.shot=='finish' or skip and skip~=self.skip
+   or now-self.since>=(self.shot=='crash' and M.crashHold or M.hold)
+   or self.shot=='battle' and gap(st.cars[self.car],st.cars[self.other])>M.close*1.7
+   or self.shot~='crash' and st.cars[self.car].fin then self:nextShot(st,ranks,kinds,now) end
+  self.skip=skip or self.skip
+  return self:camera(st,cars,now)
+ end
+ function d:camera(st,cars,now)
+  local p=cars[self.car]; local t=now-self.since
+  local shot={name=self.shot,car=self.car,other=self.other,ledAt=self.ledAt,lead=self.lead}
+  -- Heights are above the car's own bit of road, unless they come from the course.
+  local here=scene.height(p.s)
+  local function at(ex,ey,ez,tx,ty,tz,fov) shot.eye,shot.target,shot.fov={ex,here+ey,ez},{tx,here+ty,tz},fov end
+  local name=self.shot
+  if name=='trackside' then
+   local post=self.post and scene.posts[self.post]
+   -- Once the car is well past, the next camera along picks it up.
+   if not post or (p.s-post[1]*scene.length)%scene.length>32 and (p.s-post[1]*scene.length)%scene.length<scene.length/2 then self.post=M.post(p.s); post=self.post and scene.posts[self.post] end
+   if post then
+    local x,y,z=scene.beside(post[1],post[2],post[3])
+    local far=sqrt((p.x-x)^2+(p.z-z)^2)
+    at(x,y-here,z,p.x,.6,p.z,max(18,min(62,900/max(far,1))))
+   else name='chase' end
+  end
+  local fx,fz=cos(p.road),-sin(p.road) -- along the road: steadier than the car itself
+  if name=='grid' then
+   local x,z=world.place(9-min(t,4)*.8,sin(t*.4)*1.5); local tx,tz=world.place(-12,0)
+   at(x,2.6,z,tx,.4,tz,64)
+  elseif name=='finish' then
+   -- Just past the line on the infield side, turning with the winner as it goes by.
+   local x,z=world.place(16,-(scene.half+2)); at(x,2.6,z,p.x,.8,p.z,58)
+  elseif name=='chase' then at(p.x-fx*8,max(scene.height(p.s-8)-here,-1.5)+3.4,p.z-fz*8,p.x+fx*7,scene.height(p.s+7)-here+.9,p.z+fz*7,66)
+  elseif name=='incar' then
+   local cx,cz=cos(p.a),-sin(p.a); at(p.x-cx*1.15,1.3,p.z-cz*1.15,p.x+cx*10,max(scene.height(p.s+10)-here,-3)+.1,p.z+cz*10,80)
+  elseif name=='headon' then
+   local x,z=world.place(p.s+9.5-min(t,6)*.4,p.off*.8); at(x,max(scene.height(p.s+9.5)-here,-1.2)+1.7,z,p.x,.7,p.z,60)
+  elseif name=='heli' then
+   local a=t*.22-p.road; at(p.x+cos(a)*13,13,p.z+sin(a)*13,p.x+fx*3,0,p.z+fz*3,60)
+  elseif name=='battle' then
+   local q=cars[self.other] or p; local x,z=(p.x+q.x)/2,(p.z+q.z)/2
+   -- From the infield wall (trees and billboards stand further out), a little ahead of
+   -- them, so the pass reads across the picture.
+   local back=max(7,(p.off+q.off)/2+scene.half+(scene.apron or 0)+1.5)
+   at(x+fz*back+fx*3,3.4,z-fx*back+fz*3,x,.4,z,max(62,min(100,math.deg(2*math.atan((gap(p,q)/2+3.5)/back)))))
+  elseif name=='crash' then -- from the infield side
+   local a=p.road+math.pi/2+t*.12-.25; at(p.x+cos(a)*9.5,4.2,p.z-sin(a)*9.5,p.x,.8,p.z,62)
+  end
+  if name=='overhead' then shot.overhead=true end
+  shot.name=name
+  return shot
+ end
+ return d
+end
+return M
+]=])
+
+writeFile('pine500/ui.lua', [=[
 -- Everything on screen that isn't the 3D picture: the dashboard, banners, lobby, results
 -- and buttons. Made to be read at a glance with low vision: big block letters, dark on
 -- light or white on dark, and always a word or a number as well as a colour.
 local world=require('pine500.world')
 local bigtext=require('casino.bigtext')
+local scene=require('derby.scene')
 local M={}
 local C=colors
-M.carBg={C.red,C.lightBlue,C.lime,C.yellow,C.white,C.blue}
-M.carFg={C.white,C.black,C.black,C.black,C.black,C.white}
-M.ordinal={'1ST','2ND','3RD','4TH','5TH','6TH'}
+M.carBg={C.red,C.lightBlue,C.lime,C.yellow}
+M.carFg={C.white,C.black,C.black,C.black}
+M.ordinal={'1ST','2ND','3RD','4TH'}
 M.cameras={'BEHIND','DRIVER','ABOVE'}
 M.minW,M.minH=39,19
 local function put(t,x,y,s,fg,bg,width)
@@ -13957,6 +14327,11 @@ local function big(t,x,y,s,fg,bg,width)
  if bw<=width then bigtext.draw(t,x,y,text,fg,bg); return bw,true end
  put(t,x,y,s,fg,bg,math.min(#s,width)); return math.min(#s,width),false
 end
+-- Giant letters when they fit, else block letters.
+local function loud(t,x,y,s,fg,bg,width)
+ local text=clean(s)
+ if bigtext.giantWidth(text)<=width then bigtext.giant(t,x,y,text,fg) else big(t,x,y,text,fg,bg,width) end
+end
 local function band(t,x,y,w,rows,bg) for r=y,y+rows-1 do put(t,x,r,'',C.white,bg,w) end end
 -- A band across the picture with big words in it, and a plain line under it.
 local function banner(t,box,y,text,fg,bg,note)
@@ -13970,6 +14345,7 @@ local function banner(t,box,y,text,fg,bg,note)
  end
 end
 local function buttonsFor(v)
+ if v.watch then return {} end
  if v.overlay then return {{'resume','RESUME','go',2},{'camera','VIEW','plain',1},{'assist','STEER HELP','plain',2},{'quit','QUIT','stop',1}} end
  if v.phase=='play' then
   return {{'left','< LEFT','plain',2},{'gas',v.auto and 'GAS ON' or 'GAS','go',2},{'brake','BRAKE','stop',2},{'right','RIGHT >','plain',2},{'menu','MENU','plain',1}}
@@ -13985,11 +14361,14 @@ end
 function M.layout(w,h,v)
  local out={buttons={},w=w,h=h}
  if w<M.minW or h<M.minH then
-  out.small=true; out.buttons[1]={id='quit',label='QUIT',tone='stop',x=1,y=h,w=w,h=1}
+  out.small=true; if v.watch then return out end
+  out.buttons[1]={id='quit',label='QUIT',tone='stop',x=1,y=h,w=w,h=1}
   return out
  end
  out.big=w>=80 and h>=30
- local bh=out.big and 4 or 2
+ -- A wall of monitors gets letters that can be read from across the room.
+ out.huge=v.watch and w>=120 and h>=50
+ local bh=v.watch and 0 or out.big and 4 or 2
  local list=buttonsFor(v); local units=0
  for _,b in ipairs(list) do units=units+b[4] end
  local free,x,used=w-(#list-1),1,0
@@ -14000,8 +14379,14 @@ function M.layout(w,h,v)
   x=x2+2
  end
  local driving=v.phase=='play' and v.state and not v.overlay
- local text=v.overlay=='help' or v.phase=='over' or not v.state and v.phase~='lobby'
- if driving then
+ local text=v.overlay=='help' or v.phase=='over' or not v.watch and not v.state and v.phase~='lobby'
+ if driving and v.watch then
+  out.driving=true
+  out.caption=out.huge and 12 or 2
+  out.scene={x=1,y=3,w=w,h=h-2-out.caption}
+  -- Touching the picture asks for the next camera.
+  out.buttons[1]={id='camera',zone=true,x=1,y=1,w=w,h=h}
+ elseif driving then
   out.driving=true
   out.scene={x=1,y=3,w=w,h=h-bh-3}
   -- The picture is a touch pad too: left side, right side, and gas in the middle.
@@ -14011,13 +14396,14 @@ function M.layout(w,h,v)
   out.buttons[#out.buttons+1]={id='gas',zone=true,x=third+1,y=s.y,w=w-2*third,h=s.h}
  elseif not text and not v.overlay then
   out.lobby=true
-  out.info=out.big and 11 or 4
+  out.info=out.huge and 21 or out.big and 11 or 4
   out.scene={x=1,y=3,w=w,h=h-bh-2-out.info}
  end
  return out
 end
 local TONES={go={C.black,C.yellow},plain={C.black,C.white},stop={C.white,C.red}}
 local function drawButtons(t,L)
+ if not L.buttons[1] or L.buttons[1].id=='camera' and L.buttons[1].zone then return end
  band(t,1,L.buttons[1].y,L.w,L.h-L.buttons[1].y+1,C.black)
  for _,b in ipairs(L.buttons) do
   if not b.zone then
@@ -14032,7 +14418,7 @@ end
 local function name(v,i)
  if i==v.mySeat then return 'YOU' end
  local kind=(v.kinds or ''):sub(i,i)
- if kind=='B' or kind=='' then return 'BOT' end
+ if kind=='B' or kind=='' then return v.watch and 'CAR '..i or 'BOT' end
  return v.names and v.names[i] or 'P'..i
 end
 M.name=name
@@ -14077,13 +14463,14 @@ local function dashboard(t,v,L)
  local order={}; for i,p in ipairs(s.cars) do order[p.place]=i end
  local from,to=1,#order
  if not L.big then from=math.max(1,math.min(me.place-1,#order-2)); to=math.min(#order,from+2) end
+ local function short(i) return name(v,i)=='BOT' and '' or ' '..clean(name(v,i)):sub(1,5) end
  for k=from,to do
   local i=order[k]
   if i then
    local row=L.scene.y+(L.big and (k-from)*3+1 or k-from)
    if L.big then
-    local who=name(v,i)=='BOT' and '' or ' '..clean(name(v,i)):sub(1,5)
-    local text=M.ordinal[k]..who; local bw=bigtext.width(text)
+    local text=M.ordinal[k]..short(i); local bw=bigtext.width(text)
+    band(t,1,row-1,bw+3,4,C.black) -- a black edge, so a blue row doesn't run into the sky
     band(t,1,row,bw+2,2,M.carBg[i]); bigtext.draw(t,2,row,text,M.carFg[i],M.carBg[i])
    else
     put(t,1,row,' '..M.ordinal[k]..' ',M.carFg[i],M.carBg[i])
@@ -14111,6 +14498,68 @@ local function dashboard(t,v,L)
   if r then band(t,w-9,my,10,2,C.white); put(t,w-9,my,'   CAR >',C.black,C.white,10); put(t,w-9,my+1,'  RIGHT',C.black,C.white,10) end
  end
 end
+-- What a spectator screen shouts: the same kind of thing as M.shout, about everybody.
+function M.tvShout(v)
+ local s,shot=v.state,v.tv
+ if s.phase=='grid' then return tostring(math.max(1,math.ceil(s.count/10))),C.black,C.yellow end
+ local first; for i,p in ipairs(s.cars) do if p.place==1 then first=i end end
+ local lead=s.cars[first]
+ if lead.fin and shot.name=='finish' then return name(v,first)..' WINS',C.black,C.yellow end
+ if shot.name=='crash' then return 'CRASH',C.white,C.red end
+ if s.tick<world.COUNT+12 then return 'GO',C.black,C.lime end
+ if not lead.fin and lead.lap==s.laps and lead.dist%scene.length<110 then return 'LAST LAP',C.black,C.white end
+ if shot.ledAt and s.tick-shot.ledAt<30 and not lead.fin and shot.name~='finish' then return name(v,shot.lead)..' LEADS',C.black,C.yellow end
+end
+-- The spectator screen over the picture: laps, everybody's place, and whose car this is.
+local function broadcast(t,v,L)
+ local w=L.w; local s=v.state; local shot=v.tv
+ local order={}; for i,p in ipairs(s.cars) do order[p.place]=i end
+ local lead=s.cars[order[1]]
+ band(t,1,1,w,2,C.black)
+ local lap='LAP '..math.min(lead.lap,s.laps)..'/'..s.laps
+ local lw=big(t,2,1,lap,C.white,C.black,w-8)
+ local course=world.courses[s.course].name
+ if lw+bigtext.width(course)+10<w then big(t,w-bigtext.width(course)-6,1,course,C.yellow,C.black,w) end
+ -- On black, so no row's colour runs into the sky behind it.
+ if L.big then local wide=0; for i=1,#order do wide=math.max(wide,bigtext.width('1ST '..clean(name(v,i)))) end; band(t,1,L.scene.y,wide+3,#order*3+1,C.black) end
+ for k,i in ipairs(order) do
+  local who=name(v,i)
+  if L.big then
+   local row=L.scene.y+(k-1)*3+1; local text=M.ordinal[k]..' '..clean(who); local bw=bigtext.width(text)
+   band(t,1,row,bw+2,2,M.carBg[i]); bigtext.draw(t,2,row,text,M.carFg[i],M.carBg[i])
+  else put(t,1,L.scene.y+k-1,' '..M.ordinal[k]..' '..who..' ',M.carFg[i],M.carBg[i],14) end
+ end
+ -- The caption: this car's place and name, in its own colours.
+ local i=shot.car; local p=s.cars[i]; local y=L.scene.y+L.scene.h
+ local fg,bg=M.carFg[i],M.carBg[i]
+ local text,extra
+ if shot.overhead then text,extra,fg,bg='WHOLE TRACK','',C.white,C.black
+ else
+  text=(M.ordinal[p.place] or '')..' '..clean(name(v,i))
+  if shot.name=='battle' and shot.other then extra='VS '..clean(name(v,shot.other))
+  elseif p.state=='wreck' then extra='CRASHED'
+  else extra=math.floor(math.abs(world.speed(p))*world.MPH+.5)..' MPH' end
+ end
+ band(t,1,y,w,L.caption,bg)
+ local tall=L.huge and bigtext.giantWidth(text)
+ if tall and tall<=w-4 then
+  bigtext.giant(t,3,y+1,text,fg)
+  if tall+bigtext.giantWidth(extra)+12<=w then bigtext.giant(t,w-bigtext.giantWidth(extra)-2,y+1,extra,fg) end
+ else
+  local used=big(t,2,y,text,fg,bg,w-2)
+  if used+bigtext.width(extra)+5<=w then big(t,w-bigtext.width(extra),y,extra,fg,bg,w) end
+ end
+ local words,wfg,wbg=M.tvShout(v)
+ if words then
+  words=clean(words)
+  local x=L.big and 28 or 16
+  local gw=L.huge and bigtext.giantWidth(words) or L.big and #words==1 and bigtext.giantWidth(words)
+  if gw and gw+4<=w-x then
+   local gx=x+math.floor((w-x-gw)/2)
+   band(t,gx-3,L.scene.y+2,gw+6,12,wbg); bigtext.giant(t,gx,L.scene.y+3,words,wfg)
+  else banner(t,{x=x,w=w-x+1},L.scene.y+(L.big and 2 or 0),words,wfg,wbg) end
+ end
+end
 local function title(t,L)
  band(t,1,1,L.w,2,C.yellow)
  bigtext.draw(t,2,1,'PINE 500',C.black,C.yellow)
@@ -14125,21 +14574,49 @@ local function lobby(t,v,L)
  if L.big then big(t,2,y,head,C.white,C.black,L.w-2); step=2
  else put(t,2,y,head,C.white,C.black,L.w-2) end
  y=y+step
- local cell=math.floor(L.w/3)
+ local message=v.message or ''
+ if v.watch then
+  message=v.phase=='lobby' and 'SPECTATOR SCREEN. The race starts soon.' or v.online==false and 'Put a modem on this computer.'
+   or 'No race yet. Open Pine 500 to race.'
+  if v.phase~='lobby' then
+   if L.huge then
+    loud(t,3,y+2,v.online==false and 'NEEDS A MODEM' or 'NO RACE YET',C.yellow,C.black,L.w-3)
+    big(t,3,y+14,v.online==false and 'PUT A WIRELESS MODEM ON THIS COMPUTER' or 'OPEN PINE 500 ON A COMPUTER TO RACE',C.white,C.black,L.w-3)
+   elseif L.big then
+    big(t,2,y+1,v.online==false and 'THIS SCREEN NEEDS A MODEM' or 'NO RACE YET',C.yellow,C.black,L.w-2)
+    big(t,2,y+4,v.online==false and 'THEN IT FINDS THE RACE' or 'OPEN PINE 500 TO RACE',C.white,C.black,L.w-2)
+   else put(t,2,y+1,'SPECTATOR SCREEN',C.white,C.black,L.w-2); put(t,2,y+2,message,C.yellow,C.black,L.w-2) end
+   return
+  end
+ end
+ local cell=math.floor(L.w/2)
  for i=1,world.SEATS do
-  local x,row=1+(i-1)%3*cell,y+math.floor((i-1)/3)*(L.big and 3 or 1)+(L.big and 1 or 0)
+  local x,row=1+(i-1)%2*cell,y+math.floor((i-1)/2)*(L.big and 3 or 1)+(L.big and 1 or 0)
   local text=i..' '..name(v,i)
   if L.big then band(t,x,row,cell-1,2,M.carBg[i]); big(t,x+1,row,text,M.carFg[i],M.carBg[i],cell-3)
   else put(t,x,row,' '..text,M.carFg[i],M.carBg[i],cell-1) end
  end
- if L.big then big(t,2,y+7,v.message or '',C.yellow,C.black,L.w-2) else put(t,2,y+2,v.message or '',C.yellow,C.black,L.w-2) end
+ if L.huge then loud(t,3,y+8,'RACE STARTS SOON',C.yellow,C.black,L.w-3)
+ elseif L.big then big(t,2,y+7,v.watch and 'THE RACE STARTS SOON' or message,C.yellow,C.black,L.w-2) else put(t,2,y+2,message,C.yellow,C.black,L.w-2) end
 end
 local function results(t,v,L)
  title(t,L)
  local s=v.state; local order={}
  for i,p in ipairs(s.cars) do order[p.place]=i end
+ if L.huge and L.h>=5+#order*12 then
+  -- A wall of monitors: every place in giant letters.
+  for k,i in ipairs(order) do
+   local y=4+(k-1)*12; local fg,bg=M.carFg[i],M.carBg[i]
+   band(t,1,y,L.w,11,bg)
+   local text=M.ordinal[k]..' '..clean(name(v,i)); loud(t,3,y+1,text,fg,bg,L.w-26)
+   local n=s.cars[i].crashes; local note=n==1 and '1 CRASH' or n..' CRASHES'
+   big(t,L.w-bigtext.width(note)-1,y+4,note,fg,bg,24)
+  end
+  big(t,3,4+#order*12,'THE NEXT RACE STARTS SOON',C.yellow,C.black,L.w-3)
+  return
+ end
  local win=order[1]
- local text=win and (name(v,win)=='YOU' and 'YOU WIN' or 'CAR '..win..' '..name(v,win)..' WINS') or 'RACE OVER'
+ local text=win and (name(v,win)=='YOU' and 'YOU WIN' or (v.watch and '' or 'CAR '..win..' ')..name(v,win)..' WINS') or 'RACE OVER'
  band(t,1,4,L.w,2,M.carBg[win or 1]); big(t,2,4,text,M.carFg[win or 1],M.carBg[win or 1],L.w-2)
  for k,i in ipairs(order) do
   local p=s.cars[i]
@@ -14154,7 +14631,7 @@ local function results(t,v,L)
    put(t,11,y,('%-9s %s'):format(name(v,i),crashes),i==v.mySeat and C.black or C.white,i==v.mySeat and C.white or C.black,L.w-10)
   end
  end
- local message=v.message~='' and v.message or (v.role=='host' and 'ENTER or RACE AGAIN for another.' or 'Waiting for the host to start another.')
+ local message=v.message~='' and v.message or (v.role=='host' and 'ENTER or RACE AGAIN for another.' or v.watch and 'The next race starts soon.' or 'Waiting for the host to start another.')
  if L.big then big(t,2,26,message,C.yellow,C.black,L.w-2) else put(t,2,14,message,C.yellow,C.black,L.w-2) end
 end
 local HELP={
@@ -14175,7 +14652,8 @@ function M.draw(t,v,L)
   put(t,1,1,'PINE 500',C.black,C.yellow,L.w); put(t,1,3,'Needs 39 x 19',C.white,C.black,L.w); put(t,1,4,'or a bigger screen.',C.white,C.black,L.w)
   drawButtons(t,L); return
  end
- if L.driving then dashboard(t,v,L)
+ if L.driving and v.watch then broadcast(t,v,L)
+ elseif L.driving then dashboard(t,v,L)
  elseif L.lobby then lobby(t,v,L)
  else
   t.setBackgroundColor(C.black); t.clear()
@@ -14201,7 +14679,7 @@ function M.draw(t,v,L)
  drawButtons(t,L)
 end
 return M
-]])
+]=])
 
 writeFile('pine500/world.lua', [=[
 -- Pine 500: the whole driving game, with no clock, screen or network, so a race from a
@@ -14219,7 +14697,7 @@ writeFile('pine500/world.lua', [=[
 local scene=require('derby.scene')
 local M={}
 local sin,cos,abs,min,max,floor,pi=math.sin,math.cos,math.abs,math.min,math.max,math.floor,math.pi
-M.SEATS=6
+M.SEATS=4
 M.DT=.1; M.SUB=3
 M.GAS,M.BRAKE,M.LEFT,M.RIGHT,M.HELP=1,2,4,8,16
 M.TOP=48          -- top speed, road units a second
@@ -14240,6 +14718,15 @@ M.courses={
  {name='PINE SPEEDWAY',about='Fast oval. Flat out, if you dare.',half=5.6,apron=3.5,title='PINE 500',
   pieces={{70},{90,42},{30},{90,42},{140},{90,42},{30},{90,42},{70}}},
  {name='GRAND PRIX',about='The casino race track. Brake for the bends!',half=4.6,apron=2.4,title='PINE 500',pieces=scene.pieces},
+ -- The real circuit's layout at about a third of its size, all eleven turns of it, and its
+ -- hills to the same scale. Measured from OpenStreetMap (c) OpenStreetMap contributors and
+ -- the AWS terrain tiles; the tightest corners are a little wider than life.
+ {name='LAGUNA SECA',about='Eleven turns, and the Corkscrew over the top.',half=4.6,apron=2.4,title='PINE 500',
+  pieces={{46.4},{12,90.4},{42.1},{26,90.7},{48.7},{199,14},{3},{-30,95.7},{15.1},{-93,16.1},{70.35376055},{-72,22.7},{37.7},
+   {-21,115.5},{62.5},{115,22.1},{112.9},{53,14.1},{13.9},{28,101},{87.9},{-35,15.5},{3},{110,13},{3},{-76,13},{37.1},
+   {109,27.9},{54.01840549},{-86,23.5},{67.6},{121,13},{57.1}},
+  heights={{0,0},{70,.5},{115,2},{150,1},{185,0},{590,0},{646,1.8},{698,4.7},{750,6.1},{780,7.2},{827,12.2},{879,16.6},{915,18},
+   {931,17.6},{956,13.7},{982,10.8},{1008,7.9},{1060,4},{1111,1.4},{1163,.4},{1200,0}}},
 }
 function M.bit(m,b) return floor((m or 0)/b)%2==1 end
 -- Lay a course. Every computer in a race does this before it drives or draws.
@@ -14311,7 +14798,7 @@ function M.move(st,p,i,mask,dt)
  local fx,fz=cos(p.a),-sin(p.a)
  local u,w=p.vx*fx+p.vz*fz,p.vx*-fz+p.vz*fx -- forward, and sideways to the right
  local edge=scene.half+M.KERB
- local grass=p.off<-edge
+ local grass=M.onGrass(p)
  if p.state=='drive' then
   local gas,brake=M.bit(mask,M.GAS),M.bit(mask,M.BRAKE)
   local want=(M.bit(mask,M.LEFT) and 1 or 0)-(M.bit(mask,M.RIGHT) and 1 or 0)
@@ -14524,6 +15011,7 @@ function M.step(st,inputs)
  if done then st.ends=min(st.ends,st.lastHome or st.tick+40); st.lastHome=st.ends end
  if st.ends and st.tick>=st.ends then st.phase='over'; event(st,{k='over'}) end
 end
+function M.onGrass(p) return p.off<-(scene.half+M.KERB) end
 function M.fast(p) return math.sqrt(p.vx*p.vx+p.vz*p.vz) end
 -- Where every car has got to dt seconds after this state, for smooth pictures between
 -- ticks: each keeps doing what it was doing, and seat me does what its driver holds now.
@@ -14591,10 +15079,11 @@ return M
 ]=])
 
 writeFile('pine500.lua', [[
--- Pine 500: drive the Grand Prix cars yourself, up to six players, one computer each.
+-- Pine 500: drive the Grand Prix cars yourself, up to four players, one computer each.
 --   pine500               join the race on the network, or host it if there is none
 --   pine500 --join [ID]   join only, never host
---   pine500 --solo        you against five bots, no network
+--   pine500 --solo        you against three bots, no network
+--   pine500 --watch       spectator screen: shows the race on this network, never drives
 --   --terminal | --monitor NAME   which screen (default: the first colour monitor)
 local args={...}
 local options={}
@@ -14604,21 +15093,23 @@ while i<=#args do
  if a=='--terminal' then options.terminal=true
  elseif a=='--monitor' then i=i+1; options.monitor=assert(args[i],'--monitor needs a name')
  elseif a=='--solo' then options.solo=true
+ elseif a=='--watch' then options.watch=true
  elseif a=='--join' then
   if tonumber(args[i+1] or '') then i=i+1; options.join=args[i] else options.join=false end
- else error('Unknown option: '..a..'\nUsage: pine500 [--join [ID] | --solo] [--terminal | --monitor NAME]',0) end
+ else error('Unknown option: '..a..'\nUsage: pine500 [--join [ID] | --solo | --watch] [--terminal | --monitor NAME]',0) end
  i=i+1
 end
 -- On a house station each race costs a credit (casino/coin.lua); anywhere else it's free.
+-- Watching is always free.
 local coin=require('casino.coin')
 local made,pay=pcall(coin.new,'pine500')
-if made then
+if made and not options.watch then
  local paid,message=pay()
  if not paid then coin.notice(message) return end
  options.coin,options.prepaid=pay,options.join==nil
 end
 local hasPrize,prize=pcall(coin.prizer,'pine500')
-if hasPrize then options.prize=prize end
+if hasPrize and not options.watch then options.prize=prize end
 require('pinearcade.lockout').run(function() require('pine500.app').run(options) end)
 ]])
 
@@ -22155,13 +22646,13 @@ return M
 
 writeFile('wordle/guesses.lua', [[
 -- Generated by wordle/tools/guesses.py. Accepted guesses, five letters each, run together.
--- Stored sorted, each word as how many letters it shares with the word before (a digit)
--- and then the rest of it, which keeps the arcade install inside a 1 MB computer; it is
+-- Stored sorted, each word as only the end that differs from the word before, starting
+-- with a small letter, which keeps the arcade install inside a 1 MB computer; it is
 -- unpacked here, so this still returns the words run together.
-local packed='0AALII1BACA4K4S3FF4T3SE4H4K3TE3VE3ZE2BAS3EY3OT2DAL4T2EAM4R3DS3LE3TS3YS2HOR2IDE4I3LO3RS2KAR2LER4S3OW3YS2MHO2NET2ODE4Y3HM3IL3MA3ON3RD4T3UT3VE3XS2RET3IM4N2SIT2UNA3RA3SE3TS3ZZ2WAB2YSM4S1CANA3PU3RA4I3TE2CAS3OY2EDY3RB2HAR3ER4S3OR3YS2IDS3ER2KER4Y2LES3YS2MES3IC2NES2OCK3IN3LD3MA3NE3RN4S2RED4S3ID3ON3YL2TAS3IN3ON4R3US2UTE2YLS1DADS3GE3PT3TI4S3WE4N4S3YS2DAS4X3ED4R3LE2EAD3EM4P3PT3TS2FIX2IEU3ON3TS2JAG2LAY3ET2MAN3IN4S4T4X2NEX2OBE3PT3RE4N3WN3XY3ZE2PAO2RIP3OP3UE3YS2ULT3NC3SK4T2YTA2ZER4S1EGIS2ONS2RIC4E3OS3YS2VIA1FACE3RA4S2EAR2FAS3IX3YS2IRE2LAT3OW2OAM3OT3RE3UL2RET2TER1GAIN3LS3MA4I4Y3PE3RS3SP3TE4Y3ZE2EDS3ES3NS4T3RS2GER3RY3UR2HAS2ILE3NG3OS3ST3TA2LAS3ET4Y3OW2NEL3US2OGE4S3HO3NE4S4Y3RA2RAH4L3EE4S3IA4N3OM2SAM2UAS3ES4Y3SH4T1HEAD4P3MS3YS2IND4T2ONG3YS2SAN2ULL3MS3NT3RA3SH2WAL1IDER4S2ELS2LES3LT2MER2NOI3TS2ONS2RAN3ER4S3TS3YS2SLE2TCH2WAN2ZLE1JAJA3RI4S3VA2HAR2OGS1KALA3SA2EBI3ES3KI3YS2IAS3NS2NEE2OVS2PEK2RAS2ULE3ND1LACK3DA3LA3MO3ND4I4S3RM4S4Y3TE2BAN4S3EE4S3UM4S2COS2DER3IM3OL2EAK3CS3ES3FS4T3MS3NS3PH3RT2FAS3ET2GAE4L4S3IC4D4N3OR3UM2IAS3BI3EN3FS3GN3KE3MA3NS3SH4O4P4T3TE4S3VE2KYD4L4S2LAN4Y3ER4Y3OT4W4Y3YL4S2MAS3ES3ON3UD4G2ODS4Y3ED4S3FT3GY3ID4N3MA3NE4G3OF3PS3SE3UD3WE4S2PHA2SOS2TAR3ER3HO3IN3OS3UN2ULA3MS3RE3TA2VAR3US2WAY1MAAS3GA3HS3IN3LA3NG4I3PA3RS3SS3ZE2BAN4R4S4Y3ER3IT3LE3ON4S3RY2EED4N3LU3ND4E4S4T2HAR2ICE4S3DE4O4S3LS3NE4I4O4S3RS3SS3TY2LAS3IS2MAN4S3ER3OS3US2NIA4C2OKE4S3LE3NG3RS4T3UR3VE2PER3LE4Y3UL3YX2RAS2SEL2UCK3LA3SE3ZE2VIS2YLO4S1NABO3LS3MA4S3NA4S3YS2BAS2CON2DAS2EAR3LE3ND4T3WS2GEL4R3LE3OR4S3RY3ST2IGH3LE4S3MA4E4I3ON3SE2JAN2KEE4R3HS3LE3US2NAL4S4T3ET4X3OY3UL2OAS3DE3IL3LE4I3MY3NS2SAR4S3US2TAL4S3ES3IC4S3RA4E3US2URY2VIL1ORTA1PACE3ID3RS4T2EAK3RS4T4Y3XS2HID2IAN3IN4S3NG3OS3SH4M2NEA2ODS3OP3RT3UT2PAY3ET3LE4Y2RON2SES3IS2TLY1QUAS3OS1RABA3CA3DO4S3IN3KE3RA4S3TI2BAS3OR2CAS3HE4S4Y2DEB3OR3RI3US2EAD4L4R4S3DS3EK4L3NA4D4G4T3TE2GAL3EL3IL3OL4N4S4T3UE2HAR4T2IAS3DS3EL3LS3OT3SE4T3TE2JUN2LES2MED4R4T3IL3OR3YS2NAS3EE3IS3UT2OAR3CK3ID3MA3ON3SE3WS2PEN2RAH4S4U4Y3IE4S3OW2SES3IS3LE3ON3YL2TAL4R3EL3HA3YS2UIS3KE3PA3SA2VAL3EL2YLS2ZAN3UN1SAKS3LE3NA2CAN3II4S3ON4T3RY3US2DIC2EMS2HEN4S4T3UR3YS2IDE2KAR3ER4W3IP3OS2LOP2OAK3KA4S3PS3RS2PEN4R3IC2SAI4Y3ES4T3IS2TAS4Y3ER3IR3OR2WAY3IM2YLA1TAPS3VI3XY2EFS3LO2HAR2ILT3PS2LAS3EE4S2MAN4S3ID3OS2OKE3LL3MS4Y3NE4Y3PS4Y3UR2RIA4P3YS2TAR4S3ER3IC4D2ULE3NE2WIN3OS2YPY1UBES2CAS2DIO4T2GEN4R4S3HS4T3UR2LAE4S3DS3IC3OI4S3US2MIL2NES3TS2RAE4L4R4S3IC4N4R3UM3YL2SUS2TEM4S3OS2XIN1VAHI3IL3LS3ST2ENS3RA4S4T2IAN3CK3DS3NE3SO2OID3WS1WABI3FT3GS3IT3KE3LD4T3NE3RD4E3SH3TS3VE3YS2BER2EEK4L4S3ST3TO2FUL4S2HET3IR2IDE3NG4K4S3WI2NED4R3YS2OKE3RK2RYS1XALS2EDS2IAL3LE4S3NE3OM4N3TE2LED4S2MAN2OID3NS1YAHS2ELP2INS2LET3LU2OND4T3US1ZIDE3NE2OCH3FY3IC3LE3NS3TE4H3XS4Y2URE4Y2YME0BAALS3RS2BAI4S3BY3ES3OO3UL4S3YS2CAO3CA3HE4S3KS3ON2DAN3ES3GE3LY2FFS4Y3TA4S2GAS3EL3GY3OS3RE2HAN4R4Y3OE4O4S3TS3UR4T2ILS3NS3OC3RN3TH4S3ZE2JAN3RA4I2KAL4S3ED4N4R4S3IE3LI3US2LAI4O4S3DS4Y3EI4R4S3IS3KS4Y3LI4S4Y3MS4Y3OO4W3SA3US4T3ZA2NAK4L4T3CA4O4S3DA4E4I4O4S4Y3ES3GA4E4S3IG4S3JO3KS4Y3NS3TS4Y3YA2RAD4S3BE4S3DO4S4Y3ER4S3FF3GE4H3IA4C4D4E4S4T3KS4Y3MS4Y3NS4Y3OI4N3RA4Y3SE3TH3US3YE2SAL3ED4S3HS3IC4L4N4S3KS3ON4S3SO3TA4E4O4S2TAD3CH3EA4D4L4R4S3HE4S3IK3ON3TA4S4Y3ZS2UCH3DS3LS3NO4S3TA2VIN2WDS3LS3NS2YAL4S3ED3OK4U2ZES3OO1EACH3DS4Y3KS4Y3LA4S3MS4Y3NO4S4T4Y3RD4M4S3ST3TA4H4S3US4T4X2BAR4T4Y3ED3OG4P2CAP3KS3RY3UT2DAD4Y3EL4N4W3IM4N4P3OG4T3UB4R3YE2ECH3FS4Y3KS3NS3RS4Y3ST3TH4S4Y3VE2FAN3IT3OG4P2GAD4R4T4Y3EM4T3IN3OB4S3UM4N4T2HAP3EN3NS2ICE3GE3NG3RA3SA2JAN3EL3IG2KAH3KO2LAH4M4R4S4Y3CH3DS3EE3GA3IE3LE4S4Y3OW3TS3VE3YS2MAD4N4R4S4T3IX3UD2NAB4S3CH3DA4S4Y3ES4T3GS3IS3JS4Y3NE4S4Y3OS3SH3TS4Y3ZO2ODE2PAT4W3EN3UN2RAT4Y3ES4T3GS4Y3MS3NE3RI4Y3TH3YL2SAN4S3EE4T3IN4T3OM4T3PY3RA3TS2TAG4S3EL3HS3IS3SO3TY2VEL4R3UE3YS2WET3IG2ZEL3ZI4O1HALU3NG3RA3TS3VA2OYS2UTS1IABO2BBS3IS2CES3HY3KS2DAR3DY3ER4S4T3RI2ELD3NS3RS2FER3FS3ID2GAS3GS3HA4T3OT2JAS3OU2KES3HS2LBO4Y3CH3ES3GE4Y3IC4O3KS3LA4S4Y3OS3SH2NAL3DS3ES3GE4O4S4Y3HS3KS3NA3OS3TS2ODS3ME3NS3SE3TA2PED3OD2RCH3DS4Y3IS3KS3LE4S3MA3NS4Y3RS3SE4Y3TH2SON3TI2TCH3ER4S3IS3OS3TS4Y2UNE2WAS2XIN2ZET3ZS1LABS3CK3DE4S4Y3ES3FF3HS3IN4R3KE3ME3NC4D4K4S3RE4T3SE4H4T3TE4S3WS3YS3ZE4Y2EAK4R4T3BS3CK3DS3ED4S3ND4T3OS3SS4T3TS2IBE3CK3MP4Y3ND4K3PS3SS3TE4Z3ZZ2OAT3BS3CK4S3KE3OD4M4P3RE3TS3UT3WN4S4Y2UBS3ER4S4T4Y3FF3NK4T3PS3RB4S4T3SH2YPE1OARD4S3ST3TS2BAC4S3BY3OS2CAL3CA4E3ES3KS3OY2DEN4R4S3GE3HI3LE3YS2GAN4S3EY3GY3IE3LE3OS3UE4M4S3YS2HEA3OR4S2IDS3LS4Y3ST2JOS2KES3OM2LAR4S3DO4S3ED4S3IS3KS3LS4Y3OS3TI4S3US2MAS3BO4S2NCE3DS3ED4R4S3GO4S3KS3NY3US3YS3ZE2OBS4Y3DS4Y3FS3KS4Y3LS4Y3MS4Y3NK4S3RS4T3SE4T4Y3TH4S4Y3ZE4Y2RAK4L4S4X3DS3EE4R4S3GH4S3HS3IC3NE4S3ON4S3TS4Y4Z3YL2SCH3ER4S3HS3KS4Y3NS3OM3SY3UN2TAS3CH3ES3HS4Y3TS2UDS3GE4H3KS3LE3ND4S3RD4G4N3SE4Y3TO4S3WS2VID2WED4L4R4T3IE3KS3LA4S4Y2XEN4R3TY3YS2YAR3ER3LA2ZAL4S3OS3ZE1RABS3CA4E4H4K4T3DS3ES3GS3ID4L4N3KE4Y3ND4K4S4T3SH4S3TS3VE4O3WL4N4S3XY3YS3ZA4E2EAD4K4M3BA3CK3DE4I4S3ED4K4S3IS3ME3NT3TH4S4T3VA4E3WS3YS2IAR3BE3CK3DE3EF4R3GS3LL3MS3NE4G4K4S4Y3SK4S3TH4S3ZZ2OAD3BS3CH4K3DS3GS3IL3KE3LL3MA4E3NC4K3OD4K4L4M4N4S3SE4Y3TH4S3WN4S2UGH3IN4T3KE3ME3NT3SH3TE4S3ZZ1UALS3ZE2BAL4S3BY3OS2CCA3HU3KO4S4Y2DAS3DY3GE2FFS4Y3OS2GAN3GY3LE3RE2HLS3RS2ILD4T3ST2KHS2LAK3BS4Y3GE4Y3KS4Y3LA4S4Y3SE3TS2MBO3PS4Y2NAS3CE4H3DS4Y3GO4S4Y3KO4S3NY3TS4Y3YA2OYS2RAN4O3DS3EL4S4T3GH4S3IN4S3KA4E3LS4Y3NS4T4Y3OS3PS3RO4S4Y3SA4E4T3TS3YS2SBY3HI4S4Y3KS4Y3SU3TS3YS2TCH3IC3TE4S4Y3YL4R2XOM2YER2ZZS4Y1YEES2GOS2LAW2ONS3US2RES2SEN2THS2WAY0CAAMA4S2BAL4N4S3BY3DA3ER3IN4O3LE3OB4T2CAM4O3HE3KS3TI3UR2DDY3ER4S4T4W3GE4Y3IS3OS3RE3UA4S2ECA2FFA3HS3IZ2GED4R4S4Y3GY3IT2HIZ3OT4W2IDS3NS3RD4N2JUN2KER4S4Y3YS2LFS3ID4X3KS3LI4O4S3MS4Y3OR3PS3VE3XS3YX2MAN3BS3EL4O4S3PO4S3US2NAL3CH3DS4Y3EL4R4S3ID3KS3NA4Y3OE4N3SO3TO4S4Y3UN3YS2OBA2PAX3ED4L4R4S3HS3ON4T3PY3SA2RAT3BO3DO4S3ER4S4T3GA4O3ID3KS3LS3OA4B4L4M3PS3RS4Y3SE3TE4S4Y3UA3VE3YL2SAL3CO3ED4R4S3HA4S3KS3SE3TE4S2TAN3CH3ER4S3TY2UCH3DA3KS3LD4S3MA4S3PO4S3SE2VAE4L4S3EL4S3IE4L3US3YS2WKS4Y2XON2ZAS1EASE2BID4L3UR2DAR3ER4S3RE4Y2IBO3LE4S2LLA4O4S3TS2NSE3TO4S2ORL2PAS3ES2QUI2RAL4S3CI3ED4R4S3IA4C4N3NS3OS3TY3YL2STS2TIC4N4S3YL1HAAS3BS3CK3DS3FE4F4T3IN4R4S3JA3KA3LK4S3MP4S3NG4K4T3OS3PE4S4T3RD4E4K4M4R4S4T4Y3SE4M3TI4S3UK4S3WK4L4S3YA4S2EAP4T3CK3EK4P4R4S4T3FS3IR3KE4I3LA4P3NA4G3RT3SS4T3TH3VE4Y3WS4Y2IAS3CK4O4S3DE4S3EF4N3HS3LD4E4I4L4S3ME3NA4E4G4K4O4S4T3PS3RK4M4O4P4R3TS3VE2LOR2OBS3CA4K3EL3GA3IL4R3KE4Y3LA4D4I4S3MP3OP3PA4S3RD4E4T3SE3TT3UP4S3WK4S3YA2RIA2UBS3CK3FA4F3GS3MP4S3NK4S3RL4M4N4R3TE4S2YAK3LE3ME1IBOL2CAD3ER2DER2GAR3UA2LIA2MEX2NCH4T3EL4S2ONS2POS2RCA3RI2SCO3ES3TA4S2TEE4R4S3UA3YS2VES4T3IC4L3VY1LACK3DS3GS3IM3MB4E4P4S3NG4K4S3PS4T3RK4O4T4Y3SH4P4S3TS3UT3VA4E4Y3WK4S3YS2EAD4M4N4R4T3CK3DS3EK4S3FS4T3GS3MS3PS3RK3VE3WS2ICK3FF4T3MA4B4E3NE4G4K4T3PS4T3TE4S3VE2OAK4M3CK3DS3FF3GS3IT3MB3NE3OF4P4T3PS3SE4H3TE4H4S3UD4R4T3VE3WN4S3YS2UBS3CK3ES3FF3MP3NG4K2YER3PE1NIDA1OACH4T3ID3KS3LS4Y3PT3RB3ST3TI4S3XS4Y2BBY3IA3LE3RA2CAS3CI4O3KS4Y3OA4S2DAS3ER4S4X3OL4N4S2EDS2FFS3TS2GON3UE2HOL4S2IFS3GN3LS3NS4Y3RS2KER4S3YS2LAS3DS3ES3IC4N4S3KS3LS4Y3ON4R3PS3TS3YS3ZA2MAL4S3BS4Y3ER4S4T3FY3IC3MA3PO2NAL3CH3DS3ED4R4S3GA3IC4N3KS4Y3NS3TE4O3US3YS2OBA3EE4R3FS3JA3KS4Y3LS4Y3MB4S4Y3NS4Y3PS3ST3TS2PAL4S3EI4N4R4S3IS3PY3RA4S3SE4Y3US3YS2QUE2RAH4L4M4S3DS4Y3ED4R4S3FS3GE4I3KE4S4Y3MS3NS4U4Y3OA4L3PS3SE3TA3YL2SEC4T3HS3SE3TA4S3YS2TCH3ES3HE4S4Y3OS3TA4E4Y2UAC3CH3DE3ES3GH3LD4S3MA3NT3PE4S3RB4T3TH2VED4R4S4T4Y3ID4N2WAL3ER3LE4S3YS2XAL4S3YS2YAN3LY3OL4S3PU2ZEN4S3YS1RABS3CK3FT3GS3IN3KE3MP4S3NE4K4S3PE4S4Y3RE3SH4S3TE3VE4O3WL4M4S3ZE4Y2EAK4M4S4T3ED4K4L4M4N4P4S3NA3PE4T4Y3SS4T3TA3WS2IBO4S3CK4S3ED4R4Y3GS3LE3ME4P3NE4K4S3SP4S3TH2OAK3CI4K4S3FT3ME3NE4K4Y3OD4K4L4N3PS3RE3SA4S3UP4T3WD4L4N4S3YS3ZE2UCE4K3DE3EL4T3MB4P4S3NK4T3OR3SE4H4T3TH3XS2YPT1TENE1UBBY3EB4R4S3IC4S4T2CKS2DDY2ECA2FFS4Y2IRS2KES2LET3LA4S4Y3MS4Y3PA3TS2MAL4Y3BU3IC4N3OL3PS3YL2NYE2PAY3EL3PY2RBS4Y3CH3DS4Y3ER4S3IE4N4O3LS4Y3NS3RS4Y3SE4T3TS3UA3VE4Y2SEC3HS4Y3IE3KS3PS3SO2TCH3ES3IE4N4S3TY3UP2VYS2YAS1YANS3TH2CAD3LE2KES2LIX2MAR4S3BA3ES2NIC2PRE2RUS2STS2TON1ZARS0DABBA4S4Y2CES2DAP4S3DY3ES3OS2ERS2FFS4Y3TS2GGA4Y2ILY3NS3RA4I4Y3SY3VA2KER3IR2LAR3ER4S3IS3KS3LE4Y3TS2MAN4S3ES3IE3ME3NS3PS4Y2NCE3DA4S4Y3GS3IO3KS3LI3TA2RAC4F4T3BY3ER4S3GS3IC4S3KS4Y3NS3OO3RS3ST3TS2SHS4Y3IS3NT3SY2TAS3CH3ER4S3IL3UM2UBE4S4Y3DS3NT3TS3WS2VEN4R3IT3YS2WDY3NS4Y3UT2YAL2ZED4S3YS1EADS3FS3IR3LS4T3NS3RS4Y3SH3TH3VE2BAR3BY3EN3IT3TS3US4T2CAD4L4N4P4Y3IL3KE4S3OY3RY3US3YL2DOS2EDS4Y3MS3PS3RS2FAT3ER3OG3TS3YS2GAS3UM4S2ICE3FY3GN3NK3SM4T3TY2KKO3LE2LAY3ES3FS4T3LS3TA3VE2MAL3ES3IS4T3OB4N4S3YS2NAT3DA3ES3IM3SE3TS4Y3YS2OTA2PAS3OH4T3TH2RAH4T4Y3BY3ES3IC3MA4S3NS3RY2SEX3IS3KS3MA3SA3YL2TAR4X3ER3IN3UR2UCE3LS2VAS3IL3OW2WAN4X3ER3YS1HABB3IS3KS3NS3VA3WS2ERI2OBI3LE3NI3ON3TI3UL3WS2YAL1IACT3LS3MB3NS3RY2CER4S3HS3KS4Y3OT3TA2DDY3IE3LE3NA4T3ST3YM2EBS3MS3NE3RS3TS2GHT3IT2KAS3ER4S2LDO3LI4S4Y3OS2MER4S3IT3LY3PS2NAR3ER4S3GE4O4S4Y3IC3KS4Y3TS3US2ODE3LS3SE3TA3XY2RDS3ES3GE3KS3LS3TS4Y2SCS3HS3KS3ME3NA2TAL4S3CH3ER4S3TO4Y2VAN4S3EL4R4S3OT3US3VY2XIE4T3YS2ZEN3ZY1JAVE1OABS3TS2BBY3ES3LA3RA3YS2CKS2DDS4Y3GE4Y3OS2ERS3ST2FFS2GAL3ES3GO4Y3IE3LY3MA3YS2IGT3LY3NA4G3TS2KES2LAS3ES3IA4S3LS4Y3OR3TS2MAL3BA3ER4S3IC3NS3PT3YS2NAX3EE4S4Y3GA4S3NA3OR3TS3UM2OBS3JA3KS3LI4S4Y3MS3NS3RS2PAS3ER4S4Y2RAB4D3EE3IA3JE3MS4Y3NS3PS3TS4Y3YS2SAS3ER4S3IS2TAL3ED4R4S3TY3YS2UAR3BT3CE4S3GH3MS3PS3RS3SE3TS2VER4S2WDS4Y3ED4L4R3FS3IE3LS3NS4Y3PS3RY3SE2XAS3YS2ZED4N4R4S3YS1RABS3FF4T3GO4S3IL4N3KE3MA4M4S3NG4K4T3PE3TE4S3WK4L4N4S3YS2EAD4M4R3EP4S3GS3NG3SS4T3WS2IAS3BS3ED4R3FT3LL3NK4N3PS3SK3VE2OGH3IT3LL3ME3NA4E4Y3OL4P3PS4T3SS3UD4K3VE4Y3WN4S2UBS3GS3ID3MS3NG4K3PE3SE4Y3XY2YAD4S3LY3TH1UADS3LI4S2BBA4S4Y2CAL4T3ES3HY3KS3TS2DES2ELS3RS3TS2FFS2GAL2HAT2IMS3TS2JAN2KES3HN2LER3IA3LS4Y3SE3TS3YS2MAS3BA4S3MY3PS4Y2NAL3CE4H3ES3GS4Y3KS3NE4Y3ST3TS3YS2OLE2PER4S3LA4E3PY2RAL4S4X3ES3NS3OS3RA4Y3ST3YL2SHS3IO3KS4Y3TS4Y2TCH3RA3YS2VET1WALE4M3NG3RF2ELL4T2INE1YADS2CES2ERS2ING2KER4S2NES0EACHS2GER3LE3RE2RED3LS4Y3NS3TH2SEL4R4S3TS3YS2TEN4R2VED4R4S1BOES3NS4Y1CADS2HEA4S3OS2IZE2LAT2OID3LE2RUS2TAD4L1DDER3OS3YS2EAS3MA2GED4R4S3YS2ICT3FY3TS2UCE4T1ELER3YS2RIE1GADS2EST2GER3YS2MAS2OLS2RET1HEUS1IDER2GHT3NE2MER1JECT2OOS1KAHA2ERS2ING2KAS1LAIN3ND3TE2BOW2DER3IN2ECT3GY3MI2FIC4N2IDE3TE2LES2MYS2ODS3GE3PE4S2SES3IN2UDE3TE2VAN3ER4S4T1MAIL2BAR4Y3ED4R3OG4W4X3US2CEE2EER3ND3RY2IRS3TS2MAS3ER4T2OJI3TE2PTS4Y2YDS1NACT3GE3MS3PT3RM3TE2CUP2DED4R4W3OW3UE2EMA4Y2GEM2HAT2IAC2JOY2NUI2OIL3LS3RM3WS2RAY3IB3OL3UT2SES3KY3UE2TAD4L3ER3IA3RY2URE2VOY3YS2ZYM1OANS2SIN1PACT2EES2HAH4S3OD4R2ICS2OCH3DE3PT2ULO1QUAL3ID4P1RADE3LS3SE2BIA2ECT3PT2GAL3ON4T2IAS3CS3KA3ZO2NES2ODE3SE2ROR2THS2UCA4S4T3PT1SCAS2ERE2HIN2KER2NES2PYS2SAY3ED2TER3OC4P3RE3US1TCHS2HAL3EL4R3IC4D3OS3YL2NAS2TLE2UAS3DE3IS2YMS1UGES2PAD2SOL1VADE3SE2ENS4T3RS4T4Y2ICT3LS2OES3KE1WDER2ERS4Y2RYS1XACT3LT3MS2CEL2DIE2EAT3RT2ILE3ST3TE4S2LEX2ODE4Y3NS2PEL2TER3OL3RA2UDE3LT1YAHS2EDS3NS3RS3YS2ING2NES2OTS4Y2RAS3ES3IE4R1ZBAS0FABES3LE2CED4R4S4T3IA3KS3TS4Y3YS2DDY3ED4N4R4S3GE3YS2ERY2FFS4Y2GER4S3OT2HAM2ILS3NS4T3RM4S4Y3TH2KER4S3IR3YS2LLS4Y3SE3XS2MES2NAL4M4S3CY3DS3GS4Y3ON3TS2ONS2RAD3CE4Y3DE4H4O3ER4S3LS3MS4Y3OS3SE2SHS3TS2TAL3ED4S3IL3LY3TY3WA2UGH3LD4T3NS3SE4T3VE2VNS3OR3US2WNS4Y2ZES1EAKS3LS3RS3ST3TS4Y3ZE2CAL3ES3KS2EDS4Y3LS3RE4S3ZE2IFS3GN3LS3NT3ST2LID3LS4Y3ON3TS4Y2MES3IC3UR2NCE3DS4Y3KS3NY3TS2ODS3FF2RAL3IA4E3KS3LY3ME3NS4Y3RI4Y3US2STS2TAL3CH3ID3OR3US2UAR3DS3ED2VER2ZZY1IARD4S3TS2BER3RY2CES3HE4U3OS2DES3GE2ELD3ND4T3RY2FER4S3IE3OS3TH4Y2GGY3HT2KES3IE2LAO4R3CH3ER4S4T3LS4Y3MS4Y3OS3TH2NAL3CH3DS3ER4S3IS3KS3NY2ORD2QUE2RCA3ED4R4S3KS3MS3NS3RY3ST3TH2SCS3ES3HS4Y3TS4Y2TCH3LY3TY2VER4S2XED4R2ZZS4Y1JELD1LACK3FF3GS3IL4R3KE4S4Y3MB4E4S4Y3NE4K4S3PS3RE4Y3SH4K3TS3VO3WN4S4Y3XS4Y3YS2EAM4S4Y3CK3DS3ER4S4T3SH3TS3WS3XS3YS2ICK3ER3MP3NG4T3PE4S3RT3SK3TE4S3XS2OAT3BS3CK4S3ES4Y3GS3NG3OD4R3PS3RA4Y3SH4S3TA4S3UR4T3WN4S2UBS3ED4R4S4Y3FF3ID3KE4Y3ME4P3NG4K3OR3RN4R3SH4K3TE4Y3XS2YER3PE1OALS4Y3MS4Y2CAL3IS3US2DDA3ER3GE2EHN2GEY3GY3LE3ON4S4U3US3YS2HAT2ILS3ST2LDS4Y3ES3IA4E4O3KS4Y3LY2MES2NDS4U3LY3OS3TS2ODS4Y3LS3TS4Y2PPY2RAS4Y3BS4Y3CE3DO4S4Y3EL4S3GE4O3KS4Y3ME4S4Y3TE4H4S4Y3UM2SHS3IE3SA4E2TCH3UI2UDS3LS3ND4S4T3RS3TE4H2VEA2WKS3LS2XER3YS2YER2ZYS1RABS3CK3ES3ID4K4L3ME3NC4K3PS3SE4S3TS3UD3WN3YN4S3ZE2EAK4M3CK3ED4R4S4T3IR4T3MD3SH3TS4T2IAR3BS3ED4R3GS3KE3LL3MS3SK4T3TH4S4T3ZE4S4Z2OCK3ES3GS3MS3ND4T3OM3RE4Y3SH4T3TH4S3WL4N4S4Y3ZE2UIT3MP3SH2YER1UBBY3SY2CIS3US2DER3GE4Y2ELS2FFS4Y2GAL3GY3LE3UE4S2JIS2LKS3LS4Y3TH3WA2MER4S4T3YS2NDI4S3GI4O3IS3KS4Y3NY3TS2RAL4N3CA3IL3LS3OR3RY3YL4S3ZE4Y2SCS3ED4E4S3HT3IL3SY3TS4Y2TES3WA2YES2ZES3ZS4Y1YKES2RDS0GABBY3IS3LE3YS2DDI3ES3GE3ID2ENS3TS2FFE4S2GEE4R4S3OR2ILY3NE4S3RS3TS3ZE2LAH4S3EA4E4S4T4Y3IS3LA4S4Y3OP3PS3TS2MBA4S3ER4S3IC4N3MA4Y3PS3UT3YS2NAM3CH3EF4S3GA4E4S3JA3SY3TA4S3ZA2OLS2PAS3ER4S3OS3PY3YS2RAD4S3BS3CE3DY3EH4S3LE3NS3OO3SE3TH3UM2SHS4Y3PS4Y3SY3TS2TAS3CH3ED4R4S3OR2UBS4Y3DS4Y3GE3LT3MS4Y3NS4T3PS3RS3SS3TS3ZE4Y2VEL4S2WBY3KS4Y3MS3NS2YAL2ZEE4L4R4S3IS3ON3YS1EALS3NS3RS3SE3TS2BUR2CKO4S2EKS3SE4T3TS2GGS2INS3RA2LDS3ID3LS4Y3TS2MEL3MA4Y3OT3UL2NAL4S3EP4S4T3IC4E4I4N4P3OM4S3RE4O3TS4Y3UA4S3YS2ODE3ID3TY2RAH3BE4S3IM4P3MS4Y2SSO3TE4S2TAH4S3UP2UMS2YAN1HAST3TS3ZI2EES2OOM3ST3UL1IANT2BBY3EL4R4S3US2DDY2EDS3NS2FTS2GOT2LDS3IA4M3LS4Y3OS3PY3SE3TS2MEL3PS2NGS3KS3NY2PON2RBA3DS3LS4Y3NS4Y3OS3RS3SE4H3TH4S2SHS3LA3TS2THS2VEN4R4S4Y2ZZS1LACE4K3DE4S4Y3GA3IK4R3KY3MS3ND4S3RE4S4Y3SS3UM4R3ZE4Y2EAM4N3BA4E3DE4Y3ED4K4S4T3GS3NS4T2IAL4S3BS3DE3FF3ME3NK4T3SK2OAM4T3BE4Y3EA3ME4S3OM3PS3RE4S4Y3SS4T3UT3VE3WS3YS3ZE2UBS3CK3ED4R4S4Y3GS3MA4E4P4S3TS2YPH1NARL4S3SH3TS3WN4S2OME1OADS3FS3LS3TS4Y3VE2BAN3BE4Y3IS3OS3YS2DES4T3LY2ELS3RS3TY2FFS2GGA3OS2ING2LAS3DS4Y3EE4M3FS3IS3LY3OE3PE2MER2NAD4L3ER4S3GS3IA4D3NE3YS2ODS4Y3FS4Y3KS3LS3MA3NS3SE4Y2RAL4N4S3BS3CE3ER4S3GE3IC3RA4Y3SE4Y3YS2SHS3SY2TCH3ES3RA2UGE3MI3PS3RD3TS4Y2VES2WAN3FS3KS3LS3NS2YIM4N3LE1RABS3CE3DE4S3FF4T3IL4N4P3MA4E4P4S3ND4E4K4O4T3PE4H4Y3SP4S3TE4S3VE4Y3YS3ZE2EAT3BE3CE3ED4N4S4T3GE4O3IN3WS3YS2ICE3DE4S3EF3FF4T3GS3KE3LL3ME4P4S4Y3ND4S3PE4S4Y3ST3TH4S2OAN4T3FF3GS3IN3OM4P4T3PE3SS4Z3TS3UF4P4T3VE4Y3WL4N4S2UBS3EL4S3FF3ME4P4S3NS4T3SH4S2YDE1UABA3CO3KA3MA3NA4O4S3OS3RA4D4S3SA3VA3ZA2BBO2CKI2DES3GE3OK2ESS4T2FAS3FS4Y2GAL3US2HRS2IBA4S3DE3GE3JO3LD4E4T4Y3SE2LAE4R4S3CH3ES3FS4Y3IX3LS4Y3PS4Y2MBO4Y3LY3MA4Y3PS2NAS3DI4Y3GE3JS3KS3LS3NE4Y2PPY2RGE3KS3LS4Y3RS4Y3TS3US2SHS4Y3LA4E3TO4S4Y2TTA4E4I4S4Y2YER2ZES1WAGS2EED3LY2INE1YLES2MEL2NES3IC2PES3SY2RAL3ES3IC4S3ON4S3US2TES2VES0HAABS3FS2BIT3US2CHE3KS4Y2DDO3ES3JI4S2ECS3MS3TS2FFS3IZ3TS2GGY3IA4S2IKS3LS4Y3NE4S3RE4S4Y2JES3IB2KAM3ES3IM3OS3US2LAL4S3CH3ER4S3FS3LS3MA3OS3SE3TS3VE2MAL3EL4S3IS3MY3SA3US3ZA2NCE4H3DS4Y3GE3IF3KS4Y3NA3SA4E3TS2OLE3MA3RI2PLY3PY3US2RBI3DS4Y3EM4S3KA4S3LS3MS3NS3PS3RS4Y3SH3TS2SAN3HS4Y3KS4Y3PS3TA4E4Y2TCH3ER4S3HI4S3TS4Y2UGH3LD4M4S3NT3SE2VEL4N4R4S3OC2WER3KS4Y3MS3OK3SE2YAS3EY3ZS2ZEL4N4R4S3LE3YS1EADS4Y3FS3LD4S3PS4Y3RS4T3TH4S3VE4Y2CHS3KS3TE2DER3GE4Y2EDS4Y3LS3RS3ZE4Y2FTS4Y2IAU3GH3IS3RS2LES3IO4X3LO4S4Y3MS3OE3PS3VE2MAD4L3EN4S3IC4N3LS3OL3PS4Y2NAD3CE3DS3NA4Y3RY3TS2PAR2RBS4Y3DS3EM4S3LS3MA3NE4S3ON4S3SE3TZ2STS2UAU3GH2VIS2WEL4R3NS3TS2XAD4S3ER3IS3YL1IANT3TE2CKS2DED4R4S2ELD2GHS4T2KER4S2LCH3LS4Y3SA3TS3UM4S2MPS2NAU3CH3DS3GE4S3NY3TS2PER4S3PO4Y2RED4R4S3OS3SE2SHS3NS3TS2TCH3HE2VER4S2ZZS1OARD4S4Y3ST3XS2BBY3OS2CCO3KS4Y3US2DDY2ERS2GAN4S3GY2ICK3NS3SE4T3TS2JUS2KEY3UM2LDS3ER4S4Y3IA3LA4O4S4Y3MS3TS3YS2MER4S4Y3OS3YS2NDA4O3ES4Y3GS3KS3OR2OCH3DS3EY3FS4Y3KS4Y3LY3NS3PS3SE4H3TS3VE2PED4R4S3IS3PY2RAL4S3DE3ME3NS4Y3SE4T4Y3YS2SED4L4S3TS2TCH3EL3IS3LY2UGH3ND3RI4S3SE4Y2VEL4N4R4S2WDY3EL4S3FF3KS3LS3SO2YLE1UACA4O2BBA4S4Y2CHO3KS2EDS3RS2FFS4Y2GES2IAS2KES2LAS3KS4Y3LS3US2MAN3BO3ET3IC4D4N3OR3PH4S4Y3US2NCH3DI3GS3HS3KS4Y3TS2RAS3DS3ES3LS4Y3ON3RS4Y3ST3TS4Y2SES3HO4S3KS4Y3OS3SY2TCH3IA2ZZA4S1YDRO2ENA2ING2KES2LEG4S3IC2MEN3NS2NDE3ES2OID2PER3HA4O3OS2RAX2SON0IAMBI4S1BEXS2IDS2OTA1CACO2EDS2HOR4S3US2ICA3LY3NG2ONS2TIC3US1DANT2DAT2EAL4S2GAH2ICS3OM4T3TE2LER4S3YS2OLA4S3SE2RYL2YLS1FFYS1GLOO1HRAM1IWIS1JMAS1KATS2EYS2ONA2RAS1LEAC3ON3UM4S3XS2IAC4L4S4U3MA3UM2KAS2LTH3YS2OTS1MAGE4O3MS2BAN4T3ED4R4S3UE2IDE3NE4O2MEW3IS4T4X2PAR3EL4N3IS3LY3OT3YS2SHI1NAJA3NE3PT3RM2BES3YS2CHS3OG3UR4S4T2DAN3ES4X3IC3RI3UE3YL4S2EPT3RM4T2FER3IT4X3RA2GLE3OT2IAL3ON2KEN4R4T3LE3YS2LAW4Y3ET3YS2NER4T2OMA3NE3RB2PUT2ROS3UB4N2SEA4E4T2TER3IL3OS3UE2ULA3RE4N2WIT1ODIC3OL4S2NIC2TAS1PIDS3LS1RADE3TE2ENE2IAN3DS2OKO4S3NE4S4Y1SBAS2LAY3ES4T3OT2MAL3YS2SEI3UE2TLE1TCHS4Y3ZE2EMS4Y3RS2HER2MOS1VIED3NS2ORY1ZARD4S2LES2OTE2TLE0JABIA3OT3UL2CAL3KO4S3US2DED4S3YS2GAT3ER3GY3IR3LA3UA2ILS2KES3OS2LAP2MAN4S3BO4S3IS3MY2NES3KS3NS3TU3UA2OBS2PAN3ER4S2RAS3GS3LS3RA4Y2SEY2THA3IS3OS2UKS3NS4T3PS2VER2WAB3ED3YS2ZZS4Y1EANS2ELS3PS3RS4Y2FFS2HUP4S2LAB3LS4Y2MMY2NNA4Y2REZ3IB3KS4Y3LS3MS3RY3TS2STS2TES3TY2WEL1HEEL2OOL3WS1IBBY3ES3IS3OA2FFS4Y2GGY2HAD2LTS2MMY3PS2NAS3GO4S3JA3KS3NI4S4Y3XS2QUI2RGA2TIS3RO2VAS3ES2XIE1OBOS2CHS3KO4S3UM4S2DEL2EYS2INS4T3ST2KER4S3UL3YS2LLS4Y3TS4Y2OLA3MS2REE3UM2SHI4S3IE2TAS3TY2UGH4S3KS3LE3RS3ST2WAR3EL4R3LS4Y3PY1UBAS3BE3ES2CKS2DEX3GE3OS2FTI2GAL3ER3UM2ICE4Y2JUS2KES2LEP3ID4O2MBA4O4Y3MA3PS4Y2NES3KS3TA4O4S2PES3ON2RAL4T3EL4S3OR3YS2STO4S2TES3KA3TY2VIA1YNXS0KABEL2DOS2FIR4Z3TA2GOS3US2HAR4S4U3US2IDS3KS3LS3WI2KAR4S3IS3KE2LAS3ES3IS3ON4S2MAO4S3ES3IK2NAE4P4S4T3DE3EH3GA4S2PAI4S3OK3PA4E4S3UR4T2RBI3CH3MA3OS4U3RI3ST2SAS3HI3MS3SU2TAR3HA4S3UN2URI2VAS2YAK3OS2ZIS3OO1EACH3WE2BAB2CKS4Y2DGE2ECH3KS3LS3NA4S3PS3ST3TS3VE2FIR2ITA2LDS3EH4K4P4S3KS3LA4S4Y3PS4Y3TS4Y2MBS3PS4T4Y2NAF3CH3DS3NO3OS3TS2PIS3TS2RAT3EL3FS3NS3RY2TAL4S3CH3EN3OL4S3TE4Y3YL2UPS2VEL2XYS2YED1HADI3IR3JA3KI3NS3RS3SS3TS2ETS2IRS2OJA3KA3TS2ULA2VAT1IACK3KI3NG2BEI4S3YS2CKS2DDY2ELS3RS3YE2KAR3ES3IS3US2LAH4N3EH4Y3IM3LS4Y3NS3OS3PS3TS2NAH4S3CH3DS3GS3KS4Y3OS2OEA3SK2PES3PY2RIS3KS3NS3VE2SHS4Y3RA3SY3TS3WA2TAB4R3ES3HE4S3TY2VAS3ER3US2WIS2YAS3IS1LAMS2IPS2OMS3PS3SH1METS1NABS3CK3GS3PE4S3RK4S3VE2EAD3ED4L4S3LL4T3TS3WS3ZI4S2IAZ3CK3FE3TS2OBS3CK3LL3PS3SP3TS3UT3WE4N4S2UBS3RL4S3TS2YAZ1OAES3LA4I2BAN3IS3US2DAK4S3RO2ELS2FFS3TS2HLS3UA2ILA4S3NE2KAM4N3IL4O3OS3RA3UM4S2LAS3EA3OS2MBU2NAK4S3GU2OKA2PHS3IS3PA2RAS3EC4S3IN4S2SIN2TAL3OS2UZA2VIL2YAN2ZOS1RAAL3FT3IT3LS3MA3NS3UT2EIS3MS3NG2INA2OME3NA4E3ON3SA1UANS2BAS3BA2DOS3US3ZU2EIS2GEL4S2KRI3UI4S2LAH4K4S3MS2MBI2NAI3GS3KS2RUS2SAM4S3HA3TI3UM1VASS2INT1WANS1YACK3HS3RS3TS2LES3IX2TES0LAANG2BBA3EL3IA4S3OR3RA2CCA3ED4R4S4T3HE3IS3KS3TO3YS2DEN4R4S3LE3YS2ETI4S2GAN3EN4R3NA2ICH4S3DS3GH3NE4S3RD4S4Y3TY2KER4S3IE3YS2LLS3OS2MAS3BA4S4Y3EL4S3IA4N3MY3PS2NAS4Z3CE3DS3ES4Y3GI3KS4Y3TS3UM3XS2PEL3IS3ON3SE4I2RCH3DS4Y3GE4O3ID4N4S3KS4Y3RY3VA4E2SAS3ER3HS3KS3SO3TS4Y2TAH4S3CH3ED4N4R4S4X3HE4S4Y3RO3US2UAN3DS3GH3IA3ND4S3RA4S2VAS3ER4S3IC2WKS3NS4Y3ZY2XLY2YER3NE2ZAR3ES3YS1EACH3DS4Y3FS4Y3KS4Y3LS3MS3NS4T3PS4T3RN4S3SE4H4T3TH4S3VE4Y2BAN2CHS3KS2DEN4S3GE4Y3OL2ECH3DS3KS4Y3PS3RS4Y3TS2FTS2GAL3ER4S3GY3IT3OA3UA2HRS3UA2KHA2MAN3EL3MA3ON3UR2NAD3CH3DS3ES3IS3OS3TH4O4S2PAS3ER3RA2ROT3PS2SIY3SN3TS2TCH3ES3UP2UCH4O3DS3KS3MA2VEE4L4R3IN4R3OS3YS2WDS3IS3TH2XIA1IANA4G3RD4S2BEL4R3RA2CCA3ES3HI4S3IT3KS2DOS2EDS3FS3GE3NS3RS3SH3UE4S3VE2FER4S4Y3OS3TS2GAS3HT3NE2INS2JAS2KEN4R4S3IN2LAC3ES3LS3TS3YS2MAN3BO4S4Y3EN4R4S4Y3IT3MA4U3NS3OS3PS4Y3SY3US3YS2NAS3CH3DO3EA4D4N4R4S3GA4E4O4S4Y3HA3IE4N3JA4E3KS4Y3NS3ON4S3TS4Y3YS2ONS2PAS3IN3PY2RAS3ES2SHS3KS3LE3PS3TS2TAS3CH3ER4S3HE4I4O4S4Y3RA3US3ZS2VED4N4R4S3ID3OR3RE2WAN1LAMA3NO2YNS1OACH3DS3FS3MS4Y3NS3TH3VE2BAL4R3BY3ED4S3OS2CAL4S3HS4Y3IS3KS4Y3OS3UM4S2DES3GE2ESS2FTS4Y2GES3IA4C4E4N3OI4S3YS2HAN2INS3RS2KAO4S3ES4T2LLS4Y2MAS2NES3GA4E4S2OBY3DS3FS3KS3MS3NS4Y3PS4Y3SE3TS2PER4S3PY2RAL4N4S3DS4Y3ED4S3IC4S3NS3OS3RY3UM3YS2SEL4R4S3HS3TS2TAS3ES3IC3TO3US2UCH3DS3EY3GH3KS3LU3PE4S3RS3SE4Y3TS4Y2VER4S2WAN4S3ER3LY3NS3TH3YS2XIA4C2YAL1UBES3RA2CES4T3ID3KS4Y3RE3YS2DOS2FFS2GER4S2KES2LAB3LS3US2MEN3MY3PS4Y2NAR4S3CH3ES3GE4I4S4Y3NS3TS2PES3IS3US2RAL4S3CH3ER4S3GS3ID3KS4Y3RY2SHS4Y3KS4Y3TS4Y2TEO4R4S2XES3US1YAMS3RD2CID2ERY2ING2MPH2NCH3XS2RAS3ES3IC2SES3IN4S3SA2TIC3TA0MAAMS2BIS2CAN4O4W3CO3ER4S3HI3KS3LE3OS3RO2DAM3ES3ID3LY3OS2FIC3OO2GAS3ES3IC4S3MA3OT2HAR4S3OE3UA2IDS4Y3ID3LS3MS3NS4T3RE3ZE2JOR4S2KER4S3IS3OS3UK2LAR4S4X3EO4S3IC4K4S3LS3MS4Y3OS3TS4Y2MBA4O3MA4Y3OS2NAL4S3DS3ED4I4S4Y3GA4E4I4O4S4Y3IA4C4D4S4U3KS3LY3NA4Y3OC4R4S3SE4O3TA4O4S3UL4S3YS2PAU3LE3OS3PY2QUI2RAE4L3CH4O4S3DY3ES3GE3IA4D4S3KA4S3LI4S4Y3MS3OK4S3RY3SH3TS3US3YS2SAS3HA4S4Y3KS3ON3SA4E4Y3TS4Y3US2TAI4X3CH3ER4S4Y3HS3IN3KA3RA3SU3TA4E4I3YS3ZO2UDS3GH3LS3ND4S3VE3XS2VIS2WKS4Y3PS2XIM2YAS3BE3NT3OR2ZAS3ED4R4S3IC3UT3YS1BORI1EADS3KS3LS4Y3NS4T3SE3TS4Y2CON2DAL3IA4C4O2ECE3DS3KS3SE3TS2ILE3NS3OS3TH2LAM4S3CH3DS3EE4S3IC3LS3OE4N4S3TS2MOS2NDS3GS3SA4E4K3US3YS2RCH4Y3EL4S3GE4H3IL4T3KS3LE4S3OP4S3RY3SE2SAD4L4S3EM4S3HS4Y3IC3NE3ON4S3SE4Y2TAD4L4S3EL4R4S3IC4S3RA3ZE2USE3TE2WER3LS2ZZO1IANS3OW3SM3UL2CAS3ES3HE4T3KS3OS3RO2DDY3ES3GE4Y3ST2ENS2FFS4Y2GHT2JLS2KES3IE2LAS3CH3DS3ER4S3HA3KS4Y3LA4E4S3OS3PA3TS4Y2MAS3EO4R4S3IC3LY3PS2NAR4S3CE3DS3ED4R4S3GE4S4Y3IM3KS3NY3OR4S4T3TS4Y3US3XS3YS2QRA2RDS3ES3ID3KS3OS3TH3YS3ZA2SDO3ER4S3GO3KY3SY3TS4Y2TER4S3IS3RA4E3TS4Y3YS2XED4N4R3YS2ZZY1NEME1OANS3TS2BBY3ED3LE2CHA3KS2DAL3EL4M4S2FFS2GGY3OS2HAR4S3EL3OS3RS3UR2ILS3OS3RE3SE4T3TS4Y2JOS2KES3IS3OS3UM3YS2LAL4R4S3DS4Y3ER4S3KA3LE4S4Y3PE3TS3YS2MES3ME4Y3OS2NAD4L4S3EL4R4S4Y3GS3KS3NY3OS3TE4H2OCH3DS4Y3LS3NS4Y3PS3RN4S4Y3SA4E4T3TH4S2PER4S3HS3LA3PY3SY3US2RAL4S4T4Y3EL4S3GA4S3IC4N3MO3NE4S3OC4N4S3PH3SE3TH4S2SEY3SY3TE4S2TED4L4R4S4T4Y3HS4Y3IF3OR3TE4O4S2UDS4Y3LD4E4S4Y3ND4T3PS3RN3SE4Y3TH4S2VER4S3IE2WCH3ER3HA3IE3NS3RA3SE3TH4S2XAS2YEN3LE3OS1PRET1UANG2CHS3IC4D4N3KS4Y3OR3RO3US2DAR3DE4S4Y3EE3IR3RA2FFS4Y3TI4Y2GAS3GS4Y2IDS3RS3ST2KTI2LCH4T3ES4Y3GA3KS3LA4S3SE3TS2MMY3PS2NCH3DS3GA4E4O4S4Y3JS3TS2RAL4S3ES4X3GA3ID3KS4Y3LY3RA4E3VA3ZA2SAL4R3ED4R4S3HA4S4Y3IC4E3KS4Y3SY3TS4Y2TAS3CH3ES3HS3IC3TS2ZZS4Y1YALL4S2NAS2OID3MA3PE4S4Y2RON3RH2SEL3ID3TS2THS2XAS3OS0NAAMS2BAK3KS3LA4E3OB2CES3HS3RE4Y2DIR2ELS2GAS3GY3HT3OR2IAD3DS3FS3GS3KS3LS4Y3NS3OS3RY3SH3VE2KED4R4S3OO4S2MAZ3DA3ER4S2NAS3CY3DI4U3ES3GA3NY3TS2PAL4S3ES3OO3PE4Y3US2RDS3ES3IC3KS4Y3RA4S3YS2SAB4L3CH3HS3IS3TS4Y3US2TAL3CH3ES3HE3RS3TY2UMK3NT3TS2VAL4R3EL4S4T4W3VY3YS2WAB3TS2ZES3IM4R1EALS3PS3RS3TH4S2BBY3EL2CKS2DDY2EDS4Y3LD4E3MS3PS3RS3SE3TS3ZE2FFY2GER3RO3US2IFS3GH3ST2MAS2NTA2ONS3ZA2PER2RFS3VE4Y2SES3HS3TS4Y2TER4S3HS3IS3OP3TY2UMA4E2VEL4R4S3OS4Y3US2WEL3LY3SY3TS2XAL3TS3UM4S1GAIO4S3PI1IATA2BBY2CES3HE3KS4Y2DAL3ES3GE3IS3OR3US2ECE3PA3VE2FES3IC3LE3TY2GHS4T3RE3UA2KAU2MBI4S2NES3NY3ON3TH4U3UT2OGS3TA2PAS3PY2SEI3SE3US2TCH3ER3ID3ON4S3RO3TY2VAL2XIE2ZAM3YS1JAVE1OBBY3LE4Y2CKS2DAL3DY3ED4S3IS3US2ELS2GAL2HOW2ILS4Y3NT3RS3SE4Y2KTA2LLE4S3OS2MAD4S3ES3IC3OS2NCE3DA4O3ES4T3IC3LY3YA4L2OBS3KS4Y3NS3PS3SE2PAL3ES2RIA4E4S3MA4S3TH2SED4R4S4Y3HS3YS2TAL4N3CH3ED4R4S3UM2UNS3PS2VAS3EL4M2WAY3ED4L3TS3YS2XAL4S2YAU1UBBY3IA2CAL3HA3IN2DES3GE2KES2LLO4S2MBS3DA3EN3MI3UD2NCH3KY3NI2QUE2RLY3SE4Y2TTY1YLON2MIL3PH2XIS0OADAL2KEN3UM3YS2RED3IC3YS2SAL3ES3IS3TS2TEN3HS3YS1BANS2EAH3SE3XS3YS2ITS2LEY2OES3LE4S1CCUR2EAN2HER3RO3TS2OTE2QUE2REA2TAD4N3ET3IC3YL2UBY1DALS2DLY2ELS3ON3UM2ICS3ST3UM2OOM3RS2SOS2UMS2YLS1ECUS2NIN1FFAL3ER2TEN4R3LY1GAMS2EED4S2HAM2IVE2LER4S2MIC2RES2UMS1HELO2IAS2MIC2OYS1ILED4R3YS2MES2NTS2SIN1KAPI2EES3TS2IAS2RAS3UG1LAMS2DEN4R3IE2EIC4N3NA4T3OS2IDS3OS3VA4E2LAS2OGY3NA2PES1MAOS2BER2EGA3NS3RS2INA3TS2LAH1NCAS3ES3IA4N2DYS2ERS4Y2ION3UM2KOS2LAY3YS2SET2TAL3OS2YMS4Y3XS2ZAS1OFYS2IDS2LAK3LY2NTS2PAK3OD2RDS2TID2ZES3YS1PAHS3LS2ENS3RA2HIC2INE3UM2SYS2TIC1RACH3DS3GE3LS3NG4T3RY3TE2BED3IC4T3YS2CIN2DER3US2EAD2GAN3IA4C3UE3YS2IBI3EL2LES4T3OP4S2MER2NAS3IS2RIS2SEL2TET3HO1SCIN2ELA2HAC2IDE3ER2MIC4N2ONE2SAL3ES1TARY3TE2HER2ICS2KON2TAR3ER3OS1UABE2CHS2GHS4T2KIA2LAP2NCE3DS2PHE2RIE2STS2TBY3DO3ED4N4R3GO3LY3RE2ZEL1VALS3NT3RY3TE2ENS3RS4T3ST3YS2ILE3NE3SM4T2OID3LO2ULE3MS1WERS2GHT2ING2LER4T3YS2NER2SEN4R4S1XANE4S2BOW4Y2EAS3NS3RS3YE2FLY2IDE3ME2LIP2MAN2TER2YLS1YERS1ZENA2ONE0PAALS3RS3UW2BLO2CAS4Y3ED4R4S3KS3OS3TS2DDY3GE3LE3RE2EAN3ON2GAN4S3ER4S3US2HAS3IS3MI3OS2IKS3LS3NS4T3PS3RS3SA2LAR4S4Y3CH3EA4D4R4S4T3IS3LA4I4S4Y3MA4O4S4Y3PI4S3SY3TS3US3YS2NAX3DA4S4Y3ED4L4S3GI4S3IC3KS3NE3SE4Y3TO4S4Y2OLO3NS2PAL4S4W3ER4S4Y3PI4Y3YR2RAH4M4O4S3CH3DO4S3EL4N4R4S3GE4O3IS3KA4S4Y3LE4Y3MA3OL3RS4Y3SE3TO4S4Y2SAN3HA4M4S3IS3MO3SE4O3TE4S4Y3UL2TAO4S3CH3EL4N4R4S3HS4Y3IO3LY3OS3TA4E4U4Y3US3YS2UPS3SE3TS3XI2VAN3ER4S3ID4S3YS2WER3KS4Y3LS3NS2YED4E4R3OR1EACE4H3GE4S3IS3KS4Y3LS3NS3RL4S4T3SY3TS4Y3VY2BAS2CAN3HS4T3KS4Y2DAL4S3EE4S3RO3UM2EDS3KS3LE4S3NS3OY3PS4Y3RS4Y3VE2GAS3GY2HOS2INE3SE2KAN3IN3OE2LFS3LS3ON3TA4S3US2NAL3CE3DA4S3GO3IS3KS3NA4I4Y3SY3TA4S2ONS4Y2POS3PY2RCH3DU3ES3IL4S4T3KS4Y3LE3MS3NS3RY3SE3TS4Y2SAS3KY3OS3TE4S2TAL3ER4S3IT3OS3RE3TY2UHL2WEE3IT3YS1FUIS3ND1HAGE3NO3RE3SE4M2EAL3NE3ON3WS2IAL3TS3ZS2OBY3CA3HS3NE4O4S4Y3OS3SE3TO4S2UTS2YLA4E3MA1IABA3LS3NO4S2CAL4S3ES3HI3KS4Y3OS4T3RA3TS3UL2DAN2ECE3DS3ND4S3RS3TS4Y3ZO2FFS2GGY3LY2KAS3ED4L4R4S4Y3IS3LE3YS2LAR4U3CH3ED4R4S3IN4S3LS3MS4Y3ON4T3UM4S3YS2MPS2NAS4X3CH3DA4S4Y3ED4R4S4Y3GS3IC3KS4Y3NA4Y3ON4S3TA4E4O4S3YL4S2OUS2PAL4S3ED4R4S4T3IS4T3PY3YS2QUE2RLS3NS4Y3OL3RS2SAY3CO3ES3HS4U3KS4Y3OS3TS2TAS4U3CH3HS4Y3YS2URI2VOT2XEL3IE3YS2ZES3ZA1LACE4K3GA4E3ID4N4T3KS3NE4G4K4S4T3PS3SH4M4S3TE4S4Y3UD3YA4S3ZA2EAD4S4T3BE4S3CK3DS3NY3ON3WS3XS2ICA3ED4R4S3MS2OAT3CE4K3DS3MB3OK3PS3TE4S3UK4T3WS3YS2UCK3DS3FF3GS3MA4B4E4P4S4Y3NK3PS3SH2YER1OACH2BBY2CHE3KS4Y3OS2DAL3DY3EX3GE4Y2EMS3SY3TS2GGE4Y3YS2HAS3NA2ILS4U3ND4T3SE2KED4R4S4Y3YS2LAR3ER4S4Y3IO4S3KA4S3LS3OS3TS3YP4S2MBE4O3ES4Y3ME4Y3PA4S2NCE3DS4Y3ES4Y3GA4S3JA3TO4S3YS2OAS3CH3FS3HS3KA4S3LI4S4Y3NS3PS3RS3TS2PAL3ES3PA4Y2RAL3CH3ED4R4S3GE4Y3KS4Y3OS3RS4Y3TA4O4S4Y3US3YS2SCA3ER4S4Y3HS3IT3SE3TS3YS2TCH3ER4S3OO3TO4S4Y2UCE4H3FS3LP4T3ND3RS3TS4Y2WER2XYS2YOU1RAAM3DS3MS3NA4K3SE3TE4S3US3WN3YA4S2EEN3PS3SS4T3XY3YS2ICE4H4K3DE4Y3ED4R3GS3LL3MA4E4P4S4Y3NE4K4T3ON4R3SM4S3US3VY3ZE2OAL4S3BE4S3DS3EM3FS3GS3KE3NE4G3OF4S3PS3RE3SE4O4S4Y3TE4O3VE3WL4S3XY2UDE3HS3NE4T3TS2YER3SE1SALM2HAS4W2OAS3RA2YCH1UANS2BAL3ES3IC4S2CES3KA4S2DDY3GE4Y3IC3SY3US2FFS4Y2GGI4Y3HS3IL2IST2JAS2KAS3ER4S3KA3US3YS2LER4S3IS3KA4S3LI4S3PS4Y3SE3US3YS2MAS3PS2NAS3CH4T3GA4I4S3KS4Y3TA4I4O4S4Y3YS2PAL4S3IL3PY2RDY3ED4E4R4S3GA4E3LS3RE4S4Y3SE4Y2SHS3SY2TID3TS4Y2XYS1YALS2CHE2GAL3MY2ICS3NS2KES2LAR4S3IC3ON2OID2RAL4N3ES4X3OS2XIE4S0QERES3IS1OPHS1UABS3CK3DS3FF3GS3IL3KE4Y3LE4M3NS4T3RE4K4L4S4T3SH4I3TA4S3UK3VE3WK4S3YS2BBA2EAK4L4N3EN4R4T3GH3IS3LL3ME3RL4N4Y3ST3TS3UE3YS2IBS3CA4K3DS3ET3FF3LA4L4T3NA4K4S4T3PO4S4U3RA4E4K4L4T3TE4S3ZS2ODS3IN4T3PS3TA4E4H4S0RAADS3SH2BAT3BI3IC4D2CER4S3HE4S3KS3ON3YS2DAR4S3II4O4X3ON2FFE4S3TS4Y2GAS3ER4S3GY2IAS3DS3LS3NS4Y3SE2JAH4S2KAN3ER4S3HS3IS4T3US2LES3LY3PH2MAL3ED4S4T4X3IE4S3MY3PS3US2NAL4S3CE4H3DS4Y3ES3GE4S4Y3ID4S3KS3NS4Y3TS4Y2PER4S3HE3IC4D3PE3TS2RES2SAS3EN4R4S3HS3PS4Y3SE2TAL4S3CH3ED4L4R4S3HE4S3IO3TI4Y3WA2UKS3LI3NS3PO2VEL4N4R4S3IN2YAS3ED3ON2ZEE4R4S3OO4R3ZS1EAAL3CH4T3DD4S4Y3KS3LM4S3MS4Y3PS3RM4S3SK4Y3VE2BAB4G4N4R3EC4D4G4L3IA4D3OB4P4X3UD4S4T4Y2CAP3CE4O4Y3KS3ON3TA4I4O4S3UR4T2DAN3DS4Y3ES3IA4D4G4P3LY3OS4X3RY3UB4E4X3YE2EDS4Y3FS4Y3KS4Y3LS3MS3NS3SE4K4T3TS3VE2FAN3EL4R3IT4X3LY3TS2GAL3ES4T3IA4N3LE3MA3UR2HOE2IFS4Y3GN3MS3NA4S3TS2LAP4X4Y3ET3IC3OT3YS2MAN4P3EX3IT4X3OP2NAL3DS3EG4S4T4W3IN3KS4Y3NE3TS2OIL3WN2PAY3EG4L4N4W3IC4N3LY3OT3PS2REE3IG3OB4W3UB4N2SAW4Y3EE4T4W4X3HS3IN3OW3PS3TS4Y3UE4N4P2TAG4N4X3CH3EM3HE3IA4E4N4P3RY2UNE3SE2VEL4R4S4T3IE3UE2WAX3ED4T3IN2XEN1HAMN2EAS3EN3IC4N3MA4E3UM2INE4O2OMB2UMB2YME4Y1IALS3NT3TA2BAT3BY3ES2CER4S4Y3HS4T3IN3KS2DEN4R4S3GE4Y2EMS3RS2FES3FS3LE3TS4Y2GHT3ID3OL4R2KKS2LES4Y3LS4Y2MAL4S3ER4S3PI3US3YS2NCH3DS4Y3ES3GE4S4Y3KA4S3SE2OTS2PAL4S3EN4R4S3UP2SEN4R4S3HI3KS4Y3PS3TS2TAS3ES3ZY2VAL4S3EL4N4R4S4T2XYS2YAL1OACH3DS3MS3NS3RS3ST2BER4S3IN3LE3OT3UR2CKS4Y3TA2DDS3EO4S3GE2EDS3RS3YS2GAN3ER3UE2HAN3OB3UN2IDS3LS4Y3TS2KAS3EE4R4S4Y3YS2LEO4S3LS2MAL3PS4U4Y2NCO3DE4O4S3ES2ODS3FS4Y3KS4Y3LS3MS4Y3NS3SA4T3TS4Y3VE2PER4S3PS3YS2QUE2RAL3IC3TY3YS2SAL3ED4L4S4T3IN3YS2TAL4N4S3CH3ER4S3GE3OR4S2UBS3DS3ES3GE4H4Y3KY3ND4S3PS4Y3SE4T3TE4H4S2VER4S4T2WAN3DY3ED4L4N4R4T3TY3YS2XYS2YAL3ET3TS2ZUM1UACH3NA2BLE3OR3YS2CHE3KS4Y2DAS3DS4Y3ES3GE2ENS3RS2FFS3US2GAS3GY2ING4S2KHS2LER4S3LS2MAL3BO3EN3LY3MY3OR3PS2NBY3CH3ED4R4S3GS3IC3NY3TS4Y2PAS3EE3IA4E2RAL3US2SES3HS4Y3KS4Y3MA3OT3TS4Y2TCH3HS3IC4N3TY3YL2VID1YALS2BAT2DER2ENS2MES2NDS3TS2OTS2PES0SABER4S3LE4Y3OT3RA3ZI2CKS3OS3RA4O2DES3HE4S4U3IC3LY3OS3RS2FEN4S3TS2GAS3ES3GY3OS3UM3YS2HHS3IB3ME2ICS3DS3GA3LS4Y3MS4Y3NS4T3PS3RS4Y2JOU2KER4S3IS2LAD4L4R4T4Y3EP4S3IC4X3LE4Y3MA3OL4N3PA4S3SE3TA4S4Y3VE4O4Y2MAJ4N3BA4O3EL4N4S3HS3MY3PI4S2NAI3CT3DS4Y3ES3GA4S3KS3SI3TS2PAN4S3EK3ID4N3LE3OR4S3PY2RAF3DS3ES3GO3IF4P4S3KS3NA3OD4N4S3PO3RA3SA3TS3US2SAN4S3HS3IN3SY2TAN3ES3IN3YR2UCE4Y3FS3GH3LD4T3MS3NA3RS4Y3TE4S4Y3VE2VED4R4S3IN3OR4Y3VY2WAH3ED4R3NS3TS2YAS3ER3ID2ZEN1CABS3DS3FF3LA4D4E4L4P4T4Y3MP4S3NS4T3PE4S3RE4F4N4P4S4T4Y3SE3TS3UL4M4P4R4T3WD4L4S2EAT3NA4D4E4T2HOS3UH3WA2IND3ON2LAW3ER3IM2OAD3BS3FF3GS3KE3LB4D3NE3ON4P4T3PA4E4S3RE4N3TE4S3UK4P4R4T3VE4Y3WL4S2RAB4E4G4M4N4P4T4W4Y3EE4W3IM4N4P3OB4D4G4O4W3UB4F4M3YS2UDI4O4S3FF4T3GS3LK4L4P3MS3NS3PS3RF4S3SE3TA4E4S2YES3TS1EAHS3KS3LS3MS4Y3RS4Y3TS3VE4Y3XS2BUM2CHS3KS3OS3RE3TS2DAN3GE4Y3UM2ECH3DS4Y3GE3KS3LS4Y3MS3NS3PS4Y3RS2GOL4S3UE2INE3SE4M3TS4Y3ZE2KOS2LAH3ES3FS3LA4S4Y3TS3VA2MEN4S3IC4S2NAM3CE3DS3NA3SA4E4O3TS2PAD4L3IA4C3OY3TA4S2QUA2RAB4I4L4S4U4W3EH4S3FS3GE3IF4N4O3MO3ON4S4W3RA4Y3TA4S3UM4T3VE4O2SMA3TI2TAE4L4S3HS3ON3TS3UP2UGH2VEN4R2WAN3ED4N4R3NS2XED3LY3TO4S3YS1FOOT1HABS3CK3DE4S4Y3FT3GS3HI4S3KE4O4U4Y3LE4L4T4Y3MA4E4S3NK4S4T3PE4S4Y3RD4E4K4N4P3TS3UL4P3VE3WL4M4S4Y3YS2EAF4L4R4S4T3DS3EN4P4R4S4T3IK3LA4D4F4L3ND4G3RS3TH3VA3WA2ICE3DE3ED4L4R4S3FT3HS3KO3LF4L3MS3NE4S4Y3PS3RE4K4L4R4T3SH4N3TA3VE4S4Y2OAD4L4T3CK3DE4S3ER4S3GI4S3JI3LA4E3NE3OD4I4K4L4P4R4S4T3PS3QS3RE4N4S4T3TE4S4T3US4T3VE3WN4S4Y3YA2RAB4F4G4M4P3ED4E4W3IP3OG3UB4G2UBA3CK3FF3GS3LS3NE4S4T3RE4F3SH3TS2YER3LY1IAKS3LS2BBY3YL2CCA3ES3KS2DED4R4S3HE3IS3LE3TH3YS2EGE3RS3VE4Y2FAC3ES3TS2GHS4T3IL3LA3MA3NS2KAR4S3ES4T2LEN4S4X3KS4Y3LS4Y3OS3TS4Y3VA3YL2MAL4R4S3ES3PS2NAL4S3CE3DS3ES4W3GE4H4S3HS3KS4Y3US2OLS3NS2PER4S3ID2REN4S3IH4S3KI4Y3OC3UP2SAL3EL4S3HS3IS3SY3TS2TAO4R3CH3ES3HE4S3IO3US2VAS3ER2XER3TE4H4Y2ZAL4R3ED4R4S3YS3ZS1KAFF3GS3IR3LS3RT3TE4S3WS2EAN3ED4G4L4N4R4S4T3GS3IF4N3LF4L4P4S3MP3NE4S3OS3PS3RE4S3TE3WL4S4Y3YS2ICE3DS3ED4R4S3FF4T3LL4S3ME4P4S3NK4S3PS3RL4P4R4T3TE4S3VE4S2OAL3OS3UT2UAS3LK4L4P3NK4S3SE2YEY3RE1LABS3CK3DE4S3ES3GS3IN4T3KE4Y3MP4S3NE4G4K4T3PE4S3RE4T3SH3TE4H4S4Y3UM3VE3WS3YS2ECK3DS3EK4P4R4S4T3NT3PT3TE3WS3YS2ICE4H4K3DE4S3ME4S4Y3NE4G4K3PE4S3RT3SH3TE4S3VE2OAN3BS3CK3DS3ES3GS3KA4E3NE4K4S3OM4P4S3PE4S4Y3RP3SH3TE4H4S3UR3WS3YD2UBS3DS3ER4S3GS3IG4T3MP4S3NG4K3RP4S3SH3TS2YLY3PE1MACK3IK3LL4M4T3RM4T3SH3ZE2EAR3EK4R4S3LL4T3TH3WS2ICH3LE4Y3RK3TE4H4S2OCK3GS3KE4Y3LT3OK4T3RE3TE3US4T2UGS3RR4S3SE4H3TS2YTH1NABS3CK3FF4U3GS3IL3KE4Y3PE4S4Y3RE4K4L4Y3TH3WS2EAD4K4P3BS3CK3DS3ER4S3LL3RP3WS2IBS3CK3DE3FF4T3GS3PE4S4Y3RL4T3TE3VY2OBS3CK3DS3EK3GA4S3KE3OD4K4P4T3PS3RE4K4T3TS3UT3WK4L4S4Y2UBS3CK3FF3GS3MS3PS3RL4P4S4T1OAKS4Y3MS3PS4Y3RS4Y2BBY3ER2CES3HT3II3KS4Y3LE3OS2DAS3DY3IC4O3YS2FAR4S3TA4S4Y2GER4T3GY2HOS2ILS4Y2JAS2KAS3EN4S2LAN4R4S4Y3DI4O4S3EA4N4R4S3ID4O4S3OD4N4S3UM3VE2MAL4S3ES3MA2NAR3DS3GS4Y3IC3KS3LY3NY3SY2OKS4Y3LS3NS3RD3TH4S4Y2PES3HS4Y3OR3PY2RAL4S3BS3DA3EE4S3GO3IS3NS3RA4Y3TS4Y3US3VA3YS2SHS3OS2TIE3OL2UDS3GH3LS4Y3MS3ND3PS4Y3RS4Y3SE3TH2WAN4R3EL4R3LE4S3NS3SE3TE4S2YAS2ZIN1PACE4K4Y3DE4S3ER4S3HI3ID4K3KS3LD4E4L4T3MS3NE4G4K4N4S3RE4K4M4S4T4Y3SM3TE4S3VE3WN3YS2EAK4L4N4R3CE4K4S3DS3ED4L4N4R3LK4L4T3ND4T3OS3RM3TS3WS4Y3XS2ICA4E4K4Y3ED4L4R3FF3GS3KE4Y3LE4L4T3NA4E4K4S4Y3RE4O4T4Y3SE3TE4S4Z3VS2LAT4Y3ET3IT2ODE3IL3KE4Y3LE3NG3OF4K4L4M4N4R4T3RE4S4T3SH3TS3UT2RAD4G4T4Y3EE4T4W3IG4T3OD3UE4G3YS2UDS3GS3KE3ME4Y3NG4K4S3RL4N4S4T3TA4S2YER1QUAB4D4M4T4W3IB4D4N4T1RUTI1TAAB3BS3CK3DE3FF3GE4S4Y3IA4D4N4O4R3KE3LE4K4L3MP4S3ND4E4G4K3PS3RE4K4N4S4T4Y3SH3TE3UK4N4P3VE3WN4S3YS2CHI2EAD4K4L4M4N3CH3ED4K4L4N4P4R3GS3ID4N3LA4E4L3MA4S3ND4G4O4S4T3PS4T3RE4I4K4N4O4T3TS3VE3WS4Y3YS2IBS3CH4K3DS3FE4F3LE4L4T3ME4S4Y3NE4G4K4T3ON3PE3RK4P4S3TE4H3VE4Y2OAS4T3BS3CK3DS3EP3FF4S3GA4S4Y3IC3KE3LA4E3MA4P3ND4E4G4Y3OD4F4K4L4N4P4T3PA4E4S3RE4K4M4Y3SH4S3TS3UN4P4R4T3VE3WS2RAD4E4G4M4P4S4W4Y3EE4S4T4W4Y3IA4D4G4P4T4X3OM4P4W4Y3UB4E4M4T4V2UBB4S3CK3DE4S4Y3ES3FF3GS3LL4M3MP4S3NG4K4S4T3PA4E4P3RK4T3SS3TS2YAN3CA3LE4O1UADE3NT3VE2BAH3ER2CCI3HS3KS3RE2DDS4Y3SY2EDE3RS3TS4Y2FFS2GAN4R3HS3IS2IDS3NE4G4T3ST3TE4S4Y2JIS2LDS3EA3FA3KA4S4Y3LA4S4Y2MAC3PH4S2NES3GS3KS3NS4Y3TS3UP2PAS3ER4S2RAH4L4S4T3DS3ES3FS4Y3GE4Y3LY3MA3RA2SIS3US2TOR3RA2UMS2WES1WABS3CK3DS3GE4S3IN3LE3MI4P4S3NG4K4S3PE4S3RD4E4F4M4T3SH3TH4S3YS2EAL4R4T3EP4R4T3GO3LL4P4T3PS4T3RD2ICK3FT3GS3LE4L3MS4Y3NE4G4K3PE4Y3RD4E4L3SH4S3TH3ZS2OBS3MS3ON4P3RD4E4N3SH3TS3WS2UMS3NG3RE1YCEE4S2LID3PH3VA2NCH4S3ES3OD2RES3MA3TS3UP0TAARS2BBY3ES4T3IC4D3LA4E3OG4O4R3US4T2CHE4S3IT3KS4Y3SO3TS2DES2ELS3NS2FFY3IA3TS2GGY3UA2HAS3IL4N3RS3UA2ICH3GA3LS4Y3NS4T3PO3RN3SE3TS2KAR3EN4R4S3IN3TS3YR4S2LAK4O4R4S3CS3DS3ED4R4S3IS3KS4Y3LS4Y3MA3ON3UK4S2MAS3BO3ER4S3IS3MY3PS2NAK4N4S3ES3GA4I4O4S4Y3HA4S3IA3KA4S3OA3SY3TI3ZY2PAS3EN4R4S4T3IA4R4S3OA3PA3UL4S2QUA2RAF4S4U3DY3EA4S3FA3GE3IE4N4S3NS3OC4K4S4T3PS3RI4S4Y3SE4I3TS3VE2SCO3HS3KS3SE3TE4Y3US2TER4S3HS3IE3OU3TA4Y3US2ULA3MS3NS4T3PE4O3RS3TS2VER4S2WAS3ER3IE3NS4Y3PI3SE2XED4R3IS3ON4R3YS2YER3IR3RA2ZIA1CHAI3ES3US1EACH3DS3ER4Y3KS3LS3MS3NS3PS3RS4T4Y3SE4Y3TS4Y3VE3ZE2CAS3HS4Y3KS3ON3UM2DGE2ELS3MS3NS4Y3RS3ST3TH4S4Y2FFS2GUA2ILS3ND2JON3US2KKE3YA2LAR3ES3IC4S3LS4T3TS3YN2MAN3BE3IN3PI4O4S4T3SE2NAI3CH3DS3ET3GS4U3IO3NE3ON4R3SE3TH4S4Y2PAL3EE3ID3OR2RAP4S3EK4U3MA4S3NA4E4S3PS3RY3SE3ZO2STA4E4S4Y2TCH3EL4S3HS3RA2UKS2WEL4R3IT3LY2XTS1HACK3NA4E4K4S3RF4M4S3TN4S3VE3WN4S4Y2EAH4T3BS3CA3EK4R4S4T3FT3GN3IR3MA4E4S3NS3OW3RE4M3SE3TA3WS4Y3YS2ICK3EF3GH4S3LK4L3NE4G4K4S3OL4S3RD4L4S4T3SN2OBS3FS4T3KE3LE4I3NE4G4S3OM4S3RE4N4O4P4T3SE3US3WS4T2RAM4P4W3EE4W3IP3OB4E4S4U4W3UM4V2UDS3GS3LR3MB4P3NG3OC3RL4M4T2YME4Y1IANG3OS3RA4S2BBY3ET4Y3IA2CAL3CA3ER4S3KS4Y3UL2DAL3DY3ED4S3YS2EDS3NS3RS2FFS4Y3TS2GER4S3HT2KKA3OR3UR2LDE3ED4R4S3LS4Y3TH4S4Y2MAR3BE4O3ED4R4S3ID3ON4R2NCT3DS3EA4D4S3GE4I4S3KS3NY3TA4S4Y3YS2PES3LE3PY3SY3UP2RED4R4S3LS3MA3RS3VE2SAR2TAR3ER4S3HE3IS3LE3RE3TY2VER3YS2ZAS3ZY1LACO1MEMA1OADS4Y3ST3TS2BES3YS2CKS3OS2DAY3DY3ES3YS2EDS2FFS4Y3TS3US2GAS3TS3UE2HER3OS2ILS3SE3TS4Y2KAY3EN4S3OS2LAN3DO4S3ES3LS4Y3TS3US3YL2MAN3BE4S3ES3IN3MY2NAL3ED4R4S3GA4S3IC3KS3US3YS2OKS3LS3MS3NS3PS3SH3TH4S2PAZ3EE4R4S3HS3IA4C4S3OS3PY3SL2QUE2RAH4L4N4S3CH4S3ED4S3IC4I3MA3NS3OS3SE4K4O3TA4S3US3VE3YS2SHS4Y3SY3TS3YS2TAL3EM4R4S3OS3TY3UM3YS2UCH3GH4S3LD3PS3RN4S3SE4Y3TS2VAR2WAI4N3DS3EL4R3NS4Y3YS2XAS3IC4N3ON2YER3ON2ZEE4R4S1RACE4K4T3DE4Y3GI4S3HS3IK4L4N4T3MA4E4P4S3NK4T3PS3SH4S4Y3VE3WL3YS2EAD4T3ED4N4S4Y3FS3KS3ND3SS4T3TS3WS3YS2IAD4L3BE3CA4E4K3ED4R3FA3GS3KE3LL3MS3NE4K4S3OR4S3PE4S4Y3ST3TE2OAT3CA4K4O3DE4S3FT3GS3KE3LL3MP3NA4C4E4S3OP4T3PE3TH4S3UT3VE3WS3YS2UBS4U3CE4K3ER4S3FF3GS3LL4Y3MP3NK4S3SH4S4T3TH2YMA3PA4S3ST3TS1SARS2ERE2IAS3NE2UBA4O3NS1UANS3RN4T3TH2BAE4L4R4S3BA4Y3ER4S3IG4K2CKS4Y3UM2DEL2FAN4S3FS3TS4Y2GUI2IKS3SM2KES3RA2LAS3ES3IP3LE3SI2MES3ID3MY3OR3PS2NAS3CA3DS3ED4R4S3GO4S3IC3KS3NA4Y3OS3US3YS2PEK3IK2QUE2RBO4S3CO3DS3FS4Y3GY3IO3KS3MA4S3NS3PS3RS3SE3US2SHS3KS4Y2TEE4S3HS3IN3LY3OR3TI4Y3US2WIS2ZAS1WAES3IN3LE4S4T3NG4K4T3TS3YS2EAG4K3ED4G4L4N4S4T3IL3RE4P2ICE4K3GS3LL4T3NE4K4S4Y3RE4K4L3ST3TE4S3XT1YDIE2EES2ING2KEN4S2LUS2MPS2NDS2PAL3ER4S3IC3OS3PS3YS2RES3OS2STE0UANGS2YEB1CKIA1DALS3SI2DER2ELL1GLYS1HLAN3LO1ILYS2NAL1KASE1LCER2EMA3XS2LAS3ER2MIC4N3OS2NAD4E4R4S2OID2TRA2UAS3HI3LU1MBEL4R3LE3OS3RA2IAK3RI2PHS3TY1NACT3DD3LS3MO3PT3RK4M4Y3US2BAG4R4Y3ED4S4T3ID4T3OG4W4X4Y3UD2CAP4S3IA4S3LE3OS4Y3US4T2DAM3EN4R4S3ID4G4M3OG4N4S3RY3UB4E4G3YE4S2EYE2FAR3ED4W3IT4X3UR2GAG3ET3KA3OD4T3UM2HAD4P4T3EX3ID4T3OT2IAT3CE3ES3FY3NN3ON4S3TE4S4Y2JAM2KED4N4T4Y3ID4N2LAP4W4Y3ED4T3ID4E4T2MAD4N3ET4W3IX2NEW2ODE3IL3LD3RN3WN2PEG4N3IN3OT3UT2RAM4Y3ED3ID4G4P3OW3UN2SAD4Y3EE4T4W4X3HY3IN3LY3ON3TY3UN2TAP4R4X3IE4L4N3OP4S3ZS2URN3SE2WAN4X3EB4D4T3IG3ON2ZEN4S1PARM2BAR4Y3ID3UY2CRY3UT2DOS3RY2EAT3ND2FLY2GET3OS2HER2JET2LAS4Y3EG2MIX2ONS2PER3OP2RID4P3UN2SET4Y3IT3UN4P2TIE2WAX4Y1RALI4S3NS3OS3RE4I3SE3TE2BAN3IC2DEE4S2EAL4S3DO3IC4D3NT2GER4S2IAL3CS3NE3TE2LAR3ED2MAN2NAE4L4S2SAL3ON3UK2UBU3CU2VAS1SAGE3RA4S2EDS3ES3NT3RS2HER2NEA3IC2QUE2TER2UAL3RE4P4Y1TAIS2CHS4Y2EES3RI2ICK3LE2RUM2SUK2TER2UMS1VALS3TE2EAL4S2ICS3DS3OL3TO2ROU2ULA2VER1ZANS3RA0VACHE3OA2DES3YS2GAL4S3ES3UE4S2ILS3NS3RE4S4Y2JRA2KIA4L2LES4T3ID4S3LS3OR3SE3UE3VA4E3YL2MPS2NED4S3GS2PID3OR2RAN4S3DY3EC4S3IS4X3NA3US3VE3YS2SAL4S3ES3TS4Y3US2TIC2UDY3LT3NT1EALS4Y2DRO2ENS3PS3RS4Y2ILS4Y3NS4Y2LAL4R4S3DT3IC3LS3OS3TE3UM2NAL3DS3IE4N3OM3TS3UE2RAS3BS4Y3DS3EK3GE4I3IS3RE3SE4O4T3TS3VE3YS2STS2TAS3CH3OS2UVE2XED4R3IL3TS1IALS3ND2BEX3IX2CAR3ES2DEO3RY3YA2ERS3WS4Y2FDA2GAS3IA4L3OR2JAO2LAS3ES3LA4E4S2MEN2NAL4S3EA4D4R4S3IC3NY3OS3TA4S3YL4S2OLA4S2PER2RAL3EO4S3GA3ID3LS3ON3TU3US2SAS3ES3IE4T3NE3ON4R3TA4O2TAL4S3TA2UVA2VAS4X3ER4S3ID2XEN1LEIS1OARS2CAL2DKA2ETS2GUE2ICE3DS3LE2LAR3ES4T3TS3VA2MER3IT2TAL4S3ER4S2UCH3GE2WED4L4R1RAIC1UGGY2LNS3VA1YING0WAAGS3PA3RS2BBY3ES2CES3KE4S4Y2DDY3ER4S3IS3NA2EGS3RS2FER3FS3TS4Y2GED4R4S3GY3ON2HOO2IFS3KS3LS4Y3NS3RD3SE4T3TS3VE2KAN4S3EN4R4S3FS3IF3ON3YS2LED4R4S3IS3KS3LS4Y3SH3TH4S4Z2MEL4S3PS3US2NDS4Y3ED4S3GA4S3LE4Y3NY3TS4Y3YS2PPS2RCH3DS3ES3FS3KS3LS4Y3MS3NS4T3PS3SE4T3TH4S4Y3VE3YS2SEL4S3HS4Y3NT3PS4Y3TE4S4Y2TAP3CH3ER3HS3TS2UCH3FS3GH3LS3NS3PS3RS3VE2VED4R4S4Y3YS2WAH4S2XEN4R3YS1EAKS4Y3LD4S3MS3NS3RS4Y3VE2BBY3ER2CHT2DES3GE4Y2EDA4S4Y3KS3LS3NS4Y3PS4Y3SH3TS3ZE2FTS4Y2IGH3RD4S3SM2KAS4U3IS2LDS3KS3LS4Y3SH3TS2NCH3DE4S3ES3NY3TS2PTS2RES3FS3IS3TS2SES3TE4S4Y2TAS3LY2VES4T1HACK3LE4M4P4Y3ME4P4S3ND4G4K4S3PS3RE4F4L4P4S4T3SE3TA4S3UK4P4R4S2EAL4M4T3EL4M4N4P4R4S3FT3IN3KI3LK4M4P3NS3RE3TS3WL4S4T3YS2IBA3CH4K3DS3FF4T3GS3LE4K4L4S3MS3NE4G4S4Y3PS4T3RL4S3SH4K4P4T3TE4S4Y3ZS2OAS3LE3MS3NE3OF4P4S3PS3RE4L4T3SE2UDS3FF3LK3NS3PS3SH3TE3ZS2YOS1ICES3HT3KS4Y2DDY3EN4S3OW3TH3US2ELD2FES3IE2GAN3GY3HT2LDS3ES3GA3KS3LS4Y3TS3YS2MES3PS2NCE4H3DS4Y3ED4R4S3GS4Y3KS3LY3NA3TS3YS3ZE2PER4S2RDS3ED4R4S3LS3RA4S3YS2SEN4R4S3HA4S4T3PS4Y3SE3TE4S2TAN3CH3ES3HE4S4Y3TY2VER4S2ZEN1LOKA1OADS4Y3KS3LD3NS2DES3GE4Y2FTS2IBE2KAS3ES2LDS4Y3FS3VE2MAN3BS4Y2NES3GA4S3KY3NA3TS2ODS4Y3ER3FS4Y3LD4S3MS3NS3SH3TZ3ZY2RDS4Y3ES3KS4Y3LD3MS4Y3NS3RY3SE4T3TH4S2TES2UCH3FS3GH3LD3ND2VEN4S2WTS1RACK3MP3NG4S3PS3TH3WL4S2EAK4T3CK3NS3ST2ICK3DE3ED4R3GS3NG3ST3TE4H4S3VE2OKE3NG3TE4H3XS2UNG2YLY1UDGE3US2GGS2LKS3LS2NNA2SHS3PS3TS2ZUS3ZY1YDES2KES2LES2NDS3ES3NS2PES2SON2VER4S0XEBEC2NIA3ON3YL2RIC1OANA1UREL1YLAN4S3EM3IC3OL4N3YL2RID2STI4S0YABAS3BI4Y3US2CAL3CA3HT2DES2FFS2GIS3UA2HAN3OO2IRD4S2JES2KIN3KA2LBS3ES3IS3LA2MEN3PA4H4S2NGS3KS4Y2PAS3LY3OK3PS4Y2RAK4Y3BS3DS3ES3KE4S3LS4Y3MS3NS3RS3TH2TES3IS2UDS3LD2VAS2WLS3NS4Y3PS3YS2YAS1CIES1DAYS1EAHS3NS3RA4D4N4S3ST3TS2DES2ELS2GGS2LDS3KS3LS3MS3PS3TS2NIS2RBA4S3DS3ES3GA3KS3NS3TH2SES3OS3SO3TS4Y2TAS3HS2UKS4Y2VEN2ZZY1GAPO1IELD2GHS2LLS3TS2NCE3ST2RDS3KS3MS3NS3RS3TH2TES1OBIS2CCO3KS2DEL3HS2GAS3HS3IN4S2ICK2JAN2KEL4R4S3YS2LKS4Y2MER2NDS3TS2OKS3PS2RES3KS2TES2UDS3FF3LS3NG3PS3RN4S3SE3TH3VE3ZE2VEN2WIE3LS3TS1UANS2CAS3CA3KS4Y2FTS2LAN3ES2MMY2RTA4S2TUS0ZABRA3TI2INS2MAN3BO2NTE4S3YS3ZE2PAS2RFS3PS2TIS2YAT3IN1EALS2BRA3UB4S2EDS2INS3SM4T2MIS3MI3NI2NUS2RDA3OS2STS4Y2TAS1IARA2BET2EGA2FFS2HAR2MBI4S3ME4I2NCO4S3GS3KS2PPY2RAI4S2ZZS1LOTY1OBOS2CCO2EAL4S2GAN3OS2ICS3DS3SM4T2KOR2LLE4S2MBI2NAL4R3ED4S3IC2OID3KS3MS3NS2RIL3RO2WIE1UDDA2ZAS1YGAL4S3ON2MES3IC4N'
+local packed='aALIIbACAksfFtsEhktEvEzEbASeYoTdALteAMrdSlEtSyShORiDEilOrSkARlERsoWySmHOnEToDEyhMiLmAoNrDtuTvExSrETiMnsITuNArAsEtSzZwABySMscANApUrAitEcASoYeDYrBhAReRsoRySiDSeRkERylESySmESiCnESoCKiNlDmAnErNsrEDsiDoNyLtASiNoNruSuTEyLSdADSgEpTtIswEnsySdASxeDrlEeADeMppTtSfIXiEUoNtSjAGlAYeTmANiNstxnEXoBEpTrEnwNxYzEpAOrIPoPuEySuLTnCsKtyTAzERseGISoNSrICeoSySvIAfACErAseARfASiXySiRElAToWoAMoTrEuLrETtERgAINlSmAiypErSsPtEyzEeDSeSnStrSgERrYuRhASiLEnGoSsTtAlASeTyoWnELuSoGEshOnEsyrArAHleEsiAnoMsAMuASeSysHthEADpmSySiNDtoNGySsANuLLmSnTrAsHwALiDERseLSlESlTmERnOItSoNSrANeRstSySsLEtCHwANzLEjAJArIsvAhARoGSkALAsAeBIeSkIySiASnSnEEoVSpEKrASuLEnDlACKdAlAmOnDisrMsytEbANseEsuMscOSdERiMoLeAKcSeSfStmSnSpHrTfASeTgAElsiCdnoRuMiASbIeNfSgNkEmAnSsHopttEsvEkYDlslANyeRyoTwyyLsmASeSoNuDgoDSyeDsfTgYiDnmAnEgoFpSsEuDwEspHAsOStAReRhOiNoSuNuLAmSrEtAvARuSwAYmAASgAhSiNlAnGipArSsSzEbANrsyeRiTlEoNsrYeEDnlUnDesthARiCEsdEoslSnEiosrSsStYlASiSmANseRoSuSnIAcoKEslEnGrStuRvEpERlEyuLyXrASsELuCKlAsEzEvISyLOsnABOlSmAsnAsySbAScONdASeARlEnDtwSgELrlEoRsrYsTiGHlEsmAeioNsEjANkEErhSlEuSnALsteTxoYuLoASdEiLlEimYnSsARsuStALseSiCsrAeuSuRYvILoRTApACEiDrSteAKrStyxShIDiANiNsnGoSsHmnEAoDSoPrTuTpAYeTlEyrONsESiStLYqUASoSrABAcAdOsiNkErAstIbASoRcAShEsydEBoRrIuSeADlrsdSeKlnAdgttEgALeLiLoLnstuEhARtiASdSeLlSoTsEttEjUNlESmEDrtiLoRySnASeEiSuToARcKiDmAoNsEwSpENrAHsuyiEsoWsESiSlEoNyLtALreLhAySuISkEpAsAvALeLyLSzANuNsAKSlEnAcANiIsoNtrYuSdICeMShENstuRySiDEkAReRwiPoSlOPoAKkAspSrSpENriCsAIyeStiStASyeRiRoRwAYiMyLAtAPSvIxYeFSlOhARiLTpSlASeEsmANsiDoSoKElLmSynEypSyuRrIApyStARseRiCduLEnEwINoSyPYuBEScASdIOtgENrshStuRlAEsdSiCoIsuSmILnEStSrAElrsiCnruMyLsUStEMsoSxINvAHIiLlSsTeNSrAstiANcKdSnEsOoIDwSwABIfTgSiTkElDtnErDesHtSvEySbEReEKlssTtOfULshETiRiDEnGkswInEDrySoKErKrYSxALSeDSiALlEsnEoMntElEDsmANoIDnSyAHSeLPiNSlETlUoNDtuSzIDEnEoCHfYiClEnStEhxSyuREyyMEbAALSrSbAIsbYeSoOuLsyScAOcAhEskSoNdANeSgElYfFSytAsgASeLgYoSrEhANryoEostSuRtiLSnSoCrNtHszEjANrAikALseDnrsiElIuSlAIosdSyeIrsiSkSylIsymSyoOwsAuStzAnAKltcAosdAeiosyeSgAesiGsjOkSynStSyyArADsbEsdOsyeRsfFgEhiAcdestkSymSynSyoInrAysEtHuSyEsALeDshSiClnskSoNssOtAeostADcHeAdlrshEsiKoNtAsyzSuCHdSlSnOstAvINwDSlSnSyALseDoKuzESoOeACHdSykSylAsmSynOstyrDmssTtAhsuStxbARtyeDoGpcAPkSrYuTdADyeLnwiMnpoGtuBryEeCHfSykSnSrSysTtHsyvEfANiToGpgADrtyeMtiNoBsuMnthAPeNnSiCEgEnGrAsAjANeLiGkAHkOlAHmrsycHdSeEgAiElEsyoWtSvEySmADnrstiXuDnABscHdAsyeStgSiSjSynEsyoSsHtSyzOoDEpATweNuNrATyeStgSymSnErIytHyLsANseEtiNtoMtpYrAtStAGseLhSiSsOtYvELruEySwETiGzELzIohALUnGrAtSvAoYSuTSiABObBSiScEShYkSdARdYeRstrIeLDnSrSfERfSiDgASgShAtoTjASoUkEShSlBOycHeSgEyiCokSlAsyoSsHnALdSeSgEosyhSkSnAoStSoDSmEnSsEtApEDoDrCHdSyiSkSlEsmAnSyrSsEytHsONtItCHeRsiSoStSyuNEwASxINzETzSlABScKdEsyeSfFhSiNrkEmEnCdksrEtsEhttEswSySzEyeAKrtbScKdSeDsnDtoSsSttSiBEcKmPynDkpSsStEzzZoATbScKskEoDmprEtSuTwNsyuBSeRstyfFnKtpSrBstsHyPEoARDssTtSbACsbYoScALcAeeSkSoYdENrsgEhIlEySgANseYgYiElEoSuEmsyShEAoRsiDSlSysTjOSkESoMlARsdOseDsiSkSlSyoStIsuSmASbOsnCEdSeDrsgOskSnYuSySzEoBSydSyfSkSylSymSynKsrStsEtytHsyzEyrAKlsxdSeErsgHshSiCnEsoNstSyzyLsCHeRshSkSynSoMsYuNtAScHeShSytSuDSgEhkSlEnDsrDgnsEytOswSvIDwEDlrtiEkSlAsyxENrtYySyAReRlAzALsoSzErABScAehktdSeSgSiDlnkEynDkstsHstSvEowLnsxYySzAeeADkmbAcKdEiseDksiSmEnTtHstvAewSySiARbEcKdEeFrgSlLmSnEgksysKstHszZoADbScHkdSgSiLkElLmAenCkoDklmnssEytHswNsuGHiNtkEmEnTsHtEszZuALSzEbALsbYoScCAhUkOsydASdYgEfFSyoSgANgYlErEhLSrSiLDtsTkHSlAKbSygEykSylAsysEtSmBOpSynAScEhdSygOsykOsnYtSyyAoYSrANodSeLstgHsiNskAelSynStyoSpSrOsysAettSySsBYhIsykSysUtSyStCHiCtEsyyLrxOMyERzZSyyEESgOSlAWoNSuSrESsENtHSwAYcAAMAsbALnsbYdAeRiNolEoBtcAMohEkStIuRdDYeRstwgEyiSoSrEuAseCAfFAhSiZgEDrsygYiThIZoTwiDSnSrDnjUNkERsyySlFSiDxkSlIosmSyoRpSvExSyXmANbSeLospOsuSnALcHdSyeLrsiDkSnAyoEnsOtOsyuNySoBApAXeDlrshSoNtpYsArATbOdOseRstgAoiDkSlSoAblmpSrSysEtEsyuAvEyLsALcOeDrshAskSsEtEstANcHeRstYuCHdAkSlDsmAspOssEvAElseLsiEluSySwKSyxONzASeASEbIDluRdAReRsrEyiBOlEslLAostSnSEtOsoRLpASeSqUIrALscIeDrsiAcnnSoStYyLsTStICnsyLhAASbScKdSfEftiNrsjAkAlKsmPsnGktoSpEstrDekmrstysEmtIsuKswKlsyAseAPtcKeKprstfSiRkEilApnAgrTsSttHvEywSyiAScKosdEseFnhSlDeilsmEnAegkostpSrKmoprtSvElORoBScAkeLgAiLrkEylAdismPoPpAsrDetsEtTuPswKsyArIAuBScKfAfgSmPsnKsrLmnrtEsyAKlEmEiBOLcADeRdERgARuAlIAmEXnCHteLsoNSpOSrCArIsCOeStAstEErsuAySvEStiClvYlACKdSgSiMmBepsnGkspStrKotysHpstSuTvAeywKsySeADmnrtcKdSeKsfStgSmSpSrKvEwSiCKfFtmAbenEgktpSttEsvEoAKmcKdSfFgSiTmBnEoFptpSsEhtEhsuDrtvEwNsySuBScKeSfFmPnGkyERpEnIDAoACHtiDkSlSypTrBsTtIsxSybBYiAlErAcAScIokSyoAsdASeRsxoLnseDSfFStSgONuEhOLsiFSgNlSnSyrSkERsySlASdSeSiCnskSlSyoNrpStSySzAmALsbSyeRstfYiCmApOnALcHdSeDrsgAiCnkSynStEouSySoBAeErfSjAkSylSymBsynSypSsTtSpALseInrsiSpYrAssEyuSySqUErAHlmsdSyeDrsfSgEikEsymSnSuyoAlpSsEtAyLsECthSsEtAsyStCHeShEsyoStAeyuACcHdEeSgHlDsmAnTpEsrBttHvEDrstyiDnwALeRlEsySxALsySyANlYoLspUzENsySrABScKfTgSiNkEmPsnEkspEsyrEsHstEvEowLmszEyeAKmsteDklmnpsnApEtysSttAwSiBOscKseDrygSlEmEpnEkssPstHoAKcIksfTmEnEkyoDklnpSrEsAsuPtwDlnsySzEuCEkdEeLtmBpsnKtoRsEhttHxSyPTtENEuBBYeBrsiCstcKSdDYeCAfFSyiRSkESlETlAsymSypAtSmALybUiCnoLpSyLnYEpAYeLpYrBSycHdSyeRsiEnolSynSrSysEttSuAvEysEChSyiEkSpSsOtCHeSiEnstYuPvYSyASyANStHcADlEkESlIXmARsbAeSnICpRErUSsTStONzARSdABBAsycESdAPsdYeSoSeRSfFSytSgGAyiLYnSrAiysYvAkERiRlAReRsiSkSlEytSmANseSiEmEnSpSynCEdAsygSiOkSlItArACftbYeRsgSiCskSynSoOrSsTtSsHSyiSnTsYtAScHeRsiLuMuBEsydSnTtSwSvENriTySwDYnSyuTyALzEDsySeADSfSiRlStnSrSysHtHvEbARbYeNiTtSuStcADlnpyiLkEsoYrYuSyLdOSeDSymSpSrSfATeRoGtSySgASuMsiCEfYgNnKsMttYkKOlElAYeSfStlStAvEmALeSiStoBnsySnATdAeSiMsEtSyySoTApASoHttHrAHtybYeSiCmAsnSrYsEXiSkSmAsAyLtARxeRiNuRuCElSvASiLoWwANxeRyShABBiSkSnSvAwSeRIoBIlEnIoNtIuLwSyALiACTlSmBnSrYcERshSkSyoTtAdDYiElEnAtsTyMeBSmSnErStSgHTiTkASeRslDOlIsyoSmERsiTlYpSnAReRsgEosyiCkSytSuSoDElSsEtAxYrDSeSgEkSlStSysCShSkSmEnAtALscHeRstOyvANseLrsoTuSvYxIEtySzENzYjAVEoABStSbBYeSlArAyScKSdDSygEyoSeRSsTfFSgALeSgOyiElYmAySiGTlYnAgtSkESlASeSiAslSyoRtSmALbAeRsiCnSpTySnAXeEsygAsnAoRtSuMoBSjAkSlIsymSnSrSpASeRsyrABdeEiAjEmSynSpStSyySsASeRsiStALeDrstYySuARbTcEsgHmSpSrSsEtSvERswDSyeDlrfSiElSnSypSrYsExASySzEDnrsySrABSfFtgOsiLnkEmAmsnGktpEtEswKlnsySeADmrePsgSnGsStwSiASbSeDrfTlLnKnpSsKvEoGHiTlLmEnAeyoLppStsSuDkvEywNsuBSgSiDmSnGkpEsEyxYyADslYtHuADSlIsbBAsycALteShYkStSdESeLSrStSfFSgALhATiMStSjANkEShNlERiAlSysEtSySmASbAsmYpSynALcEheSgSykSnEysTtSySoLEpERslAepYrALsxeSnSoSrAysTyLsHSiOkSytSytCHrAySvETwALEmnGrFeLLtiNEyADScESeRSiNGkERsnESeACHSgERlErErEDlSynStHsELrstSyStENrvEDrsbOESnSycADShEAsoSiZElAToIDlErUStADldDERoSySeASmAgEDrsySiCTfYtSuCEteLERySrIEgADSeSTgERySmASoLSrEThEUSiDERgHTnEmERjECToOSkAHAeRSiNGkASlAINnDtEbOWdERiNeCTgYmIfICniDEtElESmYSoDSgEpEssESiNuDEtEvANeRstmAILbARyeDroGwxuScEEeERnDrYiRStSmASeRtoJItEpTSyyDSnACTgEmSpTrMtEcUPdEDrwoWuEeMAygEMhATiACjOYnUIoILlSrMwSrAYiBoLuTsESkYuEtADleRiArYuREvOYySzYMoANSsINpACTeEShAHsoDriCSoCHdEpTuLOqUALiDprADElSsEbIAeCTpTgALoNtiAScSkAzOnESoDEsErORtHSuCAstpTsCASeREhINkERnESpYSsAYeDtERoCprEuStCHShALeLriCdoSyLnAStLEuASdEiSyMSuGESpADsOLvADEsEeNStrStyiCTlSoESkEwDEReRSyrYSxACTlTmScELdIEeATrTiLEsTtEslEXoDEynSpELtERoLrAuDElTyAHSeDSnSrSySiNGnESoTSyrASeSiErzBASfABESlEcEDrstiAkStSyySdDYeDnrsgEySeRYfFSygERsoThAMiLSnStrMsytHkERsiRySlLSysExSmESnALmscYdSgSyoNtSoNSrADcEydEhoeRslSmSyoSsEsHStStALeDsiLlYtYwAuGHlDtnSsEtvEvNSoRuSwNSyzESeAKSlSrSsTtSyzEcALeSkSeDSylSrEszEiFSgNlSnTsTlIDlSyoNtSymESiCuRnCEdSykSnYtSoDSfFrALiAekSlYmEnSyrIyuSsTStALcHiDoRuSuARdSeDvERzZYiARDstSbERrYcEShEuoSdESgEeLDnDtrYfERsiEoStHygGYhTkESiElAOrcHeRstlSymSyoStHnALcHdSeRsiSkSnYoRDqUErCAeDrskSmSnSrYsTtHsCSeShSytSytCHlYtYvERsxEDrzZSyjELDlACKfFgSiLrkEsymBesynEkspSrEysHktSvOwNsyxSyySeAMsycKdSeRstsHtSwSxSySiCKeRmPnGtpEsrTsKtEsxSoATbScKseSygSnGoDrpSrAysHstAsuRtwNsuBSeDrsyfFiDkEymEpnGkoRrNrsHktEyxSyERpEoALSymSycALiSuSdDAeRgEeHNgEYgYlEoNsuuSyShATiLSsTlDSyeSiAeokSylYmESnDSulYoStSoDSylStSypPYrASybSycEdOsyeLsgEokSymEsytEhsyuMsHSiEsAetCHuIuDSlSnDstrStEhvEAwKSlSxERySyERzYSrABScKeSiDklmEnCkpSsEstSuDwNyNszEeAKmcKeDrstiRtmDsHtStiARbSeDrgSkElLmSsKttHstzEszoCKeSgSmSnDtoMrEysHttHswLnsyzEuITmPsHyERuBBYsYcISuSdERgEyeLSfFSygALgYlEuEsjISlKSlSytHwAmERstySnDIsgIoiSkSynYtSrALncAiLlSoRrYyLszEysCSeDeshTiLsYtSytESwAyESzESzSyyKESrDSgABBYiSlEySdDIeSgEiDeNStSfFEsgEErsoRiLYnEsrStSzElAHseAestyiSlAsyoPpStSmBAseRsiCnmAypSuTySnAMcHeFsgAesjAsYtAszAoLSpASeRsoSpYySrADsbScEdYeHslEnSoOsEtHuMsHSypSysYtStAScHeDrsoRuBSydSygElTmSynStpSrSsStSzEyvELswBYkSymSnSyALzEElrsiSoNySeALSnSrSsEtSbURcKOseKSsEttSgGSiNSrAlDSiDlSytSmELmAyoTuLnALsePstiCeinpoMsrEotSyuAsySoDEiDtYrAHbEsiMpmSysSOtEstAHsuPuMSyANhASTtSzIeESoOMsTuLiANTbBYeLrsuSdDYeDSnSfTSgOTlDSiAmlSyoSpYsEtSmELpSnGSkSnYpONrBAdSlSynSyoSrSsEhtHssHSlAtStHSvENrsyzZSlACEkdEsygAiKrkYmSnDsrEsysSuMrzEyeAMnbAedEyeDkstgSnStiALsbSdEfFmEnKtsKoAMtbEyeAmEsoMpSrEsysStuTvEwSySzEuBScKeDrsygSmAepstSyPHnARLssHtSwNsoMEoADSfSlStSyvEbANbEyiSoSySdEStlYeLSrStYfFSgGAoSiNGlASdSyeEmfSiSlYoEpEmERnADleRsgSiAdnEySoDSyfSykSlSmAnSsEyrALnsbScEeRsgEiCrAysEyySsHSsYtCHeSrAuGEmIpSrDtSyvESwANfSkSlSnSyIMnlErABScEdEsfFtiLnpmAepsnDekotpEhysPstEsvEyySzEeATbEcEeDnstgEoiNwSySiCEdEseFfFtgSkElLmEpsynDspEsysTtHsoANtfFgSiNoMptpEsSztSuFptvEywLnsuBSeLsfFmEpsnStsHsyDEuABAcOkAmAnAosoSrAdssAvAzAbBOcKIdESgEoKeSStfASfSygALuShRSiBAsdEgEjOlDetysElAErscHeSfSyiXlSypSymBOylYmAypSnASdIygEjSkSlSnEypPYrGEkSlSyrSytSuSsHSylAetOsytTAeisyyERzESwAGSeEDlYiNEyLESmELnESiCpESsYrALeSiCsoNsuStESvEShAABSfSbITuScHEkSydDOeSjIseCSmStSfFSiZtSgGYiAsiKSlSynEsrEsyjESiBkAMeSiMoSuSlALscHeRsfSlSmAoSsEtSvEmALeLsiSmYsAuSzAnCEhdSygEiFkSynAsAetSoLEmArIpLYpYuSrBIdSyeMskAslSmSnSpSrSysHtSsANhSykSypStAeytCHeRshIstSyuGHlDmsnTsEvELnrsoCwERkSymSoKsEyASeYzSzELnrslEySeADSyfSlDspSyrSttHsvEycHSkStEdERgEyeDSylSrSzEyfTSyiAUgHiSrSlESiOxlOsymSoEpSvEmADleNsiCnlSoLpSynADcEdSnAyrYtSpARrBSydSeMslSmAnEsoNssEtZsTSuAUgHvISwELrnStSxADseRiSyLiANTtEcKSdEDrseLDgHStkERslCHlSysAtSuMsmPSnAUcHdSgEsnYtSpERspOyrEDrsoSsEsHSnStStCHhEvERszZSoARDsysTxSbBYoScCOkSyuSdDYeRSgANsgYiCKnSsEttSjUSkEYuMlDSeRsyiAlAosymStSySmERsyoSySnDAoeSygSkSoRoCHdSeYfSykSylYnSpSsEhtSvEpEDrsiSpYrALsdEmEnSysEtyySsEDlstStCHeLiSlYuGHnDrIssEyvELnrswDYeLsfFkSlSsOyLEuACAobBAsycHOkSeDSrSfFSygESiASkESlASkSylSuSmANbOeTiCdnoRpHsyuSnCHdIgShSkSytSrASdSeSlSyoNrSysTtSysEShOskSyoSsYtCHiAzZAsyDROeNAiNGkESlEGsiCmENnSnDEeSoIDpERhAooSrAXsONiAMBIsbEXSiDSoTAcACOeDShORsuSiCAlYnGoNStICuSdANTdATeALsgAHiCSoMttElERsySoLAssErYLyLSfFYSgLOOhRAMiWISjMASkATSeYSoNArASlEACoNuMsxSiAClsumAuMkASlTHySoTSmAGEomSbANteDrsuEiDEnEomEWiStxpAReLniSlYoTySsHInAJAnEpTrMbESyScHSoGuRstdANeSxiCrIuEyLsePTrMtfERiTxrAgLEoTiALoNkENrtlEySlAWyeTySnERtoMAnErBpUTrOSuBnsEAettERiLoSuEuLArEnwIToDICoLsnICtASpIDSlSrADEtEeNEiANdSoKOsnEsysBASlAYeStoTmALySsEIuEtLEtCHSyzEeMSyrShERmOSvIEDnSoRYzARDslESoTEtLEjABIAoTuLcALkOsuSdEDsySgATeRgYiRlAuAiLSkESoSlAPmANsbOsiSmYnESkSnStUuAoBSpANeRsrASgSlSrAysEYtHAiSoSuKSnStpSvERwABeDySzZSyeANSeLSpSrSyfFShUPslABlSymMYnNAyrEZiBkSylSmSrYtSsTStEStYwELhEELoOLwSiBBYeSiSoAfFSygGYhADlTSmMYpSnASgOsjAkSnIsyxSqUIrGAtISrOvASeSxIEoBOScHSkOsuMsdELeYSiNStsTkERsuLySlLSytSyoLAmSrEEuMsHIsiEtAStYuGHskSlErSsTwAReLrlSypYuBASbEeScKSdEXgEoSfTIgALeRuMiCEyjUSkESlEPiDomBAoymApSynESkStAospESoNrALteLsoRySsTOstESkAtYvIAyNXSkABELdOSfIRztAgOSuShARsuuSiDSkSlSwIkARsiSkElASeSiSoNsmAOseSiKnAEpstdEeHgAspAIsoKpAesuRtrBIcHmAoSurIsTsAShImSsUtARhAsuNuRIvASyAKoSzISoOeACHwEbABcKSydGEeCHkSlSnAspSsTtSvEfIRiTAlDSeHkpskSlAsypSytSymBSpStynAFcHdSnOoStSpIStSrATeLfSnSrYtALscHeNoLstEyyLuPSvELxYSyEDhADIiRjAkInSrSsStSeTSiRSoJAkAtSuLAvATiACKkInGbEIsyScKSdDYeLSrSyEkAReSiSuSlAHneHyiMlSynSoSpStSnAHscHdSgSkSyoSoEAsKpESpYrISkSnSvEsHSyrAsYtSwAtABreShEstYvASeRuSwISyASiSlAMSiPSoMSpSsHmETSnABScKgSpEsrKsvEeADeDlslLttSwSzIsiAZcKfEtSoBScKlLpSsPtSuTwEnsuBSrLstSyAZoAESlAibANiSuSdAKsrOeLSfFStShLSuAiLAsnEkAMniLooSrAuMslASeAoSmBUnAKsgUoKApHSiSpArASeCsiNssINtALoSuZAvILyANzOSrAALfTiTlSmAnSuTeISmSnGiNAoMEnAeoNsAuANSbASbAdOSuSzUeISgELskRIuIslAHksmSmBInAIgSkSrUSsAMshAtIuMvASSiNTwANSyACKhSrStSlESiXtESlAANGbBAeLiAsoRrAcCAeDrsthEiSkStOySdENrslEySeTIsgANeNrnAiCHsdSgHnEsrDsytYkERsiEySlLSoSmASbAsyeLsiAnmYpSnASzcEdSeSygIkSytSuMxSpELiSoNsEirCHdSygEoiDnskSyrYvAesASeRhSkSsOtSytAHscHeDnrsxhEsyrOuSuANdSgHiAnDsrAsvASeRsiCwKSnSyzYxLYyERnEzAReSySeACHdSyfSykSylSmSnStpStrNssEhttHsvEybANcHSkSdENsgEyoLeCHdSkSypSrSytSfTSgALeRsgYiToAuAhRSuAkHAmANeLmAoNuRnADcHdSeSiSoStHospASeRrArOTpSsIYsNtStCHeSuPuCHodSkSmAvEElriNroSySwDSiStHxIAiANAgrDsbELrrAcCAeShIsiTkSdOSeDSfSgEnSrSsHuEsvEfERsyoStSgAShTnEiNSjASkENrsiNlACeSlStSySmANbOsyeNrsyiTmAunSoSpSysYuSySnAScHdOeAdnrsgAeosyhAiEnjAekSynSoNstSyySoNSpASiNpYrASeSsHSkSlEpStStAScHeRshEiosyrAuSzSvEDnrsiDoRrEwANlAMAnOyNSoACHdSfSmSynStHvEbALrbYeDsoScALshSyiSkSyoSuMsdESgEeSSfTSygESiAcenoIsyShANiNSrSkAOseStlLSymASnESgAesoBYdSfSkSmSnSypSysEtSpERspYrALnsdSyeDsiCsnSoSrYuMySsELrshStStASeSiCtOuSuCHdSeYgHkSlUpEsrSsEytSyvERswANseRlYnStHySxIAcyALuBESrAcEStiDkSyrEySdOSfFSgERskESlABlSuSmENmYpSynARscHeSgEisynStSpESiSuSrALscHeRsgSiDkSyrYsHSykSytSytEOrsxESuSyAMSrDcIDeRYiNGmPHnCHxSrASeSiCsESiNssAtICtAmAAMSbIScANowcOeRshIkSlEoSrOdAMeSiDlYoSfICoOgASeSiCsmAoThARsoEuAiDSyiDlSmSnStrEzEjORskERsiSoSuKlARsxeOsiCkslSmSyoStSymBAomAyoSnALsdSeDisygAeiosyiAcdsukSlYnAyoCrssEotAosuLsySpAUlEoSpYqUIrAElcHosdYeSgEiAdskAslIsymSoKsrYsHtSuSySsAShAsykSoNsAeytSyuStAIxcHeRsyhSiNkArAsUtAeiySzOuDSgHlSnDsvExSvISwKSypSxIMyASbEnToRzASeDrsiCuTySbORIeADSkSlSynStsEtSycONdALiAcoeCEdSkSsEtSiLEnSoStHlAMscHdSeEsiClSoEnstSmOSnDSgSsAekuSySrCHyeLsgEhiLtkSlEsoPsrYsEsADlseMshSyiCnEoNssEytADlseLrsiCsrAzEuSEtEwERlSzZOiANSoWsMuLcASeShEtkSoSrOdDYeSgEysTeNSfFSygHTjLSkESiElAScHdSeRshAkSylAesoSpAtSymASeOrsiClYpSnARscEdSeDrsgEsyiMkSnYoRsttSyuSxSySqRArDSeSiDkSoStHySzAsDOeRsgOkYsYtSytERsiSrAetSyySxEDnrySzZYnEMEoANStSbBYeDlEcHAkSdALeLmsfFSgGYoShARseLoSrSuRiLSoSrEsEttSyjOSkESiSoSuMySlALrsdSyeRskAlEsypEtSySmESmEyoSnADlseLrsygSkSnYoStEhoCHdSylSnSypSrNsysAettHspERshSlApYsYuSrALstyeLsgAsiCnmOnEsoCnspHsEtHssEYsYtEstEDlrstyhSyiFoRtEosuDSylDesynDtpSrNsEytHsvERsiEwCHeRhAiEnSrAsEtHsxASyENlEoSpRETuANGcHSiCdnkSyoRrOuSdARdEsyeEiRrAfFSytIygASgSyiDSrSsTkTIlCHteSygAkSlAssEtSmMYpSnCHdSgAeosyjStSrALseSxgAiDkSylYrAevAzAsALreDrshAsyiCekSysYtSytAScHeShSiCtSzZSyyALLsnASoIDmApEsyrONrHsELiDtStHSxASoSnAAMSbAKkSlAeoBcEShSrEydIReLSgASgYhToRiADdSfSgSkSlSynSoSrYsHvEkEDrsoOsmAZdAeRsnAScYdIueSgAnYtSpALseSoOpEyuSrDSeSiCkSyrAsySsABlcHhSiStSyuStALcHeShErStYuMKnTtSvALreLstwvYySwABtSzESiMreALSpSrStHsbBYeLcKSdDYeDSylDemSpSrSsEtSzEfFYgERrOuSiFSgHsTmASnTAoNSzApERrFSvEysEShStSytERshSiSoPtYuMAevELrsoSyuSwELlYsYtSxALtSuMsgAIOspIiATAbBYcEShEkSydALeSgEiSoRuSeCEpAvEfESiClEtYgHStrEuAkAUmBIsnESnYoNtHuuToGStApASpYsEIsEuStCHeRiDoNsrOtYvALxIEzAMySjAVEoBBYlEycKSdALdYeDsiSuSeLSgALhOWiLSynTrSsEykTAlLEsoSmADseSiCoSnCEdAoeStiClYyAloBSkSynSpSsEpALeSrIAesmAstHsEDrsyhSyStALncHeDrsuMuNSpSvASeLmwAYeDltSySxALsyAUuBBYiAcALhAiNdESgEkESlLOsmBSdAeNmIuDnCHkYnIqUErLYsEytTYyLONmILpHxISoADALkENuMySrEDiCySsALeSiStStENhSySbANSeAHsExSySiTSlEYoESlEscCUReANhERrOtSoTEqUErEAtADneTiCyLuBYdALSdLYeLSoNuMiCSsTuMoOMrSsOSuMSyLSeCUSnINfFALeRtENrlYgAMSeEDshAMiVElERsmICrESuMShELOiASmICoYSiLEDrySmESnTSsINkAPIeEStSiASrASuGlAMSdENriEeICnnAtoSiDSoSvAelASoGYnApESmAOSbEReGAnSrSiNAtSlAHnCASeSiAndYSeRSyiONuMkOSlAYySsETtALoSyMSyxSzASoFYSiDSlAKlYnTSpAKoDrDStIDzESySpAHSlSeNSrAhICiNEuMsYStICrACHdSgElSnGtrYtEbEDiCtyScINdERuSeADgANiAcuEySiBIeLlEStoPsmERnASiSrISsELtEThOsCINeLAhACiDEeRmICnoNEsALeStARYtEhERiCSkONtAReRoSuABEcHSgHStkIAlAPnCEdSpHErIEsTStBYdOeDnrgOlYrEzELvALSnTrYtEeNSrStsTySiLEnEsMtoIDlOuLEmSwERSgHTiNGlERtySnERsENrsxANEsbOWyeASnSrSyEfLYiDEmElIPmANtERyLSyERSzENAoNEpAALSrSuWbLOcASyeDrskSoStSdDYgElErEeANoNgANseRsuShASiSmIoSiKSlSnStpSrSsAlARsycHeAdrstiSlAisymAosypIssYtSuSySnAXdAsyeDlsgIsiCkSnEsEytOsyoLOnSpALsweRsypIyyRrAHmoscHdOseLnrsgEoiSkAsylEymAoLrSysEtOsysANhAmsiSmOsEotEsyuLtAOscHeLnrshSyiOlYoStAeuyuSySuPSsEtSxIvANeRsiDsySwERkSylSnSyEDeroReACEhgEsiSkSylSnSrLstsYtSyvYbAScANhStkSydALseEsrOuMeDSkSlEsnSoYpSyrSyvEgASgYhOSiNEsEkANiNoElFSlSoNtAsuSnALcEdAsgOiSkSnAiysYtAsoNSypOSpYrCHdUeSiLstkSylEmSnSrYsEtSysASkYoStEstALeRsiToSrEtYuHLwEEiTySfUISnDhAGEnOrEsEmeALnEoNwSiALtSzSoBYcAhSnEosyoSsEtOsuTSyLAemAiABAlSnOscALseShIkSyoStrAtSuLdANeCEdSnDsrStSyzOfFSgGYlYkASeDlrsyiSlEySlARucHeDrsiNslSmSyoNtuMsySmPSnASxcHdAsyeDrsygSiCkSynAyoNstAeosyLsoUSpALseDrstiStpYySqUErLSnSyoLrSsAYcOeShSukSyoStStASucHhSyySuRIvOTxELiEySzESzAlACEkgAeiDntkSnEgkstpSsHmstEsyuDyAszAeADstbEscKdSnYoNwSxSiCAeDrsmSoATcEkdSmBoKpStEsuKtwSySuCKdSfFgSmAbepsynKpSsHyERoACHbBYcHEkSyoSdALdYeXgEyeMSsYtSgGEyyShASnAiLSunDtsEkEDrsyySlAReRsyiOskAslSoStSyPsmBEoeSymEypAsnCEdSyeSygAsjAtOsySoAScHfShSkAslIsynSpSrStSpALeSpAyrALcHeDrsgEykSyoSrSytAosyuSySsCAeRsyhSiTsEtSyStCHeRsoOtOsyuCEhfSlPtnDrStSywERxYSyOUrAAMdSmSnAksEtEsuSwNyAseENpSsStxYySiCEhkdEyeDrgSlLmAepsynEktoNrsMsuSvYzEoALsbEsdSeMfSgSkEnEgoFspSrEsEosytEovEwLsxYuDEhSnEttSyERsEsALMhASwoASrAyCHuANSbALeSiCscESkAsdDYgEyiCsYuSfFSygGIyhSiLiSTjASkASeRskAuSySlERsiSkAslIspSysEuSySmASpSnAScHtgAiskSytAiosyySpALsiLpYrDYeDersgAelSrEsysEysHSsYtIDtSyxYSyALScHEgALmYiCSnSkESlARsiCoNoIDrALneSxoSxIEsqERESiSoPHSuABScKdSfFgSiLkEylEmnStrEklstsHitAsuKvEwKsySbBAeAKlneNrtgHiSlLmErLnysTtSuEySiBScAkdSeTfFlAltnAkstpOsurAeklttEszSoDSiNtpStAehsrAADSsHbATbIiCdcERshEskSoNySdARsiIoxoNfFEstSygASeRsgYiASdSlSnSysEjAHskANeRshSiStuSlESlYpHmALeDstxiEsmYpSuSnALscEhdSyeSgEsyiDskSnSytSypERshEiCdpEtSrESsASeNrshSpSysEtALscHeDlrshEsiOtIywAuKSlInSpOvELnrsiNyASeDoNzEErsoOrzSeAALcHtdDsykSlMsmSypSrMssKyvEbABgnreCdgliAdoBpxuDstycAPcEoykSoNtAiosuRtdANdSyeSiAdgplYoSxrYuBexyEeDSyfSykSylSmSnSsEkttSvEfANeLriTxlYtSgALeStiAnlEmAuRhOEiFSygNmSnAstSlAPxyeTiCoTySmANpeXiTxoPnALdSeGstwiNkSynEtSoILwNpAYeGlnwiCnlYoTpSrEEiGoBwuBnsAWyeEtwxhSiNoWpStSyuEnptAGnxcHeMhEiAenprYuNEsEvELrstiEuEwAXeDtiNxENhAMNeASeNiCnmAeuMiNEooMBuMByMEyiALSnTtAbATbYeScERsyhStiNkSdENrsgEyeMSrSfESfSlEtSygHTiDoLrkKSlESylSymALseRspIuSySnCHdSyeSgEsykAssEoTSpALseNrsuPsENrshIkSypStStASeSzYvALseLnrstxYSyALoACHdSmSnSrSsTbERsiNlEoTuRcKSytAdDSeOsgEeDSrSySgANeRuEhANoBuNiDSlSytSkASeErsyySlEOslSmALpSuynCOdEoseSoDSfSykSylSmSynSsAttSyvEpERspSySqUErALiCtYySsALeDlstiNyStALnscHeRsgEoRsuBSdSeSgEhykYnDspSysEttEhsvERstwANdYeDlnrttYySxYSyALeTtSzUMuACHnAbLEoRyScHEkSydASdSyeSgEeNSrSfFSuSgASgYiNGskHSlERslSmALbOeNlYmYoRpSnBYcHeDrsgSiCnYtSypASeEiAerALuSsEShSykSymAoTtSytCHhSiCntYyLvIDyALSbATdEReNSmESnDStSoTSpESsABERslEyoTrAzIcKSoSrAodEShEsuiClYoSrSfENstSgASeSgYoSuMyShHSiBmEiCSdSgAlSymSynStpSrSyjOUkERsiSlADlrtyePsiCxlEymAoLnpAssEtAsyvEoymAJnbAoeLnshSmYpIsnAIcTdSyeSgAskSsItSpANseKiDnlEoRspYrAFdSeSgOiFpskSnAoDnspOrAsAtSuSsANshSiNsYtANeSiNyRuCEyfSgHlDtmSnArSytEsyvEvEDrsiNoRyvYwAHeDrnStSyASeRiDzENcABSdSfFlAdelptymPsnStpEsrEfnpstysEtSuLmprtwDlseATnAdethOSuHwAiNDoNlAWeRiMoADbSfFgSkElBdnEoNptpAesrEntEsuKprtvEywLsrABegmnptwyeEwiMnpoBdgowuBfmySuDIosfFtgSlKlpmSnSpSrFssEtAesyEStSeAHSkSlSmSyrSytSvEyxSbUMcHSkSoSrEtSdANgEyuMeCHdSygEkSlSymSnSpSyrSgOLsuEiNEsEmtSyzEkOSlAHeSfSlAsytSvAmENsiCsnAMcEdSnAsAeotSpADliAcoYtAsqUArABilsuweHsfSgEiFnomOoNswrAytAsuMtvEosMAtItAElshSoNtSuPuGHvENrwANeDnrnSxEDlYtOsySfOOThABScKdEsyfTgShIskEouylEltymAesnKstpEsyrDeknptSuLpvEwLmsyySeAFlrstdSeNprstiKlAdflnDgrStHvAwAiCEdEeDlrsfThSkOlFlmSnEsypSrEklrtsHntAvEsyoADltcKdEseRsgIsjIlAenEoDiklprstpSqSrEnsttEstuStvEwNsyyArABfgmpeDewiPoGuBguBAcKfFgSlSnEstrEfsHtSyERlYiAKSlSbBYyLcCAeSkSdEDrshEiSlEtHySeGErSvEyfACeStSgHStiLlAmAnSkARseStlENsxkSylSyoStSyvAyLmALrseSpSnALscEdSeSwgEhshSkSyuSoLSnSpERsiDrENsiHskIyoCuPsALeLshSiSsYtStAOrcHeShEsiOuSvASeRxERtEhyzALreDrsySzSkAFFgSiRlSrTtEswSeANeDglnrstgSiFnlFlpsmPnEsoSpSrEstEwLsyySiCEdSeDrsfFtlLsmEpsnKspSrLprttEsvEsoALoSuTuASlKlpnKssEyEYrElABScKdEseSgSiNtkEymPsnEgktpEsrEtsHtEhsyuMvEwSySeCKdSeKprstnTpTtEwSySiCEhkdEsmEsynEgkpEsrTsHtEsvEoANbScKdSeSgSkAenEksoMpspEsyrPsHtEhsuRwSyDuBSdSeRsgSiGtmPsnGkrPssHtSyLYpEmACKiKlLmtrMtsHzEeAReKrslLttHwSiCHlEyrKtEhsoCKgSkEylToKtrEtEuStuGSrRssEhtSyTHnABScKfFugSiLkEypEsyrEklytHwSeADkpbScKdSeRslLrPwSiBScKdEfFtgSpEsyrLttEvYoBScKdSeKgAskEoDkptpSrEkttSuTwKlsyuBScKfFgSmSpSrLpstoAKSymSpSyrSybBYeRcEShTiIkSylEoSdASdYiCoySfARstAsygERtgYhOSiLSyjASkASeNslANrsydIoseAnrsiDosoDnsuMvEmALseSmAnARdSgSyiCkSlYnYsYoKSylSnSrDtHsypEShSyoRpYrALsbSdAeEsgOiSnSrAytSyuSvAySsHSoStIEoLuDSgHlSymSnDpSyrSysEtHwANreLrlEsnSsEtEsyASzINpACEkydEseRshIiDkkSlDeltmSnEgknsrEkmstysMtEsvEwNySeAKlnrcEksdSeDlnrlKltnDtoSrMtSwSyxSiCAekyeDlrfFgSkEylEltnAeksyrEotysEtEszvSlATyeTiToDEiLkEylEnGoFklmnrtrEstsHtSuTrADgtyeEtwiGtoDuEgySuDSgSkEmEynGksrLnsttAsyERqUABdmtwiBdntrUTItAABbScKdEfFgEsyiAdnorkElEklmPsnDegkpSrEknstysHtEuKnpvEwNsyScHIeADklmncHeDklnprgSiDnlAelmAsnDgostpStrEiknottSvEwSyySiBScHkdSfEflEltmEsynEgktoNpErKpstEhvEyoAStbScKdSePfFsgAsyiCkElAemApnDegyoDfklnptpAesrEkmysHstSuNprtvEwSrADegmpswyeEstwyiAdgptxoMpwyuBemtvuBBscKdEsyeSfFgSlLmmPsnGkstpAeprKtsStSyANcAlEouADEnTvEbAHeRcCIhSkSrEdDSysYeDErStSyfFSgANrhSiSiDSnEgtsTtEsyjISlDSeAfAkAsylAsymACpHsnESgSkSnSytSuPpASeRsrAHlstdSeSfSygEylYmArAsISuStORrAuMSwESwABScKdSgEsiNlEmIpsnGkspEsrDefmtsHtHsySeALrtePrtgOlLptpStrDiCKfTgSlElmSynEgkpEyrDelsHstHzSoBSmSoNprDensHtSwSuMSnGrEyCEEslIDpHvAnCHseSoDrESmAtSuPtAARSbBYeStiCdlAeoGoruStcHEsiTkSysOtSdESeLSnSfFYiAtSgGYuAhASiLnrSuAiCHgAlSynStpOrNsEtSkAReNrsiNtSyRslAKorscSdSeDrsiSkSylSymAoNuKsmASbOeRsiSmYpSnAKnseSgAiosyhAsiAkAsoAsYtIzYpASeNrstiArsoApAuLsqUArAFsudYeAsfAgEiEnsnSoCkstpSrIsysEitSvEsCOhSkSsEtEyuStERshSiEoUtAyuSuLAmSnStpEorStSvERswASeRiEnSypIsExEDriSoNrySyERiRrAzIAcHAIeSuSeACHdSeRykSlSmSnSpSrStysEytSyvEzEcAShSykSoNuMdGEeLSmSnSyrSsTtHsyfFSgUAiLSnDjONuSkKEyAlAReSiCslSttSyNmANbEiNpIostsEnAIcHdSeTgSuiOnEoNrsEtHsypALeEiDoRrAPseKumAsnAespSrYsEzOsTAesytCHeLshSrAuKSwELriTlYxTShACKnAeksrFmstNsvEwNsyeAHtbScAeKrstfTgNiRmAesnSoWrEmsEtAwSyySiCKeFgHslKlnEgksoLsrDlstsNoBSfStkElEinEgsoMsrEnoptsEuSwStrAMpweEwiPoBesuwuMvuDSgSlRmBpnGoCrLmtyMEyiANGoSrAsbBYeTyiAcALcAeRskSyuLdALdYeDsySeDSnSrSfFSytSgERshTkKAoRuRlDEeDrslSytHsymARbEoeDrsiDoNrnCTdSeAdsgEiskSnYtAsyySpESlEpYsYuPrEDrslSmArSvEsARtAReRshEiSlErEtYvERySzASzYlACOmEMAoADSysTtSbESyScKSoSdAYdYeSySeDSfFSytSuSgAStSuEhERoSiLSsEtSykAYeNsoSlANdOseSlSytSuSyLmANbEseSiNmYnALeDrsgAsiCkSuSySoKSlSmSnSpSsHtHspAZeErshSiAcsoSpYsLqUErAHlnscHseDsiCimAnSoSsEkotAsuSvEySsHSysYtSyStALeMrsoStYuMySuCHgHslDpSrNssEytSvARwAIndSeLrnSyySxASiCnoNyERoNzEErsrACEktdEygIshSiKlntmAepsnKtpSsHsyvEwLySeADteDnsyfSkSnDsSttSwSySiADlbEcAekeDrfAgSkElLmSnEksoRspEsysTtEoATcAkodEsfTgSkElLmPnAcesoPtpEtHsuTvEwSySuBSucEkeRsfFgSlLymPnKssHsttHyMApAssTtSsARSeREiASnEuBAonSuANSrNttHbAElrsbAyeRsiGkcKSyuMdELfANsfStSygUIiKSsMkESrAlASeSiPlEsImESiDmYoRpSnAScAdSeDrsgOsiCkSnAyoSuSySpEKiKqUErBOscOdSfSygYiOkSmAsnSpSrSsEuSsHSkSytEEshSiNlYoRtIyuSwISzASwAESiNlEstnGkttSySeAGkeDglnstiLrEpiCEkgSlLtnEksyrEklsTtEsxTyDIEeESiNGkENslUSmPSnDSpALeRsiCoSpSySrESoSsTEuANGSyEBcKIAdALSsIdEReLLgLYShLANlOiLYSnALkASElCEReMAxSlASeRmICnoSnADersoIDtRAuAShIlUmBELrlEoSrAiAKrIpHStYnACTdDlSmOpTrKmyuSbAGryeDstiDtoGwxyuDcAPsiAslEoSyuStdAMeNrsiDgmoGnsrYuBegyEseYEfAReDwiTxuRgAGeTkAoDtuMhADpteXiDtoTiATcEeSfYnNoNstEsyjAMkEDntyiDnlAPwyeDtiDetmADneTwiXnEWoDEiLlDrNwNpEGniNoTuTrAMyeDiDgpoWuNsADyeEtwxhYiNlYoNtYuNtAPrxiElnoPszSuRNsEwANxeBdtiGoNzENspARMbARyiDuYcRYuTdOSrYeATnDfLYgEToShERjETlASyeGmIXoNSpERoPrIDpuNsETyiTuNptIEwAXyrALIsnSoSrEisEtEbANiCdEEseALsdOiCdnTgERsiALcSnEtElAReDmANnAElssALoNuKuBUcUvASsAGErAseDSeSnTrShERnEAiCqUEtERuALrEpytAIScHSyeESrIiCKlErUMsUKtERuMSvALStEeALsiCSdSoLtOrOUuLAvERzANSrAvACHEoAdESySgALseSuEsiLSnSrEsyjRAkIAllEStiDslSoRsEuEvAeyLmPSnEDsgSpIDoRrANsdYeCsiSxnAuSvEySsALseStSyuStICuDYlTnTeALSydROeNSpSrSyiLSynSylALrsdTiClSoStEuMnALdSiEnoMtSuErASbSydSeKgEiiSrEsEottSvEySsTStAScHoSuVExEDriLtSiALSnDbEXiXcAReSdEOrYyAeRSwSyfDAgASiAloRjAOlASeSlAesmENnALseAdrsiCnYoStAsyLsoLAspERrALeOsgAiDlSoNtUuSsASeSiEtnEoNrtAotALstAuVAvASxeRsiDxENlEISoARScALdKAeTSgUEiCEdSlElAReSttSvAmERiTtALseRsuCHgEwEDlrrAICuGGYlNSvAyINGwAAGSpArSbBYeScESkEsydDYeRsiSnAeGSrSfERfStSygEDrsgYoNhOOiFSkSlSynSrDsEttSvEkANseNrsfSiFoNySlEDrsiSkSlSysHtHszmELspSuSnDSyeDsgAslEynYtSyySpPSrCHdSeSfSkSlSymSnStpSsEttHsyvEySsELshSynTpSytEsytAPcHeRhStSuCHfSgHlSnSpSrSvEvEDrsyySwAHsxENrySeAKSylDsmSnSrSyvEbBYeRcHTdESgEyeDAsykSlSnSypSysHtSzEfTSyiGHrDssMkASuiSlDSkSlSysHtSnCHdEseSnYtSpTSrESfSiStSsEStEsytASlYvESthACKlEmpymEpsnDgkspSrEflpstsEtAsuKprseALmteLmnprsfTiNkIlKmpnSrEtSwLstySiBAcHkdSfFtgSlEklsmSnEgsypStrLssHkpttEsyzSoASlEmSnEoFpspSrEltsEuDSfFlKnSpSsHtEzSyOSiCEShTkSydDYeNsoWtHuSeLDfESiEgANgYhTlDSeSgAkSlSytSySmESpSnCEhdSyeDrsgSykSlYnAtSySzEpERsrDSeDrslSrAsySsENrshAstpSysEtEstANcHeShEsytYvERszENlOKAoADSykSlDnSdESgEyfTSiBEkASeSlDSyfSvEmANbSynESgAskYnAtSoDSyeRfSylDsmSnSsHtZzYrDSyeSkSylDmSynSrYsEttHstESuCHfSgHlDnDvENswTSrACKmPnGspStHwLseAKtcKnSsTiCKdEeDrgSnGsTtEhsvEoKEnGtEhxSuNGyLYuDGEuSgGSlKSlSnNAsHSpStSzUSzYyDESkESlESnDSeSnSpESsONvERsxEBECnIAoNyLrICoANAuRELyLANseMiCoLnyLrIDsTIsyABASbIyuScALcAhTdESfFSgISuAhANoOiRDsjESkINkAlBSeSiSlAmENpAhsnGSkSypASlYoKpSyrAKybSdSeSkEslSymSnSrStHtESiSuDSlDvASwLSnSypSySyAScIESdAYSeAHSnSrAdnssTtSdESeLSgGSlDSkSlSmSpStSnISrBAsdSeSgAkSnStHsESoSsOtSytAShSuKSyvENzZYgAPOiELDgHSlLStSnCEsTrDSkSmSnSrStHtESoBIScCOkSdELhSgAShSiNsiCKjANkELrsySlKSymERnDStSoKSpSrESkStESuDSfFlSnGpSrNssEtHvEzEvENwIElStSuANScAScAkSyfTSlANeSmMYrTAstUSzABRAtIiNSmANbOnTEsySzEpASrFSpStISyATiNeALSbRAuBseDSiNSsMtmISmInInUSrDAoSsTSytASiARAbETeGAfFShARmBIsmEinCOsgSkSpPYrAIszZSlOTYoBOScCOeALsgANoSiCSdSsMtkORlLEsmBInALreDsiCoIDkSmSnSrILrOwIEuDDAzASyGALsoNmESiCn'
 local out,before={},''
-for same,rest in packed:gmatch('(%d)(%u*)') do
- local word=before:sub(1,tonumber(same))..rest
+for rest in packed:gmatch('%l%u*') do
+ local word=before:sub(1,5-#rest)..rest:upper()
  out[#out+1]=word; before=word
 end
 return table.concat(out)

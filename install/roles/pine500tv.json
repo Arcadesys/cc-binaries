@@ -1,0 +1,13 @@
+{
+  "more": true,
+  "_why": "Austen (2026-12-23): Pine 500 has a spectator screen. It is a separate computer that only watches, so it never takes a car or hosts.",
+  "title": "PINE 500 SCREEN",
+  "line": "Big monitor that shows the Pine 500 race live",
+  "color": "orange",
+  "needs": "computer",
+  "arcade": ["pine500"],
+  "tools": [],
+  "aliases": { "drive": "/arcade/pine500.lua" },
+  "start": { "run": "/arcade/pine500.lua", "args": ["--watch"] },
+  "done": "Shows the Pine 500 race to people who are not driving. Give it a wireless or ender modem and Advanced Monitors: it finds the race by itself."
+}

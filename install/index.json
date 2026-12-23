@@ -19,7 +19,7 @@
    "title": "House setup"
   },
   "pine500": {
-   "description": "Drive the Grand Prix cars: six racers over rednet, walls, wrecks and all",
+   "description": "Drive the Grand Prix cars: four racers over rednet, walls, wrecks and all",
    "entry": "pine500.lua",
    "kind": "game",
    "title": "Pine 500"
@@ -102,9 +102,9 @@
    },
    {
     "dest": "/arcade/attract/app.lua",
-    "size": 5674,
+    "size": 5675,
     "src": "cc-arcade/attract/app.lua",
-    "sum": 619947230
+    "sum": 3184108870
    },
    {
     "dest": "/arcade/attract/harness.lua",
@@ -420,9 +420,9 @@
    },
    {
     "dest": "/arcade/derby/scene.lua",
-    "size": 19799,
+    "size": 23448,
     "src": "cc-arcade/derby/scene.lua",
-    "sum": 3250365531
+    "sum": 2199403268
    },
    {
     "dest": "/arcade/derby/server.lua",
@@ -518,15 +518,15 @@
   "arcade/pine500": [
    {
     "dest": "/arcade/attract/clips/pine500.txt",
-    "size": 3878,
+    "size": 3633,
     "src": "cc-arcade/attract/clips/pine500.txt",
-    "sum": 3222089845
+    "sum": 899869473
    },
    {
     "dest": "/arcade/attract/demos/pine500.lua",
-    "size": 952,
+    "size": 963,
     "src": "cc-arcade/attract/demos/pine500.lua",
-    "sum": 4173873230
+    "sum": 3634381994
    },
    {
     "dest": "/arcade/casino/bigtext.lua",
@@ -620,9 +620,9 @@
    },
    {
     "dest": "/arcade/derby/scene.lua",
-    "size": 19799,
+    "size": 23448,
     "src": "cc-arcade/derby/scene.lua",
-    "sum": 3250365531
+    "sum": 2199403268
    },
    {
     "dest": "/arcade/derby/sha256.lua",
@@ -674,15 +674,15 @@
    },
    {
     "dest": "/arcade/pine500.lua",
-    "size": 1357,
+    "size": 1576,
     "src": "cc-arcade/pine500.lua",
-    "sum": 2646984776
+    "sum": 2930905952
    },
    {
     "dest": "/arcade/pine500/app.lua",
-    "size": 8852,
+    "size": 12124,
     "src": "cc-arcade/pine500/app.lua",
-    "sum": 2622549102
+    "sum": 3114029607
    },
    {
     "dest": "/arcade/pine500/bot.lua",
@@ -698,33 +698,39 @@
    },
    {
     "dest": "/arcade/pine500/net.lua",
-    "size": 13264,
+    "size": 14313,
     "src": "cc-arcade/pine500/net.lua",
-    "sum": 268667242
+    "sum": 2338845689
    },
    {
     "dest": "/arcade/pine500/render.lua",
-    "size": 7805,
+    "size": 9571,
     "src": "cc-arcade/pine500/render.lua",
-    "sum": 3756899184
+    "sum": 825490823
    },
    {
     "dest": "/arcade/pine500/sound.lua",
-    "size": 2407,
+    "size": 3248,
     "src": "cc-arcade/pine500/sound.lua",
-    "sum": 2952002381
+    "sum": 1086461372
+   },
+   {
+    "dest": "/arcade/pine500/tv.lua",
+    "size": 7883,
+    "src": "cc-arcade/pine500/tv.lua",
+    "sum": 2354723754
    },
    {
     "dest": "/arcade/pine500/ui.lua",
-    "size": 12568,
+    "size": 18363,
     "src": "cc-arcade/pine500/ui.lua",
-    "sum": 1533847315
+    "sum": 3863739973
    },
    {
     "dest": "/arcade/pine500/world.lua",
-    "size": 15494,
+    "size": 16456,
     "src": "cc-arcade/pine500/world.lua",
-    "sum": 912092287
+    "sum": 3847915277
    },
    {
     "dest": "/arcade/pinearcade/lockout.lua",
@@ -2678,9 +2684,9 @@
    },
    {
     "dest": "/arcade/derby/scene.lua",
-    "size": 19799,
+    "size": 23448,
     "src": "cc-arcade/derby/scene.lua",
-    "sum": 3250365531
+    "sum": 2199403268
    },
    {
     "dest": "/arcade/derby/server.lua",
@@ -2932,9 +2938,9 @@
    },
    {
     "dest": "/arcade/wordle/guesses.lua",
-    "size": 37545,
+    "size": 24923,
     "src": "cc-arcade/wordle/guesses.lua",
-    "sum": 4005256275
+    "sum": 1532931403
    },
    {
     "dest": "/arcade/wordle/render.lua",
@@ -3665,6 +3671,33 @@
    "title": "PINE 500",
    "tools": []
   },
+  "pine500tv": {
+   "_why": "Austen (2026-12-23): Pine 500 has a spectator screen. It is a separate computer that only watches, so it never takes a car or hosts.",
+   "aliases": {
+    "drive": "/arcade/pine500.lua"
+   },
+   "arcade": [
+    "pine500"
+   ],
+   "color": "orange",
+   "done": "Shows the Pine 500 race to people who are not driving. Give it a wireless or ender modem and Advanced Monitors: it finds the race by itself.",
+   "line": "Big monitor that shows the Pine 500 race live",
+   "more": true,
+   "needs": "computer",
+   "packages": [
+    "core",
+    "arcade/pine500",
+    "arcade/get"
+   ],
+   "start": {
+    "args": [
+     "--watch"
+    ],
+    "run": "/arcade/pine500.lua"
+   },
+   "title": "PINE 500 SCREEN",
+   "tools": []
+  },
   "pocket": {
    "_why": "Under MORE on computers so the main menu keeps two lines per choice; first on the main menu of a pocket computer.",
    "aliases": {
@@ -3829,5 +3862,5 @@
    "title": "ONE WALLPAPER"
   }
  },
- "version": "ad39347e2967"
+ "version": "5f68fe3b4dec"
 }

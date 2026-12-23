@@ -22,7 +22,7 @@ M.games={
  pinejack={title='Pine Jack',entry='pinejack.lua',description='Blackjack against the house'},
  pinebox={title='Pine Shut the Box',entry='pinebox.lua',description='Roll the dice and shut the tiles'},
  pineroulette={title='Pine Roulette',entry='pineroulette.lua',description='Spin the wheel: bet on 0 to 15'},
- pine500={title='Pine 500',entry='pine500.lua',description='Drive! Six racers, walls and wrecks'},
+ pine500={title='Pine 500',entry='pine500.lua',description='Drive! Four racers, walls and wrecks'},
  race={title='Pine Grand Prix',entry='race.lua',description='Four cars, one winner',monitor=false},
  wordle={title='Daily Wordle',entry='wordle.lua',description="Guess the day's Minecraft word in six tries"},
 }

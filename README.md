@@ -169,18 +169,29 @@ If the host is switched off, the others find each other and one of them takes ov
 
 ## PINE 500
 
-A driving game for up to six players, one computer each. Walls and cars are solid, and hard hits wreck cars.
+A driving game for up to four players, one computer each. Walls and cars are solid, and hard hits wreck cars.
 
-![Pine 500: your red car from behind on a wide grey road, three other cars ahead, 5TH, LAP 1/5, 205 MPH, and a yellow banner saying CRASH LEFT](docs/img/game-500.png)
+![Pine 500: your red car from behind on a wide grey road, three other cars ahead, 4TH, LAP 2/5, 205 MPH, and a yellow banner saying CRASH LEFT](docs/img/game-500.png)
 
-1. Put a wireless or ender modem on every racing computer. With no modem you race five bots.
+1. Put a wireless or ender modem on every racing computer. With no modem you race three bots.
 2. Install it on each one: **MORE**, then **PINE 500** (or add `pine500` to the end of the install line).
 3. The first computer on hosts the race, and every other one joins it. The host presses **ENTER** (or **START**).
-4. Hold **W** for gas and steer with **A** and **D**. **S** brakes. **V** changes the view. On a touch screen, tap **GAS** once and it stays on.
+4. The host picks the track with **M**: the Pine Speedway oval, the Grand Prix circuit, or **Laguna Seca**, the real track with its Corkscrew.
+5. Hold **W** for gas and steer with **A** and **D**. **S** brakes. **V** changes the view. On a touch screen, tap **GAS** once and it stays on.
 
-![Pine 500: a red banner says CRASH, the wrecked red car is against the concrete wall with its nose down and a wheel off](docs/img/game-500-crash.png)
+![Pine 500 at Laguna Seca: turning left into the Corkscrew at the top of the hill, with the rest of the track far below](docs/img/game-500-laguna.png)
 
-A wreck stays on the road for everyone else to dodge, then you get a new car. **YELLOW FLAG** tells you which side a crash ahead is on. From the shell: `drive`. More in the [Pine 500 README](./cc-arcade/pine500/README.md).
+![Pine 500: a red banner says CRASH, the wrecked red car tumbles nose down beside the concrete wall with wheels off](docs/img/game-500-crash.png)
+
+A wreck stays on the road for everyone else to dodge, then you get a new car. **YELLOW FLAG** tells you which side a crash ahead is on.
+
+**Sound.** Attach a speaker for simple arcade noises: a buzz for the engine, a high squeal when the tyres slide, a lower chirp when you brake, a rumble on grass, and thumps for knocks and crashes.
+
+**Spectator screen.** Put a modem and a wall of Advanced Monitors on one more computer and install **MORE**, then **PINE 500 SCREEN** (or add `pine500tv` to the end of the install line). It finds the race by itself and shows it like television: it cuts from car to car, to crashes and to the finish, with everyone's place down the side. It never takes a car. Touch it for the next camera.
+
+![Pine 500 spectator screen: the red car from the driver's seat, the four places down the left side, and 1ST AUSTEN, 199 MPH in giant letters along the bottom](docs/img/game-500-screen.png)
+
+From the shell: `drive`. More in the [Pine 500 README](./cc-arcade/pine500/README.md).
 
 ---
 
@@ -222,7 +233,7 @@ Four Smileys tag each other in a maze. Bots fill empty seats.
 
 ### Pine 500: driving
 
-Race five bots, or your friends. Try not to hit the wall. See [PINE 500](#pine-500).
+Race three bots, or your friends. Try not to hit the wall. See [PINE 500](#pine-500).
 
 ### Daily Wordle
 

@@ -3,11 +3,12 @@
 -- light or white on dark, and always a word or a number as well as a colour.
 local world=require('pine500.world')
 local bigtext=require('casino.bigtext')
+local scene=require('derby.scene')
 local M={}
 local C=colors
-M.carBg={C.red,C.lightBlue,C.lime,C.yellow,C.white,C.blue}
-M.carFg={C.white,C.black,C.black,C.black,C.black,C.white}
-M.ordinal={'1ST','2ND','3RD','4TH','5TH','6TH'}
+M.carBg={C.red,C.lightBlue,C.lime,C.yellow}
+M.carFg={C.white,C.black,C.black,C.black}
+M.ordinal={'1ST','2ND','3RD','4TH'}
 M.cameras={'BEHIND','DRIVER','ABOVE'}
 M.minW,M.minH=39,19
 local function put(t,x,y,s,fg,bg,width)
@@ -25,6 +26,11 @@ local function big(t,x,y,s,fg,bg,width)
  if bw<=width then bigtext.draw(t,x,y,text,fg,bg); return bw,true end
  put(t,x,y,s,fg,bg,math.min(#s,width)); return math.min(#s,width),false
 end
+-- Giant letters when they fit, else block letters.
+local function loud(t,x,y,s,fg,bg,width)
+ local text=clean(s)
+ if bigtext.giantWidth(text)<=width then bigtext.giant(t,x,y,text,fg) else big(t,x,y,text,fg,bg,width) end
+end
 local function band(t,x,y,w,rows,bg) for r=y,y+rows-1 do put(t,x,r,'',C.white,bg,w) end end
 -- A band across the picture with big words in it, and a plain line under it.
 local function banner(t,box,y,text,fg,bg,note)
@@ -38,6 +44,7 @@ local function banner(t,box,y,text,fg,bg,note)
  end
 end
 local function buttonsFor(v)
+ if v.watch then return {} end
  if v.overlay then return {{'resume','RESUME','go',2},{'camera','VIEW','plain',1},{'assist','STEER HELP','plain',2},{'quit','QUIT','stop',1}} end
  if v.phase=='play' then
   return {{'left','< LEFT','plain',2},{'gas',v.auto and 'GAS ON' or 'GAS','go',2},{'brake','BRAKE','stop',2},{'right','RIGHT >','plain',2},{'menu','MENU','plain',1}}
@@ -53,11 +60,14 @@ end
 function M.layout(w,h,v)
  local out={buttons={},w=w,h=h}
  if w<M.minW or h<M.minH then
-  out.small=true; out.buttons[1]={id='quit',label='QUIT',tone='stop',x=1,y=h,w=w,h=1}
+  out.small=true; if v.watch then return out end
+  out.buttons[1]={id='quit',label='QUIT',tone='stop',x=1,y=h,w=w,h=1}
   return out
  end
  out.big=w>=80 and h>=30
- local bh=out.big and 4 or 2
+ -- A wall of monitors gets letters that can be read from across the room.
+ out.huge=v.watch and w>=120 and h>=50
+ local bh=v.watch and 0 or out.big and 4 or 2
  local list=buttonsFor(v); local units=0
  for _,b in ipairs(list) do units=units+b[4] end
  local free,x,used=w-(#list-1),1,0
@@ -68,8 +78,14 @@ function M.layout(w,h,v)
   x=x2+2
  end
  local driving=v.phase=='play' and v.state and not v.overlay
- local text=v.overlay=='help' or v.phase=='over' or not v.state and v.phase~='lobby'
- if driving then
+ local text=v.overlay=='help' or v.phase=='over' or not v.watch and not v.state and v.phase~='lobby'
+ if driving and v.watch then
+  out.driving=true
+  out.caption=out.huge and 12 or 2
+  out.scene={x=1,y=3,w=w,h=h-2-out.caption}
+  -- Touching the picture asks for the next camera.
+  out.buttons[1]={id='camera',zone=true,x=1,y=1,w=w,h=h}
+ elseif driving then
   out.driving=true
   out.scene={x=1,y=3,w=w,h=h-bh-3}
   -- The picture is a touch pad too: left side, right side, and gas in the middle.
@@ -79,13 +95,14 @@ function M.layout(w,h,v)
   out.buttons[#out.buttons+1]={id='gas',zone=true,x=third+1,y=s.y,w=w-2*third,h=s.h}
  elseif not text and not v.overlay then
   out.lobby=true
-  out.info=out.big and 11 or 4
+  out.info=out.huge and 21 or out.big and 11 or 4
   out.scene={x=1,y=3,w=w,h=h-bh-2-out.info}
  end
  return out
 end
 local TONES={go={C.black,C.yellow},plain={C.black,C.white},stop={C.white,C.red}}
 local function drawButtons(t,L)
+ if not L.buttons[1] or L.buttons[1].id=='camera' and L.buttons[1].zone then return end
  band(t,1,L.buttons[1].y,L.w,L.h-L.buttons[1].y+1,C.black)
  for _,b in ipairs(L.buttons) do
   if not b.zone then
@@ -100,7 +117,7 @@ end
 local function name(v,i)
  if i==v.mySeat then return 'YOU' end
  local kind=(v.kinds or ''):sub(i,i)
- if kind=='B' or kind=='' then return 'BOT' end
+ if kind=='B' or kind=='' then return v.watch and 'CAR '..i or 'BOT' end
  return v.names and v.names[i] or 'P'..i
 end
 M.name=name
@@ -145,13 +162,14 @@ local function dashboard(t,v,L)
  local order={}; for i,p in ipairs(s.cars) do order[p.place]=i end
  local from,to=1,#order
  if not L.big then from=math.max(1,math.min(me.place-1,#order-2)); to=math.min(#order,from+2) end
+ local function short(i) return name(v,i)=='BOT' and '' or ' '..clean(name(v,i)):sub(1,5) end
  for k=from,to do
   local i=order[k]
   if i then
    local row=L.scene.y+(L.big and (k-from)*3+1 or k-from)
    if L.big then
-    local who=name(v,i)=='BOT' and '' or ' '..clean(name(v,i)):sub(1,5)
-    local text=M.ordinal[k]..who; local bw=bigtext.width(text)
+    local text=M.ordinal[k]..short(i); local bw=bigtext.width(text)
+    band(t,1,row-1,bw+3,4,C.black) -- a black edge, so a blue row doesn't run into the sky
     band(t,1,row,bw+2,2,M.carBg[i]); bigtext.draw(t,2,row,text,M.carFg[i],M.carBg[i])
    else
     put(t,1,row,' '..M.ordinal[k]..' ',M.carFg[i],M.carBg[i])
@@ -179,6 +197,68 @@ local function dashboard(t,v,L)
   if r then band(t,w-9,my,10,2,C.white); put(t,w-9,my,'   CAR >',C.black,C.white,10); put(t,w-9,my+1,'  RIGHT',C.black,C.white,10) end
  end
 end
+-- What a spectator screen shouts: the same kind of thing as M.shout, about everybody.
+function M.tvShout(v)
+ local s,shot=v.state,v.tv
+ if s.phase=='grid' then return tostring(math.max(1,math.ceil(s.count/10))),C.black,C.yellow end
+ local first; for i,p in ipairs(s.cars) do if p.place==1 then first=i end end
+ local lead=s.cars[first]
+ if lead.fin and shot.name=='finish' then return name(v,first)..' WINS',C.black,C.yellow end
+ if shot.name=='crash' then return 'CRASH',C.white,C.red end
+ if s.tick<world.COUNT+12 then return 'GO',C.black,C.lime end
+ if not lead.fin and lead.lap==s.laps and lead.dist%scene.length<110 then return 'LAST LAP',C.black,C.white end
+ if shot.ledAt and s.tick-shot.ledAt<30 and not lead.fin and shot.name~='finish' then return name(v,shot.lead)..' LEADS',C.black,C.yellow end
+end
+-- The spectator screen over the picture: laps, everybody's place, and whose car this is.
+local function broadcast(t,v,L)
+ local w=L.w; local s=v.state; local shot=v.tv
+ local order={}; for i,p in ipairs(s.cars) do order[p.place]=i end
+ local lead=s.cars[order[1]]
+ band(t,1,1,w,2,C.black)
+ local lap='LAP '..math.min(lead.lap,s.laps)..'/'..s.laps
+ local lw=big(t,2,1,lap,C.white,C.black,w-8)
+ local course=world.courses[s.course].name
+ if lw+bigtext.width(course)+10<w then big(t,w-bigtext.width(course)-6,1,course,C.yellow,C.black,w) end
+ -- On black, so no row's colour runs into the sky behind it.
+ if L.big then local wide=0; for i=1,#order do wide=math.max(wide,bigtext.width('1ST '..clean(name(v,i)))) end; band(t,1,L.scene.y,wide+3,#order*3+1,C.black) end
+ for k,i in ipairs(order) do
+  local who=name(v,i)
+  if L.big then
+   local row=L.scene.y+(k-1)*3+1; local text=M.ordinal[k]..' '..clean(who); local bw=bigtext.width(text)
+   band(t,1,row,bw+2,2,M.carBg[i]); bigtext.draw(t,2,row,text,M.carFg[i],M.carBg[i])
+  else put(t,1,L.scene.y+k-1,' '..M.ordinal[k]..' '..who..' ',M.carFg[i],M.carBg[i],14) end
+ end
+ -- The caption: this car's place and name, in its own colours.
+ local i=shot.car; local p=s.cars[i]; local y=L.scene.y+L.scene.h
+ local fg,bg=M.carFg[i],M.carBg[i]
+ local text,extra
+ if shot.overhead then text,extra,fg,bg='WHOLE TRACK','',C.white,C.black
+ else
+  text=(M.ordinal[p.place] or '')..' '..clean(name(v,i))
+  if shot.name=='battle' and shot.other then extra='VS '..clean(name(v,shot.other))
+  elseif p.state=='wreck' then extra='CRASHED'
+  else extra=math.floor(math.abs(world.speed(p))*world.MPH+.5)..' MPH' end
+ end
+ band(t,1,y,w,L.caption,bg)
+ local tall=L.huge and bigtext.giantWidth(text)
+ if tall and tall<=w-4 then
+  bigtext.giant(t,3,y+1,text,fg)
+  if tall+bigtext.giantWidth(extra)+12<=w then bigtext.giant(t,w-bigtext.giantWidth(extra)-2,y+1,extra,fg) end
+ else
+  local used=big(t,2,y,text,fg,bg,w-2)
+  if used+bigtext.width(extra)+5<=w then big(t,w-bigtext.width(extra),y,extra,fg,bg,w) end
+ end
+ local words,wfg,wbg=M.tvShout(v)
+ if words then
+  words=clean(words)
+  local x=L.big and 28 or 16
+  local gw=L.huge and bigtext.giantWidth(words) or L.big and #words==1 and bigtext.giantWidth(words)
+  if gw and gw+4<=w-x then
+   local gx=x+math.floor((w-x-gw)/2)
+   band(t,gx-3,L.scene.y+2,gw+6,12,wbg); bigtext.giant(t,gx,L.scene.y+3,words,wfg)
+  else banner(t,{x=x,w=w-x+1},L.scene.y+(L.big and 2 or 0),words,wfg,wbg) end
+ end
+end
 local function title(t,L)
  band(t,1,1,L.w,2,C.yellow)
  bigtext.draw(t,2,1,'PINE 500',C.black,C.yellow)
@@ -193,21 +273,49 @@ local function lobby(t,v,L)
  if L.big then big(t,2,y,head,C.white,C.black,L.w-2); step=2
  else put(t,2,y,head,C.white,C.black,L.w-2) end
  y=y+step
- local cell=math.floor(L.w/3)
+ local message=v.message or ''
+ if v.watch then
+  message=v.phase=='lobby' and 'SPECTATOR SCREEN. The race starts soon.' or v.online==false and 'Put a modem on this computer.'
+   or 'No race yet. Open Pine 500 to race.'
+  if v.phase~='lobby' then
+   if L.huge then
+    loud(t,3,y+2,v.online==false and 'NEEDS A MODEM' or 'NO RACE YET',C.yellow,C.black,L.w-3)
+    big(t,3,y+14,v.online==false and 'PUT A WIRELESS MODEM ON THIS COMPUTER' or 'OPEN PINE 500 ON A COMPUTER TO RACE',C.white,C.black,L.w-3)
+   elseif L.big then
+    big(t,2,y+1,v.online==false and 'THIS SCREEN NEEDS A MODEM' or 'NO RACE YET',C.yellow,C.black,L.w-2)
+    big(t,2,y+4,v.online==false and 'THEN IT FINDS THE RACE' or 'OPEN PINE 500 TO RACE',C.white,C.black,L.w-2)
+   else put(t,2,y+1,'SPECTATOR SCREEN',C.white,C.black,L.w-2); put(t,2,y+2,message,C.yellow,C.black,L.w-2) end
+   return
+  end
+ end
+ local cell=math.floor(L.w/2)
  for i=1,world.SEATS do
-  local x,row=1+(i-1)%3*cell,y+math.floor((i-1)/3)*(L.big and 3 or 1)+(L.big and 1 or 0)
+  local x,row=1+(i-1)%2*cell,y+math.floor((i-1)/2)*(L.big and 3 or 1)+(L.big and 1 or 0)
   local text=i..' '..name(v,i)
   if L.big then band(t,x,row,cell-1,2,M.carBg[i]); big(t,x+1,row,text,M.carFg[i],M.carBg[i],cell-3)
   else put(t,x,row,' '..text,M.carFg[i],M.carBg[i],cell-1) end
  end
- if L.big then big(t,2,y+7,v.message or '',C.yellow,C.black,L.w-2) else put(t,2,y+2,v.message or '',C.yellow,C.black,L.w-2) end
+ if L.huge then loud(t,3,y+8,'RACE STARTS SOON',C.yellow,C.black,L.w-3)
+ elseif L.big then big(t,2,y+7,v.watch and 'THE RACE STARTS SOON' or message,C.yellow,C.black,L.w-2) else put(t,2,y+2,message,C.yellow,C.black,L.w-2) end
 end
 local function results(t,v,L)
  title(t,L)
  local s=v.state; local order={}
  for i,p in ipairs(s.cars) do order[p.place]=i end
+ if L.huge and L.h>=5+#order*12 then
+  -- A wall of monitors: every place in giant letters.
+  for k,i in ipairs(order) do
+   local y=4+(k-1)*12; local fg,bg=M.carFg[i],M.carBg[i]
+   band(t,1,y,L.w,11,bg)
+   local text=M.ordinal[k]..' '..clean(name(v,i)); loud(t,3,y+1,text,fg,bg,L.w-26)
+   local n=s.cars[i].crashes; local note=n==1 and '1 CRASH' or n..' CRASHES'
+   big(t,L.w-bigtext.width(note)-1,y+4,note,fg,bg,24)
+  end
+  big(t,3,4+#order*12,'THE NEXT RACE STARTS SOON',C.yellow,C.black,L.w-3)
+  return
+ end
  local win=order[1]
- local text=win and (name(v,win)=='YOU' and 'YOU WIN' or 'CAR '..win..' '..name(v,win)..' WINS') or 'RACE OVER'
+ local text=win and (name(v,win)=='YOU' and 'YOU WIN' or (v.watch and '' or 'CAR '..win..' ')..name(v,win)..' WINS') or 'RACE OVER'
  band(t,1,4,L.w,2,M.carBg[win or 1]); big(t,2,4,text,M.carFg[win or 1],M.carBg[win or 1],L.w-2)
  for k,i in ipairs(order) do
   local p=s.cars[i]
@@ -222,7 +330,7 @@ local function results(t,v,L)
    put(t,11,y,('%-9s %s'):format(name(v,i),crashes),i==v.mySeat and C.black or C.white,i==v.mySeat and C.white or C.black,L.w-10)
   end
  end
- local message=v.message~='' and v.message or (v.role=='host' and 'ENTER or RACE AGAIN for another.' or 'Waiting for the host to start another.')
+ local message=v.message~='' and v.message or (v.role=='host' and 'ENTER or RACE AGAIN for another.' or v.watch and 'The next race starts soon.' or 'Waiting for the host to start another.')
  if L.big then big(t,2,26,message,C.yellow,C.black,L.w-2) else put(t,2,14,message,C.yellow,C.black,L.w-2) end
 end
 local HELP={
@@ -243,7 +351,8 @@ function M.draw(t,v,L)
   put(t,1,1,'PINE 500',C.black,C.yellow,L.w); put(t,1,3,'Needs 39 x 19',C.white,C.black,L.w); put(t,1,4,'or a bigger screen.',C.white,C.black,L.w)
   drawButtons(t,L); return
  end
- if L.driving then dashboard(t,v,L)
+ if L.driving and v.watch then broadcast(t,v,L)
+ elseif L.driving then dashboard(t,v,L)
  elseif L.lobby then lobby(t,v,L)
  else
   t.setBackgroundColor(C.black); t.clear()
