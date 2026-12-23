@@ -6,6 +6,8 @@ local App={}; App.__index=App
 local parameters={'position','aim','power','hook'}
 -- Furball control units: position, aim (launch angle) and hook (spin) span -100..100; power 0..100.
 local limits={position={-100,100,10,2},aim={-100,100,5,1},power={0,100,5,1},hook={-100,100,10,2}}
+-- Shown over the lane until the next tap, when a match starts.
+local HINT='Pick a setting, tap the bar, then ROLL.'
 local function settings() return {position=0,aim=0,power=60,hook=0} end
 local function copy(value)
   if type(value)~='table' then return value end
@@ -31,7 +33,7 @@ function App:payToPlay()
   if self.prepaid then self.prepaid=false; return true end
   if not self.options.coin then return true end
   local ok,message=self.options.coin()
-  if message then self.message=message end
+  if message then self.message=message; self.notice=message end
   return ok
 end
 function App:resetMatch(count)
@@ -56,11 +58,11 @@ function App:view()
     snapshot=self.displaySnapshot or {ball={x=0,y=lane.ballRadius,z=physics.releaseZ(set.position),gutter=false},pins=self.match.rack},
     preview=(self.phase=='AIM' and not self.displaySnapshot) and physics.preview(set) or nil,
     scorecards=scores,rankings=self.match.complete and rules.rankings(self.match) or {},message=self.message,lastInput=self.lastInput,
-    rollSummary=self.rollSummary,diagnostic=self.options.diagnostic,mascots=self.playerMascots,mascotPlayer=self.mascotPlayer}
+    rollSummary=self.rollSummary,notice=self.notice,diagnostic=self.options.diagnostic,mascots=self.playerMascots,mascotPlayer=self.mascotPlayer}
 end
 function App:pause(message)
   if self.phase~='PAUSED' and self.phase~='HELP' then self.resumePhase=self.phase end
-  self.phase='PAUSED'; self.message=message or 'Paused. RESUME continues this turn.'
+  self.phase='PAUSED'; self.notice=message; self.message=message or 'Paused. RESUME continues this turn.'
 end
 function App:resume()
   self.phase=self.resumePhase or 'AIM'; self.resumePhase=nil; self.message='Ready.'
@@ -71,7 +73,7 @@ function App:roll()
   -- Furball seeds each delivery as matchSeed + rollIndex; equal seeds replay a match exactly.
   local shot=copy(self:currentSettings()); shot.deliveryId=self.deliveryId; shot.seed=self.seed+self.deliveryId
   local sim,err=physics.begin(self.match.rack,shot)
-  if not sim then self.message='Roll cancelled: '..tostring(err); return end
+  if not sim then self.message='Roll cancelled: '..tostring(err); self.notice=self.message; return end
   self.beforeRoll={player=self.match.currentPlayer,frame=self.match.frame,ballNumber=self.match.ballNumber}
   self.skipRequested=false; self.sim=sim; self.phase='SIMULATE'; self.message='Preparing roll...'
   self:emit('release',shot)
@@ -80,10 +82,12 @@ end
 function App:cueResult(result)
   local rolls=self.match.players[self.beforeRoll.player].rolls[self.beforeRoll.frame]
   local n=#rolls
-  if rolls[n]==10 then self:cue('strike')
-  elseif n>=2 and rolls[n-1]<10 and rolls[n-1]+rolls[n]==10 then self:cue('spare')
-  elseif result.kind=='gutter' then self:cue('gutter')
+  local verdict
+  if rolls[n]==10 then verdict='STRIKE!'; self:cue('strike')
+  elseif n>=2 and rolls[n-1]<10 and rolls[n-1]+rolls[n]==10 then verdict='SPARE!'; self:cue('spare')
+  elseif result.kind=='gutter' then verdict='GUTTER BALL'; self:cue('gutter')
   elseif #result.knocked==0 then self:cue('miss') end
+  self.rollSummary.verdict=verdict
 end
 function App:resolve()
   if not self.sim then return end
@@ -91,7 +95,7 @@ function App:resolve()
   local accepted,err=rules.apply(self.match,self.deliveryId,result)
   if not accepted then
     self.message='Roll cancelled: '..tostring(err or (result and result.error) or 'invalid simulation')
-    self.phase='AIM'; self.displaySnapshot=nil; self:emit('cancelled',result)
+    self.notice=self.message; self.phase='AIM'; self.displaySnapshot=nil; self:emit('cancelled',result)
   else
     self.rollSummary=copy(self.beforeRoll)
     self.rollSummary.count=#result.knocked; self.rollSummary.knocked=copy(result.knocked)
@@ -106,6 +110,8 @@ end
 function App:action(action)
   if not action then return end
   self.lastInput=action; self:emit('input',action)
+  -- A notice stays up until the next tap; the prize stays up on the final screen.
+  if self.phase~='FINAL' or action=='restart' then self.notice=nil end
   if action=='primary' then
     action=({SETUP='start',MASCOTS='mascot_confirm',AIM='roll',SIMULATE='noop',PLAYBACK='noop',RESULT='continue',FINAL='noop',HELP='start',PAUSED='start'})[self.phase]
   end
@@ -126,9 +132,13 @@ function App:action(action)
   if action=='start' and (self.phase=='HELP' or self.phase=='PAUSED') then self:resume(); return end
   if action=='restart' and (self.phase=='PAUSED' or self.phase=='HELP' or self.phase=='FINAL') then
     if not self:payToPlay() then return end
-    self:resetMatch(self.playerCount); self.phase='AIM'; self.message='New match. Player 1 bowls.'; self:cue('start'); self:emit('restart'); return
+    self:resetMatch(self.playerCount); self.phase='AIM'; self.message='New match. Player 1 bowls.'; self.notice=self.notice or HINT; self:cue('start'); self:emit('restart'); return
   end
   if self.phase=='HELP' or self.phase=='PAUSED' then return end
+  if action=='score' then
+    self.camera=self.camera=='score' and 'lane' or 'score'
+    self.scorePlayer=self.phase=='RESULT' and self.rollSummary and self.rollSummary.player or self.match.currentPlayer; return
+  end
   if action=='view' then self.camera=({lane='deck',deck='score',score='lane'})[self.camera]; self.scorePlayer=self.match.currentPlayer; return end
   if (self.camera=='score' or self.phase=='RESULT' or self.phase=='FINAL') and (action=='select_prev' or action=='select_next') then
     self.camera='score'
@@ -146,20 +156,21 @@ function App:action(action)
     elseif action=='mascot_next' or action=='adjust_up' then self.playerMascots[self.mascotPlayer]=self.playerMascots[self.mascotPlayer]%#mascots.list+1; self:cue('tick')
     elseif action=='mascot_confirm' or action=='start' then
       if self.mascotPlayer<self.playerCount then self.mascotPlayer=self.mascotPlayer+1; self.message='Player '..self.mascotPlayer..': choose a mascot.'
-      else self.phase='AIM'; self.message='Player 1 bowls first.'; self:cue('start') end
+      else self.phase='AIM'; self.message='Player 1 bowls first.'; self.notice=HINT; self:cue('start') end
     end
     return
   end
   if self.phase=='RESULT' and action=='continue' then
     self.displaySnapshot=nil; self.rollSummary=nil; self.scorePlayer=self.match.currentPlayer
     self.phase=self.match.complete and 'FINAL' or 'AIM'
+    if self.camera=='score' then self.camera='lane' end
     if self.match.complete then self:cue('final') end
     self.message=self.match.complete and 'Match complete.' or ('Player '..self.match.currentPlayer..' bowls next.')
     if self.match.complete then
       local best=0
       for _,p in ipairs(self.match.players) do local s=rules.score(p); if s and s.total>best then best=s.total end end
       local won=self:award(best)
-      if won then self.message=won end
+      if won then self.message=won; self.notice=won end
     end
     return
   end

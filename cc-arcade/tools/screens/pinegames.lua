@@ -83,12 +83,32 @@ local function game(dir,name,options,script)
 end
 game('pine-links','links',{seed=2,sound=silent},function(env,app,r,shot)
  shot('1-title')
- app:action('start'); app:tick(50); shot('2-aim')
+ app:action('start'); shot('2-aim')
+ app:action('aim_cup'); app:action('power@0.300'); shot('3-power')
+ app:action('power@0.940'); app:action('swing'); for _=1,20 do app:tick(.1) end; shot('4-flying')
+ app:action('skip'); shot('5-putt')
+ app:action('swing'); app:tick(.1); app:action('skip'); shot('6-score')
+ app:action('restart'); app:action('pause'); shot('7-menu'); app:action('help'); shot('8-help')
 end)
 game('pine-lanes','lanes',{seed=2,sound=silent},function(env,app,r,shot)
  shot('1-setup')
  app:action('start'); shot('2-mascot')
  app:action('mascot_confirm'); shot('3-aim')
+ local function bowl() app:action('roll'); app:action('skip'); while app.phase=='SIMULATE' do app:tick(.1) end end
+ app:action('select_aim'); app:action('set@0.700')
+ app:action('roll'); while app.phase=='SIMULATE' do app:tick(.1) end; for _=1,12 do app:tick(.1) end; shot('4-rolling')
+ app:action('skip'); shot('5-result')
+ app:action('continue'); shot('6-second-ball')
+ app:action('pause'); shot('7-menu'); app:action('help'); shot('8-help'); app:action('start')
+ -- Two players bowl the match out.
+ app=env.require('lib.app').new({seed=2,sound=silent})
+ app:action('players_2'); app:action('start'); app:action('mascot_confirm'); app:action('mascot_confirm')
+ local n=0
+ while app.phase~='FINAL' do
+  n=n+1; if n==9 then app:action('score'); shot('9-scores',app); app:action('score') end
+  app:action('select_aim'); app:action(('set@%.3f'):format(.45+n%4*.05)); bowl(); app:action('continue')
+ end
+ shot('10-final',app)
 end)
 game('pine-face','face',{solo=true,seed=2,sound=silent,now=function() return 0 end},function(env,app,r,shot)
  shot('1-lobby')
