@@ -63,6 +63,13 @@ jobs:
           python3 cc-arcade/tools/test_contracts.py --lua lua${{ matrix.lua }} --suite tests/test_mode.lua
       - name: Test touch buttons and game screens
         run: python3 cc-arcade/tools/test_contracts.py --lua lua${{ matrix.lua }} --suite tests/touch_buttons.lua
+      - name: Test Pine Links and Pine Lanes (rules, screens, nothing cut off)
+        working-directory: cc-arcade
+        run: |
+          cmp ../computercraft_scripts/pine-lanes/lib/big.lua ../computercraft_scripts/pine-links/lib/big.lua
+          lua${{ matrix.lua }} tools/screens/pinegames.lua --test pine-lanes tests.input tests.display tests.app tests.rules tests.physics
+          lua${{ matrix.lua }} tools/screens/pinegames.lua --test pine-links tests.input tests.app tests.rules tests.physics
+          lua${{ matrix.lua }} tools/screens/pinegames.lua --test pine-links tests.display
       - name: Test attract mode demos (silent, no writes, TOUCH TO PLAY)
         working-directory: cc-arcade
         run: |

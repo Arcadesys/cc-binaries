@@ -1,4 +1,5 @@
 local ui = require("lib.ui")
+local big=require("lib.big")
 local lane = require("lib.lane")
 local mascots = require("lib.mascots")
 local pine = require("vendor.Pine3D")
@@ -60,7 +61,9 @@ function render.new(target)
   for c,hex in pairs(alley.palette) do if t.setPaletteColor then pcall(t.setPaletteColor,c,hex) end end
   t.setBackgroundColor(colors.black); t.setTextColor(colors.white); t.clear()
   local w,h=t.getSize(); local controls=ui.layout(w,h,"AIM")
-  local sceneY=5; local sceneH=math.max(1,h-sceneY+1-controls.rowH*3)
+  local _,_,sceneY=big.metrics(h)
+  local function roomFor(height) return math.max(1,height-sceneY+1-controls.rowH*(controls.rows or 3)) end
+  local sceneH=roomFor(h)
   local frame=pine.newFrame(1,sceneY,w,sceneH); frame:setBackgroundColor(colors.gray); frame:setFoV(63)
   local objects={frame:newObject(boardModel(),0,0,0)}
   local rack=lane.newRack(); local pins={}
@@ -107,12 +110,11 @@ function render.new(target)
   function api:draw(view)
     if closed then return end
     local tw,th=t.getSize()
-    if tw~=oldW or th~=oldH then
-      oldW,oldH=tw,th; controls=ui.layout(tw,th,view.phase,view.camera)
-      sceneH=math.max(1,th-4-controls.rowH*3); frame:setSize(1,sceneY,tw,sceneH)
-    else controls=ui.layout(tw,th,view.phase,view.camera) end
-    for _,button in ipairs(controls) do
-      if button.id=="fine" then button.label=view.fine and "FINE ON" or "FINE OFF" end
+    controls=ui.layout(tw,th,view.phase,view.camera,view.playerCount)
+    _,_,sceneY=big.metrics(th)
+    -- Rolling needs fewer buttons, so the lane gets their room.
+    if tw~=oldW or th~=oldH or roomFor(th)~=sceneH then
+      oldW,oldH,sceneH=tw,th,roomFor(th); frame:setSize(1,sceneY,tw,sceneH)
     end
     self.buttons=controls
     local snap=view.snapshot or {}; local poses=snap.pins
@@ -157,9 +159,9 @@ function render.new(target)
     frame:drawObjects(objects); frame:drawBuffer()
     local mascotPlayer=view.phase=="MASCOTS" and (view.mascotPlayer or 1) or (view.currentPlayer or 1)
     local mascotIndex=view.mascots and view.mascots[mascotPlayer]
-    if mascotIndex and view.phase~="SETUP" and view.phase~="HELP" and view.phase~="PAUSED" then
-      mascots.draw(t,mascotIndex,2,5,view.phase=="MASCOTS" and "P"..mascotPlayer or "READY")
-    end
+    -- The bowler's mascot: centre stage while picking, then beside the lane where there is room.
+    if mascotIndex and view.phase=="MASCOTS" then mascots.draw(t,mascotIndex,math.floor((tw-9)/2)+1,sceneY+1)
+    elseif mascotIndex and tw>=60 and view.phase~="SETUP" and view.phase~="FINAL" then mascots.draw(t,mascotIndex,2,sceneY+(view.notice and 2 or 0)) end
     ui.draw(t,view,controls)
     if view.diagnostic then
       for _,lab in ipairs(axesLabels) do

@@ -13,7 +13,7 @@ for _,size in ipairs({{39,19},{51,19}}) do
     local actions={}
     for _,b in ipairs(r.buttons) do
       assert(b.x>=1 and b.y>=1 and b.x+b.w-1<=size[1] and b.y+b.h-1<=size[2],'target out of bounds')
-      assert(b.w>=8 and b.h>=2,'target too small')
+      assert(b.w>=5 and b.h>=2,'target too small')
       if b.zone then assert(b.w==size[1] and b.h>=4,'the course is a big target') end
       actions[b.id]=true
     end

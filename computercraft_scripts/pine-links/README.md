@@ -19,7 +19,9 @@ The default uses the first attached Advanced Monitor, or the computer screen. Us
 
 ## Play
 
-Press Space or tap START. You start with furball's default: 5 iron, aim 0°, power 94%. Set club, aim and power, then SWING. Row three shows the calm-weather forecast for the current settings — where the ball will finish, on which lie, or a red out-of-bounds warning — and white diamonds trace it on the course. After each shot the game does what furball does: it aims at the cup, switches to the putter on the green with power scaled to the distance, and to the wedge in sand.
+Every button and heading uses double-size letters (`lib/big.lua`), bigger still on large monitors.
+
+Press Space or tap START. You start with furball's default: 5 iron, aim 0°, power 94%. Set club, aim and power, then SWING. The second line shows the calm-weather forecast for the current settings — where the ball will finish, on which lie, or a red out-of-bounds warning — and white diamonds trace it on the course. After each shot the game does what furball does: it aims at the cup, switches to the putter on the green with power scaled to the distance, and to the wedge in sand.
 
 | Club | Carry at 100% | Notes |
 |---|---:|---|
@@ -32,15 +34,15 @@ Rough and sand weaken a shot: rough to 72% power, sand to 50% (83% with the wedg
 
 | Action | Keyboard | Screen button |
 |---|---|---|
-| Aim | Left / Right (2° or 0.5° fine) | AIM LEFT / RIGHT |
-| Power | Up / Down (5% or 0.5% fine) | POWER − / + |
-| Club | Q / E, or C | CLUB − / + |
+| Aim | Left / Right (2° or 0.5° fine) | Tap the course left or right |
+| Power | Up / Down (5% or 0.5% fine) | Anywhere along the POWER bar |
+| Club | Q / E, or C | < / > beside the club name |
 | Aim at cup | A | AIM CUP |
-| Fine adjustments | F | FINE |
+| Fine adjustments | F | keyboard only |
 | Swing / start | Space or Enter | SWING / START |
 | Tee / 3D overview / overhead map | Tab | VIEW |
 | Skip shot animation | S | SKIP |
-| Help / resume | H | HELP / RESUME |
+| Help / resume | H | MENU, then HELP |
 | Pause / resume | P | MENU / RESUME |
 | Restart hole | R | MENU, then RESTART |
 | Quit | Backspace | MENU, then QUIT |

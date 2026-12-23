@@ -1,61 +1,55 @@
+-- Pine Links' screens: two big heading lines, the course, then big buttons.
+local big = require("lib.big")
 local ui = {}
 
-local function button(id, label, x, y, w, h)
-  return { id = id, label = label, x = x, y = y, w = w, h = h }
-end
-
--- Control targets occupy three character rows wherever the display allows it.
+-- Buttons for a phase. Rows count from the top of the button area; a shot in the air uses
+-- one row, so the course gets the rest.
 function ui.layout(w, h, phase)
-  local out = {}
-  local rowH = h < 24 and 2 or math.max(1, math.min(3, math.floor(h / 5)))
-  -- Keep the same three-row action grid on smaller monitors; labels shorten
-  -- naturally inside the narrower cells, so every touch action remains present.
-  local cols = w >= 24 and 4 or 2
-  local gap = 1
-  local cellW = math.floor((w - gap * (cols - 1)) / cols)
-  local rows = 3
-  local startY = math.max(1, h - rowH * rows + 1)
-  local function add(row, col, id, label, span)
-    local x = (col - 1) * (cellW + gap) + 1
-    local width = math.min(w - x + 1, cellW * (span or 1) + gap * ((span or 1) - 1))
-    out[#out + 1] = button(id, label, x, startY + (row - 1) * rowH, width, rowH)
-  end
-
-  out.rows=rows
+  local rowH, _, sceneY = big.metrics(h)
+  local moving = phase == "SIMULATE" or phase == "SHOT_PLAYBACK"
+  local out = {rows = moving and 1 or 3, rowH = rowH}
+  local startY = math.max(1, h - rowH * out.rows + 1)
+  out.startY = startY
   if w < 39 or h < 19 then
-    add(3,1,"quit","QUIT",cols)
+    out.small = true
+    out[1] = {id = "quit", label = "QUIT", x = 1, y = math.max(1, h - rowH + 1), w = w, h = math.min(h, rowH)}
     return out
   end
+  -- items: {id, label, share of the width}; tall: how many rows high.
+  local function row(r, items, tall)
+    local total, room, x = 0, w - (#items - 1), 1
+    for _, it in ipairs(items) do total = total + (it[3] or 1) end
+    for i, it in ipairs(items) do
+      local bw = i == #items and w - x + 1 or math.floor(room * (it[3] or 1) / total)
+      out[#out + 1] = {id = it[1], label = it[2], x = x, y = startY + (r - 1) * rowH, w = bw, h = rowH * (tall or 1)}
+      x = x + bw + 1
+    end
+  end
+  local function zone(id) out[#out + 1] = {id = id, zone = true, x = 1, y = sceneY, w = w, h = math.max(1, startY - sceneY)} end
 
-  -- Touch first: tap the course left or right of centre to swing the aim that way (the
-  -- further out, the bigger the turn), tap along the POWER slider to set power, then
-  -- SWING. Values are shown on the targets themselves; HELP lives in the MENU.
-  local sceneH = math.max(1, startY - 5)
-  local function zone(id) out[#out + 1] = { id = id, zone = true, x = 1, y = 5, w = w, h = sceneH } end
   if phase == "TITLE" then
-    add(1,1,"club_prev","< MASCOT",cols/2); add(1,cols/2+1,"club_next","MASCOT >",cols/2)
-    add(2, 1, "start", "START", cols)
-    add(3, 1, "help", "HELP", cols)
+    row(1, {{"club_prev", "<"}, {"club_next", ">"}}, 2)
+    row(3, {{"start", "START", 2}, {"help", "HELP"}})
   elseif phase == "SCORECARD" then
-    add(2, 1, "restart", "PLAY AGAIN", cols)
-    add(3, 1, "quit", "QUIT", cols)
-  elseif phase == "HELP" or phase == "PAUSED" then
-    add(1, 1, "start", "RESUME", cols)
-    add(2, 1, "help", phase == "HELP" and "CONTROLS" or "HELP", cols/2); add(2, cols/2+1, "restart", "RESTART", cols/2)
-    add(3, 1, "quit", "QUIT", cols)
-  elseif phase == "SIMULATE" or phase == "SHOT_PLAYBACK" then
-    add(3, 1, "skip", "SKIP", cols)
+    row(1, {{"restart", "PLAY AGAIN"}}, 2)
+    row(3, {{"quit", "QUIT"}})
+  elseif phase == "PAUSED" then
+    row(1, {{"start", "RESUME"}, {"restart", "RESTART"}})
+    row(2, {{"help", "HELP"}})
+    row(3, {{"quit", "QUIT"}})
+  elseif phase == "HELP" then
+    row(1, {{"start", "BACK TO GAME"}}, 2)
+    row(3, {{"restart", "RESTART"}, {"quit", "QUIT"}})
+  elseif moving then
+    row(1, {{"skip", "SKIP", 2}, {"pause", "MENU"}})
     zone("skip")
   else
-    -- AIM: power slider, club picker, then SWING; the course itself turns the aim.
-    out[#out + 1] = button("power", "", 1, startY, w, rowH); out[#out].slider = true
-    if cols == 4 then
-      add(2, 1, "club_prev", "< CLUB", 1); add(2, 2, "club_name", "", 1); add(2, 3, "club_next", "CLUB >", 1); add(2, 4, "aim_cup", "AIM AT CUP", 1)
-      add(3, 1, "swing", "SWING", 2); add(3, 3, "view", "VIEW", 1); add(3, 4, "pause", "MENU", 1)
-    else
-      add(2, 1, "club_prev", "< CLUB", 1); add(2, 2, "club_next", "CLUB >", 1)
-      add(3, 1, "swing", "SWING", 1); add(3, 2, "pause", "MENU", 1)
-    end
+    -- AIM: tap the course left or right of centre to swing the aim that way (the further
+    -- out, the bigger the turn), tap along the POWER bar, then SWING. The club's name
+    -- counts as part of the > button.
+    out[1] = {id = "power", label = "", slider = true, x = 1, y = startY, w = w, h = rowH}
+    row(2, {{"club_prev", "<", 5}, {"club_name", "", 12}, {"club_next", ">", 5}, {"aim_cup", "AIM CUP", 14}})
+    row(3, {{"swing", "SWING", 2}, {"view", "VIEW"}, {"pause", "MENU"}})
     zone("aim")
   end
   return out
@@ -64,100 +58,115 @@ end
 local function ascii(s) return (tostring(s):gsub("\226\128\148", "-"):gsub("[\128-\255]", "")) end
 local function writeAt(t, x, y, s, fg, bg, maxW)
   s = ascii(s)
-  if y < 1 or y > select(2, t.getSize()) or x > select(1, t.getSize()) then return end
-  local w = math.min(maxW or #s, select(1, t.getSize()) - x + 1)
-  s = tostring(s):sub(1, math.max(0, w))
-  t.setCursorPos(x, y)
-  t.setTextColor(fg); t.setBackgroundColor(bg)
-  t.write(s .. string.rep(" ", math.max(0, w - #s)))
+  local w, h = t.getSize()
+  if y < 1 or y > h or x > w then return end
+  local n = math.min(maxW or #s, w - x + 1)
+  s = s:sub(1, math.max(0, n))
+  t.setCursorPos(x, y); t.setTextColor(fg); t.setBackgroundColor(bg)
+  t.write(s .. string.rep(" ", math.max(0, n - #s)))
 end
 
-function ui.draw(t, view, buttons, sceneRows)
-  local w, h = t.getSize()
-  local white, black = colors.white, colors.black
-  local bright = colors.yellow
+local function metres(m) return m < 10 and ("%.1fM"):format(m) or ("%dM"):format(math.floor(m + .5)) end
+local function count(n, word) return n .. " " .. word .. (n == 1 and "" or "S") end
 
-  local rowY = math.max(1, h - math.min(3, math.floor(h / 5)) * 3 + 1)
-  if view.phase == "TITLE" then
-    local m=require("lib.mascots").get(view.mascot or 1)
-    writeAt(t,1,4,"CHOOSE YOUR MASCOT: "..m.name,colors.yellow,colors.black,w)
-  elseif view.message and view.phase ~= "HELP" and view.phase ~= "PAUSED" then
-    writeAt(t, 1, 4, view.message, colors.yellow, colors.black, w)
+-- The two heading lines: the score, then the one thing that matters now.
+function ui.heading(view)
+  local phase = view.phase
+  local score = "PAR 3  " .. count(view.strokes or 0, "STROKE")
+  if phase == "TITLE" then return "PINE LINKS", "MASCOT: " .. require("lib.mascots").get(view.mascot or 1).name end
+  if phase == "PAUSED" then return "PAUSED", score end
+  if phase == "HELP" then return "HOW TO PLAY", "AIM, POWER, SWING" end
+  if phase == "SCORECARD" then return "HOLE COMPLETE", ascii(view.scoreLabel or ""):upper() end
+  if phase == "SIMULATE" or phase == "SHOT_PLAYBACK" then
+    return score, view.club and view.club.id == "putter" and "BALL ROLLING..." or "BALL IN THE AIR..."
   end
-  for i = 1, #buttons do
-    local b = buttons[i]
-    if b.slider then ui.drawPower(t, b, view)
-    elseif not b.zone then
-      local label = b.label
-      if b.id=='view' then label=({tee='VIEW: TEE',overview='VIEW: 3D',map='VIEW: MAP'})[view.view] or 'VIEW' end
-      if b.id=='club_name' then label=tostring(view.club and view.club.name or "CLUB"):upper() end
-      local fg, bg = black, white
-      if b.id == "swing" or b.id == "start" or b.id == "restart" and view.phase == "SCORECARD" then fg, bg = black, colors.lime end
-      if b.id == "club_name" then fg, bg = black, colors.yellow end
-      if b.id == "quit" then fg, bg = white, colors.red end
-      for yy = b.y, math.min(h, b.y + b.h - 1) do
-        writeAt(t, b.x, yy, string.rep(" ", b.w), fg, bg, b.w)
-      end
-      local labelX=b.x+math.max(0,math.floor((b.w-#label)/2))
-      local labelY=b.y+math.floor((b.h-1)/2)
-      writeAt(t,labelX,labelY,label,fg,bg,math.min(#label,b.w))
-    end
-  end
-  -- Aim chips on the course so the tap zones can be seen.
-  if view.phase == "AIM" and w >= 39 and h >= 19 then
-    for _, b in ipairs(buttons) do
-      if b.zone then
-        local midY = b.y + math.floor(b.h / 2)
-        writeAt(t, b.x, midY, " < AIM ", black, white, 7)
-        writeAt(t, b.x + b.w - 7, midY, " AIM > ", black, white, 7)
-      end
-    end
-  end
-  if view.phase == "DIAGNOSTIC" then
-    writeAt(t, 1, 4, "INPUT: "..tostring(view.lastInput or "Ready").." | 10 Hz target", bright, black, w)
-  end
-  if w < 39 or h < 19 then
-    writeAt(t,1,4,'RESIZE TO 39 x 19',bright,black,w)
-    writeAt(t,1,5,'or enlarge monitor wall',white,black,w)
+  local fc = view.forecast
+  if not fc then return score, metres(view.toCup or 0) .. " TO CUP" end
+  if fc.penalty then return score, {"OUT OF BOUNDS!"} end
+  if fc.finish.phase == "finished" then return score, "GOES IN THE CUP!" end
+  if fc.finish.lie == "sand" then return score, "LANDS IN SAND!" end
+  local verb = view.club and view.club.id == "putter" and "STOPS " or "LANDS "
+  local far = metres(require("lib.golf").distanceToCup(fc.finish))
+  return score, {verb .. far .. " FROM CUP", "MISSES BY " .. far}
+end
+
+local help = {"1. TAP THE GRASS LEFT OR RIGHT TO AIM", "2. TAP THE POWER BAR", "3. TAP SWING",
+  "KEYS", "ARROWS AIM AND POWER    Q/E CLUB", "SPACE SWING   A AIM AT CUP   F FINE", "TAB VIEW   S SKIP   P MENU", "R RESTART   BACKSPACE QUIT"}
+
+function ui.draw(t, view, buttons)
+  local w, h = t.getSize()
+  local white, black, gold = colors.white, colors.black, colors.yellow
+  local phase = view.phase
+  if buttons.small then
+    t.setBackgroundColor(black); t.clear()
+    writeAt(t, 1, 1, "PINE LINKS", black, gold, w)
+    writeAt(t, 1, 2, "RESIZE TO 39x19", white, black, w)
+    writeAt(t, 1, 3, "TO PLAY OR QUIT", white, black, w)
+    local b = buttons[1]
+    big.box(t, b.x, b.y, b.w, b.h, b.label, white, colors.red)
+    t.setCursorPos(1, h)
     return
   end
-  if view.phase == "SCORECARD" then
-    local lines={"HOLE COMPLETE", "MAROVITZ 3  |  PAR 3",
-      string.upper(view.scoreLabel or view.scoreName or ""),
-      "STROKES: "..tostring(view.strokes or 0).."  PENALTIES: "..tostring(view.penalties or 0)}
-    local panelW=math.min(35,w-4)
-    local x=math.floor((w-panelW)/2)+1
-    for i,line in ipairs(lines) do
-      writeAt(t,x,5+i,string.rep(" ",panelW),black,white,panelW)
-      writeAt(t,x+math.max(0,math.floor((panelW-#line)/2)),5+i,line,black,white,math.min(#line,panelW))
+  local _, _, sceneY = big.metrics(h)
+  local startY = buttons.startY
+  big.heading(t, w, h, ui.heading(view))
+
+  if phase == "HELP" then
+    for y = sceneY, startY - 1 do writeAt(t, 1, y, "", white, black, w) end
+    big.list(t, sceneY, w, startY - sceneY, help, 4)
+  elseif phase == "DIAGNOSTIC" then
+    writeAt(t, 1, sceneY, "INPUT: " .. tostring(view.lastInput or "Ready") .. " | " .. tostring(view.message or ""), gold, black, w)
+  else
+    local top = sceneY + big.notice(t, sceneY, w, view.notice and ascii(view.notice))
+    if phase == "SCORECARD" then
+      local lines = {count(view.strokes or 0, "STROKE"), "PAR 3"}
+      if (view.penalties or 0) > 0 then lines[#lines + 1] = count(view.penalties, "PENALTY"):gsub("YS$", "IES") end
+      local tall = startY - sceneY >= #lines * 4 + 1 and w >= 60 and 4 or 2
+      local bw = math.min(tall * 14, w)
+      local x = math.floor((w - bw) / 2) + 1
+      top = math.max(top, sceneY + math.floor((startY - sceneY - #lines * tall) / 2))
+      for i, line in ipairs(lines) do big.box(t, x, top + (i - 1) * tall, bw, tall, line, black, white) end
     end
   end
-  if view.phase == "HELP" then
-    writeAt(t, 1, 4, "TAP the course left/right to aim, the", bright, black, w)
-    writeAt(t, 1, 5, "POWER bar to set power, then SWING.", white, black, w)
-    writeAt(t, 1, 8, "Keys: ARROWS aim/power  Q/E club  A cup", white, black, w)
-    writeAt(t, 1, 6, "SPACE swing   TAB view   F fine adjust", white, black, w)
-    writeAt(t, 1, 7, "P menu  H help  R restart  Backspace quit", white, black, w)
+
+  for y = startY, h do writeAt(t, 1, y, "", white, black, w) end
+  for _, b in ipairs(buttons) do
+    if b.id == "club_name" then b.label = tostring(view.club and view.club.name or "CLUB"):upper() end
   end
-  if view.phase == "PAUSED" then writeAt(t, 1, 4, "PAUSED  |  Choose RESUME, RESTART or QUIT", bright, black, w) end
+  big.even(buttons)
+  for _, b in ipairs(buttons) do
+    if b.slider then ui.drawPower(t, b, view)
+    elseif b.zone then
+      -- Aim chips on the course so the tap zones can be seen.
+      if b.id == "aim" then
+        local ch, cw = 2, 11
+        if h >= 36 then ch, cw = 4, 23 end
+        local y = b.y + b.h - ch
+        big.box(t, 1, y, cw, ch, "< AIM", black, white, {edge = true})
+        big.box(t, w - cw + 1, y, cw, ch, "AIM >", black, white, {edge = true})
+      end
+    elseif b.id == "club_name" then
+      big.box(t, b.x, b.y, b.w, b.h, b.label, gold, black, {cap = b.cap})
+    elseif b.id == "quit" then big.box(t, b.x, b.y, b.w, b.h, b.label, white, colors.red, {cap = b.cap})
+    else
+      local main = b.id == "swing" or b.id == "start" or b.id == "restart" and phase == "SCORECARD"
+      big.box(t, b.x, b.y, b.w, b.h, b.label, black, main and colors.lime or white, {edge = b.y + b.h - 1 < h, cap = b.cap})
+    end
+  end
   t.setCursorPos(1, h)
 end
 
 -- How far a tap on the course turns the aim: up to MAX_TURN degrees at the edge.
 ui.MAX_TURN = 20
 function ui.aimTurn(fx) return (math.max(0, math.min(1, fx)) - .5) * 2 * ui.MAX_TURN end
--- Full-width POWER slider: name and value on top, a track with a marker below.
+-- Full-width POWER bar: black up to the power set, white beyond, with the number on it.
 function ui.drawPower(t, b, view)
   local power = view.power or 0
-  for yy = b.y, b.y + b.h - 1 do writeAt(t, b.x, yy, string.rep(" ", b.w), colors.black, colors.white, b.w) end
-  local label = string.format("TAP TO SET POWER: %d%%", math.floor(power + .5))
-  writeAt(t, b.x + 1, b.y, "SOFT", colors.black, colors.white, 4)
-  writeAt(t, b.x + b.w - 5, b.y, "HARD", colors.black, colors.white, 4)
-  writeAt(t, b.x + math.max(0, math.floor((b.w - #label) / 2)), b.y, label, colors.black, colors.white, #label)
-  local inner = b.w - 2; local track = b.y + b.h - 1
-  local mark = 1 + math.floor(power / 100 * (inner - 1) + .5)
-  writeAt(t, b.x + 1, track, string.rep("-", inner), colors.gray, colors.white, inner)
-  writeAt(t, b.x + mark - 1, track, "[#]", colors.white, colors.black, 3)
+  local filled = math.floor(power / 100 * b.w + .5)
+  local label = ("POWER %d%%"):format(math.floor(power + .5))
+  if view.fine then label = {label .. " FINE", label} end
+  big.box(t, b.x, b.y, b.w, b.h, label, colors.black, colors.white,
+    {left = true, edge = true, dark = function(col) return col < filled end})
 end
 
 ui.writeAt = writeAt
