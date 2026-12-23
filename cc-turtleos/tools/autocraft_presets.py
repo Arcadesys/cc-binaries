@@ -97,6 +97,42 @@ def storage_set():
              "makes": rs + "64k_storage_part", "stock": 7, "for": "64k"}]
 
 
+def induction_set():
+    # Mekanism 1.21.1 recipes (energy_tablet, steel_casing, energy_cube/*,
+    # induction/cell/*), which All the Mods 10 leaves as they are.
+    # "goal": have this many in storage. "part": made only as the goals need it.
+    mek = "mekanism:"
+    osmium = [mek + "ingot_osmium", "alltheores:osmium_ingot", "#c:ingots/osmium"]
+    steel = [mek + "ingot_steel", "alltheores:steel_ingot", "#c:ingots/steel"]
+    lithium = [mek + "dust_lithium", "#c:dusts/lithium"]
+    tablet = mek + "energy_tablet"
+
+    def part(name, pattern, key, makes):
+        return {"name": name, "pattern": pattern, "key": key, "makes": mek + makes, "part": True}
+
+    out = [
+        part("Energy tablet", "RIR|AIA|RIR", {"R": "minecraft:redstone", "I": "minecraft:gold_ingot",
+                                              "A": mek + "alloy_infused"}, "energy_tablet"),
+        part("Steel casing", "SGS|GOG|SGS", {"S": steel, "G": ["minecraft:glass", "#c:glass_blocks/cheap"],
+                                             "O": osmium}, "steel_casing"),
+    ]
+    tiers = [("basic", "minecraft:redstone", "minecraft:iron_ingot"), ("advanced", mek + "alloy_infused", osmium),
+             ("elite", mek + "alloy_reinforced", "minecraft:gold_ingot"),
+             ("ultimate", mek + "alloy_atomic", "minecraft:diamond")]
+    cube, cell = mek + "steel_casing", lithium
+    for t, alloy, metal in tiers:
+        out.append(part(label(t) + " energy cube", "AEA|IPI|AEA",
+                        {"A": alloy, "E": tablet, "I": metal, "P": cube}, t + "_energy_cube"))
+        cube = mek + t + "_energy_cube"
+        out.append(part(label(t) + " induction cell", "LEL|ECE|LEL" if t == "basic" else "EPE|PCP|EPE",
+                        {"L" if t == "basic" else "P": cell, "E": tablet, "C": cube}, t + "_induction_cell"))
+        cell = mek + t + "_induction_cell"
+    last = out[-1]
+    del last["part"]
+    last["goal"] = 1
+    return out
+
+
 def main():
     sets = {
         "tiers": {"about": "Essence tier-ups: Inferium up to Supremium. Keep an Infusion Crystal in the input chest.",
@@ -110,6 +146,8 @@ def main():
                      "patterns": compress_set()},
         "storage": {"about": "Refined Storage parts, made only until there are enough in the network: load storage",
                     "patterns": storage_set()},
+        "induction": {"about": "One Mekanism Ultimate Induction Cell and every part of it, then it stops: focus induction",
+                      "patterns": induction_set()},
     }
     lines = ["{"]
     keys = list(sets)

@@ -370,69 +370,143 @@ local function realFree(state, item)
     return free(ctx, state.snap.counts, item)
 end
 
--- Sends n of item into the factories of a process, spread over them like the
--- patterns are. Returns how many went.
-function B.feed(state, process, item, n)
-    local names = state.factories[process] or {}
-    local furnaces = state.furnaces or {}
-    local sent = 0
-    for _, target in ipairs(names) do
-        if sent >= n then break end
-        if not (engine.refuses(state, target, item) or (process == "smelting" and engine.wontSmelt(item))) then
-            local slot = furnaces[target] and 1 or nil
-            local moved = state.mover.send(item, n - sent, target, slot)
-            if moved > 0 then
-                state.snap.counts[item] = (state.snap.counts[item] or 0) - moved
-                sent = sent + moved
-            end
-        end
+-- Is item one the ingredient ing ("mekanism:x" or "#c:tag") allows?
+local function matches(state, ing, item)
+    if ing == item then return true end
+    if ing:sub(1, 1) ~= "#" then return false end
+    for _, m in ipairs(members({ snap = state.snap, book = state.book, have = state.snap.counts }, ing)) do
+        if m == item then return true end
     end
-    return sent
+    return false
 end
 
--- Runs the step's ingredients through its factory, as many runs as storage has
+-- How much of chemical ch one item gives (enriched redstone: 80). nil if it doesn't.
+local function gives(state, ch, item)
+    for _, pv in ipairs(state.book.chem[ch] or {}) do
+        if matches(state, pv[1], item) then return pv[2] end
+    end
+end
+
+-- How much of chemical ch one of item uses up in a process.
+local function uses(state, process, ch, item)
+    for _, r in ipairs(state.book.recipes) do
+        if r.v == process and r.ch == ch and matches(state, r.i[1][1], item) then return r.ca / r.i[1][2] end
+    end
+    return 0
+end
+
+-- Gets chemical r.ch into a machine for `runs` more runs. A machine has ONE tank: what
+-- is left of another chemical (a little redstone) blocks the next (carbon), so once
+-- nothing in the machine needs it, it is dumped. Returns how many runs it now has the
+-- chemical for; 0 while it is still busy with another.
+local function charge(state, target, inv, r, runs, chemItem, queue)
+    local per = gives(state, r.ch, chemItem)
+    if not per then return 0 end
+    local c = engine.chemical(inv)
+    local spare = realFree(state, chemItem)
+    local function send(n)
+        n = math.min(n, spare)
+        local moved = n > 0 and state.mover.sendChemical(chemItem, n, target) or 0
+        state.snap.counts[chemItem] = (state.snap.counts[chemItem] or 0) - moved
+        return moved
+    end
+    -- It can't say what it holds: just send enough.
+    if not c then return math.floor(send(math.ceil(r.ca * runs / per)) * per / r.ca) end
+    local waiting = c.count > 0 and gives(state, r.ch, c.item) or nil
+    if (c.amount > 0 and c.name ~= r.ch) or (c.count > 0 and not waiting) then
+        if queue and queue.total > 0 then return 0 end
+        if not c.dump() then return 0, "SET THE MACHINES TO PUBLIC" end
+        -- Its slot still holds the old one: that goes into the tank, and out next round.
+        if c.count > 0 and not waiting then return 0 end
+        c.amount = 0
+    end
+    local have = c.amount + c.count * (waiting or 0)
+    for _, it in ipairs(queue and queue.items or {}) do
+        have = have - it.count * uses(state, r.v, r.ch, it.name)
+    end
+    local short = r.ca * runs - have
+    if short > 0 then have = have + send(math.ceil(short / per)) * per end
+    return math.max(0, math.min(runs, math.floor(have / r.ca)))
+end
+
+-- A machine is given about this many seconds of work at a time: less than
+-- PENDING_SECONDS, so nothing on its way is forgotten and ordered twice.
+local WORK_SECONDS = 100
+
+-- Runs the step's ingredients through its factories, as many runs as storage has
 -- ingredients for (one batch per factory at most). Returns runs started, or nil
 -- and why not.
 local function runMachine(state, step)
     local r = step.recipe
     local names = state.factories[r.v] or {}
     if #names == 0 then return nil, "NO " .. engine.BY_KEY[r.v].label end
+    local furnaces = state.furnaces or {}
     local list = B.perRun(step)
-    local runs = math.min(step.runs, (tonumber(state.batch) or 16) * #names)
-    for _, pair in ipairs(list) do
-        runs = math.min(runs, math.floor(realFree(state, pair[1]) / pair[2]))
-    end
-    -- The chemical: some of its item goes in with the first batch.
-    local chemItem, chemPer
+    local main, per = list[1][1], list[1][2]
+    local chemItem
     if step.chem then
         local best
         for _, u in ipairs(step.chem.items) do
             if not u.missing and (not best or u[2] > best[2]) then best = u end
         end
         if not best then return 0 end
-        chemItem, chemPer = best[1], best[2] / step.runs
-        -- Not without its chemical: the items would sit in the factory unused.
-        runs = math.min(runs, math.floor(realFree(state, chemItem) / chemPer))
+        chemItem = best[1]
     end
-    if runs <= 0 then return 0 end
-    local fed = 0
-    for k, pair in ipairs(list) do
-        local moved = B.feed(state, r.v, pair[1], runs * pair[2])
-        if k == 1 then fed = math.floor(moved / pair[2]) end
-        state.feeds[r.v] = state.feeds[r.v] or {}
-        state.feeds[r.v][pair[1]] = true
+    local feeds = state.feeds[r.v] or {}
+    state.feeds[r.v] = feeds
+    local left, fed, why, blocked = step.runs, 0, nil, 0
+    for _, target in ipairs(names) do
+        local runs = math.min(left, tonumber(state.batch) or 16)
+        for _, pair in ipairs(list) do
+            runs = math.min(runs, math.floor(realFree(state, pair[1]) / pair[2]))
+        end
+        if runs <= 0 then break end
+        local refused = engine.refuses(state, target, main) or (r.v == "smelting" and engine.wontSmelt(main))
+        local inv = not furnaces[target] and state.wrap and state.wrap(target) or nil
+        local queue = engine.queue(inv)
+        if queue then
+            local cap = queue.slots * math.min(64, math.max(1, math.floor(WORK_SECONDS * 20 / queue.ticks)))
+            runs = math.min(runs, math.floor((cap - queue.total) / per))
+        end
+        if runs > 0 and not refused then
+            for _, pair in ipairs(list) do feeds[pair[1]] = true end
+            -- The chemical first: an ingredient can't be taken back out of a machine.
+            if chemItem then
+                feeds[chemItem] = true
+                local ready, problem = charge(state, target, inv, r, runs, chemItem, queue)
+                runs, why = ready, problem or why
+            end
+            if runs > 0 then
+                local moved = 0
+                for k, pair in ipairs(list) do
+                    local send = k == 1 and state.mover.send or state.mover.feed
+                    local n = send(pair[1], runs * pair[2], target, furnaces[target] and 1 or nil)
+                    state.snap.counts[pair[1]] = (state.snap.counts[pair[1]] or 0) - n
+                    if k == 1 then
+                        moved = math.floor(n / per)
+                        if moved == 0 then break end
+                    end
+                end
+                fed, left = fed + moved, left - moved
+            end
+        end
+        if state.unreached and state.unreached[target] then blocked = blocked + 1 end
+        if left <= 0 then break end
     end
-    if chemItem then
-        state.feeds[r.v][chemItem] = true
-        local n = math.min(realFree(state, chemItem), math.ceil(chemPer * runs))
-        if n > 0 then B.feed(state, r.v, chemItem, n) end
+    if fed == 0 then
+        if blocked > 0 and blocked == #names then
+            return nil, "PUT " .. engine.BY_KEY[r.v].label .. " AGAINST THE RS BRIDGE"
+        end
+        if why then return nil, why end
     end
     return fed
 end
 
 -- A grid step in the Crafter (engine.craft does the filling and pulsing).
 local function runCrafter(state, step)
-    if #(state.crafters or {}) == 0 then return nil, "NO CRAFTER" end
+    -- No Crafter: a crafting turtle on the same network can do the grid recipes
+    -- (its "goal" set); the factories carry on with their part.
+    if #(state.crafters or {}) == 0 then return 0, nil, true end
     local r = step.recipe
     local cells = engine.grid(r.g)
     if not cells then return nil, "CAN'T" end
@@ -491,7 +565,7 @@ function B.round(state)
             local plan = B.plan(ctx, order.item, order.target)
             order.plan = plan
             order.have = state.snap.counts[order.item] or 0
-            order.doing, order.missing, order.why = {}, {}, nil
+            order.doing, order.missing, order.why, order.turtle = {}, {}, nil, nil
             for _, item in ipairs(plan.missingList) do
                 order.missing[#order.missing + 1] = { item, plan.missing[item] }
             end
@@ -500,8 +574,10 @@ function B.round(state)
             else
                 for _, step in ipairs(plan.steps) do
                     local r = step.recipe
-                    local ran, why
-                    if r.v == "crafting" then ran, why = runCrafter(state, step)
+                    local ran, why, turtle
+                    if r.v == "crafting" then
+                        ran, why, turtle = runCrafter(state, step)
+                        order.turtle = order.turtle or turtle
                     else ran, why = runMachine(state, step) end
                     if ran and ran > 0 then
                         started = started + ran

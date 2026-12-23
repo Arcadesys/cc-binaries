@@ -431,5 +431,20 @@
     "patterns": [
       {"name":"64k storage part","pattern":"PEP|SRS|PSP","key":{"P":"refinedstorage:advanced_processor","E":"refinedstorage:quartz_enriched_iron","S":"refinedstorage:16k_storage_part","R":"minecraft:redstone"},"makes":"refinedstorage:64k_storage_part","stock":7,"for":"64k"}
     ]
+  },
+  "induction": {
+    "about": "One Mekanism Ultimate Induction Cell and every part of it, then it stops: focus induction",
+    "patterns": [
+      {"name":"Energy tablet","pattern":"RIR|AIA|RIR","key":{"R":"minecraft:redstone","I":"minecraft:gold_ingot","A":"mekanism:alloy_infused"},"makes":"mekanism:energy_tablet","part":true},
+      {"name":"Steel casing","pattern":"SGS|GOG|SGS","key":{"S":["mekanism:ingot_steel","alltheores:steel_ingot","#c:ingots/steel"],"G":["minecraft:glass","#c:glass_blocks/cheap"],"O":["mekanism:ingot_osmium","alltheores:osmium_ingot","#c:ingots/osmium"]},"makes":"mekanism:steel_casing","part":true},
+      {"name":"Basic energy cube","pattern":"AEA|IPI|AEA","key":{"A":"minecraft:redstone","E":"mekanism:energy_tablet","I":"minecraft:iron_ingot","P":"mekanism:steel_casing"},"makes":"mekanism:basic_energy_cube","part":true},
+      {"name":"Basic induction cell","pattern":"LEL|ECE|LEL","key":{"L":["mekanism:dust_lithium","#c:dusts/lithium"],"E":"mekanism:energy_tablet","C":"mekanism:basic_energy_cube"},"makes":"mekanism:basic_induction_cell","part":true},
+      {"name":"Advanced energy cube","pattern":"AEA|IPI|AEA","key":{"A":"mekanism:alloy_infused","E":"mekanism:energy_tablet","I":["mekanism:ingot_osmium","alltheores:osmium_ingot","#c:ingots/osmium"],"P":"mekanism:basic_energy_cube"},"makes":"mekanism:advanced_energy_cube","part":true},
+      {"name":"Advanced induction cell","pattern":"EPE|PCP|EPE","key":{"P":"mekanism:basic_induction_cell","E":"mekanism:energy_tablet","C":"mekanism:advanced_energy_cube"},"makes":"mekanism:advanced_induction_cell","part":true},
+      {"name":"Elite energy cube","pattern":"AEA|IPI|AEA","key":{"A":"mekanism:alloy_reinforced","E":"mekanism:energy_tablet","I":"minecraft:gold_ingot","P":"mekanism:advanced_energy_cube"},"makes":"mekanism:elite_energy_cube","part":true},
+      {"name":"Elite induction cell","pattern":"EPE|PCP|EPE","key":{"P":"mekanism:advanced_induction_cell","E":"mekanism:energy_tablet","C":"mekanism:elite_energy_cube"},"makes":"mekanism:elite_induction_cell","part":true},
+      {"name":"Ultimate energy cube","pattern":"AEA|IPI|AEA","key":{"A":"mekanism:alloy_atomic","E":"mekanism:energy_tablet","I":"minecraft:diamond","P":"mekanism:elite_energy_cube"},"makes":"mekanism:ultimate_energy_cube","part":true},
+      {"name":"Ultimate induction cell","pattern":"EPE|PCP|EPE","key":{"P":"mekanism:elite_induction_cell","E":"mekanism:energy_tablet","C":"mekanism:ultimate_energy_cube"},"makes":"mekanism:ultimate_induction_cell","goal":1}
+    ]
   }
 }

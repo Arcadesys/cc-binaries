@@ -153,7 +153,14 @@ local function buildWords(b, w)
         return " " .. why, colors.white, colors.red
     end
     if s == "NO BOOK" then return " RECIPE BOOK MISSING: install again", colors.white, colors.red end
+    if b.turtle then return "  WAITING for the crafting turtle", colors.white end
     return "  WAITING for the factories", colors.white
+end
+
+-- A mover that knows which machines touch the bridge (for the one-off commands).
+local function linked(found, b, log)
+    local links, locked = engine.link(found, peripheral.wrap)
+    return engine.mover(b, log, links), locked
 end
 
 local function fit(s, w) s = tostring(s); if #s > w then return s:sub(1, math.max(1, w)) end return s end
@@ -200,6 +207,17 @@ local function draw(t, view)
             line(t, y, " MISSING: " .. table.concat(missing, " "), colors.black, colors.orange)
         end
         y = y + 1
+        -- Machines the bridge can't put anything into.
+        if view.locked and next(view.locked) then
+            line(t, y, " SET MACHINE SECURITY TO PUBLIC", colors.white, colors.red); y = y + 1
+        elseif #(view.unreached or {}) > 0 then
+            local seen, names = {}, {}
+            for _, u in ipairs(view.unreached) do
+                if not seen[u.label] then seen[u.label] = true; names[#names + 1] = u.label end
+            end
+            line(t, y, " NOT TOUCHING THE RS BRIDGE:", colors.white, colors.red); y = y + 1
+            line(t, y, "  " .. table.concat(names, " "), colors.white); y = y + 1
+        end
         local n = 0
         for _ in pairs(view.furnaces or {}) do n = n + 1 end
         if n > 0 and view.fuelOK == false then
@@ -614,6 +632,16 @@ local function command(args)
             local list = found.factories[p.key] or {}
             say(p.label .. ": " .. (#list > 0 and table.concat(list, ", ") or "NONE"), #list > 0 and colors.white or colors.red)
         end
+        -- Which machines the bridge can really reach: the ones that touch it.
+        local b = found.bridge and peripheral.wrap(found.bridge)
+        if b then
+            local mover, locked = linked(found, b)
+            for name, l in pairs(mover.links) do say("TOUCHING: " .. name .. " (" .. l.dir .. " of the bridge)", colors.lime) end
+            for name in pairs(locked) do say("NOT PUBLIC: " .. name .. " (its security tab)", colors.red) end
+            for _, u in ipairs(engine.unreached(found, mover, peripheral.wrap)) do
+                if not locked[u.name] then say("NOT TOUCHING THE RS BRIDGE: " .. u.name, colors.red) end
+            end
+        end
         local fl = {}
         for name, kind in pairs(found.furnaces) do fl[#fl + 1] = name .. " (" .. kind .. ")" end
         table.sort(fl)
@@ -625,7 +653,7 @@ local function command(args)
         local found = engine.discover(peripheral)
         local b = found.bridge and peripheral.wrap(found.bridge)
         if not b then say("RS Bridge: NOT FOUND", colors.red); return end
-        local mover = engine.mover(b, function(why) say(why, colors.red) end)
+        local mover = linked(found, b, function(why) say(why, colors.red) end)
         local state = { patterns = cfg.patterns, factories = found.factories, furnaces = found.furnaces,
             mover = mover, snap = engine.snapshot(b), wrap = peripheral.wrap }
         local back, report = engine.collect(state)
@@ -682,7 +710,7 @@ local function command(args)
         if not b then say("RS Bridge: NOT FOUND", colors.red); return end
         if not bk then say("Recipe book missing: install again", colors.red); return end
         local state = { factories = found.factories, furnaces = found.furnaces, wrap = peripheral.wrap,
-            mover = engine.mover(b, function(why) say(why, colors.red) end), snap = engine.snapshot(b),
+            mover = linked(found, b, function(why) say(why, colors.red) end), snap = engine.snapshot(b),
             minIn = build.minIn(bk), unclogNow = true, memory = {} }
         local back, report = engine.unclog(state)
         for _, r in ipairs(report) do
@@ -709,18 +737,25 @@ local function run()
     local minIn
     local fuelOK = true
     local pulse
-    local function rediscover()
+    local locked, unreached = {}, {}
+    -- fresh: something was connected or moved, so look again at what touches the bridge.
+    local function rediscover(fresh)
         found = engine.discover(peripheral)
         local b = found.bridge and peripheral.wrap(found.bridge)
+        local links = mover and not fresh and mover.links or nil
         if b ~= bridge then bridge = b; mover = b and engine.mover(b, function() end) end
+        if mover then
+            mover.links, locked = engine.link(found, peripheral.wrap, links)
+            unreached = engine.unreached(found, mover, peripheral.wrap)
+        end
         -- Redstone for the Crafter: the computer's own side, or the Redstone Relays found.
         pulse = engine.pulser({ redstone = redstone, wrap = peripheral.wrap, sleep = sleep, relays = found.relays })
     end
-    rediscover()
+    rediscover(true)
     local monitorRows = {}
     local function screens()
         local view = { bridge = found.bridge, factories = found.factories, patterns = cfg.patterns, help = true,
-            furnaces = found.furnaces, fuelOK = fuelOK, builds = cfg.builds }
+            furnaces = found.furnaces, fuelOK = fuelOK, builds = cfg.builds, locked = locked, unreached = unreached }
         draw(term.current(), view)
         view.help = false
         for _, name in ipairs(peripheral.getNames()) do
@@ -762,7 +797,8 @@ local function run()
                     local bstate = { book = bk, orders = cfg.builds, memory = buildMemory, snap = snap,
                         factories = found.factories, furnaces = found.furnaces, mover = mover, batch = batch,
                         crafters = found.crafters, pulse = pulse, wrap = peripheral.wrap, clock = os.clock,
-                        reserve = reserves(cfg), feeds = {} }
+                        reserve = reserves(cfg), feeds = {}, unreached = {} }
+                    for _, u in ipairs(unreached) do bstate.unreached[u.name] = true end
                     -- Furnace memory (items a furnace refuses) is shared with the patterns.
                     bstate.memory.refuse = memory.refuse
                     build.round(bstate)
@@ -781,7 +817,7 @@ local function run()
             screens()
             timer = os.startTimer(wait)
         elseif ev == "peripheral" or ev == "peripheral_detach" then
-            rediscover(); screens()
+            rediscover(true); screens()
         elseif ev == "char" then
             local n = tonumber(a)
             if a == "q" or a == "Q" then break

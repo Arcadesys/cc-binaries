@@ -18,6 +18,9 @@
 --              "into":"allthecompressed:cobblestone","tiers":4}
 --             makes cobblestone_1x from 9 cobblestone, 2x from 9 1x...
 --   makes / stock : craft only until `stock` of `makes` are in the system.
+--   makes / goal : the same, and the recipes marked "part" (with "makes")
+--             are crafted only as many as the goals still need, all the
+--             way down. Nothing extra is made.
 --   off     : true when turned off in the menu (kept, but not crafted).
 --
 -- The same JSON works for any grid crafter: the format is plain data.
@@ -263,8 +266,12 @@ local function expand(p)
     end
     if #cells == 0 then return nil, name .. ": the pattern is empty" end
     -- "stock": N with "makes": item crafts only until N are in the system.
-    local stock = tonumber(p.stock)
-    if stock and type(p.makes) ~= "string" then return nil, name .. ": stock needs \"makes\"" end
+    -- "goal": N is a stock that also calls for its "part" recipes.
+    local goal = tonumber(p.goal)
+    local stock = tonumber(p.stock) or goal
+    if (stock or p.part) and type(p.makes) ~= "string" then
+        return nil, name .. ": " .. (goal and "goal" or p.part and "part" or "stock") .. " needs \"makes\""
+    end
     -- "leave": N keeps N of each ingredient in storage. Combining essence
     -- (a tier-up: essence around an Infusion Crystal) always leaves a
     -- full stack of the essence it uses (Austen's rule).
@@ -280,6 +287,7 @@ local function expand(p)
     return { { name = name, cells = cells, key = p.key, keep = type(p.keep) == "string" and p.keep or "",
         leave = leave and math.max(0, math.floor(leave)) or nil,
         makes = p.makes, stock = stock and math.max(0, math.floor(stock)),
+        goal = goal and true or nil, part = p.part == true or nil,
         yields = math.max(1, math.floor(tonumber(p.yields) or 1)) } }
 end
 
@@ -662,9 +670,48 @@ local function newCrafter(L, cfg, recipes, ctx)
         return n
     end
 
+    -- How many crafts of each "part" recipe the goals still need, working
+    -- backwards from the goal and using up what storage has first.
+    local function wanted(items)
+        local spare, crafts = {}, {}
+        local function want(spec, n, depth)
+            if type(spec) ~= "string" or depth > 12 then return end
+            spare[spec] = spare[spec] or stocked(spec, items)
+            local used = math.min(spare[spec], n)
+            spare[spec], n = spare[spec] - used, n - used
+            if n <= 0 then return end
+            for _, r in ipairs(recipes) do
+                if r.part and r.makes == spec then
+                    local times = math.ceil(n / r.yields)
+                    spare[spec] = spare[spec] + times * r.yields - n
+                    crafts[r] = (crafts[r] or 0) + times
+                    for _, c in ipairs(r.cells) do
+                        if not kept(r, c.key) then want(r.key[c.key], times, depth + 1) end
+                    end
+                    return
+                end
+            end
+        end
+        for _, r in ipairs(recipes) do
+            if r.goal then
+                local times = math.ceil(math.max(0, r.stock - stocked(r.makes, items)) / r.yields)
+                if times > 0 then
+                    for _, c in ipairs(r.cells) do
+                        if not kept(r, c.key) then want(r.key[c.key], times, 1) end
+                    end
+                end
+            end
+        end
+        return crafts
+    end
+
     -- How many crafts the input chest has room for right now.
     local function possible(r, items, tagCache)
         local limit = math.huge
+        if r.part then
+            limit = wanted(items)[r] or 0
+            if limit <= 0 then return 0 end
+        end
         if r.stock then
             local short = r.stock - stocked(r.makes, items)
             if short <= 0 then return 0 end
@@ -688,8 +735,9 @@ local function newCrafter(L, cfg, recipes, ctx)
 
     -- Why nothing can be made: the first recipe's first short item.
     function missing(items)
+        local parts = wanted(items)
         for _, r in ipairs(recipes) do
-            if not r.broken and not (r.stock and stocked(r.makes, items) >= r.stock) then
+            if not r.broken and not (r.part and not parts[r]) and not (r.stock and stocked(r.makes, items) >= r.stock) then
                 local uses = {}
                 for _, c in ipairs(r.cells) do uses[c.key] = (uses[c.key] or 0) + 1 end
                 for letter, count in pairs(uses) do
@@ -918,7 +966,8 @@ local function listCmd()
     local lines = {}
     for i, p in ipairs(cfg.patterns) do
         local extra = p.compress and (" 1x-" .. (p.tiers or 4) .. "x")
-            or (tonumber(p.stock) and (" (until " .. p.stock .. ")")) or ""
+            or (tonumber(p.stock) and (" (until " .. p.stock .. ")"))
+            or (tonumber(p.goal) and (" (GOAL: " .. p.goal .. ")")) or ""
         if p.off then extra = extra .. " (OFF)" end
         lines[#lines + 1] = ("%2d %s%s"):format(i, tostring(p.name or "?"), extra)
     end
@@ -1027,7 +1076,7 @@ local function loadCmd(args)
     local set = args[2]
     if not set or not sets[set] then
         local lines = { { "autocraft load SET [words] [4x]", colors.yellow } }
-        for _, k in ipairs({ "tiers", "obsidian", "essence", "compress", "storage" }) do
+        for _, k in ipairs({ "tiers", "obsidian", "essence", "compress", "storage", "induction" }) do
             if sets[k] then lines[#lines + 1] = { k .. ": " .. sets[k].about, colors.white } end
         end
         show("AUTOCRAFT: LOAD", lines)
@@ -1234,7 +1283,8 @@ end
 
 local function patternLabel(p)
     local extra = p.compress and (" 1x-" .. (p.tiers or 4) .. "x")
-        or (tonumber(p.stock) and (" until " .. p.stock)) or ""
+        or (tonumber(p.stock) and (" until " .. p.stock))
+        or (tonumber(p.goal) and (" GOAL " .. p.goal)) or ""
     return tostring(p.name or "?") .. extra
 end
 
@@ -1292,6 +1342,7 @@ local SET_TITLES = {
     { "obsidian", "OBSIDIAN" },
     { "compress", "ALL THE COMPRESSED" },
     { "storage", "STORAGE PARTS" },
+    { "induction", "ULTIMATE INDUCTION CELL" },
 }
 
 -- One ready-made set: tap a recipe to add it (or take it out again).
@@ -1376,7 +1427,10 @@ local function sig(p)
     local keys, parts = {}, {}
     for k in pairs(type(p.key) == "table" and p.key or {}) do keys[#keys + 1] = k end
     table.sort(keys)
-    for _, k in ipairs(keys) do parts[#parts + 1] = k .. "=" .. tostring(p.key[k]) end
+    for _, k in ipairs(keys) do
+        local v = p.key[k]
+        parts[#parts + 1] = k .. "=" .. (type(v) == "table" and table.concat(v, "/") or tostring(v))
+    end
     return table.concat({ tostring(p.compress or ""), tostring(p.into or ""), tostring(p.pattern or ""),
         table.concat(parts, ",") }, "|")
 end
@@ -1673,7 +1727,7 @@ elseif cmd == "focus" and args[2] then
         local in_ = setSigs(what)
         focusOn(function(p) return in_[sig(p)] end, what)
     else
-        say("autocraft focus all | essence | tiers | obsidian | compress | storage | own | N", colors.yellow)
+        say("autocraft focus all | essence | tiers | obsidian | compress | storage | induction | own | N", colors.yellow)
         return
     end
     say("Now making: " .. focusName(loadConfig()), colors.lime)

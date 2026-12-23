@@ -40,7 +40,7 @@ It finds its chests by itself each time it starts. To fix them instead: `autocra
 
 Press **F** while it's crafting (or pick **FOCUS** in the menu, or run `autocraft focus`). Pick **EVERYTHING**, one ready-made set (**ESSENCE INTO ITEMS**, **ESSENCE TIER-UPS**, **OBSIDIAN**, **ALL THE COMPRESSED**, **STORAGE PARTS**), **MY OWN RECIPES**, or **ONE RECIPE ONLY**. It goes straight back to crafting that. Nothing is deleted: the other recipes are only turned OFF, so switching back is one tap. A set the turtle didn't have yet is added. The crafting screen says what it is making now, and the current choice is marked **NOW**. The key works even in the middle of a craft.
 
-From the shell: `autocraft focus compress` (or `all`, `essence`, `tiers`, `obsidian`, `storage`, `own`, or a recipe number from `autocraft list`).
+From the shell: `autocraft focus compress` (or `all`, `essence`, `tiers`, `obsidian`, `storage`, `induction`, `own`, or a recipe number from `autocraft list`).
 
 ### The menu
 
@@ -62,7 +62,7 @@ Press **M** while it's crafting, or run `autocraft menu`. Every screen is a stac
 | --- | --- |
 | `autocraft setup` | Pick a ready-made configuration: COMPRESSOR, ESSENCE, ESSENCE TIER-UPS, OBSIDIAN or MY OWN |
 | `autocraft menu` | The menu above |
-| `autocraft focus compress` | Makes only that set (or `all`, `essence`, `tiers`, `obsidian`, `storage`, `own`, or a number) |
+| `autocraft focus compress` | Makes only that set (or `all`, `essence`, `tiers`, `obsidian`, `storage`, `induction`, `own`, or a number) |
 | `autocraft list` | Shows the turtle's patterns, numbered, with (OFF) on the ones turned off |
 | `autocraft off 3` / `on 3` | Turns pattern 3 off or back on |
 | `autocraft load essence` | Every Mystical Agriculture essence recipe, including Clay balls (water + dirt essence) and Sand (fire + dirt essence). Dirt essence never becomes plain dirt. `autocraft load essence coal iron` loads just those |
@@ -78,7 +78,7 @@ A pattern is one line of JSON. Copy the shape from JEI: rows split by `|`, a spa
 {"name":"Iron block","pattern":"III|III|III","key":{"I":"#c:ingots/iron"}}
 ```
 
-A key is an item ID, a tag starting with `#`, or a list of either. `"keep":"X"` marks a tool that stays after crafting, like an Infusion Crystal. `"off":true` is a recipe turned off in the menu. `"leave":64` keeps 64 of each ingredient in storage and uses only what's above it. Combining essence (a tier-up: essence around an Infusion Crystal) always does this: a full stack of every essence stays behind; set `"leave":0` on a pattern to use it all. `"makes":"refinedstorage:64k_storage_part","stock":7` crafts only until 7 are in the system (the RS network with a bridge, or the chests without one); `autocraft load storage` adds 64k storage parts that way. A compressing chain has a short form: `{"name":"Cobble","compress":"minecraft:cobblestone","into":"allthecompressed:cobblestone","tiers":4}`. To find an item's ID, turn on advanced tooltips with F3+H.
+A key is an item ID, a tag starting with `#`, or a list of either. `"keep":"X"` marks a tool that stays after crafting, like an Infusion Crystal. `"off":true` is a recipe turned off in the menu. `"leave":64` keeps 64 of each ingredient in storage and uses only what's above it. Combining essence (a tier-up: essence around an Infusion Crystal) always does this: a full stack of every essence stays behind; set `"leave":0` on a pattern to use it all. `"makes":"refinedstorage:64k_storage_part","stock":7` crafts only until 7 are in the system (the RS network with a bridge, or the chests without one); `autocraft load storage` adds 64k storage parts that way. `"goal":1` is a stock that calls for its parts: recipes marked `"part":true` (with `"makes"`) are crafted only as many as the goal still needs, all the way down, then the turtle stops. `autocraft focus induction` makes one Mekanism Ultimate Induction Cell that way. A compressing chain has a short form: `{"name":"Cobble","compress":"minecraft:cobblestone","into":"allthecompressed:cobblestone","tiers":4}`. To find an item's ID, turn on advanced tooltips with F3+H.
 
 **Copying a turtle.** `/autocraft.json` is the whole setup. Paste its contents into `autocraft add` on another turtle to give it the same patterns and sides. An essence with several results (Chicken makes Feathers, Eggs or Chicken) loads its usual one; ask for another by its result: `autocraft load essence egg`.
 

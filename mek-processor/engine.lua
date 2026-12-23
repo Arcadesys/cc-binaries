@@ -124,7 +124,7 @@ end
 -- Looks at every peripheral (sides and wired modems). P is the peripheral API (or a
 -- fake one). Returns { bridge = name or nil, factories = { process = {names} }, count }.
 function M.discover(P)
-    local found = { factories = {}, count = 0, crafters = {}, relays = {}, furnaces = {} }
+    local found = { factories = {}, count = 0, crafters = {}, relays = {}, furnaces = {}, bridges = {} }
     local names = P.getNames()
     table.sort(names)
     for _, name in ipairs(names) do
@@ -134,6 +134,7 @@ function M.discover(P)
             for _, t in ipairs(types) do squashed[M.squash(t)] = true end
             if M.isBridge(types, P.wrap(name)) then
                 found.bridge = found.bridge or name
+                found.bridges[#found.bridges + 1] = name
             elseif squashed.crafter then
                 found.crafters[#found.crafters + 1] = name
             elseif squashed.redstonerelay or squashed.redstoneintegrator then
@@ -157,6 +158,154 @@ function M.discover(P)
         end
     end
     return found
+end
+
+---------------------------------------------------------------- machines on the bridge
+
+-- Advanced Peripherals 0.8 (ATM10) reaches a wired machine without a side, and a
+-- Mekanism machine is read-only from no side: nothing goes in or out. A machine that
+-- TOUCHES an RS Bridge is reached through that face, which works. M.link finds which
+-- machine is on which side of which bridge, and opens that face for items both ways.
+local OPPOSITE = { north = "SOUTH", south = "NORTH", east = "WEST", west = "EAST", up = "DOWN", down = "UP" }
+local DIRS = { "north", "east", "south", "west", "up", "down" }
+local TURN = { NORTH = 0, EAST = 1, SOUTH = 2, WEST = 3 }
+local RELATIVE = { [0] = "FRONT", [1] = "LEFT", [2] = "BACK", [3] = "RIGHT" }
+
+-- What a Mekanism machine facing `facing` calls its side towards `world`.
+function M.relativeSide(facing, world)
+    if world == "UP" then return "TOP" elseif world == "DOWN" then return "BOTTOM" end
+    if not (TURN[facing] and TURN[world]) then return nil end
+    return RELATIVE[(TURN[world] - TURN[facing]) % 4]
+end
+
+-- Is there an inventory open to the bridge on that side? (Asks to take one barrier,
+-- which moves nothing: 0 = yes, nil = nothing there.)
+local function opens(bridge, dir)
+    local ok, n = pcall(bridge.importItem, "@" .. dir, { name = "minecraft:barrier", count = 1 })
+    return ok and type(n) == "number"
+end
+
+-- found = M.discover(...), wrap = peripheral.wrap, old = the links from last time
+-- (kept if still there). Returns links { [machine] = { bridge, on, dir, side, inv } } and
+-- locked { [machine] = true } for machines whose security isn't public.
+function M.link(found, wrap, old)
+    local links, locked, taken = {}, {}, {}
+    local machines, isMachine = {}, {}
+    for _, names in pairs(found.factories) do
+        for _, name in ipairs(names) do
+            if not found.furnaces[name] and not isMachine[name] then
+                isMachine[name] = true
+                machines[#machines + 1] = name
+            end
+        end
+    end
+    table.sort(machines)
+    local here = {}
+    for _, b in ipairs(found.bridges or {}) do here[b] = true end
+    for name, l in pairs(old or {}) do
+        if isMachine[name] and here[l.on] then links[name] = l; taken[l.on .. l.dir] = true end
+    end
+    local spots = {}
+    for _, b in ipairs(found.bridges or {}) do
+        local bridge = wrap(b)
+        if has(bridge, "importItem") then
+            for _, dir in ipairs(DIRS) do
+                if not taken[b .. dir] and opens(bridge, dir) then
+                    spots[#spots + 1] = { bridge = bridge, on = b, dir = dir }
+                end
+            end
+        end
+    end
+    for _, name in ipairs(machines) do
+        local inv = not links[name] and #spots > 0 and wrap(name) or nil
+        if has(inv, "setMode") and has(inv, "getMode") and has(inv, "getDirection") then
+            local ok, facing = pcall(inv.getDirection)
+            for i, spot in ipairs(spots) do
+                -- Close this machine's face there: if the bridge no longer sees an
+                -- inventory on that side, this is the machine.
+                local side = ok and M.relativeSide(facing, OPPOSITE[spot.dir])
+                local known, was = pcall(inv.getMode, "ITEM", side)
+                if side and known then
+                    if not pcall(inv.setMode, "ITEM", side, "NONE") then locked[name] = true; break end
+                    local mine = not opens(spot.bridge, spot.dir)
+                    pcall(inv.setMode, "ITEM", side, mine and "INPUT_OUTPUT" or was)
+                    if mine then
+                        -- Spread the items over every process of the factory.
+                        if has(inv, "setAutoSort") then pcall(inv.setAutoSort, true) end
+                        links[name] = { bridge = spot.bridge, on = spot.on, dir = spot.dir, side = side, inv = inv }
+                        table.remove(spots, i)
+                        break
+                    end
+                end
+            end
+        end
+    end
+    return links, locked
+end
+
+-- Mekanism machines that nothing can be put into: not touching a bridge (and never
+-- reached by name either, as an older Advanced Peripherals would).
+function M.unreached(found, mover, wrap)
+    local list = {}
+    for _, p in ipairs(M.PROCESSES) do
+        for _, name in ipairs(found.factories[p.key] or {}) do
+            if not found.furnaces[name] and mover and not mover.links[name] and not mover.reached[name]
+                and has(wrap(name), "setMode") then
+                list[#list + 1] = { name = name, label = p.label }
+            end
+        end
+    end
+    return list
+end
+
+-- What waits in a machine: { total, slots, items = { {name, count} }, ticks per item }.
+-- nil if it can't say.
+function M.queue(inv)
+    if not has(inv, "getInput") then return nil end
+    local q = { total = 0, slots = 0, items = {}, ticks = 200 }
+    local function add(it)
+        q.slots = q.slots + 1
+        local n = type(it) == "table" and tonumber(it.count) or 0
+        if n > 0 and it.name and it.name ~= "minecraft:air" then
+            q.total = q.total + n
+            q.items[#q.items + 1] = { name = it.name, count = n }
+        end
+    end
+    local ok, one = pcall(inv.getInput)
+    if ok then add(one) else
+        for process = 0, 8 do
+            local good, it = pcall(inv.getInput, process)
+            if not good then break end
+            add(it)
+        end
+    end
+    if has(inv, "getTicksRequired") then
+        local good, t = pcall(inv.getTicksRequired)
+        if good and tonumber(t) and t > 0 then q.ticks = t end
+    end
+    return q
+end
+
+-- A machine's chemical: { name, amount, item, count, dump = function } or nil if it
+-- can't say. item/count: what waits in its chemical slot. An Infusing Factory and a
+-- Metallurgic Infuser use different names for the same methods.
+function M.chemical(inv)
+    local get = has(inv, "getChemical") and "getChemical" or has(inv, "getInfuseType") and "getInfuseType"
+    if not get then return nil end
+    local ok, c = pcall(inv[get])
+    if not ok or type(c) ~= "table" then return nil end
+    local out = { name = c.name, amount = tonumber(c.amount) or 0, count = 0 }
+    if has(inv, get .. "Item") then
+        local good, it = pcall(inv[get .. "Item"])
+        if good and type(it) == "table" and it.name ~= "minecraft:air" then
+            out.item, out.count = it.name, tonumber(it.count) or 0
+        end
+    end
+    out.dump = function()
+        local dump = inv[get == "getChemical" and "dumpChemical" or "dumpInfuseType"]
+        return dump ~= nil and (pcall(dump))
+    end
+    return out
 end
 
 ---------------------------------------------------------------- patterns
@@ -347,8 +496,10 @@ end
 --   some 0.8 builds: exportItem("peripheral_name", {name=, count=})
 --   0.7:          exportItemToPeripheral({name=, count=}, "peripheral_name")
 -- The first that works is remembered on the mover.
-function M.mover(bridge, log)
-    local self = { form = nil }
+-- links (from M.link): machines that touch a bridge; those are reached through the
+-- touching face, everything else by its network name.
+function M.mover(bridge, log, links)
+    local self = { form = nil, links = links or {}, reached = {} }
     local FORMS = {
         { "exportItem", function(f, t) return bridge.exportItem(f, t) end },
         { "exportItem", function(f, t) return bridge.exportItem(t, f) end },
@@ -387,14 +538,44 @@ function M.mover(bridge, log)
         if log and lastWhy then log("RS Bridge: " .. lastWhy) end
         return 0
     end
+    -- Through the face that touches the bridge (Advanced Peripherals 0.8's "@east").
+    local function touch(method, link, name, n)
+        local moved, why = count(pcall(link.bridge[method], "@" .. link.dir, { name = name, count = n }))
+        if (moved == nil or why) and log then log("RS Bridge: " .. tostring(why)) end
+        return moved or 0
+    end
     -- slot (optional): the target's slot, from 1 (Advanced Peripherals 0.8's toSlot).
     function self.send(name, n, target, slot)
         if n <= 0 then return 0 end
-        return call(FORMS, "form", { name = name, count = n, toSlot = slot }, target)
+        local link = self.links[target]
+        if link then return touch("exportItem", link, name, n) end
+        local moved = call(FORMS, "form", { name = name, count = n, toSlot = slot }, target)
+        if moved > 0 then self.reached[target] = true end
+        return moved
+    end
+    -- Into a machine's chemical slot: its touching face is switched to EXTRA for the
+    -- moment it takes, then back.
+    function self.sendChemical(name, n, target)
+        if n <= 0 then return 0 end
+        local link = self.links[target]
+        if not link then return self.send(name, n, target) end
+        if not pcall(link.inv.setMode, "ITEM", link.side, "EXTRA") then return 0 end
+        local moved = touch("exportItem", link, name, n)
+        pcall(link.inv.setMode, "ITEM", link.side, "INPUT_OUTPUT")
+        return moved
+    end
+    -- An ingredient, or (when the machine won't take it as one) its chemical item:
+    -- redstone for an infuser.
+    function self.feed(name, n, target, slot)
+        local moved = self.send(name, n, target, slot)
+        if moved == 0 and self.links[target] then moved = self.sendChemical(name, n, target) end
+        return moved
     end
     -- Back into storage from a peripheral.
     function self.take(name, n, source, slot)
         if n <= 0 then return 0 end
+        local link = self.links[source]
+        if link then return touch("importItem", link, name, n) end
         return call(TAKE, "takeForm", { name = name, count = n, fromSlot = slot }, source)
     end
     return self
@@ -520,7 +701,7 @@ function M.round(state)
                         local send = math.min(batch, spare)
                         if per > 1 then send = math.max(send - send % per, math.min(spare - spare % per, per)) end
                         if send > 0 and spare >= per and not M.refuses(state, target, name) then
-                            local moved = state.mover.send(name, send, target, slot)
+                            local moved = state.mover.feed(name, send, target, slot)
                             if moved > 0 then
                                 snap.counts[name] = snap.counts[name] - moved
                                 pat.moved = pat.moved + moved

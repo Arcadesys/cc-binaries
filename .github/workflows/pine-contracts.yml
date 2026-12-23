@@ -8,6 +8,7 @@ on:
       - 'computercraft_scripts/pine-*/**'
       - 'pinetube/**'
       - 'mek-processor/**'
+      - 'cc-turtleos/**'
       - 'fission/**'
       - '.github/workflows/pine-contracts.yml'
   pull_request:
@@ -17,6 +18,7 @@ on:
       - 'computercraft_scripts/pine-*/**'
       - 'pinetube/**'
       - 'mek-processor/**'
+      - 'cc-turtleos/**'
       - 'fission/**'
       - '.github/workflows/pine-contracts.yml'
   workflow_dispatch:
@@ -82,11 +84,15 @@ jobs:
       - name: Test Storage Vault
         working-directory: storage-vault
         run: lua${{ matrix.lua }} tests/run.lua
+      - name: Test the crafting turtle
+        working-directory: cc-turtleos
+        run: lua${{ matrix.lua }} tests/autocraft_mock.lua
       - name: Test Mekanism Processing
         working-directory: mek-processor
         run: |
           lua${{ matrix.lua }} tests/run.lua
           lua${{ matrix.lua }} tests/build.lua
+          lua${{ matrix.lua }} tests/touch.lua
           mkdir -p "$RUNNER_TEMP/process"
           lua${{ matrix.lua }} tests/screens.lua "$RUNNER_TEMP/process"
       - name: Test Fission Reactor
