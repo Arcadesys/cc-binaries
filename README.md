@@ -255,7 +255,7 @@ Hit, stand, double or split.
 
 ### Pine Shut the Box
 
-Roll two dice and shut the tiles that add up.
+Roll two dice and shut the tiles that add up. In the Arcade it is free for 1 to 4 players: tap how many, take turns, lowest score wins.
 
 ![Pine Shut the Box: tiles 1 to 9 on a scoreboard, a fox mascot, and a ROLL button](docs/img/game-box.png)
 

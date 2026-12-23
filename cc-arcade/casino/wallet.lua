@@ -8,7 +8,9 @@ local M={}
 local STARTING=100
 M.TOPUP=50 -- below this the free-play meter refills (the largest Jack bet is 50)
 function M.exhibition(name)
- local w={mode='exhibition',title=(name or 'PINE CASINO')..' | FREE PLAY'}
+ -- free: nothing is at stake, so a game may skip bets altogether (Pine Shut the Box does).
+ -- Casino PRACTICE (M.house) keeps its pretend bets and doesn't set it.
+ local w={mode='exhibition',free=true,title=(name or 'PINE CASINO')..' | FREE PLAY'}
  local s={name='PRACTICE',balance=STARTING}
  function w:refresh() return false end
  local open=0 -- rounds begun and not yet settled: never top up mid-round

@@ -115,7 +115,7 @@ function M.new(t)
   end
   f:drawObjects(objects); f:drawBuffer()
   if v.avatar then avatars.draw(t,v.avatar,2,3,v.avatarReady,v.avatarPhase,v.avatarLabel) end
-  buttons.title(t,v.title or 'PINE SHUT THE BOX',('CREDITS %s  BET %d'):format(tostring(v.credits or '--'),v.bet or 0))
+  buttons.title(t,v.title or 'PINE SHUT THE BOX',v.free and '' or ('CREDITS %s  BET %d'):format(tostring(v.credits or '--'),v.bet or 0))
   local below=M.below(h)
   local info,msgRow=h-below+1,h-below+2
   -- Tile strip: standing tiles white, the chosen tiles gold, shut tiles dark.

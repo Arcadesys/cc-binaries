@@ -47,7 +47,8 @@ local function play(w,values,steps,inspect)
  return coroutine.status(co)
 end
 local function spy()
- local w=wallets.exhibition('PINE SHUT THE BOX'); local calls={}
+ -- The casino's rules (bets and the grand prize), on a practice meter.
+ local w=wallets.exhibition('PINE SHUT THE BOX'); w.free=nil; local calls={}
  local b,s=w.begin,w.settle
  w.begin=function(self,stake,max) calls[#calls+1]={op='begin',stake=stake,max=max}; return b(self,stake,max) end
  w.settle=function(self,r,amount) calls[#calls+1]={op='settle',amount=amount}; return s(self,r,amount) end

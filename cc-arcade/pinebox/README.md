@@ -16,7 +16,13 @@ The values are drawn first (uniform 1–6 each). When physics leaves a face on t
 
 Every player gets a chunky pixel animal head: **Fox, Cat, Bunny, Wolf, Raccoon, Bear, Deer, or Otter**. In multiplayer, each seat starts with a different mascot and can cycle through all eight with the RIGHT button while they are at the ante screen. The portrait stays on screen during that player's turn, and flashes **READY / ROLL** while the dice are waiting for them. On a casino cabinet the signed-in player's own mascot (chosen on WHO ARE YOU?) is used, so solo play skips the pick.
 
-Solo play gets a mascot picker after the seat screen: LEFT/RIGHT cycles the eight characters and CENTER locks one in for the round.
+Casino solo play gets a mascot picker after the seat screen: LEFT/RIGHT cycles the eight characters and CENTER locks one in for the round.
+
+## Free play (the Arcade)
+
+On an Arcade computer, or any computer that isn't part of the casino, there are no credits, bets, antes or cards. The game asks **HOW MANY PLAYERS?** Tap **1, 2, 3 or 4** and the first turn starts. Everyone takes one turn on a fresh board and the lowest score wins; a tie is a tie. Before a player's first roll, the button on the left swaps their mascot. The last game's scores stay on the start screen. Keys 1 to 4 pick the players too.
+
+Everything below about bets, antes and prizes is the casino version.
 
 ## Matches
 
@@ -52,7 +58,7 @@ Keyboard: 1/2/3 or ←/↑/→, Space/Enter for CENTER, plus R (roll), T (take),
 
 ## Money
 
-On a house station, a solo round reserves the stake plus the grand prize with the house, using the same accounts as Pine Slots, Pine Jack and the Derby. It settles once: the prize on a clear, nothing on a dead roll. In a match, each player's ante reserves the whole pot as its maximum return. When the match ends, every player's round settles: the winner's with the pot and the others' with nothing. A match pays out to the accounts that anted even if a different player is signed in at the end. Two seats by the same player share one round. If the host misses the settlement, the table holds on RETRY until the payout is confirmed. Without a house configuration, or with `--demo`, it uses a 100-credit practice meter.
+On a house station, a solo round reserves the stake plus the grand prize with the house, using the same accounts as Pine Slots, Pine Jack and the Derby. It settles once: the prize on a clear, nothing on a dead roll. In a match, each player's ante reserves the whole pot as its maximum return. When the match ends, every player's round settles: the winner's with the pot and the others' with nothing. A match pays out to the accounts that anted even if a different player is signed in at the end. Two seats by the same player share one round. If the host misses the settlement, the table holds on RETRY until the payout is confirmed. Without a house configuration, or with `--demo`, it is free play (above). Casino PRACTICE keeps the bets, on a pretend 100-credit meter.
 
 ## Development
 
