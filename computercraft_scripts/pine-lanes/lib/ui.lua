@@ -1,75 +1,72 @@
-local ui = {}
+-- Pine Lanes' screens: two big heading lines, the lane, then big buttons.
+local big=require('lib.big')
+local ui={}
 
-local function button(id,label,x,y,w,h)
-  return {id=id,label=label,x=x,y=y,w=w,h=h}
-end
-
-function ui.layout(w,h,phase,camera)
-  local out={rows=3,rowH=h<24 and 2 or 3}
-  local rowH=out.rowH
-  local cols=4
-  local gap=1
-  local cellW=math.floor((w-gap*(cols-1))/cols)
-  local startY=h-rowH*3+1
-  local function add(row,col,id,label,span)
-    span=span or 1
-    local x=(col-1)*(cellW+gap)+1
-    local width=math.min(w-x+1,cellW*span+gap*(span-1))
-    out[#out+1]=button(id,label,x,startY+(row-1)*rowH,width,rowH)
-  end
-
+-- Buttons for a phase. Rows count from the top of the button area; rolling uses one row,
+-- so the lane gets the rest. players (how many are bowling) hides the player arrows for one.
+function ui.layout(w,h,phase,camera,players)
+  local rowH,_,sceneY=big.metrics(h)
+  local rolling=phase=="SIMULATE" or phase=="PLAYBACK"
+  local out={rows=rolling and 1 or 3,rowH=rowH}
   if w<39 or h<19 then
-    out.rowH=math.min(rowH,h)
-    out[1]=button("quit","QUIT",1,math.max(1,h),w,1)
-    out.small=true
+    out.rowH=math.min(rowH,h); out.small=true
+    out[1]={id="quit",label="QUIT",x=1,y=math.max(1,h),w=w,h=1}
     return out
   end
-
-  -- Touch first: values are tiles or a slider you tap, not -/+ steps; the lane itself
-  -- continues or skips when there is nothing to choose. HELP lives in the MENU.
-  local function zone(id) out[#out+1]={id=id,zone=true,x=1,y=5,w=w,h=math.max(1,startY-5)} end
-  if phase=="SETUP" then
-    for n=1,4 do add(1,n,"players_"..n,n==1 and "1 PLAYER" or (n.." PLAYERS"),1) end
-    add(2,1,"help","HELP",2)
-    add(2,3,"pause","MENU",2)
-    add(3,1,"start","START",4)
-  elseif phase=="MASCOTS" then
-    add(1,1,"mascot_prev","< MASCOT",2)
-    add(1,3,"mascot_next","MASCOT >",2)
-    add(2,1,"help","HELP",2); add(2,3,"pause","MENU",2)
-    add(3,1,"mascot_confirm","LOCK IN",4)
-  elseif phase=="RESULT" then
-    add(1,1,"select_prev","< PLAYER",2)
-    add(1,3,"select_next","PLAYER >",2)
-    add(2,1,"view","VIEW",2)
-    add(2,3,"pause","MENU",2)
-    add(3,1,"continue","CONTINUE",4)
-    zone("continue")
-  elseif phase=="FINAL" then
-    add(1,1,"select_prev","< PLAYER",2)
-    add(1,3,"select_next","PLAYER >",2)
-    add(2,1,"view","VIEW",2)
-    add(2,3,"help","HELP",2)
-    add(3,1,"restart","NEW GAME",2)
-    add(3,3,"quit","QUIT",2)
-  elseif phase=="HELP" or phase=="PAUSED" then
-    add(1,1,"start","RESUME",2)
-    add(1,3,"restart","RESTART",2)
-    add(2,1,"help",phase=="HELP" and "CONTROLS" or "HELP",4)
-    add(3,1,"quit","QUIT",4)
-  elseif phase=="SIMULATE" or phase=="PLAYBACK" then
-    add(3,1,"skip","SKIP",2); add(3,3,"pause","MENU",2)
-    zone("skip")
-  else
-    if camera=="score" then
-      add(1,1,"select_prev","< PLAYER",2); add(1,3,"select_next","PLAYER >",2)
-    else
-      add(1,1,"select_position","POSITION",1); add(1,2,"select_aim","AIM",1)
-      add(1,3,"select_power","POWER",1); add(1,4,"select_hook","HOOK",1)
+  local startY=h-rowH*out.rows+1
+  out.startY=startY
+  -- items: {id,label,share of the width}; tall: how many rows high.
+  local function row(r,items,tall)
+    local total,room,x=0,w-(#items-1),1
+    for _,it in ipairs(items) do total=total+(it[3] or 1) end
+    for i,it in ipairs(items) do
+      local bw=i==#items and w-x+1 or math.floor(room*(it[3] or 1)/total)
+      out[#out+1]={id=it[1],label=it[2],x=x,y=startY+(r-1)*rowH,w=bw,h=rowH*(tall or 1)}
+      x=x+bw+1
     end
+  end
+  local function zone(id) out[#out+1]={id=id,zone=true,x=1,y=sceneY,w=w,h=math.max(1,startY-sceneY)} end
+  local menu={"pause","MENU"}
+  local function scores(...)
+    local items={{"score",camera=="score" and "BACK" or "SCORES"},...}
+    if camera=="score" and players~=1 then
+      table.insert(items,1,{"select_next",">"}); table.insert(items,1,{"select_prev","<"})
+    end
+    return items
+  end
+
+  if phase=="SETUP" then
+    row(1,{{"players_1","1"},{"players_2","2"},{"players_3","3"},{"players_4","4"}},2)
+    row(3,{{"start","START",2},menu})
+  elseif phase=="MASCOTS" then
+    row(1,{{"mascot_prev","<"},{"mascot_next",">"}},2)
+    row(3,{{"mascot_confirm","LOCK IN",2},menu})
+  elseif phase=="RESULT" then
+    row(1,scores(menu))
+    row(2,{{"continue","NEXT"}},2)
+    if camera~="score" then zone("continue") end
+  elseif phase=="FINAL" then
+    row(1,scores())
+    row(2,{{"restart","NEW GAME"}})
+    row(3,{{"quit","QUIT"}})
+  elseif phase=="PAUSED" then
+    row(1,{{"start","RESUME"},{"restart","RESTART"}})
+    row(2,{{"help","HELP"}})
+    row(3,{{"quit","QUIT"}})
+  elseif phase=="HELP" then
+    row(1,{{"start","BACK TO GAME"}},2)
+    row(3,{{"restart","RESTART"},{"quit","QUIT"}})
+  elseif rolling then
+    row(1,{{"skip","SKIP",2},menu})
+    zone("skip")
+  elseif camera=="score" then
+    if players~=1 then row(1,{{"select_prev","<"},{"select_next",">"}}) end
+    row(players~=1 and 2 or 1,{{"score","BACK",2},menu},players~=1 and 2 or 3)
+  else
+    row(1,{{"select_position","MOVE",9},{"select_aim","AIM",7},{"select_power","POWER",12},{"select_hook","HOOK",8}})
     -- The slider: tap anywhere along it to set the chosen value.
-    out[#out+1]=button("set","",1,startY+rowH,w,rowH); out[#out].slider=true
-    add(3,1,"roll","ROLL",2); add(3,3,"view","VIEW",1); add(3,4,"pause","MENU",1)
+    out[#out+1]={id="set",label="",slider=true,x=1,y=startY+rowH,w=w,h=rowH}
+    row(3,{{"roll","ROLL",2},{"view","VIEW"},menu})
   end
   return out
 end
@@ -83,151 +80,141 @@ local function put(t,x,y,text,fg,bg,width)
   t.write(text..string.rep(" ",math.max(0,width-#text)))
 end
 
-local function fmtMark(frame)
-  if type(frame)~="table" then return "" end
-  local marks=frame.marks or {}
-  local out={}
-  for i=1,#marks do out[#out+1]=tostring(marks[i]) end
-  if #out==0 then
-    local rolls=frame.rolls or {}
-    for i=1,#rolls do out[#out+1]=tostring(rolls[i]) end
-  end
-  return table.concat(out," ")
+-- Settings in words: "MOVE LEFT 30", "AIM STRAIGHT", "POWER 60%", "NO HOOK".
+function ui.setting(param,v)
+  v=v or 0
+  if param=="power" then return ("POWER %d%%"):format(v) end
+  local side=(v<0 and "LEFT %d" or "RIGHT %d"):format(math.abs(v))
+  if param=="aim" then return v==0 and "AIM STRAIGHT" or "AIM "..side end
+  if param=="hook" then return v==0 and "NO HOOK" or "HOOK "..side end
+  return v==0 and "MOVE CENTER" or "MOVE "..side
 end
 
+local function standing(view)
+  local pins=view.snapshot and view.snapshot.pins
+  local up,n={},0
+  if not pins then for id=1,10 do up[id]=true end return up,10 end
+  for _,p in ipairs(pins) do if not p.down then up[p.id]=true; n=n+1 end end
+  return up,n
+end
+
+-- The two heading lines: whose turn it is, then the one thing that matters now.
+function ui.heading(view)
+  local phase=view.phase or "AIM"
+  local many=(view.playerCount or 1)>1
+  local rs=phase=="RESULT" and view.rollSummary or nil
+  local player=rs and rs.player or view.currentPlayer or 1
+  local frame=rs and rs.frame or view.frame or 1
+  local turn=many and ("PLAYER %d FRAME %d"):format(player,frame)
+    or ("FRAME %d BALL %d"):format(frame,rs and rs.ballNumber or view.ballNumber or 1)
+  if phase=="SETUP" then return "PINE LANES",{"HOW MANY PLAYERS?","PLAYERS?"} end
+  if phase=="MASCOTS" then
+    local m=require("lib.mascots").get((view.mascots or {})[view.mascotPlayer or 1] or 1)
+    return many and ("PLAYER %d MASCOT"):format(view.mascotPlayer or 1) or "PICK A MASCOT",m.name
+  end
+  if phase=="PAUSED" then return "PAUSED",turn end
+  if phase=="HELP" then return "HOW TO PLAY","SET, THEN ROLL" end
+  if view.camera=="score" and phase~="SIMULATE" and phase~="PLAYBACK" then
+    local n=view.scorePlayer or player
+    local card=(view.scorecards or {})[n]
+    return many and ("PLAYER %d SCORES"):format(n) or "SCORES",("TOTAL %s"):format(card and (card.resolvedSubtotal or card.total) or 0)
+  end
+  if phase=="FINAL" then
+    local ranks=view.rankings or {}
+    if not many then return "GAME OVER",("SCORE %s"):format(ranks[1] and ranks[1].total or 0) end
+    local tied=ranks[2] and ranks[2].place==1
+    return "GAME OVER",tied and "TIE GAME!" or ("PLAYER %d WINS!"):format(ranks[1] and ranks[1].player or 1)
+  end
+  if rs then
+    local count=rs.count or #(rs.knocked or {})
+    return turn,rs.verdict or (count==0 and "NO PINS DOWN" or count==1 and "1 PIN DOWN" or count.." PINS DOWN")
+  end
+  if phase=="SIMULATE" or phase=="PLAYBACK" then return turn,"ROLLING..." end
+  return turn,ui.setting(view.selected or "position",(view.settings or {})[view.selected or "position"])..(view.fine and " FINE" or "")
+end
+
+-- Pins still standing, as white numbered tiles. A fallen pin leaves a dot.
 local pinCoords={
-  [1]={8,4},[2]={5,3},[3]={11,3},[4]={3,2},[5]={8,2},[6]={13,2},
+  [1]={7,4},[2]={5,3},[3]={9,3},[4]={3,2},[5]={7,2},[6]={11,2},
   [7]={1,1},[8]={5,1},[9]={9,1},[10]={13,1},
 }
+local function drawPins(t,view,y)
+  local up,n=standing(view)
+  -- A full rack says nothing the lane doesn't, so the picture stays clear.
+  if n==10 then return end
+  local w,h=t.getSize()
+  local k=h>=36 and 2 or 1 -- twice the size on big monitors
+  local x=w-16*k+1
+  for r=0,4*k-1 do put(t,x,y+r,"",colors.white,colors.black,16*k) end
+  for id=1,10 do
+    local c=pinCoords[id]
+    local px,py=x+c[1]*k,y+(c[2]-1)*k
+    if up[id] then big.box(t,px,py,4*k-1,k,tostring(id),colors.black,colors.white)
+    else big.box(t,px,py,4*k-1,k,".",colors.white,colors.black) end
+  end
+end
+
+local help={"1. PICK MOVE, AIM, POWER OR HOOK","2. TAP THE BAR TO SET IT","3. TAP ROLL",
+  "KEYS","1-4 PICK    LEFT/RIGHT SET","SPACE ROLL  F FINE   TAB VIEW","S SKIP   P MENU   R RESTART","BACKSPACE QUITS FROM THE MENU"}
 
 function ui.draw(t,view,buttons)
   local w,h=t.getSize()
-  local white,black=colors.white,colors.black
-  local gold=colors.yellow
+  local white,black,gold=colors.white,colors.black,colors.yellow
   if buttons.small then
     t.setBackgroundColor(black); t.setTextColor(white); t.clear()
     put(t,1,1,"PINE LANES",black,gold,w)
     put(t,1,2,"RESIZE TO 39x19",white,black,w)
     put(t,1,3,"TO PLAY OR QUIT",white,black,w)
-    for _,b in ipairs(buttons) do
-      for y=b.y,math.min(h,b.y+b.h-1) do put(t,b.x,y,string.rep(" ",b.w),black,colors.lime,b.w) end
-      put(t,b.x,b.y,"QUIT",black,colors.lime,b.w)
-    end
+    for _,b in ipairs(buttons) do put(t,b.x,b.y,"QUIT",black,colors.lime,b.w) end
     t.setCursorPos(1,h)
     return
   end
-  local rowH=buttons.rowH or (h<24 and 2 or 3)
-  local startY=h-rowH*3+1
-  local settings=view.settings or {}
   local phase=view.phase or "AIM"
-  local selected=view.selected
-  local player=view.currentPlayer or 1
-  local frame=view.frame or 1
-  local ballNumber=view.ballNumber or 1
-  local title
-  if phase=="SETUP" then
-    title="PINE LANES  |  LOCAL BOWLING"
-  elseif phase=="MASCOTS" then
-    title=string.format("PINE LANES | PLAYER %d/%d | CHOOSE MASCOT",view.mascotPlayer or 1,view.playerCount or 1)
-  elseif phase=="RESULT" and view.rollSummary then
-    local rs=view.rollSummary
-    title=string.format("PINE LANES | P%d/%d | F%d | B%d",rs.player or player,view.playerCount or 1,rs.frame or frame,rs.ballNumber or ballNumber)
-  else
-    title=string.format("PINE LANES | P%d/%d | F%d | B%d",
-      player,view.playerCount or 1,frame,ballNumber)
-  end
-  put(t,1,1,title,black,gold,w)
+  local _,_,sceneY=big.metrics(h)
+  local startY=buttons.startY
+  big.heading(t,w,h,ui.heading(view))
 
-  local position=settings.position or 0
-  local aim=settings.aim or 0
-  local power=settings.power or 60
-  local hook=settings.hook or 0
-  local compact=string.format("P%+d A%+d W%d H%+d",position,aim,power,hook)
-  local chosen=selected=="aim" and string.format("AIM %+d",aim) or
-    selected=="power" and string.format("POWER %d%%",power) or
-    selected=="hook" and string.format("HOOK %+d",hook) or string.format("POSITION %+d",position)
-  local row2=string.format("%s | %s%s",chosen,compact,view.fine and " | FINE" or "")
-  put(t,1,2,row2,white,black,w)
-
-  local pins=(view.snapshot and view.snapshot.pins) or {}
-  local pinState={}
-  if view.snapshot and type(view.snapshot.pins)=="table" then
-    for _,p in ipairs(pins) do pinState[p.id]=p end
-    for id=1,10 do if not pinState[id] then pinState[id]={id=id,down=true,absent=true} end end
-  else
-    for id=1,10 do pinState[id]={id=id,down=false} end
-  end
-  local standing,down=0,0
-  for id=1,10 do if pinState[id] and not pinState[id].down then standing=standing+1 else down=down+1 end end
-  local stateLine=string.format("PINS %d UP %d DOWN",standing,down)
-  if phase=="SETUP" then
-    stateLine=string.format("%d PLAYER%s | TAP HOW MANY ARE BOWLING",view.playerCount or 1,(view.playerCount or 1)>1 and "S" or "")
-  elseif phase=="MASCOTS" then
-    local ms=require("lib.mascots"); local m=ms.get((view.mascots or {})[view.mascotPlayer or 1] or 1)
-    stateLine="MASCOT: "..m.name.." | < > TO CHANGE"
-  elseif view.message then stateLine=stateLine.." | "..tostring(view.message) end
-  put(t,1,3,stateLine,white,black,w)
-  if phase=="RESULT" then
-    local nextPlayer=#(view.rankings or {})>0 and "FINAL RESULTS" or ("PLAYER "..tostring(view.currentPlayer or player))
-    put(t,1,4,"NEXT: "..nextPlayer.." - CONTINUE",gold,black,w)
-  elseif phase=="FINAL" then
-    put(t,1,4,"NEXT: FINAL RESULTS",gold,black,w)
-  elseif phase=="AIM" then put(t,1,4,"TAP A SETTING, TAP THE SLIDER, THEN ROLL",gold,black,w)
-  elseif phase=="PLAYBACK" or phase=="SIMULATE" then put(t,1,4,"TAP THE LANE TO SKIP",gold,black,w) end
-  if buttons.small then
-    put(t,1,math.max(1,h-1),"RESIZE: NEED 39 x 19",gold,black,w)
-  end
-
-  -- The pin diagram is always numbered. Fallen pins retain their ID with a ! prefix.
-  local fullPanel=phase=="HELP" or phase=="PAUSED"
-  local panelX=(view.camera=="score" or fullPanel) and w+1 or math.max(1,w-14)
-  if view.camera~="score" and not fullPanel then
-    put(t,panelX,5,"PINS ! = DOWN",gold,black,w-panelX+1)
-    for id=1,10 do
-      local c=pinCoords[id]
-      local p=pinState[id]
-      local label=not p and tostring(id) or (p.down and ("!"..id) or tostring(id))
-      put(t,panelX+c[1]-1,5+c[2],label,white,black,math.max(1,w-(panelX+c[1])+2))
-    end
-  end
-
+  local function blank() for y=sceneY,startY-1 do put(t,1,y,"",white,black,w) end end
+  local rolling=phase=="SIMULATE" or phase=="PLAYBACK"
+  local top=sceneY
   if phase=="HELP" then
-    put(t,1,5,"TAP a setting, then tap the slider to set it.",white,black,w)
-    put(t,1,6,"Keys: arrows, 1-4, SPACE roll, TAB view, F fine",white,black,w)
-    put(t,1,7,"H: help P: menu S: skip R: restart",white,black,w)
-    put(t,1,8,"BACKSPACE: quit from menus",white,black,w)
-  elseif phase=="PAUSED" then
-    put(t,1,5,"PAUSED | RESUME, RESTART OR QUIT",gold,black,w)
-  elseif view.camera=="score" then
-    ui.drawScore(t,view,panelX)
-  elseif phase=="RESULT" and view.rollSummary then
-    local rs=view.rollSummary
-    local knocked=rs.knocked or {}
-    put(t,1,5,string.format("PLAYER %d  FRAME %d  BALL %d  KNOCKED %d",
-      rs.player or player,rs.frame or frame,rs.ballNumber or ballNumber,rs.count or #knocked),gold,black,panelX-1)
-    local ids={}
-    for i=1,#knocked do ids[#ids+1]=tostring(knocked[i]) end
-    put(t,1,6,"PINS: "..(#ids>0 and table.concat(ids,", ") or "none"),white,black,panelX-1)
-  elseif phase=="FINAL" then
-    put(t,1,5,"FINAL TOTALS",gold,black,panelX-1)
-    for i,r in ipairs(view.rankings or {}) do
-      put(t,1,5+i,string.format("%d. PLAYER %d  %s",r.place or i,r.player or i,r.total or "-"),white,black,panelX-1)
+    blank()
+    big.list(t,sceneY,w,startY-sceneY,help,4)
+  elseif view.camera=="score" and not rolling and phase~="SETUP" and phase~="MASCOTS" and phase~="PAUSED" then
+    blank(); ui.drawScore(t,view,sceneY,startY-sceneY)
+  else
+    top=sceneY+big.notice(t,sceneY,w,view.notice)
+    if phase=="AIM" or phase=="RESULT" then drawPins(t,view,top)
+    elseif phase=="FINAL" and (view.playerCount or 1)>1 then
+      local ranks=view.rankings or {}
+      local tall=math.max(1,math.min(4,math.floor((startY-top)/math.max(1,#ranks))))
+      if tall==3 then tall=2 end
+      local lines,cap={},9
+      for i,r in ipairs(ranks) do
+        lines[i]=("%d. PLAYER %d: %s"):format(r.place or i,r.player or i,r.total or "-")
+        local _,scale=big.pick(lines[i],w-1,tall); cap=math.min(cap,scale or 1)
+      end
+      for i,line in ipairs(lines) do big.box(t,1,top+(i-1)*tall,w,tall,line,white,black,{left=true,cap=cap}) end
     end
   end
 
-  for i=1,#buttons do
-    local b=buttons[i]
+  for y=startY,h do put(t,1,y,"",white,black,w) end
+  big.even(buttons)
+  local go={roll=true,start=true,continue=true,mascot_confirm=true}
+  for _,b in ipairs(buttons) do
     if b.slider then ui.drawSlider(t,b,view)
     elseif not b.zone then
-      local label=b.label
-      local active=b.id=="select_"..tostring(selected) or b.id=="players_"..tostring(view.playerCount)
-      if active then label=">"..label.."<" end
-      local fg,bg=black,colors.white
-      if active then fg,bg=black,gold end
-      if b.id=="roll" or b.id=="start" or b.id=="continue" or b.id=="mascot_confirm" or b.id=="restart" and phase=="FINAL" then fg,bg=black,colors.lime end
-      if b.id=="quit" then fg,bg=white,colors.red end
-      for y=b.y,math.min(h,b.y+b.h-1) do put(t,b.x,y,string.rep(" ",b.w),fg,bg,b.w) end
-      put(t,b.x+math.max(0,math.floor((b.w-#label)/2)),b.y+math.floor((b.h-1)/2),label,fg,bg,math.min(#label,b.w))
+      local active=b.id=="select_"..tostring(view.selected) or b.id=="players_"..tostring(view.playerCount)
+      -- The chosen tile is light on dark while the others are dark on light.
+      if active then
+        local marked=">"..b.label.."<"
+        local _,scale=big.pick(marked,b.w,b.h)
+        big.box(t,b.x,b.y,b.w,b.h,scale and scale>=(b.cap or 1) and marked or b.label,gold,black,{cap=b.cap})
+      elseif b.id=="quit" then big.box(t,b.x,b.y,b.w,b.h,b.label,white,colors.red,{cap=b.cap})
+      else
+        local main=go[b.id] or b.id=="restart" and phase=="FINAL"
+        big.box(t,b.x,b.y,b.w,b.h,b.label,black,main and colors.lime or white,{edge=b.y+b.h-1<h,cap=b.cap})
+      end
     end
   end
   t.setCursorPos(1,h)
@@ -235,64 +222,61 @@ end
 
 -- Slider limits per setting (lib/app.lua's limits), for drawing and for taps.
 ui.limits={position={-100,100},aim={-100,100},power={0,100},hook={-100,100}}
--- The value a tap at fx (0..1 along the slider) sets.
-function ui.sliderValue(param,fx)
-  local l=ui.limits[param] or {0,100}
-  return l[1]+math.max(0,math.min(1,fx))*(l[2]-l[1])
-end
--- Full-width bar: the setting's name and value, a track with a marker where it sits,
--- and the ends labelled. Dark marker on a light track, so it reads without colour.
+-- A white bar with an arrow at each end and a solid black block where the value sits.
+-- The value itself is the heading's second line.
 function ui.drawSlider(t,b,view)
   local param=view.selected or "position"
   local l=ui.limits[param]; local v=(view.settings or {})[param] or 0
-  local ends={position={"LEFT","RIGHT"},aim={"LEFT","RIGHT"},power={"SOFT","HARD"},hook={"HOOK L","HOOK R"}}
-  local e=ends[param] or {"",""}
-  local fx=(v-l[1])/(l[2]-l[1])
-  local inner=b.w-2
-  local mark=1+math.floor(fx*(inner-1)+.5)
-  for y=b.y,b.y+b.h-1 do
-    put(t,b.x,y,string.rep(" ",b.w),colors.black,colors.white,b.w)
-  end
-  local label=string.format("TAP TO SET %s: %+d",string.upper(param),v)
-  if param=="power" then label=string.format("TAP TO SET POWER: %d%%",v) end
-  local top=b.y
-  put(t,b.x+1,top,e[1],colors.black,colors.white,#e[1])
-  put(t,b.x+b.w-#e[2]-1,top,e[2],colors.black,colors.white,#e[2])
-  put(t,b.x+math.max(0,math.floor((b.w-#label)/2)),top,label,colors.black,colors.white,math.min(#label,b.w))
-  local track=b.y+b.h-1
-  put(t,b.x+1,track,string.rep("-",inner),colors.gray,colors.white,inner)
-  put(t,b.x+mark-1,track,"[#]",colors.white,colors.black,3)
+  local mark=math.floor((v-l[1])/(l[2]-l[1])*(b.w-1)+.5)
+  big.box(t,b.x,b.y,b.w,b.h,"",colors.black,colors.white,{edge=true})
+  local arrow=b.h>=5 and 5 or 2
+  big.box(t,b.x+1,b.y,arrow,b.h,"<",colors.black,colors.white,{edge=true})
+  big.box(t,b.x+b.w-1-arrow,b.y,arrow,b.h,">",colors.black,colors.white,{edge=true})
+  local track=b.y+math.floor((b.h-1)/2)
+  put(t,b.x+arrow+2,track,("-"):rep(b.w-2*arrow-4),colors.black,colors.white)
+  local x=math.max(0,math.min(b.w-3,mark-1))
+  for y=b.y,b.y+b.h-1 do put(t,b.x+x,y,"",colors.white,colors.black,3) end
 end
 
-function ui.drawScore(t,view,panelX)
-  local w,h=t.getSize()
-  local cardWidth=math.max(4,panelX>w and w or panelX-1)
-  local player=math.max(1,view.scorePlayer or view.currentPlayer or 1)
-  local card=(view.scorecards or {})[player]
+local function marksOf(frame)
+  local list=frame.marks and #frame.marks>0 and frame.marks or frame.rolls or {}
+  local out={}; for i=1,#list do out[i]=tostring(list[i]) end
+  return table.concat(out," ")
+end
+-- One player's card: ten frames in two groups of five, then everyone's totals.
+function ui.drawScore(t,view,y,room)
+  local w=t.getSize()
+  local n=math.max(1,view.scorePlayer or view.currentPlayer or 1)
+  local card=(view.scorecards or {})[n]
   local frames=card and card.frames or {}
-  put(t,1,5,string.format("PLAYER %d SCORECARD",player),colors.yellow,colors.black,cardWidth)
-  local function group(first,y)
-    local header,marks,scores={"FR "},{"R  "},{"S  "}
-    for offset=0,4 do
-      local n=first+offset
-      local f=frames[n] or {}
-      header[#header+1]=" "..string.format("%-5s",tostring(n))
-      marks[#marks+1]=string.format("%-5.5s",fmtMark(f))
-      scores[#scores+1]=" "..string.format("%-5s",f.cumulative and tostring(f.cumulative) or "-")
+  local tall=(room or 0)>=16 and w>=80 and 2 or 1
+  local names=tall==2 and 14 or 7
+  local step=math.min(20,math.floor((w-names+1)/5))
+  local gap=tall==1 and 1 or 0
+  local function line(r,head,fg,bg,value)
+    local at=y+(r-1)*tall
+    big.box(t,1,at,w,tall,"",fg,bg)
+    if tall==2 then big.box(t,1,at,names-1,2,head,fg,bg,{left=true}) else put(t,1,at,head,fg,bg) end
+    for i=1,5 do
+      local text=value and value(i) or ""
+      if tall==2 then big.box(t,names+(i-1)*step,at,step,2,text,fg,bg,{left=true})
+      else put(t,names+(i-1)*step,at,text,fg,bg) end
     end
-    put(t,1,y,table.concat(header,""),colors.white,colors.black,cardWidth)
-    put(t,1,y+1,marks[1].." "..table.concat(marks," ",2),colors.white,colors.black,cardWidth)
-    put(t,1,y+2,table.concat(scores,""),colors.white,colors.black,cardWidth)
   end
-  group(1,6); group(6,9)
-  local subtotal="SUBTOTAL "..tostring(card and (card.resolvedSubtotal or card.total) or 0)
-  if card and card.pending then subtotal=subtotal.." | SCORE PENDING" end
-  put(t,1,12,subtotal,colors.yellow,colors.black,cardWidth)
-  local totals={"TOTALS"}
-  for i,entry in ipairs(view.scorecards or {}) do
-    totals[#totals+1]=string.format("P%d:%s",i,entry.total or "-")
+  for g=0,1 do
+    local first=1+g*(3+gap)
+    local function frame(i) return frames[g*5+i] or {} end
+    line(first,"FRAME",colors.black,colors.yellow,function(i) return tostring(g*5+i) end)
+    line(first+1,"PINS",colors.white,colors.black,function(i) return marksOf(frame(i)) end)
+    line(first+2,"SCORE",colors.white,colors.black,function(i) local c=frame(i).cumulative return c and tostring(c) or "-" end)
   end
-  put(t,1,13,table.concat(totals,"  "),colors.white,colors.black,cardWidth)
+  local foot=y+(6+gap)*tall
+  if card and card.pending then big.box(t,1,foot,w,tall,"BONUS PINS STILL TO COME",colors.yellow,colors.black,{left=true}) end
+  if #(view.scorecards or {})>1 then
+    local totals={}
+    for i,c in ipairs(view.scorecards) do totals[i]=("P%d: %s"):format(i,c.total or "-") end
+    big.box(t,1,foot+tall,w,tall,table.concat(totals,"   "),colors.white,colors.black,{left=true})
+  end
 end
 
 ui.pinCoords=pinCoords

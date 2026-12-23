@@ -40,6 +40,7 @@ for _=1,400 do a:action('power_up') end; assert(a.power==100)
 for _=1,400 do a:action('power_down') end; assert(a.power==.5)
 a.aim=179.5; a:action('aim_right'); assert(a.aim==-180)
 a:action('club_next'); assert(a:shot().club=='7i')
+a:action('club_prev'); a:action('club_name'); assert(a:shot().club=='7i','tapping the club name picks the next club')
 a:action('club_prev'); a:action('club_prev'); assert(a:shot().club=='putter')
 a.aim=40; a:action('aim_cup'); assert(math.abs(a.aim)<1e-9)
 -- Out of bounds: one stroke plus one penalty, replayed from the previous lie.
@@ -54,4 +55,7 @@ if t.phase=='AIM' then
   local before=t.aim; t:action('aim@1.000'); assert(math.abs(((t.aim-before+540)%360-180)-20)<1e-6,'right edge turns 20 degrees right')
 end
 a:action('quit'); assert(not a.running)
+-- Notices (payment, prize, where the ball settled) show until the next tap.
+local paid=App.new({coin=function() return false,'NOT ENOUGH CREDITS' end}); paid:action('start')
+assert(paid.phase=='TITLE' and paid:view().notice=='NOT ENOUGH CREDITS'); paid:action('club_next'); assert(not paid:view().notice)
 return true

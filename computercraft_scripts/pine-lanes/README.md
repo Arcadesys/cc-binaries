@@ -10,7 +10,9 @@ Use a screen of at least 39×19 characters; 51×19 or larger is recommended. Cho
 
 ## Play
 
-Choose 1–4 players, then START. Players are labeled Player 1–4 and take turns by frame. Select POSITION, AIM, POWER, or HOOK and adjust it, then ROLL. The yellow chevrons on the lane preview the exact path the engine will roll (red once it drops into a gutter). Aim is furball's launch angle; hook is its spin: negative bends left and positive bends right, more strongly past the first third of the lane. Under 20% power the ball stops short. Settings are retained separately for each player. Shot selection is untimed.
+Every button and heading uses double-size letters (`lib/big.lua`), bigger still on large monitors. The top line says whose turn it is and the second line says the one thing that matters now, in words (`AIM RIGHT 40`). Once pins have fallen, white numbered tiles show the ones still standing.
+
+Choose 1–4 players, then START. Players are labeled Player 1–4 and take turns by frame. Tap MOVE, AIM, POWER, or HOOK and adjust it, then ROLL. The yellow chevrons on the lane preview the exact path the engine will roll (red once it drops into a gutter). Aim is furball's launch angle; hook is its spin: negative bends left and positive bends right, more strongly past the first third of the lane. Under 20% power the ball stops short. Settings are retained separately for each player. Shot selection is untimed.
 
 All four settings use furball's control units.
 
@@ -25,19 +27,19 @@ Furball's pocket shot — position −32, aim +10, power 100 — strikes from a 
 
 | Control | Keyboard | Tap |
 |---|---|---|
-| Select shot parameter | 1–4, or Up / Down | Parameter name |
-| Adjust selected value | Left / Right | − / + |
-| Fine adjustments | F | FINE |
-| Start, roll, continue | Space | START / ROLL / CONTINUE |
-| Lane / pin-deck / scorecard view | Tab | VIEW |
-| Scorecard player | Up / Down in score view | Previous / next player |
+| Select shot parameter | 1–4, or Up / Down | MOVE / AIM / POWER / HOOK |
+| Adjust selected value | Left / Right | Anywhere along the bar |
+| Fine adjustments | F | keyboard only |
+| Start, roll, continue | Space | START / ROLL / NEXT |
+| Lane / pin-deck / scorecard view | Tab | VIEW (SCORES after a roll) |
+| Scorecard player | Up / Down in score view | < / > |
 | Skip animation | S | SKIP |
-| Help | H | HELP |
+| Help | H | MENU, then HELP |
 | Pause / resume | P | MENU / RESUME |
 | Restart match | R in help/menu/final screen | RESTART |
 | Quit | Backspace in menu/final screen | QUIT |
 
-After each roll, inspect the pin count and choose CONTINUE. Standing pins remain where they settled for the second delivery; fallen pins are cleared. The tenth frame awards the standard spare/strike bonus deliveries. Pending bonuses are identified in the scorecard, and tied totals share a placing. Restart keeps the current player count but resets the match and shot settings.
+After each roll, inspect the pin count and tap NEXT. Standing pins remain where they settled for the second delivery; fallen pins are cleared. The tenth frame awards the standard spare/strike bonus deliveries. Pending bonuses are identified in the scorecard, and tied totals share a placing. Restart keeps the current player count but resets the match and shot settings.
 
 This is deterministic arcade physics, not a certified bowling simulator. Pin toppling is computed by the simulation and displayed by Pine3D; there are no scripted strikes. Each delivery is seeded `matchSeed + deliveryNumber`, as in furball; `--seed N` replays a match exactly. Upright pins never move in the furball deck, so a second ball faces the survivors on their spots. No network play, saved games, custom player names, sounds, changing oil patterns, or loft/foul controls are included.
 

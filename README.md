@@ -206,13 +206,13 @@ Every game is in the arcade. In the casino, every game costs credits.
 
 Aim, set the power, swing. Par 3.
 
-![Pine Links: a fox mascot by the tee, a green fairway, AIM and SWING buttons](docs/img/game-links.png)
+![Pine Links: a green fairway with the cup marked, big AIM, POWER and SWING buttons](docs/img/game-links.png)
 
 ### Pine Lanes: bowling
 
 Ten frames, one to four players.
 
-![Pine Lanes: a bowling lane with the pins at the end, ROLL, VIEW and MENU buttons](docs/img/game-lanes.png)
+![Pine Lanes: a bowling lane with the pins at the end, big MOVE, AIM, POWER, HOOK and ROLL buttons](docs/img/game-lanes.png)
 
 ### Pine Face: maze tag
 

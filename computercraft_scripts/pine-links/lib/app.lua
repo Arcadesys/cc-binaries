@@ -35,7 +35,7 @@ function App:payToPlay()
   if self.prepaid then self.prepaid=false; return true end
   if not self.options.coin then return true end
   local ok,message=self.options.coin()
-  if message then self.message=message end
+  if message then self.message=message; self.notice=message end
   return ok
 end
 function App:reset()
@@ -50,6 +50,7 @@ function App:restart()
   self:reset()
   self.phase = 'AIM'
   self.message = 'Par 3, ' .. string.format('%.1f', course.hole.length) .. ' m. Tap the course to aim, then SWING.'
+  self.notice = self.notice or 'Tap the grass to aim, set POWER, then SWING.'
   self:cue('start')
   self:emit('restart')
 end
@@ -70,14 +71,14 @@ function App:view()
   local s = self:state()
   return {ball = self.displayBall or s.ball, aim = self.aim, power = self.power, club = physics.clubs[self.clubIndex],
     strokes = s.strokes, penalties = s.penalties, lie = s.lie, toCup = golf.distanceToCup(s),
-    carry = s.lastCarry, phase = self.phase, message = self.message, view = self.camera, fine = self.fine,
+    carry = s.lastCarry, phase = self.phase, message = self.message, view = self.camera, fine = self.fine, notice = self.notice,
     lastInput = self.lastInput, fps = self.fps, forecast = self.phase == 'AIM' and self.forecast or nil,
     scoreName = rules.scoreName(s.strokes, course.hole.par), scoreLabel = golf.scoreLabel(s.strokes), mascot = self.mascot}
 end
 
 function App:pause(message)
   if self.phase ~= 'PAUSED' and self.phase ~= 'HELP' then self.resumePhase = self.phase end
-  self.phase = 'PAUSED'; self.message = message or 'Paused. P or MENU to resume.'
+  self.phase = 'PAUSED'; self.notice = message; self.message = message or 'Paused. P or MENU to resume.'
 end
 
 -- Iron prize when a game ends (options.prize from the entry script; casino/prizes.lua).
@@ -92,9 +93,9 @@ function App:resolve()
   self:emit('resolved', {outcome = result.outcome, surface = result.surface, carry = result.carry, ok = ok})
   local putting = self:shot().club == 'putter'
   self.displayBall = nil; self.playback = nil; self.sim = nil
-  if not ok then self.phase = 'AIM'; self.message = 'Shot cancelled: ' .. tostring(err); return end
+  if not ok then self.phase = 'AIM'; self.message = 'Shot cancelled: ' .. tostring(err); self.notice = self.message; return end
   local s = self:state()
-  self.message = s.message
+  self.message = s.message; self.notice = s.message
   if result.outcome == 'holed' then
     self:cue('cup'); self:cue(s.strokes <= course.hole.par and 'cheer' or 'finish', 450)
   elseif result.outcome == 'ob' then self:cue('ob')
@@ -102,9 +103,9 @@ function App:resolve()
   elseif result.surface == 'green' then if not putting then self:cue('green') end
   else self:cue('land') end
   if s.phase == 'finished' then
-    self.phase = 'SCORECARD'
+    self.phase = 'SCORECARD'; self.notice = nil
     local won = self:award(course.hole.par - s.strokes)
-    if won then self.message = won end
+    if won then self.message = won; self.notice = won end
     return
   end
   -- Furball's follow-up: face the cup, putter on the green at distance-scaled power, wedge from sand.
@@ -116,7 +117,7 @@ end
 
 function App:swing()
   local sim, err = physics.begin(self:state(), self:shot())
-  if not sim then self.message = 'Shot cancelled: ' .. tostring(err); return end
+  if not sim then self.message = 'Shot cancelled: ' .. tostring(err); self.notice = self.message; return end
   self.shotId = self.shotId + 1
   self.sim = sim; self.phase = 'SIMULATE'; self.skipPlayback = false
   self.message = self:shot().club == 'putter' and 'Putting...' or 'Swing!'
@@ -127,6 +128,7 @@ end
 function App:action(action)
   if not action then return end
   self.lastInput = action; self:emit('input', action)
+  if self.phase ~= 'SCORECARD' or action == 'restart' or action == 'start' or action == 'swing' then self.notice = nil end
   if action == 'start' and (self.phase == 'HELP' or self.phase == 'PAUSED') then
     self.phase = self.resumePhase or 'AIM'; self.resumePhase = nil; return
   end
@@ -173,7 +175,7 @@ function App:action(action)
   elseif action == 'power_up' then self.power = math.min(100, self.power + powerStep)
   elseif action == 'power_down' then self.power = math.max(0.5, self.power - powerStep)
   elseif action == 'fine' then self.fine = not self.fine; return
-  elseif action == 'club_next' then self.clubIndex = self.clubIndex % #physics.clubs + 1; self:cue('tick')
+  elseif action == 'club_next' or action == 'club_name' then self.clubIndex = self.clubIndex % #physics.clubs + 1; self:cue('tick')
   elseif action == 'club_prev' then self.clubIndex = (self.clubIndex - 2) % #physics.clubs + 1; self:cue('tick')
   elseif action == 'aim_cup' then self:aimAtCup()
   elseif action == 'swing' then self:swing(); return

@@ -40,4 +40,18 @@ assert(p:match("^power@") and tonumber(p:sub(7))>.95,"right end of the power sli
 local a=input.action({"monitor_touch","m",course.x,course.y+1},layout,"m")
 assert(a:match("^aim@") and tonumber(a:sub(5))<.05,"left edge of the course")
 assert(ui.aimTurn(0)==-ui.MAX_TURN and ui.aimTurn(.5)==0 and ui.aimTurn(1)==ui.MAX_TURN,"aim turns toward the tap")
+-- Every button and heading fits in double-size letters on the smallest screen.
+local big=require("lib.big")
+for _,phase in ipairs({"TITLE","AIM","SHOT_PLAYBACK","SCORECARD","HELP","PAUSED"}) do
+  for _,b in ipairs(ui.layout(39,19,phase)) do
+    if b.label and b.label~="" then assert(big.pick(b.label,b.w,b.h),phase.." button cut off: "..b.label) end
+    if b.id=="club_name" then for _,name in ipairs({"5 IRON","7 IRON","WEDGE","PUTTER"}) do assert(big.pick(name,b.w,b.h),name) end end
+  end
+  for _,x in ipairs({0,3,150}) do
+    local title,line=ui.heading({phase=phase,strokes=12,mascot=5,scoreLabel="+12 over par",club={id="putter"},
+      forecast={finish={phase="ready",lie="green",ball={x=x,y=0,z=0}}}})
+    assert(big.pick(title,34,2),"title cut off: "..title)
+    assert(big.pick(line,38,2),"heading cut off: "..tostring(type(line)=="table" and line[1] or line))
+  end
+end
 return true

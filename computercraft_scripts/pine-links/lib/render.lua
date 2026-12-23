@@ -2,6 +2,7 @@
 -- furball-simulator src/sports/golf/scene.ts in low-poly terminal form; it never decides outcomes.
 -- Furball metres (x right, z downrange) are drawn at Pine (X = z, Y = y, Z = x).
 local ui = require("lib.ui")
+local big = require("lib.big")
 local mascots = require("lib.mascots")
 local pine = require("vendor.Pine3D")
 local course = require("lib.course")
@@ -99,11 +100,11 @@ local function forecastModel(points, penalty)
   return m
 end
 
-local function sceneBoxFor(t)
+local function sceneBoxFor(t, phase)
   local w, h = t.getSize()
-  local layout = ui.layout(w, h, "AIM")
-  local rowH = layout[1] and layout[1].h or 2
-  return {x = 1, y = 5, w = w, h = math.max(1, h - 4 - rowH * (layout.rows or 3))}
+  local layout = ui.layout(w, h, phase or "AIM")
+  local _, _, y = big.metrics(h)
+  return {x = 1, y = y, w = w, h = math.max(1, h - y + 1 - layout.rowH * layout.rows)}
 end
 
 function render.new(target)
@@ -154,9 +155,9 @@ function render.new(target)
     local p = P(x, y, z)
     local px, py, visible = frame:map3dTo2d(p.x, p.y, p.z)
     if not visible or px < 0 or py < 0 then return end
-    local cx = sceneBox.x + math.floor((px - 1) / 2 + 0.5)
+    local cx = sceneBox.x + math.floor((px - 1) / 2 + 0.5) - math.floor(#glyph / 2)
     local cy = sceneBox.y + math.floor((py - 1) / 3 + 0.5)
-    if cx >= sceneBox.x and cx < sceneBox.x + sceneBox.w and cy >= sceneBox.y and cy < sceneBox.y + sceneBox.h then
+    if cx >= sceneBox.x and cx + #glyph <= sceneBox.x + sceneBox.w and cy >= sceneBox.y and cy < sceneBox.y + sceneBox.h then
       t.setCursorPos(cx, cy); t.setTextColor(fg); t.setBackgroundColor(bg); t.write(glyph)
     end
   end
@@ -205,11 +206,16 @@ function render.new(target)
     end
     frame:drawObjects(drawObjects)
     frame:drawBuffer()
-    if view.mascot then mascots.draw(t,view.mascot,2,5,view.phase=="TITLE" and "PICK" or "READY") end
+    -- The golfer's mascot: centre stage while picking, then to the side where there is room.
+    if view.mascot then
+      if view.phase=="TITLE" then mascots.draw(t,view.mascot,math.floor((sceneBox.w-9)/2)+1,sceneBox.y+1)
+      elseif sceneBox.w>=60 then mascots.draw(t,view.mascot,2,sceneBox.y+(view.notice and 2 or 0)) end
+    end
     -- Readable HUD markers on top of the 3D scene; never collision geometry.
+    if view.phase == "TITLE" then return end
     marker(ball.x, (ball.y or 0) + 1.2, ball.z, "@", colors.black, colors.white)
-    marker(course.cup.x, 4.6, course.cup.z, "!", colors.yellow, colors.black)
-    if view.view == "map" then marker(tee.x, 0.2, tee.z, "T", colors.black, colors.white) end
+    marker(course.cup.x, 4.6, course.cup.z, "CUP", colors.yellow, colors.black)
+    if view.view == "map" then marker(tee.x, 0.2, tee.z, "TEE", colors.black, colors.white) end
     if view.phase == "DIAGNOSTIC" then
       marker(12.5, 0.5, 0, "X+", colors.black, colors.red)
       marker(0, 6.5, 0, "Y+", colors.black, colors.white)
@@ -221,31 +227,14 @@ function render.new(target)
     view = view or {}
     local w, h = t.getSize()
     t.setBackgroundColor(colors.black); t.setTextColor(colors.white); t.clear()
+    -- A shot in the air needs fewer buttons, so the course gets their room.
+    local wanted = sceneBoxFor(t, view.phase)
+    if wanted.h ~= sceneBox.h or wanted.w ~= sceneBox.w or wanted.y ~= sceneBox.y then
+      sceneBox = wanted; frame:setSize(sceneBox.x, sceneBox.y, sceneBox.w, sceneBox.h)
+    end
     drawScene(view)
-    local club = view.club or {}
-    local row2
-    if w >= 48 then
-      row2 = string.format("%s %dm  POWER %.1f%%  AIM %+.1f deg", tostring(club.name or "?"):upper(), club.carry or 0, view.power or 0, view.aim or 0)
-    else
-      row2 = string.format("%s PWR%.1f%% AIM%+.1f", tostring(club.name or "?"):upper(), view.power or 0, view.aim or 0)
-    end
-    local row3
-    local fc = view.forecast
-    if fc then
-      row3 = fc.penalty and "FORECAST: OUT OF BOUNDS (+1)" or string.format("FORECAST %.1fm TO CUP | %s%s",
-        require("lib.golf").distanceToCup(fc.finish), fc.finish.lie:upper(), fc.finish.phase == "finished" and " | IN THE CUP" or "")
-    else
-      row3 = string.format("TO CUP %.1fm  LIE %s%s", view.toCup or 0, tostring(view.lie or "tee"):upper(),
-        (view.ball and (view.ball.y or 0) > 0.05) and string.format("  BALL %.1fm HIGH", view.ball.y) or "")
-    end
-    local title
-    if view.phase == "TITLE" then title = w >= 48 and "PINE LINKS  |  ROGERS BARK MUNICIPAL GOLF" or "PINE LINKS  |  MAROVITZ 3"
-    else title = string.format("HOLE 3  PAR 3  |  STROKES %d  |  PEN %d", view.strokes or 0, view.penalties or 0) end
-    ui.writeAt(t, 1, 1, title, colors.black, colors.yellow, w)
-    if h >= 2 then ui.writeAt(t, 1, 2, row2, colors.white, colors.black, w) end
-    if h >= 3 then ui.writeAt(t, 1, 3, row3, colors.white, colors.black, w) end
     self.buttons = ui.layout(w, h, view.phase)
-    ui.draw(t, view, self.buttons, sceneBox.h)
+    ui.draw(t, view, self.buttons)
     t.setVisible(true); t.setVisible(false)
   end
 
