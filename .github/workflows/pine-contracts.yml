@@ -92,7 +92,7 @@ jobs:
         run: |
           lua${{ matrix.lua }} tests/run.lua
           lua${{ matrix.lua }} tests/build.lua
-          lua${{ matrix.lua }} tests/touch.lua
+          lua${{ matrix.lua }} tests/slots.lua
           mkdir -p "$RUNNER_TEMP/process"
           lua${{ matrix.lua }} tests/screens.lua "$RUNNER_TEMP/process"
       - name: Test Fission Reactor

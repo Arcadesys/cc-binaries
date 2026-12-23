@@ -33,9 +33,8 @@
 -- Two-input machines get each input from its own pattern: iron ingots AND
 -- redstone into infusing makes infused alloy; the factory takes what it needs.
 --
--- The factories send their results back into storage themselves (auto-eject into
--- pipes or an RS Importer). This program only feeds them, from the RS Bridge,
--- straight into each factory by its wired-modem name. A factory that is full, busy
+-- Factories are filled and emptied by the RS Bridge, straight into and out of the
+-- right slot, by their wired-modem name. A factory that is full, busy
 -- with something else, or has no recipe for the item takes nothing, and the bridge
 -- reports 0 moved, so feeding is safe to repeat.
 local M = {}
@@ -160,102 +159,67 @@ function M.discover(P)
     return found
 end
 
----------------------------------------------------------------- machines on the bridge
+---------------------------------------------------------------- a machine's slots
 
--- Advanced Peripherals 0.8 (ATM10) reaches a wired machine without a side, and a
--- Mekanism machine is read-only from no side: nothing goes in or out. A machine that
--- TOUCHES an RS Bridge is reached through that face, which works. M.link finds which
--- machine is on which side of which bridge, and opens that face for items both ways.
-local OPPOSITE = { north = "SOUTH", south = "NORTH", east = "WEST", west = "EAST", up = "DOWN", down = "UP" }
-local DIRS = { "north", "east", "south", "west", "up", "down" }
-local TURN = { NORTH = 0, EAST = 1, SOUTH = 2, WEST = 3 }
-local RELATIVE = { [0] = "FRONT", [1] = "LEFT", [2] = "BACK", [3] = "RIGHT" }
+-- The RS Bridge (Advanced Peripherals) opens a Mekanism machine from the inside: it
+-- may put anything into ANY slot. Without a slot number, an item the machine won't
+-- take as an ingredient lands in its OUTPUT slots. So everything goes to an exact
+-- slot. The order is Mekanism's own (each machine's addSlots / getInitialInventory):
+--   factory:  input, output (a Sawing Factory: input, output, output 2) for every
+--             process, then the chemical (or second ingredient) slot, then energy
+--   single machines: below
+local ALONE = {
+    smelting = { input = { 1 }, output = { 2 } }, enriching = { input = { 1 }, output = { 2 } },
+    crushing = { input = { 1 }, output = { 2 } }, sawing = { input = { 1 }, output = { 2 }, second = { 3 } },
+    combining = { input = { 1 }, extra = 2, output = { 3 } }, compressing = { input = { 1 }, extra = 2, output = { 3 } },
+    purifying = { input = { 1 }, extra = 2, output = { 3 } }, injecting = { input = { 1 }, extra = 2, output = { 3 } },
+    infusing = { extra = 1, input = { 2 }, output = { 3 } },
+}
+local EXTRA = { combining = true, compressing = true, purifying = true, injecting = true, infusing = true }
+-- Processes in a factory of each tier.
+local PROCESSES_OF = { basic = 3, advanced = 5, elite = 7, ultimate = 9 }
 
--- What a Mekanism machine facing `facing` calls its side towards `world`.
-function M.relativeSide(facing, world)
-    if world == "UP" then return "TOP" elseif world == "DOWN" then return "BOTTOM" end
-    if not (TURN[facing] and TURN[world]) then return nil end
-    return RELATIVE[(TURN[world] - TURN[facing]) % 4]
+-- Slot numbers (from 1) of a machine: { input = {..}, output = {..}, second = {..},
+-- extra = n }.
+function M.slots(process, name, types)
+    local tier, factory
+    local words = { name }
+    for _, t in ipairs(types or {}) do words[#words + 1] = t end
+    for _, w in ipairs(words) do
+        w = tostring(w):lower():gsub("^[%w_%.%-]+:", "")
+        if w:find("factory", 1, true) then factory = true end
+        for t in pairs(PROCESSES_OF) do if w:sub(1, #t) == t then tier = t end end
+    end
+    if not factory then return ALONE[process] end
+    local each = process == "sawing" and 3 or 2
+    local l = { input = {}, output = {}, second = each == 3 and {} or nil }
+    -- An unknown tier gets the smallest, so nothing goes past the inputs.
+    local n = PROCESSES_OF[tier or "basic"]
+    for i = 1, n do
+        local first = (i - 1) * each + 1
+        l.input[i], l.output[i] = first, first + 1
+        if l.second then l.second[i] = first + 2 end
+    end
+    if EXTRA[process] and tier then l.extra = n * each + 1 end
+    return l
 end
 
--- Is there an inventory open to the bridge on that side? (Asks to take one barrier,
--- which moves nothing: 0 = yes, nil = nothing there.)
-local function opens(bridge, dir)
-    local ok, n = pcall(bridge.importItem, "@" .. dir, { name = "minecraft:barrier", count = 1 })
-    return ok and type(n) == "number"
-end
-
--- found = M.discover(...), wrap = peripheral.wrap, old = the links from last time
--- (kept if still there). Returns links { [machine] = { bridge, on, dir, side, inv } } and
--- locked { [machine] = true } for machines whose security isn't public.
-function M.link(found, wrap, old)
-    local links, locked, taken = {}, {}, {}
-    local machines, isMachine = {}, {}
-    for _, names in pairs(found.factories) do
+-- The slots of every Mekanism machine found: { [name] = slots }. A machine whose
+-- slots the network shows (list) is an ordinary inventory and isn't in here.
+-- Also turns on each factory's auto-sort, which spreads items over its processes
+-- (only allowed when the machine's security is public; it works without too).
+function M.layouts(found, P)
+    local all = {}
+    for process, names in pairs(found.factories) do
         for _, name in ipairs(names) do
-            if not found.furnaces[name] and not isMachine[name] then
-                isMachine[name] = true
-                machines[#machines + 1] = name
+            local inv = not found.furnaces[name] and P.wrap(name) or nil
+            if inv and not has(inv, "list") then
+                all[name] = M.slots(process, name, { P.getType(name) })
+                if has(inv, "setAutoSort") then pcall(inv.setAutoSort, true) end
             end
         end
     end
-    table.sort(machines)
-    local here = {}
-    for _, b in ipairs(found.bridges or {}) do here[b] = true end
-    for name, l in pairs(old or {}) do
-        if isMachine[name] and here[l.on] then links[name] = l; taken[l.on .. l.dir] = true end
-    end
-    local spots = {}
-    for _, b in ipairs(found.bridges or {}) do
-        local bridge = wrap(b)
-        if has(bridge, "importItem") then
-            for _, dir in ipairs(DIRS) do
-                if not taken[b .. dir] and opens(bridge, dir) then
-                    spots[#spots + 1] = { bridge = bridge, on = b, dir = dir }
-                end
-            end
-        end
-    end
-    for _, name in ipairs(machines) do
-        local inv = not links[name] and #spots > 0 and wrap(name) or nil
-        if has(inv, "setMode") and has(inv, "getMode") and has(inv, "getDirection") then
-            local ok, facing = pcall(inv.getDirection)
-            for i, spot in ipairs(spots) do
-                -- Close this machine's face there: if the bridge no longer sees an
-                -- inventory on that side, this is the machine.
-                local side = ok and M.relativeSide(facing, OPPOSITE[spot.dir])
-                local known, was = pcall(inv.getMode, "ITEM", side)
-                if side and known then
-                    if not pcall(inv.setMode, "ITEM", side, "NONE") then locked[name] = true; break end
-                    local mine = not opens(spot.bridge, spot.dir)
-                    pcall(inv.setMode, "ITEM", side, mine and "INPUT_OUTPUT" or was)
-                    if mine then
-                        -- Spread the items over every process of the factory.
-                        if has(inv, "setAutoSort") then pcall(inv.setAutoSort, true) end
-                        links[name] = { bridge = spot.bridge, on = spot.on, dir = spot.dir, side = side, inv = inv }
-                        table.remove(spots, i)
-                        break
-                    end
-                end
-            end
-        end
-    end
-    return links, locked
-end
-
--- Mekanism machines that nothing can be put into: not touching a bridge (and never
--- reached by name either, as an older Advanced Peripherals would).
-function M.unreached(found, mover, wrap)
-    local list = {}
-    for _, p in ipairs(M.PROCESSES) do
-        for _, name in ipairs(found.factories[p.key] or {}) do
-            if not found.furnaces[name] and mover and not mover.links[name] and not mover.reached[name]
-                and has(wrap(name), "setMode") then
-                list[#list + 1] = { name = name, label = p.label }
-            end
-        end
-    end
-    return list
+    return all
 end
 
 -- What waits in a machine: { total, slots, items = { {name, count} }, ticks per item }.
@@ -496,10 +460,10 @@ end
 --   some 0.8 builds: exportItem("peripheral_name", {name=, count=})
 --   0.7:          exportItemToPeripheral({name=, count=}, "peripheral_name")
 -- The first that works is remembered on the mover.
--- links (from M.link): machines that touch a bridge; those are reached through the
--- touching face, everything else by its network name.
-function M.mover(bridge, log, links)
-    local self = { form = nil, links = links or {}, reached = {} }
+-- layouts (from M.layouts): the Mekanism machines, which are filled and emptied slot
+-- by slot.
+function M.mover(bridge, log, layouts)
+    local self = { form = nil, layouts = layouts or {}, turn = 0 }
     local FORMS = {
         { "exportItem", function(f, t) return bridge.exportItem(f, t) end },
         { "exportItem", function(f, t) return bridge.exportItem(t, f) end },
@@ -538,44 +502,45 @@ function M.mover(bridge, log, links)
         if log and lastWhy then log("RS Bridge: " .. lastWhy) end
         return 0
     end
-    -- Through the face that touches the bridge (Advanced Peripherals 0.8's "@east").
-    local function touch(method, link, name, n)
-        local moved, why = count(pcall(link.bridge[method], "@" .. link.dir, { name = name, count = n }))
-        if (moved == nil or why) and log then log("RS Bridge: " .. tostring(why)) end
-        return moved or 0
-    end
     -- slot (optional): the target's slot, from 1 (Advanced Peripherals 0.8's toSlot).
-    function self.send(name, n, target, slot)
+    -- per (optional): how many one recipe takes; a slot gets whole recipes.
+    function self.send(name, n, target, slot, per)
         if n <= 0 then return 0 end
-        local link = self.links[target]
-        if link then return touch("exportItem", link, name, n) end
-        local moved = call(FORMS, "form", { name = name, count = n, toSlot = slot }, target)
-        if moved > 0 then self.reached[target] = true end
+        local layout = not slot and self.layouts[target]
+        if not layout then
+            return call(FORMS, "form", { name = name, count = n, toSlot = slot }, target)
+        end
+        -- Ingredients go into the input slots only, shared out, starting at the next
+        -- slot each time.
+        per = math.max(1, per or 1)
+        local slots, moved = layout.input, 0
+        local share = math.max(8, math.ceil(n / #slots))
+        share = math.ceil(share / per) * per
+        for i = 1, #slots do
+            if moved >= n then break end
+            local to = slots[(self.turn + i - 1) % #slots + 1]
+            moved = moved + call(FORMS, "form", { name = name, count = math.min(share, n - moved), toSlot = to }, target)
+        end
+        self.turn = self.turn + 1
         return moved
     end
-    -- Into a machine's chemical slot: its touching face is switched to EXTRA for the
-    -- moment it takes, then back.
+    -- Into a machine's chemical slot (or a combiner's second ingredient).
     function self.sendChemical(name, n, target)
-        if n <= 0 then return 0 end
-        local link = self.links[target]
-        if not link then return self.send(name, n, target) end
-        if not pcall(link.inv.setMode, "ITEM", link.side, "EXTRA") then return 0 end
-        local moved = touch("exportItem", link, name, n)
-        pcall(link.inv.setMode, "ITEM", link.side, "INPUT_OUTPUT")
-        return moved
+        local layout = self.layouts[target]
+        if not layout then return self.send(name, n, target) end
+        if not layout.extra then return 0 end
+        return self.send(name, n, target, layout.extra)
     end
     -- An ingredient, or (when the machine won't take it as one) its chemical item:
     -- redstone for an infuser.
-    function self.feed(name, n, target, slot)
-        local moved = self.send(name, n, target, slot)
-        if moved == 0 and self.links[target] then moved = self.sendChemical(name, n, target) end
+    function self.feed(name, n, target, slot, per)
+        local moved = self.send(name, n, target, slot, per)
+        if moved == 0 and self.layouts[target] then moved = self.sendChemical(name, n, target) end
         return moved
     end
     -- Back into storage from a peripheral.
     function self.take(name, n, source, slot)
         if n <= 0 then return 0 end
-        local link = self.links[source]
-        if link then return touch("importItem", link, name, n) end
         return call(TAKE, "takeForm", { name = name, count = n, fromSlot = slot }, source)
     end
     return self
@@ -701,7 +666,7 @@ function M.round(state)
                         local send = math.min(batch, spare)
                         if per > 1 then send = math.max(send - send % per, math.min(spare - spare % per, per)) end
                         if send > 0 and spare >= per and not M.refuses(state, target, name) then
-                            local moved = state.mover.feed(name, send, target, slot)
+                            local moved = state.mover.feed(name, send, target, slot, per)
                             if moved > 0 then
                                 snap.counts[name] = snap.counts[name] - moved
                                 pat.moved = pat.moved + moved
@@ -803,9 +768,9 @@ end
 
 -- What sits in a factory, two ways:
 --   its slots, when the modem shows them (list): { name, count, slot }
---   Mekanism's own getOutput() / getOutput(process): { name, count, output = true }
--- A Mekanism factory often hides its output slots from the modem's side, so both.
-function M.inside(inv)
+--   Mekanism's own getOutput() / getOutput(process): { name, count, output = true },
+--   with its slot when the layout (M.slots) is given
+function M.inside(inv, layout)
     local items, named = {}, {}
     if has(inv, "list") then
         for slot, it in pairs(contents(inv)) do
@@ -814,30 +779,34 @@ function M.inside(inv)
             end
         end
     end
-    if has(inv, "getOutput") then
+    local function read(method, slots)
+        if not has(inv, method) then return end
         local outs = {}
-        local ok, one = pcall(inv.getOutput)
+        local ok, one = pcall(inv[method])
         if ok then outs[1] = one else
             for process = 0, 8 do
-                local good, it = pcall(inv.getOutput, process)
+                local good, it = pcall(inv[method], process)
                 if not good then break end
-                outs[#outs + 1] = it
+                outs[process + 1] = it
             end
         end
-        for _, it in ipairs(outs) do
+        for i, it in ipairs(outs) do
             local name = type(it) == "table" and it.name
             local n = type(it) == "table" and tonumber(it.count) or 0
             if name and name ~= "minecraft:air" and n > 0 then
-                local key = name
-                if named[key] then
-                    named[key].count = named[key].count + n
+                local slot = slots and slots[i]
+                if not slot and named[name] then
+                    named[name].count = named[name].count + n
                 else
-                    named[key] = { name = name, count = n, output = true }
-                    items[#items + 1] = named[key]
+                    local item = { name = name, count = n, output = true, slot = slot }
+                    if not slot then named[name] = item end
+                    items[#items + 1] = item
                 end
             end
         end
     end
+    read("getOutput", layout and layout.output)
+    read("getSecondaryOutput", layout and layout.second)
     return items
 end
 
@@ -871,7 +840,7 @@ function M.collect(state)
                     -- What BUILD gave this kind of factory stays in it too.
                     for it in pairs(state.feeds and state.feeds[key] or {}) do feeds[it] = true end
                 end
-                local got, seen = 0, M.inside(inv)
+                local got, seen = 0, M.inside(inv, state.mover.layouts and state.mover.layouts[name])
                 for _, it in ipairs(seen) do
                     if not keepInFactory(it.name) and (it.output or not feeds[it.name]) then
                         local moved = state.mover.take(it.name, it.count, name, it.slot)
@@ -1074,7 +1043,9 @@ function M.unclog(state)
                     if c and c.count == it.count then c.rounds = c.rounds + 1
                     else c = { count = it.count, rounds = 1 }; mem.clog[id] = c end
                     if c.rounds >= M.UNCLOG_ROUNDS or state.unclogNow then
-                        local moved = state.mover.take(it.name, it.count, name, it.slot)
+                        local layout = state.mover.layouts and state.mover.layouts[name]
+                        local slot = it.slot or (layout and layout.input[it.process + 1])
+                        local moved = state.mover.take(it.name, it.count, name, slot)
                         if state.snap then state.snap.counts[it.name] = (state.snap.counts[it.name] or 0) + moved end
                         back = back + moved
                         report[#report + 1] = { name = name, item = it.name, n = moved, had = it.count, per = per }

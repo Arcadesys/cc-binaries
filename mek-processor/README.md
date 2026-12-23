@@ -14,14 +14,11 @@ when the computer boots.
 1. Put **one of each Mekanism factory** on the network (smelting, enriching, crushing,
    compressing, combining, purifying, injecting, infusing, sawing; any tier). More of a
    kind share the work.
-2. Put every factory **right against an RS Bridge**: one bridge holds up to four, with one
-   side left for the storage cable and one for a wired modem. More factories? Add another
-   RS Bridge. (With Advanced Peripherals 0.8, which All the Mods 10 uses, a Mekanism
-   machine that is only wired can't be filled or emptied. A furnace can.)
-3. Put a **wired modem** on the computer, each **RS Bridge** and every factory, and join
-   them with networking cable. Right-click each modem so it turns red.
-   The computer sets the machine's side that touches the bridge by itself. Leave the
-   machine's security on **Public**.
+2. Put a **wired modem** on the computer, the **RS Bridge** and every factory, and join
+   them with networking cable. Right-click each modem so it turns red. The factories
+   can stand anywhere on the cable.
+3. Set each factory's security to **Public**, so the computer can clear a left-over
+   chemical when a build needs another one.
 4. Nothing to set up for the output: every few seconds the computer takes what each
    factory made back into storage itself (it asks Mekanism what is in the output
    slots). To do it right now and see what it found, type `process empty`.
@@ -181,8 +178,7 @@ once and says what it took out.
 | NOTHING TO DO | Storage has no more than the "keep" amount |
 | FACTORY FULL | Every factory of that kind is full or busy with something else |
 | NO ... FACTORY FOUND | That kind of factory isn't on the network |
-| NOT TOUCHING THE RS BRIDGE | Move those factories against an RS Bridge |
-| SET MACHINE SECURITY TO PUBLIC | The computer isn't allowed to set that machine's sides |
+| SET THE MACHINES TO PUBLIC | The computer isn't allowed to clear a left-over chemical |
 | WAITING for the crafting turtle | Everything left is a grid recipe, and there is no Crafter |
 | OFF | Turned off |
 | AT MAX stops at 1,024 Copper Ingot | Storage has reached the maximum |
@@ -222,5 +218,5 @@ The RS Bridge exports straight into each factory by its network name. A factory 
 full, busy, or has no recipe for the item takes nothing, so it is safe to try again.
 It sends 16 at a time per factory (`"batch"` in `/process.json`) every 5 seconds (`"wait"`).
 
-Tests: `lua5.4 tests/run.lua`, `lua5.4 tests/build.lua`, `lua5.4 tests/touch.lua` and `lua5.4 tests/screens.lua OUT_DIR` from this folder
+Tests: `lua5.4 tests/run.lua`, `lua5.4 tests/build.lua`, `lua5.4 tests/slots.lua` and `lua5.4 tests/screens.lua OUT_DIR` from this folder
 (then `python3 ../cc-arcade/tools/screens/png.py OUT_DIR` for the pictures).

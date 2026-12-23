@@ -2882,15 +2882,15 @@
    },
    {
     "dest": "/mek-processor/build.lua",
-    "size": 26974,
+    "size": 26713,
     "src": "mek-processor/build.lua",
-    "sum": 3025936622
+    "sum": 1129437183
    },
    {
     "dest": "/mek-processor/engine.lua",
-    "size": 50637,
+    "size": 49480,
     "src": "mek-processor/engine.lua",
-    "sum": 3425997598
+    "sum": 1670865898
    },
    {
     "dest": "/mek-processor/presets.lua",
@@ -2900,9 +2900,9 @@
    },
    {
     "dest": "/mek-processor/process.lua",
-    "size": 39831,
+    "size": 38006,
     "src": "mek-processor/process.lua",
-    "sum": 629289475
+    "sum": 1859786100
    },
    {
     "dest": "/mek-processor/recipes.lua",
@@ -3429,7 +3429,7 @@
     "process": "/mek-processor/process.lua"
    },
    "color": "lime",
-   "done": "Each Mekanism machine touches an RS Bridge, with a wired modem on both. Type f to open it. Press P to add a pattern.",
+   "done": "Wired modems on the RS Bridge and each machine. Type f to open it. Press P to add a pattern.",
    "line": "Feeds Mekanism machines from the RS network",
    "more": true,
    "needs": "computer",
@@ -3567,5 +3567,5 @@
    "title": "ONE WALLPAPER"
   }
  },
- "version": "9410e6bd3136"
+ "version": "4c037ba2f6bf"
 }

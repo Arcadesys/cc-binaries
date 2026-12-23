@@ -454,7 +454,7 @@ local function runMachine(state, step)
     end
     local feeds = state.feeds[r.v] or {}
     state.feeds[r.v] = feeds
-    local left, fed, why, blocked = step.runs, 0, nil, 0
+    local left, fed, why = step.runs, 0, nil
     for _, target in ipairs(names) do
         local runs = math.min(left, tonumber(state.batch) or 16)
         for _, pair in ipairs(list) do
@@ -470,7 +470,7 @@ local function runMachine(state, step)
         end
         if runs > 0 and not refused then
             for _, pair in ipairs(list) do feeds[pair[1]] = true end
-            -- The chemical first: an ingredient can't be taken back out of a machine.
+            -- The chemical first: without it the ingredients would only sit there.
             if chemItem then
                 feeds[chemItem] = true
                 local ready, problem = charge(state, target, inv, r, runs, chemItem, queue)
@@ -480,7 +480,7 @@ local function runMachine(state, step)
                 local moved = 0
                 for k, pair in ipairs(list) do
                     local send = k == 1 and state.mover.send or state.mover.feed
-                    local n = send(pair[1], runs * pair[2], target, furnaces[target] and 1 or nil)
+                    local n = send(pair[1], runs * pair[2], target, furnaces[target] and 1 or nil, pair[2])
                     state.snap.counts[pair[1]] = (state.snap.counts[pair[1]] or 0) - n
                     if k == 1 then
                         moved = math.floor(n / per)
@@ -490,15 +490,9 @@ local function runMachine(state, step)
                 fed, left = fed + moved, left - moved
             end
         end
-        if state.unreached and state.unreached[target] then blocked = blocked + 1 end
         if left <= 0 then break end
     end
-    if fed == 0 then
-        if blocked > 0 and blocked == #names then
-            return nil, "PUT " .. engine.BY_KEY[r.v].label .. " AGAINST THE RS BRIDGE"
-        end
-        if why then return nil, why end
-    end
+    if fed == 0 and why then return nil, why end
     return fed
 end
 
