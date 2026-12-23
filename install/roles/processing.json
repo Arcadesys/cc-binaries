@@ -7,5 +7,5 @@
   "packages": ["process"],
   "aliases": { "process": "/mek-processor/process.lua", "f": "/mek-processor/process.lua" },
   "start": { "run": "/mek-processor/process.lua" },
-  "done": "Each Mekanism machine touches an RS Bridge, with a wired modem on both. Type f to open it. Press P to add a pattern."
+  "done": "Wired modems on the RS Bridge and each machine. Type f to open it. Press P to add a pattern."
 }

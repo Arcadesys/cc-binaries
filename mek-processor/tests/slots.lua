@@ -1,12 +1,12 @@
--- Machines that touch the RS Bridge, run with plain Lua from the mek-processor folder:
---   lua5.4 tests/touch.lua
+-- Every item into the right slot, run with plain Lua from the mek-processor folder:
+--   lua5.4 tests/slots.lua
 -- A stricter pretend world than build.lua's, after the source of what All the Mods 10
 -- ships (Mekanism 10.7.19, Advanced Peripherals 0.8.2a):
---   * a Mekanism machine reached by its network name is read-only: nothing moves
---   * "@east" reaches the machine on that side of the bridge, through the face it
---     touches, and only as that face is set (INPUT_OUTPUT, EXTRA, NONE...)
+--   * the bridge opens a Mekanism machine from the inside: an item with no slot number
+--     goes into the first slot that takes it, and OUTPUT slots take anything
 --   * a machine has ONE chemical tank; the wrong chemical, or ingredients that don't go
---     with what is in it, are refused; ingredients can't be taken back out
+--     with what is in it, are refused
+--   * a slot stops while its output slot holds something else
 --   * every item takes 10 seconds in one of a basic factory's three slots
 -- Then it makes a whole Ultimate Induction Cell, with a crafting turtle (that knows
 -- only the Autocrafter's induction set) doing the grid recipes.
@@ -36,17 +36,13 @@ local function chemOf(item)
     end
 end
 
-local OPP = { north = 'SOUTH', south = 'NORTH', east = 'WEST', west = 'EAST', up = 'DOWN', down = 'UP' }
 local AIR = { name = 'minecraft:air', count = 0 }
 
 local function world(store)
-    local w = { store = store, at = {}, P = {}, machines = {}, dumps = 0 }
-    -- process, the way it faces, and where on the bridge it sits (nil: not touching).
-    function w.add(process, facing, dir, opts)
+    local w = { store = store, P = {}, machines = {}, dumps = 0, wrong = 0 }
+    function w.add(process, opts)
         opts = opts or {}
-        local m = { process = process, facing = facing, sides = {}, slots = { {}, {}, {} }, chem = { amount = 0 }, extra = {}, public = not opts.private }
-        for _, s in ipairs({ 'FRONT', 'LEFT', 'BACK', 'RIGHT', 'TOP', 'BOTTOM' }) do m.sides[s] = 'INPUT' end
-        m.sides.RIGHT, m.sides.BOTTOM, m.sides.BACK = 'OUTPUT', 'EXTRA', 'ENERGY'
+        local m = { process = process, slots = { {}, {}, {} }, chem = { amount = 0 }, extra = {}, public = not opts.private }
         m.recipes = {}
         for _, r in ipairs(book.recipes) do if r.v == process then m.recipes[#m.recipes + 1] = r end end
         local function recipe(item)
@@ -54,34 +50,45 @@ local function world(store)
                 if allows(r.i[1][1], item) and (m.chem.amount == 0 or not r.ch or r.ch == m.chem.name) then return r end
             end
         end
-        function m.insert(item, n, mode)
-            local moved = 0
-            if mode == 'INPUT' or mode == 'INPUT_OUTPUT' then
-                if not recipe(item) then return 0 end
-                for _, s in ipairs(m.slots) do
-                    if not s.name or s.name == item then
-                        local k = math.min(n - moved, 64 - (s.count or 0))
-                        if k > 0 then s.name, s.count, moved = item, (s.count or 0) + k, moved + k end
-                    end
-                end
-            elseif mode == 'EXTRA' then
-                local ch = chemOf(item)
-                local used = false
+        -- Slots from 1: input, output, input, output, input, output, chemical, energy.
+        local function put(slot, item, n)
+            local s = m.slots[math.ceil(slot / 2)]
+            if slot <= 6 and slot % 2 == 1 then
+                if not recipe(item) or (s.out and s.out ~= recipe(item).o) or (s.name and s.name ~= item) then return 0 end
+                local k = math.min(n, 64 - (s.count or 0))
+                if k > 0 then s.name, s.count = item, (s.count or 0) + k end
+                return k
+            elseif slot <= 6 then
+                if s.out and s.out ~= item then return 0 end
+                local k = math.min(n, 64 - (s.made or 0))
+                if k > 0 then s.out, s.made = item, (s.made or 0) + k; w.wrong = w.wrong + k end
+                return k
+            elseif slot == 7 and process == 'infusing' then
+                local ch, used = chemOf(item), false
                 for _, r in ipairs(m.recipes) do if r.ch == ch then used = true end end
                 if not ch or not used or (m.chem.amount > 0 and m.chem.name ~= ch) then return 0 end
                 if m.extra.name and m.extra.name ~= item then return 0 end
-                moved = math.min(n, 64 - (m.extra.count or 0))
-                m.extra = { name = item, count = (m.extra.count or 0) + moved }
+                local k = math.min(n, 64 - (m.extra.count or 0))
+                m.extra = { name = item, count = (m.extra.count or 0) + k }
+                return k
             end
+            return 0
+        end
+        function m.insert(item, n, slot)
+            if slot then return put(slot, item, n) end
+            local moved = 0
+            for i = 1, 8 do moved = moved + put(i, item, n - moved) end
             return moved
         end
-        function m.extract(item, n, mode)
+        function m.extract(item, n, slot)
             local got = 0
-            if mode ~= 'OUTPUT' and mode ~= 'INPUT_OUTPUT' then return 0 end
-            for _, s in ipairs(m.slots) do
-                if s.out == item then
-                    local k = math.min(n - got, s.made); s.made, got = s.made - k, got + k
-                    if s.made == 0 then s.out = nil end
+            for i = slot or 1, slot or 6 do
+                local s = m.slots[math.ceil(i / 2)]
+                local what, many = 'name', 'count'
+                if i % 2 == 0 then what, many = 'out', 'made' end
+                if s and s[what] == item then
+                    local k = math.min(n - got, s[many]); s[many], got = s[many] - k, got + k
+                    if s[many] == 0 then s[what], s[many] = nil, nil end
                 end
             end
             return got
@@ -122,9 +129,6 @@ local function world(store)
         end
         local function setter() if not m.public then error('Setter not available due to machine security not being public.', 0) end end
         m.p = {
-            getDirection = function() return m.facing end,
-            getMode = function(t, s) assert(t == 'ITEM' and m.sides[s]); return m.sides[s] end,
-            setMode = function(t, s, mode) setter(); assert(t == 'ITEM' and m.sides[s]); m.sides[s] = mode end,
             setAutoSort = function(on) setter(); m.sort = on end,
             getTicksRequired = function() return 200 end,
             getInput = function(i)
@@ -144,16 +148,7 @@ local function world(store)
         local name = 'basic' .. process:gsub('^%l', string.upper) .. 'Factory_' .. #w.machines
         m.name = name
         w.machines[#w.machines + 1], w.P[name] = m, m
-        if dir then w.at[dir] = m end
         return m
-    end
-    local function face(target)
-        if target:sub(1, 1) ~= '@' then return nil end
-        local m = w.at[target:sub(2)]
-        if not m then return nil end
-        local side = engine.relativeSide(m.facing, OPP[target:sub(2)])
-        if m.sides[side] == 'NONE' then return nil end
-        return m, m.sides[side]
     end
     local bridge = {}
     function bridge.getItems()
@@ -163,19 +158,17 @@ local function world(store)
     end
     function bridge.exportItem(target, f)
         if type(target) ~= 'string' then error('bad argument #1 (string expected, got table)', 0) end
-        if w.P[target] then return 0 end -- by name: Mekanism is read-only from no side
-        local m, mode = face(target)
+        local m = w.P[target]
         if not m then return nil, 'INVENTORY_NOT_FOUND' end
-        local n = m.insert(f.name, math.min(f.count, w.store[f.name] or 0), mode)
+        local n = m.insert(f.name, math.min(f.count, w.store[f.name] or 0), f.toSlot)
         w.store[f.name] = (w.store[f.name] or 0) - n
         return n
     end
     function bridge.importItem(target, f)
         if type(target) ~= 'string' then error('bad argument #1 (string expected, got table)', 0) end
-        if w.P[target] then return 0 end
-        local m, mode = face(target)
+        local m = w.P[target]
         if not m then return nil, 'INVENTORY_NOT_FOUND' end
-        local n = m.extract(f.name, f.count, mode)
+        local n = m.extract(f.name, f.count, f.fromSlot)
         w.store[f.name] = (w.store[f.name] or 0) + n
         return n
     end
@@ -188,32 +181,40 @@ local function world(store)
     return w
 end
 
--- Which side is which, against Mekanism's RelativeSide.fromDirections.
-eq(engine.relativeSide('NORTH', 'NORTH'), 'FRONT'); eq(engine.relativeSide('NORTH', 'SOUTH'), 'BACK')
-eq(engine.relativeSide('NORTH', 'EAST'), 'LEFT'); eq(engine.relativeSide('NORTH', 'WEST'), 'RIGHT')
-eq(engine.relativeSide('EAST', 'NORTH'), 'RIGHT'); eq(engine.relativeSide('WEST', 'DOWN'), 'BOTTOM')
-
--- Finding what touches the bridge, whichever way each machine faces.
+-- Slot numbers, against Mekanism's own order.
 do
-    local w = world({})
-    local a, b = w.add('infusing', 'NORTH', 'east'), w.add('enriching', 'WEST', 'up')
-    local c, d = w.add('smelting', 'SOUTH', nil), w.add('crushing', 'EAST', 'south')
+    local s = engine.slots('smelting', 'basicSmeltingFactory_0')
+    eq(table.concat(s.input, ' '), '1 3 5', 'Inputs'); eq(table.concat(s.output, ' '), '2 4 6', 'Outputs'); eq(s.extra, nil, 'No chemical')
+    s = engine.slots('infusing', 'mekanism:ultimate_infusing_factory_3')
+    eq(#s.input, 9, 'Nine processes'); eq(s.input[9], 17, 'Last input'); eq(s.extra, 19, 'Chemical slot')
+    s = engine.slots('sawing', 'eliteSawingFactory_1')
+    eq(table.concat(s.input, ' '), '1 4 7 10 13 16 19', 'Saw inputs'); eq(s.second[1], 3, 'Second output')
+    s = engine.slots('infusing', 'metallurgicInfuser_0')
+    eq(s.extra, 1, 'Infuser: chemical first'); eq(s.input[1], 2, 'then the ingredient'); eq(s.output[1], 3, 'then the output')
+end
+
+-- What Austen saw: iron ingots in the output slots. A smelter won't take an iron
+-- ingot, so without a slot number the bridge drops it into the output.
+do
+    local w = world({ ['minecraft:iron_ingot'] = 100, ['minecraft:sand'] = 40 })
+    local m = w.add('smelting')
+    engine.mover(w.bridge).send('minecraft:iron_ingot', 16, m.name)
+    eq(m.slots[1].out, 'minecraft:iron_ingot', 'The old way: iron in the output'); eq(w.wrong, 16, 'all of it')
     local found = engine.discover(w.api)
-    local links, locked = engine.link(found, w.api.wrap)
-    eq(links[a.name].dir, 'east', 'Infuser east'); eq(links[b.name].dir, 'up', 'Enricher above')
-    eq(links[d.name].dir, 'south', 'Crusher south'); eq(links[c.name], nil, 'Smelter is only wired')
-    eq(next(locked), nil, 'All public'); eq(a.sides[links[a.name].side], 'INPUT_OUTPUT', 'Its face is open both ways')
-    eq(a.sides.TOP, 'INPUT', 'Other faces untouched'); check(a.sort, 'Auto-sort on')
-    local mover = engine.mover(w.bridge, nil, links)
-    local un = engine.unreached(found, mover, w.api.wrap)
-    eq(#un, 1, 'One can not be reached'); eq(un[1].label, 'SMELT', 'and it is named')
-    -- Kept between looks, dropped when the machine goes.
-    w.P[b.name] = nil
-    local again = engine.link(engine.discover(w.api), w.api.wrap, links)
-    eq(again[a.name], links[a.name], 'Same link kept'); eq(again[b.name], nil, 'Gone machine forgotten')
-    local p = world({}); local l = p.add('infusing', 'NORTH', 'east', { private = true })
-    local _, lock = engine.link(engine.discover(p.api), p.api.wrap)
-    check(lock[l.name], 'A private machine is named')
+    local mover = engine.mover(w.bridge, nil, engine.layouts(found, w.api))
+    check(m.sort, 'Auto-sort on')
+    local function round(patterns)
+        engine.round({ patterns = patterns, factories = found.factories, mover = mover, snap = engine.snapshot(w.bridge), batch = 16, wrap = w.api.wrap })
+    end
+    local iron = engine.check({ item = 'minecraft:iron_ingot', process = 'smelting' })
+    local sand = engine.check({ item = 'minecraft:sand', process = 'smelting' })
+    round({ iron })
+    eq(w.wrong, 16, 'Now nothing goes into the output'); eq(iron.moved, 0, 'the smelter just refuses it')
+    eq(w.store['minecraft:iron_ingot'], 100, 'and what was stuck there is back in storage')
+    round({ sand }); eq(sand.moved, 16, 'Sand still goes in'); eq(w.wrong, 16, 'only into the inputs')
+    -- Taking results leaves the same item in an input alone.
+    m.slots = { { name = 'minecraft:iron_ingot', count = 5, out = 'minecraft:iron_ingot', made = 7 }, {}, {} }
+    round({}); eq(m.slots[1].count, 5, 'Input left alone'); eq(m.slots[1].out, nil, 'Output emptied')
 end
 
 -- The Autocrafter's induction set, as recipes a turtle can craft.
@@ -228,7 +229,7 @@ end
 
 local function run(w, seconds, target, craft)
     local found = engine.discover(w.api)
-    local mover = engine.mover(w.bridge, nil, (engine.link(found, w.api.wrap)))
+    local mover = engine.mover(w.bridge, nil, engine.layouts(found, w.api))
     local minIn, mem, memory, feeds = build.minIn(book), {}, { refuse = {}, seen = {} }, {}
     local orders = { { item = target, target = 1 } }
     for t = 0, seconds, 5 do
@@ -246,14 +247,14 @@ local function run(w, seconds, target, craft)
     return nil, orders[1]
 end
 
--- The whole cell, from raw materials, on four basic factories round one bridge.
+-- The whole cell, from raw materials, on four basic factories.
 local need = { ['minecraft:redstone'] = 3000, ['minecraft:gold_ingot'] = 1702, ['minecraft:copper_ingot'] = 1300,
     ['minecraft:iron_ingot'] = 540, ['minecraft:sand'] = 360, ['mekanism:ingot_osmium'] = 127, ['mekanism:dust_lithium'] = 256,
     ['minecraft:coal'] = 128, ['minecraft:diamond'] = 16, ['minecraft:obsidian'] = 4 }
 do
     local w = world({})
     for k, v in pairs(need) do w.store[k] = v end
-    w.add('infusing', 'NORTH', 'east'); w.add('enriching', 'SOUTH', 'west'); w.add('smelting', 'EAST', 'south'); w.add('crushing', 'WEST', 'up')
+    w.add('infusing'); w.add('enriching'); w.add('smelting'); w.add('crushing')
     local made = {}
     -- A turtle making only what the goal still needs (autocraft.lua does this sum
     -- itself; tests/autocraft_mock.lua checks it).
@@ -282,21 +283,22 @@ do
     check(t, 'The Ultimate Induction Cell gets made: ' .. tostring(order.status) .. ' ' .. tostring(order.why))
     eq(made['mekanism:basic_induction_cell'], 64, '64 basic cells'); eq(made['mekanism:energy_tablet'], 564, '564 energy tablets')
     eq(w.store['mekanism:dust_lithium'], 0, 'All 256 lithium used')
+    eq(w.wrong, 0, 'Nothing was ever put into an output slot')
     check(w.dumps > 0, 'Left-over chemicals were cleared for the next one')
     print(('ultimate induction cell: %d minutes on basic factories, %d dumps'):format(math.floor(t / 60), w.dumps))
     for k, v in pairs(need) do print(('  used %d of %d %s'):format(math.floor(v - w.store[k]), v, k)) end
 end
 
--- Only wired, not touching: it says so instead of waiting for ever.
+-- A private machine with the wrong chemical in it: it says what to do.
 do
-    local w = world({ ['minecraft:copper_ingot'] = 64, ['minecraft:redstone'] = 64, ['mekanism:enriched_redstone'] = 8 })
-    local inf = w.add('infusing', 'NORTH', nil)
+    local w = world({ ['minecraft:iron_ingot'] = 64, ['minecraft:redstone'] = 64, ['mekanism:enriched_redstone'] = 8, ['minecraft:copper_ingot'] = 64 })
+    local inf = w.add('infusing', { private = true })
+    inf.chem = { name = 'mekanism:carbon', amount = 10 }
     local found = engine.discover(w.api)
-    local mover = engine.mover(w.bridge, nil, {})
     local s = { book = book, orders = { { item = 'mekanism:alloy_infused', target = 8 } }, memory = {}, snap = engine.snapshot(w.bridge),
-        factories = found.factories, furnaces = {}, mover = mover, crafters = {}, wrap = w.api.wrap, reserve = {}, feeds = {}, unreached = { [inf.name] = true } }
+        factories = found.factories, furnaces = {}, mover = engine.mover(w.bridge, nil, engine.layouts(found, w.api)), crafters = {}, wrap = w.api.wrap, reserve = {}, feeds = {} }
     build.round(s)
-    eq(s.orders[1].status, 'STUCK', 'Stuck'); eq(s.orders[1].why, 'PUT INFUSE AGAINST THE RS BRIDGE', 'and why')
+    eq(s.orders[1].status, 'STUCK', 'Stuck'); eq(s.orders[1].why, 'SET THE MACHINES TO PUBLIC', 'and why')
 end
 
 print(count .. ' checks passed')
