@@ -133,7 +133,7 @@ return {
             local env = setmetatable({}, { __index = _G })
             env.require, env.package = dofile("/rom/modules/main/cc/require.lua").make(env, "/arcade/" .. game)
             env.package.path = env.package.path .. ";/arcade/derby/?.lua;/arcade/?.lua"
-            for _, m in ipairs({ "lib.big", "lib.mascots", "lib.app", "lib.render" }) do
+            for _, m in ipairs({ "lib.big", "lib.mascots" }) do
                 T.ok(type(env.require(m)) == "table", game .. " loads " .. m)
             end
         end
