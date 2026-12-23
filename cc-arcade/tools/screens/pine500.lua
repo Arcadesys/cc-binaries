@@ -10,7 +10,7 @@ env.term.redirect(monitor)
 local clock=0
 local world=env.require('pine500.world')
 local silent=setmetatable({},{__index=function() return function() end end})
-local app=env.require('pine500.app').new({solo=true,seed=2,sound=silent,now=function() return clock end})
+local app=env.require('pine500.app').new({solo=true,hard=true,seed=2,sound=silent,now=function() return clock end})
 local r=env.require('pine500.render').new(monitor)
 local driver=env.require('pine500.bot').new(5)
 function app:mask() local s=self.session; return s.state and driver:input(s.state,1) or 0 end

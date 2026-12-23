@@ -12,7 +12,7 @@ local function myName()
  return (label and label~='' and label or 'PC'..(os.getComputerID and os.getComputerID() or 0)):sub(1,8)
 end
 -- options: watch (a spectator screen: follows the race, never drives or hosts), solo, join (false: join only; an id: that computer), rednet, find, now, id,
--- seed, sound, coin (pay to play), prize, prepaid, course, laps
+-- seed, sound, coin (pay to play), prize, prepaid, course, laps, hard (starts on HARD)
 function M.new(options)
  options=options or {}
  local self=setmetatable({options=options,prepaid=options.prepaid,running=true,input=input.new(),camera=1,assist=true,
@@ -30,7 +30,7 @@ function M.new(options)
 end
 function App:becomeHost()
  local o=self.options
- self.session=net.host({rn=self.rn,solo=o.solo,name=myName(),id=o.id,find=o.find,now=self.now,course=o.course,laps=o.laps,
+ self.session=net.host({rn=self.rn,solo=o.solo,name=myName(),id=o.id,find=o.find,now=self.now,course=o.course,laps=o.laps,hard=o.hard,
   seed=o.seed or os.epoch('utc')%100000})
  self.phase=nil
 end
@@ -102,10 +102,10 @@ function App:hear()
  local s=self.session; local st=s.state
  if s.phase~=self.phase then
   local was=self.phase; self.phase=s.phase
-  if s.phase=='play' then self.heard,self.lapAt,self.warned,self.lastLap=nil,nil,nil,nil; self.felt,self.tyre,self.tapAt=nil,nil,nil; self.notice=nil
+  if s.phase=='play' then self.heard,self.lapAt,self.warned,self.lastLap=nil,nil,nil,nil; self.felt,self.tyre,self.tapAt,self.bend=nil,nil,nil,nil; self.notice=nil
   elseif s.phase=='over' and was=='play' and st then
    local me=st.cars[s.mySeat or 0]
-   if me and me.fin==1 and self.options.prize then
+   if me and me.fin==1 and self.options.prize and not st.easy then
     local ok,_,message=pcall(self.options.prize,1)
     if ok and message then self.notice=message end
    end
@@ -133,6 +133,10 @@ function App:hear()
  local _,_,who=world.hazard(st,me or 1)
  if who and who~=self.warned and car.state=='drive' then self.sound:play('yellow') end
  self.warned=who
+ -- And so does each bend, before it: down for LEFT, up for RIGHT.
+ local bend=st.phase=='race' and car.state=='drive' and not car.fin and world.bend(car) or nil
+ if bend and bend~=self.bend then self.sound:play(bend=='LEFT' and 'left' or 'right') end
+ self.bend=bend
 end
 function App:command(cmd)
  local s=self.session
@@ -151,7 +155,7 @@ function App:command(cmd)
   if not self:pay() then return true end
   self.overlay=nil; self.input:clear(); self.last=self.now(); s:start(); self:hear(); return true
  end
- if (cmd=='course' or cmd=='laps') and s.role=='host' then self.notice=nil; return s:choose(cmd) end
+ if (cmd=='course' or cmd=='laps' or cmd=='level') and s.role=='host' then self.notice=nil; return s:choose(cmd) end
  if cmd=='retry' and s.role=='client' and s.phase=='lost' then
   if not self:pay() then return true end
   self:reconnect(); return true

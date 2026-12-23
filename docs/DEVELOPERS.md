@@ -60,7 +60,7 @@ wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/install.lu
 | --- | --- |
 | Pine Lanes | best score 120: 1 iron, 160: 2, 200: 4, 250: 8, a perfect 300: 25 |
 | Pine Links | par: 1 iron (your credit back), birdie: 3, hole in one: 10 |
-| Pine Face | win the match: 2 iron |
+| Pine Face | win the match: 1 iron (your credit back) |
 | Pine 500 | win the race: 2 iron |
 | Daily Wordle | solved with guesses to spare: 1 to 5 iron, once a day per player on each computer |
 

@@ -115,6 +115,48 @@ for c=1,3 do for seed=1,4 do
 end end
 check(total>0,'There are crashes'); print('bot races: '..total..' crashes in 12 races')
 
+-- EASY: somebody who hardly steers, or steers late, always gets home on every course with no
+-- crash, no spin and no damage, and near the front. HARD is as it was.
+do
+ local function clumsy(kind)
+  local late={}
+  return function(st)
+   local p=st.cars[1]
+   if kind=='hands off' then return 0 end
+   if kind=='mashing' then return st.tick%14<7 and LEFT or RIGHT end
+   late[#late+1]=p.off>1.8 and LEFT or p.off<-1.8 and RIGHT or 0
+   return #late>8 and table.remove(late,1) or 0 -- most of a second behind
+  end
+ end
+ for _,kind in ipairs({'hands off','mashing','late'}) do local podium=0
+  for c=1,3 do for seed=1,2 do
+   local s=world.new(seed,c,5,4,true); s.humans={true,false,false,false}; local drive=clumsy(kind); local b={}; for i=2,4 do b[i]=bot.new(seed*10+i) end
+   while s.phase~='over' and s.tick<4000 do
+    local m={drive(s)}; for i=2,4 do m[i]=b[i]:input(s,i,s.humans) end
+    world.step(s,m); check(s.cars[1].state=='drive' and s.cars[1].dmg==0,kind..' never crashes on EASY')
+    check(world.speed(s.cars[1])<world.TOP*.8,'Slower than HARD')
+   end
+   check(s.cars[1].fin,kind..' finishes course '..c); if s.cars[1].fin<=3 then podium=podium+1 end
+  end end
+  check(podium>=4,kind..' is in the race: top three in '..podium..' of 6')
+ end
+ local s=world.new(1,2,5,4,true); s.humans={true,false,true,false}; green(s); world.step(s,{0,0,0,0})
+ local q=world.fromSnapshot(world.snapshot(s)); check(q.easy and q.cars[1].easy and not q.cars[2].easy and q.cars[3].easy,'A screen that joined knows who has it easy')
+ check(not world.fromSnapshot(world.snapshot(world.new(1,1,5))).easy,'and when nobody has')
+ go(s,{BRAKE},30); check(world.speed(s.cars[1])<1,'BRAKE still stops the car')
+ -- The bend warning says the way the road goes, with time to spare.
+ for c=1,3 do world.use(c); local said=0
+  for d=0,scene.length,4 do
+   local x,z,a=world.place(d,0); local car={x=x,z=z,a=a,s=d,vx=math.cos(a)*30,vz=-math.sin(a)*30}
+   local way=world.bend(car); if way then said=said+1; local seen
+    for e=12,75,3 do local _,_,_,k=scene.centre(d+e); if (way=='LEFT' and k or -k)>.01 then seen=true end end
+    check(seen,'There is a bend to the '..way..' after '..d)
+   end
+  end
+  check(said>10,'Bends are called on course '..c)
+ end
+end
+
 -- Snapshots rebuild the race, and the guess between ticks lands near the next tick.
 st=world.new(3,2,5); local bots={}; for i=1,4 do bots[i]=bot.new(i) end
 local far,n=0,0
@@ -137,7 +179,7 @@ do
  local speaker={playNote=function(i,v,p)
   check(p>=0 and p<=24 and p%1==0 and v>0 and v<=3,'A note the speaker can play: '..i..' '..p); notes[#notes+1]={i,p}; return true
  end,playSound=function() return true end}
- local app=e.require('pine500.app').new({solo=true,seed=2,now=function() return clock end,sound=e.require('pine500.sound').new(speaker)})
+ local app=e.require('pine500.app').new({solo=true,hard=true,seed=2,now=function() return clock end,sound=e.require('pine500.sound').new(speaker)})
  local w,scene=e.require('pine500.world'),e.require('derby.scene')
  app:command('start'); local st=app.session.state
  for i=2,w.SEATS do st.cars[i].pace=.01 end
@@ -186,7 +228,7 @@ end
 do
  local e,m=computer(51,19); local clock=0
  local quiet={play=function() end,engine=function() end,tyres=function() end,tick=function() end}
- local app=e.require('pine500.app').new({solo=true,seed=2,now=function() return clock end,sound=quiet})
+ local app=e.require('pine500.app').new({solo=true,hard=true,seed=2,now=function() return clock end,sound=quiet})
  local r=e.require('pine500.render').new(m); local W=e.require('pine500.world'); app:command('start')
  local s=app.session.state; s.phase='race'; s.tick=200
  local function put(i,at,o,state) local c=s.cars[i]; local x2,z2,a2=W.place(at,o)
@@ -216,7 +258,7 @@ local function network()
    send=function(to,msg) net.queue[#net.queue+1]={to=to,from=id,msg=msg} end,
    broadcast=function(msg) net.queue[#net.queue+1]={from=id,msg=msg} end}
   local pc={id=id,env=e,events={}}
-  local o={rednet=rn,id=id,seed=id,find=function(kind,fn) fn('modem') end,now=function() return net.time end,
+  local o={hard=true,rednet=rn,id=id,seed=id,find=function(kind,fn) fn('modem') end,now=function() return net.time end,
    sound={play=function(_,c) pc.events[c]=(pc.events[c] or 0)+1 end,engine=function() end,tyres=function() end,tick=function() end}}
   for k,v in pairs(options or {}) do o[k]=v end
   pc.app=App.new(o); net.pcs[id]=pc
@@ -351,7 +393,7 @@ eq(input:event({'key',keys.v,false},buttons),'camera'); eq(input:event({'key',ke
 local ui=env.require('pine500.ui')
 for _,size in ipairs({{39,19},{51,19},{100,40}}) do
  local e,m=computer(size[1],size[2]); local clock=0
- local app=e.require('pine500.app').new({solo=true,seed=2,now=function() return clock end,sound={play=function() end,engine=function() end,tyres=function() end,tick=function() end}})
+ local app=e.require('pine500.app').new({solo=true,hard=true,seed=2,now=function() return clock end,sound={play=function() end,engine=function() end,tyres=function() end,tick=function() end}})
  local r=e.require('pine500.render').new(m)
  local function text() local t={}; for y=1,size[2] do t[y]=m.getLine(y) end return table.concat(t,'\n') end
  local function look(what)
@@ -366,10 +408,25 @@ for _,size in ipairs({{39,19},{51,19},{100,40}}) do
  for t=1,90 do clock=clock+100; app:update(); if t%10==0 then app.camera=t/10%3+1; look('race') end end
  check(text():find('DAMAGE',1,true),'Damage in words')
  app.session.state.cars[1].state,app.session.state.cars[1].t='wreck',3; look('crash'); check(text():find('NEW CAR IN',1,true),'Says when you are back')
- app:command('help'); look('help'); app:command('menu'); look('menu'); app:command('resume')
+ app:command('help'); look('help'); if size[1]==100 then check(not text():find('steer',1,true),'Help is in big letters') end app:command('menu'); look('menu'); app:command('resume')
  app.session.state.phase='over'; app.session.phase='over'; look('results')
 end
 local e2,m2=computer(20,10); e2.require('pine500.render').new(m2):draw({phase='lobby',role='host'}); check(m2.getLine(3):find('Needs 39',1,true),'Too small says so')
+
+-- EASY on the screen: the lobby says so, E changes it, and the bend is called in big words.
+for _,size in ipairs({{39,19},{51,19},{100,40}}) do
+ local e,m=computer(size[1],size[2]); local clock=0; local heard={}
+ local app=e.require('pine500.app').new({solo=true,seed=2,now=function() return clock end,sound={play=function(_,c) heard[c]=true end,engine=function() end,tyres=function() end,tick=function() end}})
+ local r=e.require('pine500.render').new(m)
+ local function text() local t={}; for y=1,size[2] do t[y]=m.getLine(y) end return table.concat(t,'\n') end
+ r:draw(app:view()); check(app:view().easy,'EASY is how it starts'); if size[1]<80 then check(text():find('EASY',1,true),'and the lobby says so') end
+ for _,b in ipairs(r.buttons) do check(#b.label<=b.w,b.label..' fits at '..size[1]) end
+ check(app:command('level') and not app:view().easy,'E for HARD'); app:command('level'); check(app:view().easy,'and back')
+ app:command('start'); local st=app.session.state; app.mask=function() return 0 end
+ for _=1,110 do clock=clock+100; app:update() end
+ check(st.cars[1].easy and world.fast(st.cars[1])>20,'It drives off by itself'); r:draw(app:view()); check(not text():find('DAMAGE',1,true),'No damage to show')
+ for _=1,300 do clock=clock+100; app:update() end; check(heard.left,'A bend is heard coming')
+end
 
 -- The spectator screen at three sizes, from an empty lobby to the results.
 for _,size in ipairs({{39,19},{100,40},{164,81}}) do

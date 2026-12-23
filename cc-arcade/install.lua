@@ -138,7 +138,7 @@ local quiet={play=noop,engine=noop,tyres=noop,tick=noop}
 function M.run(ctx)
  local bot=require('pine500.bot')
  local driver,since,phase
- require('pine500.app').run({target=ctx.target,solo=true,sound=quiet,now=function() return ctx.clock()*1000 end,
+ require('pine500.app').run({target=ctx.target,solo=true,hard=true,sound=quiet,now=function() return ctx.clock()*1000 end,
   seed=math.random(1,99999),course=math.random(1,2),
   brain=function(app)
    local s=app.session
@@ -3234,8 +3234,8 @@ M.games={
  pinelinks={what='strokes under par',steps={{0,1},{1,3},{2,10}}},
  -- The best score in the match.
  pinelanes={what='best score',steps={{120,1},{160,2},{200,4},{250,8},{300,25}}},
- -- 1 when you win the match.
- pineface={what='won',steps={{1,2}}},
+ -- 1 when you win. Pine Face is easy to win, so it only gives your iron back.
+ pineface={what='won',steps={{1,1}}},
  pine500={what='won',steps={{1,2}}},
  -- Guesses left over (solved in 2 = 4 left). Once a day per card on each computer.
  wordle={what='guesses to spare',steps={{1,1},{2,2},{3,3},{4,5}},daily=true},
@@ -8796,2243 +8796,1860 @@ SOFTWARE.
 
 writeFile('derby/vendor/Pine3D.lua', [=[
 -- Made by Xella#8655
-
 local libFolder = (...):match("(.-)[^%.]+$")
 local betterblittle = require(libFolder .. "betterblittle")
-
 local min = math.min
 local max = math.max
 local floor = math.floor
 local ceil = math.ceil
-
 local function newBuffer(x, y, w, h)
-	local buffer = {
-		width = w * 2,
-		height = h * 3,
-		colorValues = {},
-		depthValues = {},
-		blitWin = window.create(term.current(), x, y, w, h, false),
-		backgroundColor = colors.lightBlue
-	}
-
-	function buffer:setSize(x, y, w, h)
-		self.width = w * 2
-		self.height = h * 3
-		self.blitWin.reposition(x, y, w, h)
-		self:clear()
-	end
-
-	function buffer:clear()
-		self.colorValues = {}
-		self.depthValues = {}
-		local colors = self.colorValues
-		local depths = self.depthValues
-
-		local bigNeg = math.huge
-		local width = self.width
-		local color = self.backgroundColor
-
-		for y = 1, self.height do
-			colors[y] = {}
-			depths[y] = {}
-			local colorsY = colors[y]
-			local depthsY = depths[y]
-			for x = 1, width do
-				colorsY[x] = color
-				depthsY[x] = bigNeg
-			end
-		end
-	end
-
-	function buffer:clearDepth()
-		local depths = self.depthValues
-
-		local bigNeg = -math.huge
-		local width = self.width
-
-		for y = 1, self.height do
-			local depthsY = depths[y]
-			for x = 1, width do
-				depthsY[x] = bigNeg
-			end
-		end
-	end
-
-	function buffer:fastClear()
-		local bgColor = self.backgroundColor
-		local colors = self.colorValues
-
-		local width = self.width
-		for y = 1, self.height do
-			local colorsY = colors[y]
-			for x = 1, width do
-				colorsY[x] = bgColor
-			end
-		end
-	end
-
-	function buffer:setPixel(x, y, c)
-		x = floor(x + 0.5)
-		y = floor(y + 0.5)
-
-		if x >= 1 and x <= self.width then
-			if y >= 1 and y <= self.height then
-				self.colorValues[y][x] = c
-			end
-		end
-	end
-
-	function buffer:image(x, y, image)
-		local width = self.width
-		local colors = self.colorValues
-
-		for yImage, row in pairs(image) do
-			local drawY = yImage + y
-			local colorsY = colors[drawY]
-			if colorsY then
-				for xImage, value in pairs(row) do
-					if value and value > 0 then
-						local drawX = xImage + x
-						if drawX >= 1 and drawX <= width then
-							colorsY[drawX] = value
-						end
-					end
-				end
-			end
-		end
-	end
-
-	function buffer:drawLineNoInterp(x1, y1, x2, y2, c, depthInverted)
-		local colors = self.colorValues
-		local depths = self.depthValues
-
-		local frameWidth = self.width
-		local frameHeight = self.height
-
-		local dx = x2 - x1
-		local dy = y2 - y1
-
-		if dx ~= 0 then
-			for x = max(ceil(min(x1, x2)), 1), min(floor(max(x1, x2)), frameWidth) do
-				local xRatio = (x - x1) / dx
-				local y = floor(y1 + xRatio * dy + 0.5)
-				if y > 0 and y <= frameHeight and depthInverted >= depths[y][x] then
-					colors[y][x] = c
-					depths[y][x] = depthInverted
-				end
-			end
-		end
-		if dy ~= 0 then
-			for y = max(ceil(min(y1, y2)), 1), min(floor(max(y1, y2)), frameHeight) do
-				local yRatio = (y - y1) / dy
-				local x = floor(x1 + yRatio * dx + 0.5)
-				if x > 0 and x <= frameWidth and depthInverted >= depths[y][x] then
-					colors[y][x] = c
-					depths[y][x] = depthInverted
-				end
-			end
-		end
-	end
-
-	function buffer:drawLineInterp(x1, y1, x2, y2, c, z1Inv, z2Inv)
-		local colors = self.colorValues
-		local depths = self.depthValues
-
-		local frameWidth = self.width
-		local frameHeight = self.height
-
-		x1 = x1 + 0.5
-		x2 = x2 + 0.5
-		y1 = y1 - 0.5
-		y2 = y2 - 0.5
-
-		local dx = x2 - x1
-		local dy = y2 - y1
-		local slopeZInv = z2Inv - z1Inv
-
-		if dx ~= 0 then
-			for x = max(ceil(min(x1, x2)), 1), min(floor(max(x1, x2)), frameWidth) do
-				local xRatio = (x - x1) / dx
-
-				local y = floor(y1 + xRatio * dy + 0.5)
-				local zInv = z1Inv + xRatio * slopeZInv
-				if y > 0 and y <= frameHeight and zInv >= depths[y][x] then
-					colors[y][x] = c
-					depths[y][x] = zInv
-				end
-			end
-		end
-		if dy ~= 0 then
-			for y = max(ceil(min(y1, y2)), 1), min(floor(max(y1, y2)), frameHeight) do
-				local yRatio = (y - y1) / dy
-
-				local x = floor(x1 + yRatio * dx + 0.5)
-				local zInv = z1Inv + yRatio * slopeZInv
-				if x > 0 and x <= frameWidth and zInv >= depths[y][x] then
-					colors[y][x] = c
-					depths[y][x] = zInv
-				end
-			end
-		end
-	end
-
-	local defaultOutlineColor = colors.black
-
-	function buffer:drawTriangleNoInterp(x1, y1, x2, y2, x3, y3, c, outlineColor, depth)
-		if x1 < 0 and x2 < 0 and x3 < 0 or y1 < 1 and y2 < 1 and y3 < 1 then return end
-
-		local frameWidth = self.width
-		if x1 > frameWidth and x2 > frameWidth and x3 > frameWidth then return end
-		local frameHeight = self.height
-		if y1 > frameHeight and y2 > frameHeight and y3 > frameHeight then return end
-
-		if y1 > y2 then
-			y1, y2 = y2, y1
-			x1, x2 = x2, x1
-		end
-		if y2 > y3 then
-			y3, y2 = y2, y3
-			x3, x2 = x2, x3
-		end
-		if y1 > y2 then
-			y1, y2 = y2, y1
-			x1, x2 = x2, x1
-		end
-
-		local floor, ceil = floor, ceil
-		local min, max = min, max
-
-		local minY = min(max(1, ceil(y1)), frameHeight)
-		local midY = min(max(0, floor(y2)), frameHeight)
-		local maxY = min(max(1, floor(y3)), frameHeight)
-
-		local colors = self.colorValues
-		local depths = self.depthValues
-		local depthInverted = 1 / depth
-
-		if y1 ~= y2 and y1 ~= y3 then
-			local slopeX_YA = (x2 - x1) / (y2 - y1)
-			local slopeX_YB = (x3 - x1) / (y3 - y1)
-
-			for y = minY, midY do
-				local dy = y - y1
-				local xA = x1 + dy * slopeX_YA
-				local xB = x1 + dy * slopeX_YB
-				if xB < xA then xA, xB = xB, xA end
-
-				local xABounded = floor(xA + 0.5)
-				local xBBounded = floor(xB + 0.5)
-				if xABounded < 1 then xABounded = 1 end
-				if xBBounded > frameWidth then xBBounded = frameWidth end
-
-				local colorsY = colors[y]
-				local depthsY = depths[y]
-
-				for x = xABounded, xBBounded do
-					if depthInverted > depthsY[x] then
-						depthsY[x] = depthInverted
-						colorsY[x] = c
-					end
-				end
-			end
-		end
-
-		if y3 ~= y2 and y1 ~= y3 then
-			local slopeX_YA = (x2 - x3) / (y2 - y3)
-			local slopeX_YB = (x1 - x3) / (y1 - y3)
-
-			for y = midY + 1, maxY do
-				local dy = y - y3
-				local xA = x3 + dy * slopeX_YA
-				local xB = x3 + dy * slopeX_YB
-				if xB < xA then xA, xB = xB, xA end
-
-				local xABounded = floor(xA + 0.5)
-				local xBBounded = floor(xB + 0.5)
-				if xABounded < 1 then xABounded = 1 end
-				if xBBounded > frameWidth then xBBounded = frameWidth end
-
-				local colorsY = colors[y]
-				local depthsY = depths[y]
-
-				for x = xABounded, xBBounded do
-					if depthInverted > depthsY[x] then
-						depthsY[x] = depthInverted
-						colorsY[x] = c
-					end
-				end
-			end
-		end
-
-		local outlineColor = outlineColor
-		if outlineColor or self.triangleEdges then
-			local loadLine = self.drawLineNoInterp
-			local c = outlineColor or defaultOutlineColor
-			loadLine(self, x1, y1, x2, y2, c, depthInverted)
-			loadLine(self, x2, y2, x3, y3, c, depthInverted)
-			loadLine(self, x3, y3, x1, y1, c, depthInverted)
-		end
-	end
-
-	function buffer:drawTriangleInterp(x1, y1, x2, y2, x3, y3, c, outlineColor, d, z1, z2, z3)
-		if x1 < 0 and x2 < 0 and x3 < 0 or y1 < 1 and y2 < 1 and y3 < 1 then return end
-
-		local frameWidth = self.width
-		if x1 > frameWidth and x2 > frameWidth and x3 > frameWidth then return end
-		local frameHeight = self.height
-		if y1 > frameHeight and y2 > frameHeight and y3 > frameHeight then return end
-
-		if y1 > y2 then
-			y1, y2 = y2, y1
-			x1, x2 = x2, x1
-			z1, z2 = z2, z1
-		end
-		if y2 > y3 then
-			y3, y2 = y2, y3
-			x3, x2 = x2, x3
-			z3, z2 = z2, z3
-		end
-		if y1 > y2 then
-			y1, y2 = y2, y1
-			x1, x2 = x2, x1
-			z1, z2 = z2, z1
-		end
-
-		local floor, ceil = floor, ceil
-		local min, max = min, max
-
-		local minY = min(max(1, ceil(y1)), frameHeight)
-		local midY = min(max(0, floor(y2)), frameHeight)
-		local maxY = min(max(1, floor(y3)), frameHeight)
-
-		local colors = self.colorValues
-		local depths = self.depthValues
-		local z3Inv = 1 / z3
-		local z2Inv = 1 / z2
-		local z1Inv = 1 / z1
-
-		if y1 ~= y2 and y1 ~= y3 then
-			local y2_min_y1 = y2 - y1
-			local y3_min_y1 = y3 - y1
-
-			local slopeX_YA = (x2 - x1) / y2_min_y1
-			local slopeX_YB = (x3 - x1) / y3_min_y1
-			local slopeZ_YAInv = z2Inv - z1Inv
-			local slopeZ_YBInv = z3Inv - z1Inv
-
-			for y = minY, midY do
-				local dy = y - y1
-				local xA = x1 + dy * slopeX_YA
-				local xB = x1 + dy * slopeX_YB
-				local yRatioA = dy / y2_min_y1
-				local yRatioB = dy / y3_min_y1
-				local zAInv = z1Inv + yRatioA * slopeZ_YAInv
-				local zBInv = z1Inv + yRatioB * slopeZ_YBInv
-				if xB < xA then
-					xA, xB = xB, xA
-					zAInv, zBInv = zBInv, zAInv
-				end
-
-				local xABounded = floor(xA + 1.5)
-				local xBBounded = floor(xB + 0.5)
-				if xABounded < 1 then xABounded = 1 end
-				if xBBounded > frameWidth then xBBounded = frameWidth end
-
-				xA = floor(xA + 0.5)
-				xB = floor(xB + 1.5)
-				local xLength = xB - xA
-
-				local colorsY = colors[y]
-				local depthsY = depths[y]
-				local slopeZ_XInv = zBInv - zAInv
-
-				for x = xABounded, xBBounded do
-					local xRatio = (x - xA) / xLength
-					local zInv = zAInv + xRatio * slopeZ_XInv
-					if zInv > depthsY[x] then
-						depthsY[x] = zInv
-						colorsY[x] = c
-					end
-				end
-			end
-		end
-
-		if y3 ~= y2 and y1 ~= y3 then
-			local y2_min_y3 = y2 - y3
-			local y1_min_y3 = y1 - y3
-
-			local slopeX_YA = (x2 - x3) / y2_min_y3
-			local slopeX_YB = (x1 - x3) / y1_min_y3
-			local slopeZ_YAInv = z2Inv - z3Inv
-			local slopeZ_YBInv = z1Inv - z3Inv
-
-			for y = midY + 1, maxY do
-				local dy = y - y3
-				local xA = x3 + dy * slopeX_YA
-				local xB = x3 + dy * slopeX_YB
-				local yRatioA = dy / y2_min_y3
-				local yRatioB = dy / y1_min_y3
-				local zAInv = z3Inv + yRatioA * slopeZ_YAInv
-				local zBInv = z3Inv + yRatioB * slopeZ_YBInv
-
-				if xB < xA then
-					xA, xB = xB, xA
-					zAInv, zBInv = zBInv, zAInv
-				end
-
-				local xABounded = floor(xA + 1.5)
-				local xBBounded = floor(xB + 0.5)
-				if xABounded < 1 then xABounded = 1 end
-				if xBBounded > frameWidth then xBBounded = frameWidth end
-
-				xA = floor(xA + 0.5)
-				xB = floor(xB + 1.5)
-				local xLength = xB - xA
-
-				local colorsY = colors[y]
-				local depthsY = depths[y]
-				local slopeZ_XInv = zBInv - zAInv
-
-				for x = xABounded, xBBounded do
-					local xRatio = (x - xA) / xLength
-					local zInv = zAInv + xRatio * slopeZ_XInv
-					if zInv > depthsY[x] then
-						depthsY[x] = zInv
-						colorsY[x] = c
-					end
-				end
-			end
-		end
-
-		local outlineColor = outlineColor
-		if outlineColor or self.triangleEdges then
-			local loadLine = self.drawLineInterp
-			local c = outlineColor or defaultOutlineColor
-			loadLine(self, x1, y1, x2, y2, c, z1Inv, z2Inv)
-			loadLine(self, x2, y2, x3, y3, c, z2Inv, z3Inv)
-			loadLine(self, x3, y3, x1, y1, c, z3Inv, z1Inv)
-		end
-	end
-
-	function buffer:drawBuffer()
-		local blitWin = self.blitWin
-		betterblittle.drawBuffer(self.colorValues, blitWin)
-		blitWin.setVisible(true)
-		blitWin.setVisible(false)
-	end
-
-	function buffer:depthInterpolation(enabled)
-		self.drawTriangle = enabled and self.drawTriangleInterp or self.drawTriangleNoInterp
-		self:clear()
-	end
-
-	function buffer:useTriangleEdges(enabled)
-		self.triangleEdges = enabled
-	end
-
-	buffer:depthInterpolation(true)
-
-	return buffer
+local buffer = {
+width = w * 2,
+height = h * 3,
+colorValues = {},
+depthValues = {},
+blitWin = window.create(term.current(), x, y, w, h, false),
+backgroundColor = colors.lightBlue
+}
+function buffer:setSize(x, y, w, h)
+self.width = w * 2
+self.height = h * 3
+self.blitWin.reposition(x, y, w, h)
+self:clear()
 end
-
+function buffer:clear()
+self.colorValues = {}
+self.depthValues = {}
+local colors = self.colorValues
+local depths = self.depthValues
+local bigNeg = math.huge
+local width = self.width
+local color = self.backgroundColor
+for y = 1, self.height do
+colors[y] = {}
+depths[y] = {}
+local colorsY = colors[y]
+local depthsY = depths[y]
+for x = 1, width do
+colorsY[x] = color
+depthsY[x] = bigNeg
+end
+end
+end
+function buffer:clearDepth()
+local depths = self.depthValues
+local bigNeg = -math.huge
+local width = self.width
+for y = 1, self.height do
+local depthsY = depths[y]
+for x = 1, width do
+depthsY[x] = bigNeg
+end
+end
+end
+function buffer:fastClear()
+local bgColor = self.backgroundColor
+local colors = self.colorValues
+local width = self.width
+for y = 1, self.height do
+local colorsY = colors[y]
+for x = 1, width do
+colorsY[x] = bgColor
+end
+end
+end
+function buffer:setPixel(x, y, c)
+x = floor(x + 0.5)
+y = floor(y + 0.5)
+if x >= 1 and x <= self.width then
+if y >= 1 and y <= self.height then
+self.colorValues[y][x] = c
+end
+end
+end
+function buffer:image(x, y, image)
+local width = self.width
+local colors = self.colorValues
+for yImage, row in pairs(image) do
+local drawY = yImage + y
+local colorsY = colors[drawY]
+if colorsY then
+for xImage, value in pairs(row) do
+if value and value > 0 then
+local drawX = xImage + x
+if drawX >= 1 and drawX <= width then
+colorsY[drawX] = value
+end
+end
+end
+end
+end
+end
+function buffer:drawLineNoInterp(x1, y1, x2, y2, c, depthInverted)
+local colors = self.colorValues
+local depths = self.depthValues
+local frameWidth = self.width
+local frameHeight = self.height
+local dx = x2 - x1
+local dy = y2 - y1
+if dx ~= 0 then
+for x = max(ceil(min(x1, x2)), 1), min(floor(max(x1, x2)), frameWidth) do
+local xRatio = (x - x1) / dx
+local y = floor(y1 + xRatio * dy + 0.5)
+if y > 0 and y <= frameHeight and depthInverted >= depths[y][x] then
+colors[y][x] = c
+depths[y][x] = depthInverted
+end
+end
+end
+if dy ~= 0 then
+for y = max(ceil(min(y1, y2)), 1), min(floor(max(y1, y2)), frameHeight) do
+local yRatio = (y - y1) / dy
+local x = floor(x1 + yRatio * dx + 0.5)
+if x > 0 and x <= frameWidth and depthInverted >= depths[y][x] then
+colors[y][x] = c
+depths[y][x] = depthInverted
+end
+end
+end
+end
+function buffer:drawLineInterp(x1, y1, x2, y2, c, z1Inv, z2Inv)
+local colors = self.colorValues
+local depths = self.depthValues
+local frameWidth = self.width
+local frameHeight = self.height
+x1 = x1 + 0.5
+x2 = x2 + 0.5
+y1 = y1 - 0.5
+y2 = y2 - 0.5
+local dx = x2 - x1
+local dy = y2 - y1
+local slopeZInv = z2Inv - z1Inv
+if dx ~= 0 then
+for x = max(ceil(min(x1, x2)), 1), min(floor(max(x1, x2)), frameWidth) do
+local xRatio = (x - x1) / dx
+local y = floor(y1 + xRatio * dy + 0.5)
+local zInv = z1Inv + xRatio * slopeZInv
+if y > 0 and y <= frameHeight and zInv >= depths[y][x] then
+colors[y][x] = c
+depths[y][x] = zInv
+end
+end
+end
+if dy ~= 0 then
+for y = max(ceil(min(y1, y2)), 1), min(floor(max(y1, y2)), frameHeight) do
+local yRatio = (y - y1) / dy
+local x = floor(x1 + yRatio * dx + 0.5)
+local zInv = z1Inv + yRatio * slopeZInv
+if x > 0 and x <= frameWidth and zInv >= depths[y][x] then
+colors[y][x] = c
+depths[y][x] = zInv
+end
+end
+end
+end
+local defaultOutlineColor = colors.black
+function buffer:drawTriangleNoInterp(x1, y1, x2, y2, x3, y3, c, outlineColor, depth)
+if x1 < 0 and x2 < 0 and x3 < 0 or y1 < 1 and y2 < 1 and y3 < 1 then return end
+local frameWidth = self.width
+if x1 > frameWidth and x2 > frameWidth and x3 > frameWidth then return end
+local frameHeight = self.height
+if y1 > frameHeight and y2 > frameHeight and y3 > frameHeight then return end
+if y1 > y2 then
+y1, y2 = y2, y1
+x1, x2 = x2, x1
+end
+if y2 > y3 then
+y3, y2 = y2, y3
+x3, x2 = x2, x3
+end
+if y1 > y2 then
+y1, y2 = y2, y1
+x1, x2 = x2, x1
+end
+local floor, ceil = floor, ceil
+local min, max = min, max
+local minY = min(max(1, ceil(y1)), frameHeight)
+local midY = min(max(0, floor(y2)), frameHeight)
+local maxY = min(max(1, floor(y3)), frameHeight)
+local colors = self.colorValues
+local depths = self.depthValues
+local depthInverted = 1 / depth
+if y1 ~= y2 and y1 ~= y3 then
+local slopeX_YA = (x2 - x1) / (y2 - y1)
+local slopeX_YB = (x3 - x1) / (y3 - y1)
+for y = minY, midY do
+local dy = y - y1
+local xA = x1 + dy * slopeX_YA
+local xB = x1 + dy * slopeX_YB
+if xB < xA then xA, xB = xB, xA end
+local xABounded = floor(xA + 0.5)
+local xBBounded = floor(xB + 0.5)
+if xABounded < 1 then xABounded = 1 end
+if xBBounded > frameWidth then xBBounded = frameWidth end
+local colorsY = colors[y]
+local depthsY = depths[y]
+for x = xABounded, xBBounded do
+if depthInverted > depthsY[x] then
+depthsY[x] = depthInverted
+colorsY[x] = c
+end
+end
+end
+end
+if y3 ~= y2 and y1 ~= y3 then
+local slopeX_YA = (x2 - x3) / (y2 - y3)
+local slopeX_YB = (x1 - x3) / (y1 - y3)
+for y = midY + 1, maxY do
+local dy = y - y3
+local xA = x3 + dy * slopeX_YA
+local xB = x3 + dy * slopeX_YB
+if xB < xA then xA, xB = xB, xA end
+local xABounded = floor(xA + 0.5)
+local xBBounded = floor(xB + 0.5)
+if xABounded < 1 then xABounded = 1 end
+if xBBounded > frameWidth then xBBounded = frameWidth end
+local colorsY = colors[y]
+local depthsY = depths[y]
+for x = xABounded, xBBounded do
+if depthInverted > depthsY[x] then
+depthsY[x] = depthInverted
+colorsY[x] = c
+end
+end
+end
+end
+local outlineColor = outlineColor
+if outlineColor or self.triangleEdges then
+local loadLine = self.drawLineNoInterp
+local c = outlineColor or defaultOutlineColor
+loadLine(self, x1, y1, x2, y2, c, depthInverted)
+loadLine(self, x2, y2, x3, y3, c, depthInverted)
+loadLine(self, x3, y3, x1, y1, c, depthInverted)
+end
+end
+function buffer:drawTriangleInterp(x1, y1, x2, y2, x3, y3, c, outlineColor, d, z1, z2, z3)
+if x1 < 0 and x2 < 0 and x3 < 0 or y1 < 1 and y2 < 1 and y3 < 1 then return end
+local frameWidth = self.width
+if x1 > frameWidth and x2 > frameWidth and x3 > frameWidth then return end
+local frameHeight = self.height
+if y1 > frameHeight and y2 > frameHeight and y3 > frameHeight then return end
+if y1 > y2 then
+y1, y2 = y2, y1
+x1, x2 = x2, x1
+z1, z2 = z2, z1
+end
+if y2 > y3 then
+y3, y2 = y2, y3
+x3, x2 = x2, x3
+z3, z2 = z2, z3
+end
+if y1 > y2 then
+y1, y2 = y2, y1
+x1, x2 = x2, x1
+z1, z2 = z2, z1
+end
+local floor, ceil = floor, ceil
+local min, max = min, max
+local minY = min(max(1, ceil(y1)), frameHeight)
+local midY = min(max(0, floor(y2)), frameHeight)
+local maxY = min(max(1, floor(y3)), frameHeight)
+local colors = self.colorValues
+local depths = self.depthValues
+local z3Inv = 1 / z3
+local z2Inv = 1 / z2
+local z1Inv = 1 / z1
+if y1 ~= y2 and y1 ~= y3 then
+local y2_min_y1 = y2 - y1
+local y3_min_y1 = y3 - y1
+local slopeX_YA = (x2 - x1) / y2_min_y1
+local slopeX_YB = (x3 - x1) / y3_min_y1
+local slopeZ_YAInv = z2Inv - z1Inv
+local slopeZ_YBInv = z3Inv - z1Inv
+for y = minY, midY do
+local dy = y - y1
+local xA = x1 + dy * slopeX_YA
+local xB = x1 + dy * slopeX_YB
+local yRatioA = dy / y2_min_y1
+local yRatioB = dy / y3_min_y1
+local zAInv = z1Inv + yRatioA * slopeZ_YAInv
+local zBInv = z1Inv + yRatioB * slopeZ_YBInv
+if xB < xA then
+xA, xB = xB, xA
+zAInv, zBInv = zBInv, zAInv
+end
+local xABounded = floor(xA + 1.5)
+local xBBounded = floor(xB + 0.5)
+if xABounded < 1 then xABounded = 1 end
+if xBBounded > frameWidth then xBBounded = frameWidth end
+xA = floor(xA + 0.5)
+xB = floor(xB + 1.5)
+local xLength = xB - xA
+local colorsY = colors[y]
+local depthsY = depths[y]
+local slopeZ_XInv = zBInv - zAInv
+for x = xABounded, xBBounded do
+local xRatio = (x - xA) / xLength
+local zInv = zAInv + xRatio * slopeZ_XInv
+if zInv > depthsY[x] then
+depthsY[x] = zInv
+colorsY[x] = c
+end
+end
+end
+end
+if y3 ~= y2 and y1 ~= y3 then
+local y2_min_y3 = y2 - y3
+local y1_min_y3 = y1 - y3
+local slopeX_YA = (x2 - x3) / y2_min_y3
+local slopeX_YB = (x1 - x3) / y1_min_y3
+local slopeZ_YAInv = z2Inv - z3Inv
+local slopeZ_YBInv = z1Inv - z3Inv
+for y = midY + 1, maxY do
+local dy = y - y3
+local xA = x3 + dy * slopeX_YA
+local xB = x3 + dy * slopeX_YB
+local yRatioA = dy / y2_min_y3
+local yRatioB = dy / y1_min_y3
+local zAInv = z3Inv + yRatioA * slopeZ_YAInv
+local zBInv = z3Inv + yRatioB * slopeZ_YBInv
+if xB < xA then
+xA, xB = xB, xA
+zAInv, zBInv = zBInv, zAInv
+end
+local xABounded = floor(xA + 1.5)
+local xBBounded = floor(xB + 0.5)
+if xABounded < 1 then xABounded = 1 end
+if xBBounded > frameWidth then xBBounded = frameWidth end
+xA = floor(xA + 0.5)
+xB = floor(xB + 1.5)
+local xLength = xB - xA
+local colorsY = colors[y]
+local depthsY = depths[y]
+local slopeZ_XInv = zBInv - zAInv
+for x = xABounded, xBBounded do
+local xRatio = (x - xA) / xLength
+local zInv = zAInv + xRatio * slopeZ_XInv
+if zInv > depthsY[x] then
+depthsY[x] = zInv
+colorsY[x] = c
+end
+end
+end
+end
+local outlineColor = outlineColor
+if outlineColor or self.triangleEdges then
+local loadLine = self.drawLineInterp
+local c = outlineColor or defaultOutlineColor
+loadLine(self, x1, y1, x2, y2, c, z1Inv, z2Inv)
+loadLine(self, x2, y2, x3, y3, c, z2Inv, z3Inv)
+loadLine(self, x3, y3, x1, y1, c, z3Inv, z1Inv)
+end
+end
+function buffer:drawBuffer()
+local blitWin = self.blitWin
+betterblittle.drawBuffer(self.colorValues, blitWin)
+blitWin.setVisible(true)
+blitWin.setVisible(false)
+end
+function buffer:depthInterpolation(enabled)
+self.drawTriangle = enabled and self.drawTriangleInterp or self.drawTriangleNoInterp
+self:clear()
+end
+function buffer:useTriangleEdges(enabled)
+self.triangleEdges = enabled
+end
+buffer:depthInterpolation(true)
+return buffer
+end
 local function computePolyCamDistance(polygons, objectX, objectY, objectZ, camera)
-	local camX = camera[1]
-	local camY = camera[2]
-	local camZ = camera[3]
-	local rx = objectX and (objectX - camX) or 0
-	local ry = objectY and (objectY - camY) or 0
-	local rz = objectZ and (objectZ - camZ) or 0
-
-	for i = 1, #polygons do
-		local polygon = polygons[i]
-
-		local avgX = rx + (polygon[1] + polygon[4] + polygon[7]) / 3
-		local avgY = ry + (polygon[2] + polygon[5] + polygon[8]) / 3
-		local avgZ = rz + (polygon[3] + polygon[6] + polygon[9]) / 3
-
-		polygon[16] = avgX * avgX + avgY * avgY + avgZ * avgZ -- relative distance
-	end
+local camX = camera[1]
+local camY = camera[2]
+local camZ = camera[3]
+local rx = objectX and (objectX - camX) or 0
+local ry = objectY and (objectY - camY) or 0
+local rz = objectZ and (objectZ - camZ) or 0
+for i = 1, #polygons do
+local polygon = polygons[i]
+local avgX = rx + (polygon[1] + polygon[4] + polygon[7]) / 3
+local avgY = ry + (polygon[2] + polygon[5] + polygon[8]) / 3
+local avgZ = rz + (polygon[3] + polygon[6] + polygon[9]) / 3
+polygon[16] = avgX * avgX + avgY * avgY + avgZ * avgZ -- relative distance
 end
-
+end
 local rad = math.rad
 local sin = math.sin
 local cos = math.cos
 local function rotatePolygonX(x, y, z, rotS, rotC)
-	local z2 = rotC * z - rotS * y
-	local y = rotS * z + rotC * y
-	local z = z2
-	return x, y, z
+local z2 = rotC * z - rotS * y
+local y = rotS * z + rotC * y
+local z = z2
+return x, y, z
 end
 local function rotatePolygonY(x, y, z, rotS, rotC)
-	local z2 = rotC * z - rotS * x
-	local x = rotS * z + rotC * x
-	local z = z2
-	return x, y, z
+local z2 = rotC * z - rotS * x
+local x = rotS * z + rotC * x
+local z = z2
+return x, y, z
 end
 local function rotatePolygonZ(x, y, z, rotS, rotC)
-	local y2 = rotC * y - rotS * x
-	local x = rotS * y + rotC * x
-	local y = y2
-	return x, y
+local y2 = rotC * y - rotS * x
+local x = rotS * y + rotC * x
+local y = y2
+return x, y
 end
-
 local function rotateCollapsedModel(model, rotX, rotY, rotZ)
-	local rotXS, rotXC = 0, 1
-	local rotYS, rotYC = 0, 1
-	local rotZS, rotZC = 0, 1
-
-	if rotX == 0 then rotX = nil end
-	if rotX then rotXS, rotXC = sin(rotX), cos(rotX) end
-	if rotY == 0 then rotY = nil end
-	if rotY then rotYS, rotYC = sin(rotY), cos(rotY) end
-	if rotZ == 0 then rotZ = nil end
-	if rotZ then rotZS, rotZC = sin(rotZ), cos(rotZ) end
-
-	local rotatedModel = {}
-
-	for _, polygon in pairs(model) do
-		local x1, y1, z1 = polygon[1], polygon[2], polygon[3]
-		local x2, y2, z2 = polygon[4], polygon[5], polygon[6]
-		local x3, y3, z3 = polygon[7], polygon[8], polygon[9]
-
-		if rotY then
-			x1, y1, z1 = rotatePolygonY(x1, y1, z1, rotYS, rotYC)
-			x2, y2, z2 = rotatePolygonY(x2, y2, z2, rotYS, rotYC)
-			x3, y3, z3 = rotatePolygonY(x3, y3, z3, rotYS, rotYC)
-		end
-
-		if rotZ then
-			x1, y1 = rotatePolygonZ(x1, y1, z1, rotZS, rotZC)
-			x2, y2 = rotatePolygonZ(x2, y2, z2, rotZS, rotZC)
-			x3, y3 = rotatePolygonZ(x3, y3, z3, rotZS, rotZC)
-		end
-
-		if rotX then
-			x1, y1, z1 = rotatePolygonX(x1, y1, z1, rotXS, rotXC)
-			x2, y2, z2 = rotatePolygonX(x2, y2, z2, rotXS, rotXC)
-			x3, y3, z3 = rotatePolygonX(x3, y3, z3, rotXS, rotXC)
-		end
-
-		rotatedModel[#rotatedModel + 1] = {x1, y1, z1, x2, y2, z2, x3, y3, z3}
-		rotatedModel[#rotatedModel][10] = polygon[10]
-		rotatedModel[#rotatedModel][11] = polygon[11]
-		rotatedModel[#rotatedModel][12] = polygon[12]
-	end
-
-	return rotatedModel
+local rotXS, rotXC = 0, 1
+local rotYS, rotYC = 0, 1
+local rotZS, rotZC = 0, 1
+if rotX == 0 then rotX = nil end
+if rotX then rotXS, rotXC = sin(rotX), cos(rotX) end
+if rotY == 0 then rotY = nil end
+if rotY then rotYS, rotYC = sin(rotY), cos(rotY) end
+if rotZ == 0 then rotZ = nil end
+if rotZ then rotZS, rotZC = sin(rotZ), cos(rotZ) end
+local rotatedModel = {}
+for _, polygon in pairs(model) do
+local x1, y1, z1 = polygon[1], polygon[2], polygon[3]
+local x2, y2, z2 = polygon[4], polygon[5], polygon[6]
+local x3, y3, z3 = polygon[7], polygon[8], polygon[9]
+if rotY then
+x1, y1, z1 = rotatePolygonY(x1, y1, z1, rotYS, rotYC)
+x2, y2, z2 = rotatePolygonY(x2, y2, z2, rotYS, rotYC)
+x3, y3, z3 = rotatePolygonY(x3, y3, z3, rotYS, rotYC)
 end
-
+if rotZ then
+x1, y1 = rotatePolygonZ(x1, y1, z1, rotZS, rotZC)
+x2, y2 = rotatePolygonZ(x2, y2, z2, rotZS, rotZC)
+x3, y3 = rotatePolygonZ(x3, y3, z3, rotZS, rotZC)
+end
+if rotX then
+x1, y1, z1 = rotatePolygonX(x1, y1, z1, rotXS, rotXC)
+x2, y2, z2 = rotatePolygonX(x2, y2, z2, rotXS, rotXC)
+x3, y3, z3 = rotatePolygonX(x3, y3, z3, rotXS, rotXC)
+end
+rotatedModel[#rotatedModel + 1] = {x1, y1, z1, x2, y2, z2, x3, y3, z3}
+rotatedModel[#rotatedModel][10] = polygon[10]
+rotatedModel[#rotatedModel][11] = polygon[11]
+rotatedModel[#rotatedModel][12] = polygon[12]
+end
+return rotatedModel
+end
 local transforms = {}
 function transforms.invertTriangles(model)
-	if not model or type(model) ~= "table" then
-		error("transforms.invertTriangles expected arg#1 to be a table (model)")
-	end
-
-	for i = 1, #model do
-		local triangle = model[i]
-		model[i] = {
-			x1 = triangle.x1,
-			y1 = triangle.y1,
-			z1 = triangle.z1,
-			x2 = triangle.x3,
-			y2 = triangle.y3,
-			z2 = triangle.z3,
-			x3 = triangle.x2,
-			y3 = triangle.y2,
-			z3 = triangle.z2,
-			c = triangle.c,
-			forceRender = triangle.forceRender,
-			outlineColor = triangle.outlineColor,
-		}
-	end
-	return model
+if not model or type(model) ~= "table" then
+error("transforms.invertTriangles expected arg#1 to be a table (model)")
 end
-
+for i = 1, #model do
+local triangle = model[i]
+model[i] = {
+x1 = triangle.x1,
+y1 = triangle.y1,
+z1 = triangle.z1,
+x2 = triangle.x3,
+y2 = triangle.y3,
+z2 = triangle.z3,
+x3 = triangle.x2,
+y3 = triangle.y2,
+z3 = triangle.z2,
+c = triangle.c,
+forceRender = triangle.forceRender,
+outlineColor = triangle.outlineColor,
+}
+end
+return model
+end
 function transforms.setOutline(model, col)
-	if not model or type(model) ~= "table" then
-		error("transforms.invertTriangles expected arg#1 to be a table (model)")
-	end
-
-	for i = 1, #model do
-		local triangle = model[i]
-		if type(col) == "table" then -- colormap
-			triangle.outlineColor = col[triangle.c] or triangle.outlineColor
-		else
-			triangle.outlineColor = col
-		end
-	end
-	return model
+if not model or type(model) ~= "table" then
+error("transforms.invertTriangles expected arg#1 to be a table (model)")
 end
-
+for i = 1, #model do
+local triangle = model[i]
+if type(col) == "table" then -- colormap
+triangle.outlineColor = col[triangle.c] or triangle.outlineColor
+else
+triangle.outlineColor = col
+end
+end
+return model
+end
 function transforms.mapColor(model, col)
-	if not model or type(model) ~= "table" then
-		error("transforms.mapColor expected arg#1 to be a table (model)")
-	end
-
-	for i = 1, #model do
-		local triangle = model[i]
-		if type(col) == "table" then -- colormap
-			triangle.c = col[triangle.c] or triangle.c
-		else
-			triangle.c = col
-		end
-	end
-	return model
+if not model or type(model) ~= "table" then
+error("transforms.mapColor expected arg#1 to be a table (model)")
 end
-
+for i = 1, #model do
+local triangle = model[i]
+if type(col) == "table" then -- colormap
+triangle.c = col[triangle.c] or triangle.c
+else
+triangle.c = col
+end
+end
+return model
+end
 function transforms.center(model)
-	local minX, maxX = math.huge, -math.huge
-	local minY, maxY = math.huge, -math.huge
-	local minZ, maxZ = math.huge, -math.huge
-
-	for i = 1, #model do
-		local poly = model[i]
-		minX, maxX = min(minX, poly.x1), max(maxX, poly.x1)
-		minX, maxX = min(minX, poly.x2), max(maxX, poly.x2)
-		minX, maxX = min(minX, poly.x3), max(maxX, poly.x3)
-		minY, maxY = min(minY, poly.y1), max(maxY, poly.y1)
-		minY, maxY = min(minY, poly.y2), max(maxY, poly.y2)
-		minY, maxY = min(minY, poly.y3), max(maxY, poly.y3)
-		minZ, maxZ = min(minZ, poly.z1), max(maxZ, poly.z1)
-		minZ, maxZ = min(minZ, poly.z2), max(maxZ, poly.z2)
-		minZ, maxZ = min(minZ, poly.z3), max(maxZ, poly.z3)
-	end
-
-	local offsetX = -(maxX + minX) * 0.5
-	local offsetY = -(maxY + minY) * 0.5
-	local offsetZ = -(maxZ + minZ) * 0.5
-
-	for i = 1, #model do
-		local poly = model[i]
-		poly.x1 = poly.x1 + offsetX
-		poly.x2 = poly.x2 + offsetX
-		poly.x3 = poly.x3 + offsetX
-		poly.y1 = poly.y1 + offsetY
-		poly.y2 = poly.y2 + offsetY
-		poly.y3 = poly.y3 + offsetY
-		poly.z1 = poly.z1 + offsetZ
-		poly.z2 = poly.z2 + offsetZ
-		poly.z3 = poly.z3 + offsetZ
-	end
-
-	return model, offsetX, offsetY, offsetZ
+local minX, maxX = math.huge, -math.huge
+local minY, maxY = math.huge, -math.huge
+local minZ, maxZ = math.huge, -math.huge
+for i = 1, #model do
+local poly = model[i]
+minX, maxX = min(minX, poly.x1), max(maxX, poly.x1)
+minX, maxX = min(minX, poly.x2), max(maxX, poly.x2)
+minX, maxX = min(minX, poly.x3), max(maxX, poly.x3)
+minY, maxY = min(minY, poly.y1), max(maxY, poly.y1)
+minY, maxY = min(minY, poly.y2), max(maxY, poly.y2)
+minY, maxY = min(minY, poly.y3), max(maxY, poly.y3)
+minZ, maxZ = min(minZ, poly.z1), max(maxZ, poly.z1)
+minZ, maxZ = min(minZ, poly.z2), max(maxZ, poly.z2)
+minZ, maxZ = min(minZ, poly.z3), max(maxZ, poly.z3)
 end
-
+local offsetX = -(maxX + minX) * 0.5
+local offsetY = -(maxY + minY) * 0.5
+local offsetZ = -(maxZ + minZ) * 0.5
+for i = 1, #model do
+local poly = model[i]
+poly.x1 = poly.x1 + offsetX
+poly.x2 = poly.x2 + offsetX
+poly.x3 = poly.x3 + offsetX
+poly.y1 = poly.y1 + offsetY
+poly.y2 = poly.y2 + offsetY
+poly.y3 = poly.y3 + offsetY
+poly.z1 = poly.z1 + offsetZ
+poly.z2 = poly.z2 + offsetZ
+poly.z3 = poly.z3 + offsetZ
+end
+return model, offsetX, offsetY, offsetZ
+end
 function transforms.normalizeScale(model)
-	local maxVal = -math.huge
-
-	for i = 1, #model do
-		local poly = model[i]
-		maxVal = max(maxVal, poly.x1)
-		maxVal = max(maxVal, poly.x2)
-		maxVal = max(maxVal, poly.x3)
-		maxVal = max(maxVal, poly.y1)
-		maxVal = max(maxVal, poly.y2)
-		maxVal = max(maxVal, poly.y3)
-		maxVal = max(maxVal, poly.z1)
-		maxVal = max(maxVal, poly.z2)
-		maxVal = max(maxVal, poly.z3)
-	end
-
-	for i = 1, #model do
-		local poly = model[i]
-		poly.x1 = poly.x1 / maxVal
-		poly.x2 = poly.x2 / maxVal
-		poly.x3 = poly.x3 / maxVal
-		poly.y1 = poly.y1 / maxVal
-		poly.y2 = poly.y2 / maxVal
-		poly.y3 = poly.y3 / maxVal
-		poly.z1 = poly.z1 / maxVal
-		poly.z2 = poly.z2 / maxVal
-		poly.z3 = poly.z3 / maxVal
-	end
-
-	return model
+local maxVal = -math.huge
+for i = 1, #model do
+local poly = model[i]
+maxVal = max(maxVal, poly.x1)
+maxVal = max(maxVal, poly.x2)
+maxVal = max(maxVal, poly.x3)
+maxVal = max(maxVal, poly.y1)
+maxVal = max(maxVal, poly.y2)
+maxVal = max(maxVal, poly.y3)
+maxVal = max(maxVal, poly.z1)
+maxVal = max(maxVal, poly.z2)
+maxVal = max(maxVal, poly.z3)
 end
-
+for i = 1, #model do
+local poly = model[i]
+poly.x1 = poly.x1 / maxVal
+poly.x2 = poly.x2 / maxVal
+poly.x3 = poly.x3 / maxVal
+poly.y1 = poly.y1 / maxVal
+poly.y2 = poly.y2 / maxVal
+poly.y3 = poly.y3 / maxVal
+poly.z1 = poly.z1 / maxVal
+poly.z2 = poly.z2 / maxVal
+poly.z3 = poly.z3 / maxVal
+end
+return model
+end
 function transforms.normalizeScaleY(model)
-	local maxVal = -math.huge
-
-	for i = 1, #model do
-		local poly = model[i]
-		maxVal = max(maxVal, poly.y1)
-		maxVal = max(maxVal, poly.y2)
-		maxVal = max(maxVal, poly.y3)
-	end
-
-	for i = 1, #model do
-		local poly = model[i]
-		poly.x1 = poly.x1 / maxVal
-		poly.x2 = poly.x2 / maxVal
-		poly.x3 = poly.x3 / maxVal
-		poly.y1 = poly.y1 / maxVal
-		poly.y2 = poly.y2 / maxVal
-		poly.y3 = poly.y3 / maxVal
-		poly.z1 = poly.z1 / maxVal
-		poly.z2 = poly.z2 / maxVal
-		poly.z3 = poly.z3 / maxVal
-	end
-
-	return model
+local maxVal = -math.huge
+for i = 1, #model do
+local poly = model[i]
+maxVal = max(maxVal, poly.y1)
+maxVal = max(maxVal, poly.y2)
+maxVal = max(maxVal, poly.y3)
 end
-
+for i = 1, #model do
+local poly = model[i]
+poly.x1 = poly.x1 / maxVal
+poly.x2 = poly.x2 / maxVal
+poly.x3 = poly.x3 / maxVal
+poly.y1 = poly.y1 / maxVal
+poly.y2 = poly.y2 / maxVal
+poly.y3 = poly.y3 / maxVal
+poly.z1 = poly.z1 / maxVal
+poly.z2 = poly.z2 / maxVal
+poly.z3 = poly.z3 / maxVal
+end
+return model
+end
 function transforms.scale(model, scale)
-	for i = 1, #model do
-		local poly = model[i]
-		poly.x1 = poly.x1 * scale
-		poly.x2 = poly.x2 * scale
-		poly.x3 = poly.x3 * scale
-		poly.y1 = poly.y1 * scale
-		poly.y2 = poly.y2 * scale
-		poly.y3 = poly.y3 * scale
-		poly.z1 = poly.z1 * scale
-		poly.z2 = poly.z2 * scale
-		poly.z3 = poly.z3 * scale
-	end
-
-	return model
+for i = 1, #model do
+local poly = model[i]
+poly.x1 = poly.x1 * scale
+poly.x2 = poly.x2 * scale
+poly.x3 = poly.x3 * scale
+poly.y1 = poly.y1 * scale
+poly.y2 = poly.y2 * scale
+poly.y3 = poly.y3 * scale
+poly.z1 = poly.z1 * scale
+poly.z2 = poly.z2 * scale
+poly.z3 = poly.z3 * scale
 end
-
+return model
+end
 function transforms.translate(model, dx, dy, dz)
-	for i = 1, #model do
-		local poly = model[i]
-		poly.x1 = poly.x1 + (dx or 0)
-		poly.x2 = poly.x2 + (dx or 0)
-		poly.x3 = poly.x3 + (dx or 0)
-		poly.y1 = poly.y1 + (dy or 0)
-		poly.y2 = poly.y2 + (dy or 0)
-		poly.y3 = poly.y3 + (dy or 0)
-		poly.z1 = poly.z1 + (dz or 0)
-		poly.z2 = poly.z2 + (dz or 0)
-		poly.z3 = poly.z3 + (dz or 0)
-	end
-
-	return model
+for i = 1, #model do
+local poly = model[i]
+poly.x1 = poly.x1 + (dx or 0)
+poly.x2 = poly.x2 + (dx or 0)
+poly.x3 = poly.x3 + (dx or 0)
+poly.y1 = poly.y1 + (dy or 0)
+poly.y2 = poly.y2 + (dy or 0)
+poly.y3 = poly.y3 + (dy or 0)
+poly.z1 = poly.z1 + (dz or 0)
+poly.z2 = poly.z2 + (dz or 0)
+poly.z3 = poly.z3 + (dz or 0)
 end
-
+return model
+end
 function transforms.rotate(model, rotX, rotY, rotZ)
-	local rotXS, rotXC = 0, 1
-	local rotYS, rotYC = 0, 1
-	local rotZS, rotZC = 0, 1
-
-	if rotX == 0 then rotX = nil end
-	if rotX then rotXS, rotXC = sin(rotX), cos(rotX) end
-	if rotY == 0 then rotY = nil end
-	if rotY then rotYS, rotYC = sin(rotY), cos(rotY) end
-	if rotZ == 0 then rotZ = nil end
-	if rotZ then rotZS, rotZC = sin(rotZ), cos(rotZ) end
-
-	for i = 1, #model do
-		local polygon = model[i]
-
-		local x1, y1, z1 = polygon.x1, polygon.y1, polygon.z1
-		local x2, y2, z2 = polygon.x2, polygon.y2, polygon.z2
-		local x3, y3, z3 = polygon.x3, polygon.y3, polygon.z3
-
-		if rotY then
-			x1, y1, z1 = rotatePolygonY(x1, y1, z1, rotYS, rotYC)
-			x2, y2, z2 = rotatePolygonY(x2, y2, z2, rotYS, rotYC)
-			x3, y3, z3 = rotatePolygonY(x3, y3, z3, rotYS, rotYC)
-		end
-
-		if rotZ then
-			x1, y1 = rotatePolygonZ(x1, y1, z1, rotZS, rotZC)
-			x2, y2 = rotatePolygonZ(x2, y2, z2, rotZS, rotZC)
-			x3, y3 = rotatePolygonZ(x3, y3, z3, rotZS, rotZC)
-		end
-
-		if rotX then
-			x1, y1, z1 = rotatePolygonX(x1, y1, z1, rotXS, rotXC)
-			x2, y2, z2 = rotatePolygonX(x2, y2, z2, rotXS, rotXC)
-			x3, y3, z3 = rotatePolygonX(x3, y3, z3, rotXS, rotXC)
-		end
-
-		polygon.x1, polygon.y1, polygon.z1 = x1, y1, z1
-		polygon.x2, polygon.y2, polygon.z2 = x2, y2, z2
-		polygon.x3, polygon.y3, polygon.z3 = x3, y3, z3
-	end
-
-	return model
+local rotXS, rotXC = 0, 1
+local rotYS, rotYC = 0, 1
+local rotZS, rotZC = 0, 1
+if rotX == 0 then rotX = nil end
+if rotX then rotXS, rotXC = sin(rotX), cos(rotX) end
+if rotY == 0 then rotY = nil end
+if rotY then rotYS, rotYC = sin(rotY), cos(rotY) end
+if rotZ == 0 then rotZ = nil end
+if rotZ then rotZS, rotZC = sin(rotZ), cos(rotZ) end
+for i = 1, #model do
+local polygon = model[i]
+local x1, y1, z1 = polygon.x1, polygon.y1, polygon.z1
+local x2, y2, z2 = polygon.x2, polygon.y2, polygon.z2
+local x3, y3, z3 = polygon.x3, polygon.y3, polygon.z3
+if rotY then
+x1, y1, z1 = rotatePolygonY(x1, y1, z1, rotYS, rotYC)
+x2, y2, z2 = rotatePolygonY(x2, y2, z2, rotYS, rotYC)
+x3, y3, z3 = rotatePolygonY(x3, y3, z3, rotYS, rotYC)
 end
-
+if rotZ then
+x1, y1 = rotatePolygonZ(x1, y1, z1, rotZS, rotZC)
+x2, y2 = rotatePolygonZ(x2, y2, z2, rotZS, rotZC)
+x3, y3 = rotatePolygonZ(x3, y3, z3, rotZS, rotZC)
+end
+if rotX then
+x1, y1, z1 = rotatePolygonX(x1, y1, z1, rotXS, rotXC)
+x2, y2, z2 = rotatePolygonX(x2, y2, z2, rotXS, rotXC)
+x3, y3, z3 = rotatePolygonX(x3, y3, z3, rotXS, rotXC)
+end
+polygon.x1, polygon.y1, polygon.z1 = x1, y1, z1
+polygon.x2, polygon.y2, polygon.z2 = x2, y2, z2
+polygon.x3, polygon.y3, polygon.z3 = x3, y3, z3
+end
+return model
+end
 function transforms.alignBottom(model)
-	local minY = math.huge
-
-	for i = 1, #model do
-		local poly = model[i]
-		minY = min(minY, poly.y1)
-		minY = min(minY, poly.y2)
-		minY = min(minY, poly.y3)
-	end
-
-	for i = 1, #model do
-		local poly = model[i]
-		poly.y1 = poly.y1 - minY
-		poly.y2 = poly.y2 - minY
-		poly.y3 = poly.y3 - minY
-	end
-
-	return model
+local minY = math.huge
+for i = 1, #model do
+local poly = model[i]
+minY = min(minY, poly.y1)
+minY = min(minY, poly.y2)
+minY = min(minY, poly.y3)
 end
-
+for i = 1, #model do
+local poly = model[i]
+poly.y1 = poly.y1 - minY
+poly.y2 = poly.y2 - minY
+poly.y3 = poly.y3 - minY
+end
+return model
+end
 function transforms.decimate(model, quality, mode)
-	-- convert model format
-
-	local vertices = {}
-	local triangles = {}
-
-	local function findVertex(x, y, z)
-		for i = #vertices, 1, -1 do
-			local vertex = vertices[i]
-			if vertex[1] == x and vertex[2] == y and vertex[3] == z then
-				return i
-			end
-		end
-	end
-
-	for i = 1, #model do
-		local poly = model[i]
-
-		local i1 = findVertex(poly.x1, poly.y1, poly.z1)
-		if not i1 then
-			vertices[#vertices + 1] = {poly.x1, poly.y1, poly.z1}
-			i1 = #vertices
-		end
-
-		local i2 = findVertex(poly.x2, poly.y2, poly.z2)
-		if not i2 then
-			vertices[#vertices + 1] = {poly.x2, poly.y2, poly.z2}
-			i2 = #vertices
-		end
-
-		local i3 = findVertex(poly.x3, poly.y3, poly.z3)
-		if not i3 then
-			vertices[#vertices + 1] = {poly.x3, poly.y3, poly.z3}
-			i3 = #vertices
-		end
-
-		local triangle = {i1, i2, i3, poly.c, poly.forceRender}
-		triangles[#triangles + 1] = triangle
-	end
-
-	-- actually decimate
-
-	local function getDistance(v1, v2)
-		local dx = v1[1] - v2[1]
-		local dy = v1[2] - v2[2]
-		local dz = v1[3] - v2[3]
-		return (dx * dx + dy * dy + dz * dz) ^ 0.5
-	end
-
-
-	local candidateEdges = {}
-	for i = 1, #triangles do
-		local triangle = triangles[i]
-		local edge1Length = getDistance(
-			vertices[triangle[1]],
-			vertices[triangle[2]]
-		)
-		local edge2Length = getDistance(
-			vertices[triangle[2]],
-			vertices[triangle[3]]
-		)
-		local edge3Length = getDistance(
-			vertices[triangle[1]],
-			vertices[triangle[3]]
-		)
-
-		candidateEdges[#candidateEdges + 1] = {
-			length = edge1Length,
-			vA = triangle[1],
-			vB = triangle[2],
-		}
-
-		candidateEdges[#candidateEdges + 1] = {
-			length = edge2Length,
-			vA = triangle[2],
-			vB = triangle[3],
-		}
-
-		candidateEdges[#candidateEdges + 1] = {
-			length = edge3Length,
-			vA = triangle[1],
-			vB = triangle[3],
-		}
-	end
-
-	local function collapseEdge(vA, vB)
-		local vertex1 = vertices[vA]
-		local vertex2 = vertices[vB]
-		local vertexNew = { -- TODO: Maybe don't use average position, but offset in a smart way?
-			(vertex1[1] + vertex2[1]) * 0.5,
-			(vertex1[2] + vertex2[2]) * 0.5,
-			(vertex1[3] + vertex2[3]) * 0.5,
-		}
-		vertices[#vertices + 1] = vertexNew
-		local vNew = #vertices
-
-		for i = #triangles, 1, -1 do
-			local tri = triangles[i]
-			if tri[1] == vA or tri[1] == vB or tri[2] == vA or tri[2] == vB or tri[3] == vA or tri[3] == vB then
-				-- triangle contains at least one of the vertices being collapsed
-
-				if tri[1] == vA or tri[1] == vB then
-					tri[1] = vNew
-				end
-				if tri[2] == vA or tri[2] == vB then
-					tri[2] = vNew
-				end
-				if tri[3] == vA or tri[3] == vB then
-					tri[3] = vNew
-				end
-
-				if tri[1] == tri[2] or tri[2] == tri[3] or tri[1] == tri[3] then
-					-- no longer valid triangle
-					table.remove(triangles, i)
-				end
-			end
-		end
-
-		return vNew
-	end
-
-	local maxTriangles = quality
-	if mode ~= "polys" then
-		maxTriangles = (#model) * quality
-	end
-	while #triangles > maxTriangles do
-		-- find smallest edge
-		local smallestLength = math.huge
-		local smallestIndex
-		for i = 1, #candidateEdges do
-			local candidate = candidateEdges[i]
-			if candidate.length < smallestLength then
-				smallestLength = candidate.length
-				smallestIndex = i
-			end
-		end
-		local smallestCandidate = candidateEdges[smallestIndex]
-
-		-- collapse smallest edge
-		local vNew = collapseEdge(smallestCandidate.vA, smallestCandidate.vB)
-
-		-- remove now invalid candidate edges
-		for i = #candidateEdges, 1, -1 do
-			local candidate = candidateEdges[i]
-			local replaced1 = candidate.vA == smallestCandidate.vA or candidate.vA == smallestCandidate.vB
-			local replaced2 = candidate.vB == smallestCandidate.vA or candidate.vB == smallestCandidate.vB
-			if replaced1 and replaced2 then
-				table.remove(candidateEdges, i)
-			elseif replaced1 then
-				candidate.vA = vNew
-			elseif replaced2 then
-				candidate.vB = vNew
-			end
-		end
-	end
-
-	-- build new model
-	local newModel = {}
-
-	for i = 1, #triangles do
-		local triangle = triangles[i]
-		local v1 = vertices[triangle[1]]
-		local v2 = vertices[triangle[2]]
-		local v3 = vertices[triangle[3]]
-
-		newModel[#newModel + 1] = {
-			x1 = v1[1],
-			y1 = v1[2],
-			z1 = v1[3],
-			x2 = v2[1],
-			y2 = v2[2],
-			z2 = v2[3],
-			x3 = v3[1],
-			y3 = v3[2],
-			z3 = v3[3],
-			c = triangle[4],
-			forceRender = triangle[5],
-		}
-	end
-
-	for name, func in pairs(transforms) do
-		newModel[name] = func
-	end
-
-	return newModel
+local vertices = {}
+local triangles = {}
+local function findVertex(x, y, z)
+for i = #vertices, 1, -1 do
+local vertex = vertices[i]
+if vertex[1] == x and vertex[2] == y and vertex[3] == z then
+return i
 end
-
+end
+end
+for i = 1, #model do
+local poly = model[i]
+local i1 = findVertex(poly.x1, poly.y1, poly.z1)
+if not i1 then
+vertices[#vertices + 1] = {poly.x1, poly.y1, poly.z1}
+i1 = #vertices
+end
+local i2 = findVertex(poly.x2, poly.y2, poly.z2)
+if not i2 then
+vertices[#vertices + 1] = {poly.x2, poly.y2, poly.z2}
+i2 = #vertices
+end
+local i3 = findVertex(poly.x3, poly.y3, poly.z3)
+if not i3 then
+vertices[#vertices + 1] = {poly.x3, poly.y3, poly.z3}
+i3 = #vertices
+end
+local triangle = {i1, i2, i3, poly.c, poly.forceRender}
+triangles[#triangles + 1] = triangle
+end
+local function getDistance(v1, v2)
+local dx = v1[1] - v2[1]
+local dy = v1[2] - v2[2]
+local dz = v1[3] - v2[3]
+return (dx * dx + dy * dy + dz * dz) ^ 0.5
+end
+local candidateEdges = {}
+for i = 1, #triangles do
+local triangle = triangles[i]
+local edge1Length = getDistance(
+vertices[triangle[1]],
+vertices[triangle[2]]
+)
+local edge2Length = getDistance(
+vertices[triangle[2]],
+vertices[triangle[3]]
+)
+local edge3Length = getDistance(
+vertices[triangle[1]],
+vertices[triangle[3]]
+)
+candidateEdges[#candidateEdges + 1] = {
+length = edge1Length,
+vA = triangle[1],
+vB = triangle[2],
+}
+candidateEdges[#candidateEdges + 1] = {
+length = edge2Length,
+vA = triangle[2],
+vB = triangle[3],
+}
+candidateEdges[#candidateEdges + 1] = {
+length = edge3Length,
+vA = triangle[1],
+vB = triangle[3],
+}
+end
+local function collapseEdge(vA, vB)
+local vertex1 = vertices[vA]
+local vertex2 = vertices[vB]
+local vertexNew = { -- TODO: Maybe don't use average position, but offset in a smart way?
+(vertex1[1] + vertex2[1]) * 0.5,
+(vertex1[2] + vertex2[2]) * 0.5,
+(vertex1[3] + vertex2[3]) * 0.5,
+}
+vertices[#vertices + 1] = vertexNew
+local vNew = #vertices
+for i = #triangles, 1, -1 do
+local tri = triangles[i]
+if tri[1] == vA or tri[1] == vB or tri[2] == vA or tri[2] == vB or tri[3] == vA or tri[3] == vB then
+if tri[1] == vA or tri[1] == vB then
+tri[1] = vNew
+end
+if tri[2] == vA or tri[2] == vB then
+tri[2] = vNew
+end
+if tri[3] == vA or tri[3] == vB then
+tri[3] = vNew
+end
+if tri[1] == tri[2] or tri[2] == tri[3] or tri[1] == tri[3] then
+table.remove(triangles, i)
+end
+end
+end
+return vNew
+end
+local maxTriangles = quality
+if mode ~= "polys" then
+maxTriangles = (#model) * quality
+end
+while #triangles > maxTriangles do
+local smallestLength = math.huge
+local smallestIndex
+for i = 1, #candidateEdges do
+local candidate = candidateEdges[i]
+if candidate.length < smallestLength then
+smallestLength = candidate.length
+smallestIndex = i
+end
+end
+local smallestCandidate = candidateEdges[smallestIndex]
+local vNew = collapseEdge(smallestCandidate.vA, smallestCandidate.vB)
+for i = #candidateEdges, 1, -1 do
+local candidate = candidateEdges[i]
+local replaced1 = candidate.vA == smallestCandidate.vA or candidate.vA == smallestCandidate.vB
+local replaced2 = candidate.vB == smallestCandidate.vA or candidate.vB == smallestCandidate.vB
+if replaced1 and replaced2 then
+table.remove(candidateEdges, i)
+elseif replaced1 then
+candidate.vA = vNew
+elseif replaced2 then
+candidate.vB = vNew
+end
+end
+end
+local newModel = {}
+for i = 1, #triangles do
+local triangle = triangles[i]
+local v1 = vertices[triangle[1]]
+local v2 = vertices[triangle[2]]
+local v3 = vertices[triangle[3]]
+newModel[#newModel + 1] = {
+x1 = v1[1],
+y1 = v1[2],
+z1 = v1[3],
+x2 = v2[1],
+y2 = v2[2],
+z2 = v2[3],
+x3 = v3[1],
+y3 = v3[2],
+z3 = v3[3],
+c = triangle[4],
+forceRender = triangle[5],
+}
+end
+for name, func in pairs(transforms) do
+newModel[name] = func
+end
+return newModel
+end
 local loadModel, loadModelRaw
-
 function transforms.toLoD(model, settings)
-	settings = settings or {}
-
-	local LoDModel = {
-		minQuality = settings.minQuality or 0.1,
-		variantCount = settings.variantCount or 4,
-		qualityHalvingDistance = settings.qualityHalvingDistance or 5,
-		quickInitWorseRuntime = settings.quickInitWorseRuntime or false,
-	}
-
-	local objModel, modelSize = loadModelRaw(model)
-
-	local modelVariants = {
-		{
-			quality = 1,
-			collapsedModel = objModel,
-			size = modelSize,
-		}
-	}
-
-	local prevQuality = model
-	local originalPolyCount = #prevQuality
-
-	for i = 1, LoDModel.variantCount do
-		local quality = (1 - LoDModel.minQuality) * (1 - i / LoDModel.variantCount) + LoDModel.minQuality
-
-		local polyCount = math.floor(originalPolyCount * quality + 0.5)
-		local decreasedQualityModel = prevQuality:decimate(polyCount, "polys")
-		local objModel, modelSize = loadModelRaw(decreasedQualityModel)
-		prevQuality = decreasedQualityModel
-
-		local var = {
-			quality = quality,
-			collapsedModel = objModel,
-			size = modelSize,
-		}
-
-		modelVariants[#modelVariants + 1] = var
-	end
-
-	local function copyVariants(vars)
-		local newVars = {}
-		for i = 1, #vars do
-			local var = vars[i]
-			local model = var.collapsedModel
-
-			local modelNew = {}
-			for j = 1, #model do
-				local poly = model[j]
-				local polyNew = {
-					poly[1],
-					poly[2],
-					poly[3],
-					poly[4],
-					poly[5],
-					poly[6],
-					poly[7],
-					poly[8],
-					poly[9],
-					poly[10],
-					poly[11],
-					poly[12],
-				}
-				modelNew[j] = polyNew
-			end
-
-			local varNew = {
-				quality = var.quality,
-				size = var.size,
-				collapsedModel = modelNew,
-			}
-
-			newVars[i] = varNew
-		end
-		return newVars
-	end
-
-	local objectVariants = {}
-
-	function LoDModel:initObject(object)
-		local variants
-		if LoDModel.quickInitWorseRuntime then
-			variants = modelVariants
-		else
-			variants = copyVariants(modelVariants)
-		end
-		objectVariants[object] = variants
-
-		object[7] = variants[1].collapsedModel
-		object[8] = variants[1].size
-		object[9] = LoDModel
-	end
-
-	function LoDModel:update(object, camera)
-		local variants = objectVariants[object]
-
-		if variants then
-			local dx = camera[1] - object[1]
-			local dy = camera[2] - object[2]
-			local dz = camera[3] - object[3]
-			local d = (dx * dx + dy * dy + dz * dz) ^ 0.5
-			local targetQuality = math.min(1, math.max(LoDModel.minQuality, 1 / (d / LoDModel.qualityHalvingDistance)))
-			local closestRaw = (LoDModel.variantCount + 1) -
-				LoDModel.variantCount * (targetQuality - LoDModel.minQuality) / (1 - LoDModel.minQuality)
-			local closest = math.floor(closestRaw + 0.5)
-
-			local var = variants[closest]
-			object[7] = var.collapsedModel
-			object[8] = var.size
-		end
-	end
-
-	return LoDModel
+settings = settings or {}
+local LoDModel = {
+minQuality = settings.minQuality or 0.1,
+variantCount = settings.variantCount or 4,
+qualityHalvingDistance = settings.qualityHalvingDistance or 5,
+quickInitWorseRuntime = settings.quickInitWorseRuntime or false,
+}
+local objModel, modelSize = loadModelRaw(model)
+local modelVariants = {
+{
+quality = 1,
+collapsedModel = objModel,
+size = modelSize,
+}
+}
+local prevQuality = model
+local originalPolyCount = #prevQuality
+for i = 1, LoDModel.variantCount do
+local quality = (1 - LoDModel.minQuality) * (1 - i / LoDModel.variantCount) + LoDModel.minQuality
+local polyCount = math.floor(originalPolyCount * quality + 0.5)
+local decreasedQualityModel = prevQuality:decimate(polyCount, "polys")
+local objModel, modelSize = loadModelRaw(decreasedQualityModel)
+prevQuality = decreasedQualityModel
+local var = {
+quality = quality,
+collapsedModel = objModel,
+size = modelSize,
+}
+modelVariants[#modelVariants + 1] = var
 end
-
+local function copyVariants(vars)
+local newVars = {}
+for i = 1, #vars do
+local var = vars[i]
+local model = var.collapsedModel
+local modelNew = {}
+for j = 1, #model do
+local poly = model[j]
+local polyNew = {
+poly[1],
+poly[2],
+poly[3],
+poly[4],
+poly[5],
+poly[6],
+poly[7],
+poly[8],
+poly[9],
+poly[10],
+poly[11],
+poly[12],
+}
+modelNew[j] = polyNew
+end
+local varNew = {
+quality = var.quality,
+size = var.size,
+collapsedModel = modelNew,
+}
+newVars[i] = varNew
+end
+return newVars
+end
+local objectVariants = {}
+function LoDModel:initObject(object)
+local variants
+if LoDModel.quickInitWorseRuntime then
+variants = modelVariants
+else
+variants = copyVariants(modelVariants)
+end
+objectVariants[object] = variants
+object[7] = variants[1].collapsedModel
+object[8] = variants[1].size
+object[9] = LoDModel
+end
+function LoDModel:update(object, camera)
+local variants = objectVariants[object]
+if variants then
+local dx = camera[1] - object[1]
+local dy = camera[2] - object[2]
+local dz = camera[3] - object[3]
+local d = (dx * dx + dy * dy + dz * dz) ^ 0.5
+local targetQuality = math.min(1, math.max(LoDModel.minQuality, 1 / (d / LoDModel.qualityHalvingDistance)))
+local closestRaw = (LoDModel.variantCount + 1) -
+LoDModel.variantCount * (targetQuality - LoDModel.minQuality) / (1 - LoDModel.minQuality)
+local closest = math.floor(closestRaw + 0.5)
+local var = variants[closest]
+object[7] = var.collapsedModel
+object[8] = var.size
+end
+end
+return LoDModel
+end
 local sqrt = math.sqrt
 function loadModelRaw(model)
-	local transformedModel = {}
-	local biggestDistance = 0
-
-	for i = 1, #model do
-		local polygon = model[i]
-		transformedModel[#transformedModel + 1] = {}
-		transformedModel[#transformedModel][1] = polygon.x1
-		transformedModel[#transformedModel][2] = polygon.y1
-		transformedModel[#transformedModel][3] = polygon.z1
-		transformedModel[#transformedModel][4] = polygon.x2
-		transformedModel[#transformedModel][5] = polygon.y2
-		transformedModel[#transformedModel][6] = polygon.z2
-		transformedModel[#transformedModel][7] = polygon.x3
-		transformedModel[#transformedModel][8] = polygon.y3
-		transformedModel[#transformedModel][9] = polygon.z3
-		transformedModel[#transformedModel][10] = polygon.forceRender
-		transformedModel[#transformedModel][11] = polygon.c
-		transformedModel[#transformedModel][12] = polygon.outlineColor
-
-		local d1 = sqrt(polygon.x1 * polygon.x1 + polygon.y1 * polygon.y1 + polygon.z1 * polygon.z1)
-		local d2 = sqrt(polygon.x2 * polygon.x2 + polygon.y2 * polygon.y2 + polygon.z2 * polygon.z2)
-		local d3 = sqrt(polygon.x3 * polygon.x3 + polygon.y3 * polygon.y3 + polygon.z3 * polygon.z3)
-
-		if d1 > biggestDistance then
-			biggestDistance = d1
-		end
-		if d2 > biggestDistance then
-			biggestDistance = d2
-		end
-		if d3 > biggestDistance then
-			biggestDistance = d3
-		end
-	end
-	return transformedModel, biggestDistance
+local transformedModel = {}
+local biggestDistance = 0
+for i = 1, #model do
+local polygon = model[i]
+transformedModel[#transformedModel + 1] = {}
+transformedModel[#transformedModel][1] = polygon.x1
+transformedModel[#transformedModel][2] = polygon.y1
+transformedModel[#transformedModel][3] = polygon.z1
+transformedModel[#transformedModel][4] = polygon.x2
+transformedModel[#transformedModel][5] = polygon.y2
+transformedModel[#transformedModel][6] = polygon.z2
+transformedModel[#transformedModel][7] = polygon.x3
+transformedModel[#transformedModel][8] = polygon.y3
+transformedModel[#transformedModel][9] = polygon.z3
+transformedModel[#transformedModel][10] = polygon.forceRender
+transformedModel[#transformedModel][11] = polygon.c
+transformedModel[#transformedModel][12] = polygon.outlineColor
+local d1 = sqrt(polygon.x1 * polygon.x1 + polygon.y1 * polygon.y1 + polygon.z1 * polygon.z1)
+local d2 = sqrt(polygon.x2 * polygon.x2 + polygon.y2 * polygon.y2 + polygon.z2 * polygon.z2)
+local d3 = sqrt(polygon.x3 * polygon.x3 + polygon.y3 * polygon.y3 + polygon.z3 * polygon.z3)
+if d1 > biggestDistance then
+biggestDistance = d1
 end
-
+if d2 > biggestDistance then
+biggestDistance = d2
+end
+if d3 > biggestDistance then
+biggestDistance = d3
+end
+end
+return transformedModel, biggestDistance
+end
 function loadModel(path)
-	local modelFile = fs.open(path, "r")
-	if not modelFile then
-		error("Could not find model for an object at path: " .. path)
-	end
-	local content = modelFile.readAll()
-	modelFile.close()
-	if not content then
-		error("Failed to parse model for an object at path: " .. path)
-	end
-
-	local model = textutils.unserialise(content)
-
-	for name, func in pairs(transforms) do
-		model[name] = func
-	end
-
-	return model
+local modelFile = fs.open(path, "r")
+if not modelFile then
+error("Could not find model for an object at path: " .. path)
 end
-
+local content = modelFile.readAll()
+modelFile.close()
+if not content then
+error("Failed to parse model for an object at path: " .. path)
+end
+local model = textutils.unserialise(content)
+for name, func in pairs(transforms) do
+model[name] = func
+end
+return model
+end
 local pi = math.pi
-
 local sin = math.sin
 local cos = math.cos
 local tan = math.tan
 local sqrt = math.sqrt
-
 local function newFrame(x, y, w, h)
-	local term_width, term_height = term.getSize()
-	x = x or 1
-	y = y or 1
-	w = w or term_width
-	h = h or term_height
-
-	local frame = {
-		camera = {
-			0,
-			0,
-			0,
-			nil,
-			0,
-			0,
-		},
-		buffer = newBuffer(x, y, w, h),
-		width = w * 2,
-		height = h * 3,
-	}
-	frame.FoV = 90
-	frame.camera[7] = rad(frame.FoV)
-	frame.camera[8] = 2 * math.atan(math.tan(rad(frame.FoV) * 0.5) / (frame.width / frame.height / 1.5))
-	frame.t = tan(rad(frame.FoV / 2)) * 2 * 0.0001
-
-	local renderOffsetX, renderOffsetY, sXFactor, sYFactor
-
-	function frame:setBackgroundColor(c)
-		local buff = self.buffer
-		buff.backgroundColor = c
-		buff:fastClear()
-	end
-
-	local function updateMappingConstants()
-		renderOffsetX = floor(frame.width * 0.5) + 1
-		renderOffsetY = floor(frame.height * 0.5)
-
-		sXFactor = 0.0001 * frame.width / frame.t
-		sYFactor = -0.0001 * frame.width / (frame.t * frame.height) * frame.height
-	end
-	updateMappingConstants()
-
-	function frame:setSize(x, y, w, h)
-		self.width = w * 2
-		self.height = h * 3
-		self.buffer:setSize(x, y, w, h)
-		updateMappingConstants()
-	end
-
-	function frame:depthInterpolation(enabled)
-		self.interpolateDepth = enabled
-		self.buffer:depthInterpolation(enabled)
-	end
-
-	function frame:map3dTo2d(x, y, z)
-		local camera = self.camera
-		local cA1 = sin(camera[4] or 0)
-		local cA2 = cos(camera[4] or 0)
-		local cA3 = sin(-camera[5])
-		local cA4 = cos(-camera[5])
-		local cA5 = sin(camera[6])
-		local cA6 = cos(camera[6])
-
-		local dX = x - camera[1]
-		local dY = y - camera[2]
-		local dZ = z - camera[3]
-
-		local dX2 = cA4 * dX - cA3 * dZ
-		dZ = cA3 * dX + cA4 * dZ
-		dX = dX2
-
-		local dY2 = cA6 * dY - cA5 * dX
-		dX = cA5 * dY + cA6 * dX
-		dY = dY2
-
-		if cA1 ~= 0 then
-			local dZ2 = cA1 * dZ - cA2 * dY
-			dY = cA2 * dZ + cA1 * dY
-			dZ = dZ2
-		end
-
-		local sX = (dZ / dX) * sXFactor + renderOffsetX
-		local sY = (dY / dX) * sYFactor + renderOffsetY
-
-		return sX, sY, dX >= 0.0001
-	end
-
-	function frame:drawObject(object, camera, cameraAngles)
-		local oX = object[1]
-		local oY = object[2]
-		local oZ = object[3]
-
-		local cA1 = cameraAngles[1]
-		local cA2 = cameraAngles[2]
-		local cA3 = cameraAngles[3]
-		local cA4 = cameraAngles[4]
-		local cA5 = cameraAngles[5]
-		local cA6 = cameraAngles[6]
-
-		local xCameraOffset = oX and (oX - camera[1]) or 0
-		local yCameraOffset = oY and (oY - camera[2]) or 0
-		local zCameraOffset = oZ and (oZ - camera[3]) or 0
-
-		local LoDModel = object[9]
-		if LoDModel then
-			LoDModel:update(object, camera)
-		end
-
-		local model = object[7]
-		if #model <= 0 then
-			return
-		end
-		local modelSize = object[8]
-
-		local dX = xCameraOffset
-		local dY = yCameraOffset
-		local dZ = zCameraOffset
-
-		local dX2 = cA4 * dX - cA3 * dZ
-		local dZ = cA3 * dX + cA4 * dZ
-		local dX = dX2
-
-		local dY2 = cA6 * dY - cA5 * dX
-		local dX = cA5 * dY + cA6 * dX
-		dY = dY2
-
-		-- frustum culling behind camera (near)
-		if dX < -modelSize then
-			return true
-		end
-
-		-- frustum culling left/right
-		local FoV = 0.5 * camera[7]
-		local dotX = sin(FoV)
-		local dotZ = cos(FoV)
-
-		if (dX + modelSize) * dotX + (dZ + modelSize) * dotZ < 0 then
-			return true
-		end
-		if (dX + modelSize) * dotX - (dZ - modelSize) * dotZ < 0 then
-			return true
-		end
-
-		-- frustum culling top/bottom
-		local verticalFOV = 0.5 * camera[8]
-		local dotX = sin(verticalFOV)
-		local dotY = cos(verticalFOV)
-
-		if (dX + modelSize) * dotX + (dY + modelSize) * dotY < 0 then
-			return true
-		end
-		if (dX + modelSize) * dotX - (dY - modelSize) * dotY < 0 then
-			return true
-		end
-
-		local rotX = object[4]
-		local rotY = object[5]
-		local rotZ = object[6]
-		if (rotX and rotX ~= 0) or (rotY and rotY ~= 0) or (rotZ and rotZ ~= 0) then
-			model = rotateCollapsedModel(model, rotX, rotY, rotZ)
-		end
-		computePolyCamDistance(model, oX, oY, oZ, camera)
-
-		local clippingEnabled = xCameraOffset * xCameraOffset + yCameraOffset * yCameraOffset + zCameraOffset * zCameraOffset <
-			modelSize * modelSize * 4
-
-		local renderOffsetX = renderOffsetX
-		local renderOffsetY = renderOffsetY
-
-		local sXFactor = sXFactor
-		local sYFactor = sYFactor
-
-		local cA1 = cA1
-		local cA2 = cA2
-		local cA3 = cA3
-		local cA4 = cA4
-		local cA5 = cA5
-		local cA6 = cA6
-
-		local xCameraOffset = xCameraOffset
-		local yCameraOffset = yCameraOffset
-		local zCameraOffset = zCameraOffset
-
-		local function map3dTo2d(dX, dY, dZ)
-			local dX2 = cA4 * dX - cA3 * dZ
-			dZ = cA3 * dX + cA4 * dZ
-			dX = dX2
-
-			local dY2 = cA6 * dY - cA5 * dX
-			dX = cA5 * dY + cA6 * dX
-			dY = dY2
-
-			local sX = (dZ / dX) * sXFactor + renderOffsetX
-			local sY = (dY / dX) * sYFactor + renderOffsetY
-
-			return sX, sY, dX
-		end
-
-		if cA1 ~= 0 then
-			function map3dTo2d(dX, dY, dZ)
-				local dX2 = cA4 * dX - cA3 * dZ
-				dZ = cA3 * dX + cA4 * dZ
-				dX = dX2
-
-				local dY2 = cA6 * dY - cA5 * dX
-				dX = cA5 * dY + cA6 * dX
-				dY = dY2
-
-				local dZ2 = cA1 * dZ - cA2 * dY
-				dY = cA2 * dZ + cA1 * dY
-				dZ = dZ2
-
-				local sX = (dZ / dX) * sXFactor + renderOffsetX
-				local sY = (dY / dX) * sYFactor + renderOffsetY
-
-				return sX, sY, dX
-			end
-		end
-
-		local depthPolygons = model
-		local buff = self.buffer
-		for i = 1, #depthPolygons do
-			local polygon = depthPolygons[i]
-			local depth = polygon[16]
-
-			local x1, y1, dX1 = map3dTo2d(polygon[1] + xCameraOffset, polygon[2] + yCameraOffset, polygon[3] + zCameraOffset)
-			if dX1 > 0.00010000001 then
-				local x2, y2, dX2 = map3dTo2d(polygon[4] + xCameraOffset, polygon[5] + yCameraOffset, polygon[6] + zCameraOffset)
-				if dX2 > 0.00010000001 then
-					local x3, y3, dX3 = map3dTo2d(polygon[7] + xCameraOffset, polygon[8] + yCameraOffset, polygon[9] + zCameraOffset)
-					if dX3 > 0.00010000001 then
-						if polygon[10] or (x2 - x1) * (y3 - y2) - (y2 - y1) * (x3 - x2) < 0 then
-							buff:drawTriangle(x1, y1, x2, y2, x3, y3, polygon[11], polygon[12], depth, dX1, dX2, dX3)
-						end
-					elseif clippingEnabled then
-						local function map3dTo2dFull(x, y, z)
-							local dX = x + xCameraOffset
-							local dY = y + yCameraOffset
-							local dZ = z + zCameraOffset
-
-							local dX2 = cA4 * dX - cA3 * dZ
-							dZ = cA3 * dX + cA4 * dZ
-							dX = dX2
-
-							local dY2 = cA6 * dY - cA5 * dX
-							dX = cA5 * dY + cA6 * dX
-							dY = dY2
-
-							if cA1 ~= 0 then
-								local dZ2 = cA1 * dZ - cA2 * dY
-								dY = cA2 * dZ + cA1 * dY
-								dZ = dZ2
-							end
-
-							local sX = (dZ / dX) * sXFactor + renderOffsetX
-							local sY = (dY / dX) * sYFactor + renderOffsetY
-
-							return sX, sY, dX, dY, dZ
-						end
-
-						local x1, y1, dX1, dY1, dZ1 = map3dTo2dFull(polygon[1], polygon[2], polygon[3])
-						local x2, y2, dX2, dY2, dZ2 = map3dTo2dFull(polygon[4], polygon[5], polygon[6])
-						local x3, y3, dX3, dY3, dZ3 = map3dTo2dFull(polygon[7], polygon[8], polygon[9])
-
-						local abs = math.abs
-
-						-- 1, 1, 0
-
-						local w3 = abs(dX3 - 0.0001)
-						local w1 = abs(dX1 - 0.0001)
-						local wT = w1 + w3
-						local newPosAZ = (dZ3 * w1 + dZ1 * w3) / wT
-						local newPosAY = (dY3 * w1 + dY1 * w3) / wT
-
-						local renderOffsetX, sXFactor, renderOffsetY, sYFactor = renderOffsetX, sXFactor, renderOffsetY, sYFactor
-						local AX = (newPosAZ * 10000) * sXFactor + renderOffsetX
-						local AY = (newPosAY * 10000) * sYFactor + renderOffsetY
-
-						if polygon[10] or (x2 - x1) * (AY - y2) - (y2 - y1) * (AX - x2) < 0 then
-							buff:drawTriangle(x1, y1, x2, y2, AX, AY, polygon[11], polygon[12], depth, dX1, dX2, 0.0001)
-
-							local w2 = abs(dX2 - 0.0001)
-							local wT = w2 + w3
-							local newPosAZ = (dZ2 * w3 + dZ3 * w2) / wT
-							local newPosAY = (dY2 * w3 + dY3 * w2) / wT
-
-							local BX = (newPosAZ * 10000) * sXFactor + renderOffsetX
-							local BY = (newPosAY * 10000) * sYFactor + renderOffsetY
-							buff:drawTriangle(BX, BY, x2, y2, AX, AY, polygon[11], polygon[12], depth, 0.0001, dX2, 0.0001)
-						end
-					end
-				elseif clippingEnabled then
-					local function map3dTo2dFull(x, y, z)
-						local dX = x + xCameraOffset
-						local dY = y + yCameraOffset
-						local dZ = z + zCameraOffset
-
-						local dX2 = cA4 * dX - cA3 * dZ
-						dZ = cA3 * dX + cA4 * dZ
-						dX = dX2
-
-						local dY2 = cA6 * dY - cA5 * dX
-						dX = cA5 * dY + cA6 * dX
-						dY = dY2
-
-						if cA1 ~= 0 then
-							local dZ2 = cA1 * dZ - cA2 * dY
-							dY = cA2 * dZ + cA1 * dY
-							dZ = dZ2
-						end
-
-						local sX = (dZ / dX) * sXFactor + renderOffsetX
-						local sY = (dY / dX) * sYFactor + renderOffsetY
-
-						return sX, sY, dX, dY, dZ
-					end
-
-					local x1, y1, dX1, dY1, dZ1 = map3dTo2dFull(polygon[1], polygon[2], polygon[3])
-					local x2, y2, dX2, dY2, dZ2 = map3dTo2dFull(polygon[4], polygon[5], polygon[6])
-					local x3, y3, dX3, dY3, dZ3 = map3dTo2dFull(polygon[7], polygon[8], polygon[9])
-
-					local abs = math.abs
-
-					if dX3 > 0.00010000001 then
-						-- 1 0 1
-
-						local w2 = abs(dX2 - 0.0001)
-						local w1 = abs(dX1 - 0.0001)
-						local wT = w1 + w2
-						local newPosAZ = (dZ2 * w1 + dZ1 * w2) / wT
-						local newPosAY = (dY2 * w1 + dY1 * w2) / wT
-
-						local renderOffsetX, sXFactor, renderOffsetY, sYFactor = renderOffsetX, sXFactor, renderOffsetY, sYFactor
-						local AX = (newPosAZ * 10000) * sXFactor + renderOffsetX
-						local AY = (newPosAY * 10000) * sYFactor + renderOffsetY
-
-						if polygon[10] or (AX - x1) * (y3 - AY) - (AY - y1) * (x3 - AX) < 0 then
-							buff:drawTriangle(x1, y1, AX, AY, x3, y3, polygon[11], polygon[12], depth, dX1, 0.0001, dX3)
-
-							local w3 = abs(dX3 - 0.0001)
-							local wT = w2 + w3
-							local newPosAZ = (dZ2 * w3 + dZ3 * w2) / wT
-							local newPosAY = (dY2 * w3 + dY3 * w2) / wT
-
-							local BX = (newPosAZ * 10000) * sXFactor + renderOffsetX
-							local BY = (newPosAY * 10000) * sYFactor + renderOffsetY
-							buff:drawTriangle(BX, BY, AX, AY, x3, y3, polygon[11], polygon[12], depth, 0.0001, 0.0001, dX3)
-						end
-					else
-						-- 1 0 0
-
-						local w1 = abs(dX1 - 0.0001)
-						local w2 = abs(dX2 - 0.0001)
-						local w3 = abs(dX3 - 0.0001)
-						local wTA = w1 + w2
-						local wTB = w1 + w3
-
-						local newPosAZ = (dZ1 * w2 + dZ2 * w1) / wTA
-						local newPosAY = (dY1 * w2 + dY2 * w1) / wTA
-						local renderOffsetX, sXFactor, renderOffsetY, sYFactor = renderOffsetX, sXFactor, renderOffsetY, sYFactor
-						local AX = (newPosAZ * 10000) * sXFactor + renderOffsetX
-						local AY = (newPosAY * 10000) * sYFactor + renderOffsetY
-
-						local newPosBZ = (dZ1 * w3 + dZ3 * w1) / wTB
-						local newPosBY = (dY1 * w3 + dY3 * w1) / wTB
-						local BX = (newPosBZ * 10000) * sXFactor + renderOffsetX
-						local BY = (newPosBY * 10000) * sYFactor + renderOffsetY
-
-						if polygon[10] or (AX - x1) * (BY - AY) - (AY - y1) * (BX - AX) < 0 then
-							buff:drawTriangle(x1, y1, AX, AY, BX, BY, polygon[11], polygon[12], depth, dX1, 0.0001, 0.0001)
-						end
-					end
-				end
-			elseif clippingEnabled then
-				local function map3dTo2dFull(x, y, z)
-					local dX = x + xCameraOffset
-					local dY = y + yCameraOffset
-					local dZ = z + zCameraOffset
-
-					local dX2 = cA4 * dX - cA3 * dZ
-					dZ = cA3 * dX + cA4 * dZ
-					dX = dX2
-
-					local dY2 = cA6 * dY - cA5 * dX
-					dX = cA5 * dY + cA6 * dX
-					dY = dY2
-
-					if cA1 ~= 0 then
-						local dZ2 = cA1 * dZ - cA2 * dY
-						dY = cA2 * dZ + cA1 * dY
-						dZ = dZ2
-					end
-
-					local sX = (dZ / dX) * sXFactor + renderOffsetX
-					local sY = (dY / dX) * sYFactor + renderOffsetY
-
-					return sX, sY, dX, dY, dZ
-				end
-
-				local x1, y1, dX1, dY1, dZ1 = map3dTo2dFull(polygon[1], polygon[2], polygon[3])
-				local x2, y2, dX2, dY2, dZ2 = map3dTo2dFull(polygon[4], polygon[5], polygon[6])
-				local x3, y3, dX3, dY3, dZ3 = map3dTo2dFull(polygon[7], polygon[8], polygon[9])
-
-				local abs = math.abs
-
-				if dX2 > 0.00010000001 then
-					if dX3 > 0.00010000001 then
-						-- 0 1 1
-
-						local w1 = abs(dX1 - 0.0001)
-						local w2 = abs(dX2 - 0.0001)
-						local wT = w1 + w2
-						local newPosAZ = (dZ1 * w2 + dZ2 * w1) / wT
-						local newPosAY = (dY1 * w2 + dY2 * w1) / wT
-
-						local renderOffsetX, sXFactor, renderOffsetY, sYFactor = renderOffsetX, sXFactor, renderOffsetY, sYFactor
-						local AX = (newPosAZ * 10000) * sXFactor + renderOffsetX
-						local AY = (newPosAY * 10000) * sYFactor + renderOffsetY
-						if polygon[10] or (x2 - AX) * (y3 - y2) - (y2 - AY) * (x3 - x2) < 0 then
-							buff:drawTriangle(AX, AY, x2, y2, x3, y3, polygon[11], polygon[12], depth, 0.0001, dX2, dX3)
-
-							local w3 = abs(dX3 - 0.0001)
-							local wT = w1 + w3
-							local newPosAZ = (dZ1 * w3 + dZ3 * w1) / wT
-							local newPosAY = (dY1 * w3 + dY3 * w1) / wT
-
-							local BX = (newPosAZ * 10000) * sXFactor + renderOffsetX
-							local BY = (newPosAY * 10000) * sYFactor + renderOffsetY
-							buff:drawTriangle(AX, AY, BX, BY, x3, y3, polygon[11], polygon[12], depth, 0.0001, 0.0001, dX3)
-						end
-					else
-						-- 0 1 0
-
-						local w1 = abs(dX1 - 0.0001)
-						local w2 = abs(dX2 - 0.0001)
-						local w3 = abs(dX3 - 0.0001)
-						local wTA = w2 + w1
-						local wTB = w2 + w3
-
-						local newPosAZ = (dZ1 * w2 + dZ2 * w1) / wTA
-						local newPosAY = (dY1 * w2 + dY2 * w1) / wTA
-						local renderOffsetX, sXFactor, renderOffsetY, sYFactor = renderOffsetX, sXFactor, renderOffsetY, sYFactor
-						local AX = (newPosAZ * 10000) * sXFactor + renderOffsetX
-						local AY = (newPosAY * 10000) * sYFactor + renderOffsetY
-
-						local newPosBZ = (dZ2 * w3 + dZ3 * w2) / wTB
-						local newPosBY = (dY2 * w3 + dY3 * w2) / wTB
-						local BX = (newPosBZ * 10000) * sXFactor + renderOffsetX
-						local BY = (newPosBY * 10000) * sYFactor + renderOffsetY
-
-						if polygon[10] or (x2 - AX) * (BY - y2) - (y2 - AY) * (BX - x2) < 0 then
-							buff:drawTriangle(AX, AY, x2, y2, BX, BY, polygon[11], polygon[12], depth, 0.0001, dX2, 0.0001)
-						end
-					end
-				else
-					if dX3 > 0.00010000001 then
-						-- 0 0 1
-
-						local w1 = abs(dX1 - 0.0001)
-						local w2 = abs(dX2 - 0.0001)
-						local w3 = abs(dX3 - 0.0001)
-						local wTA = w3 + w1
-						local wTB = w3 + w2
-
-						local newPosAZ = (dZ1 * w3 + dZ3 * w1) / wTA
-						local newPosAY = (dY1 * w3 + dY3 * w1) / wTA
-						local renderOffsetX, sXFactor, renderOffsetY, sYFactor = renderOffsetX, sXFactor, renderOffsetY, sYFactor
-						local AX = (newPosAZ * 10000) * sXFactor + renderOffsetX
-						local AY = (newPosAY * 10000) * sYFactor + renderOffsetY
-
-						local newPosBZ = (dZ2 * w3 + dZ3 * w2) / wTB
-						local newPosBY = (dY2 * w3 + dY3 * w2) / wTB
-						local BX = (newPosBZ * 10000) * sXFactor + renderOffsetX
-						local BY = (newPosBY * 10000) * sYFactor + renderOffsetY
-
-						if polygon[10] or (BX - AX) * (y3 - BY) - (BY - AY) * (x3 - BX) < 0 then
-							buff:drawTriangle(AX, AY, BX, BY, x3, y3, polygon[11], polygon[12], depth, 0.0001, 0.0001, dX3)
-						end
-						--else
-						-- 0 0 0
-						-- (Don't draw anything)
-					end
-				end
-			end
-		end
-	end
-
-	function frame:drawObjects(objects)
-		self.buffer:clearDepth()
-		local camera = self.camera
-		local cameraAngles = {
-			sin(camera[4] or 0), cos(camera[4] or 0),
-			sin(-camera[5]), cos(-camera[5]),
-			sin(camera[6]), cos(camera[6]),
-		}
-
-		local objects = objects
-		for i = 1, #objects do
-			self:drawObject(objects[i], camera, cameraAngles)
-		end
-	end
-
-	function frame:drawBuffer()
-		local buff = self.buffer
-		buff:drawBuffer()
-		buff:fastClear()
-	end
-
-
-	function frame:setCamera(cameraX, cameraY, cameraZ, rotX, rotY, rotZ)
-		local rad = math.rad
-		if type(cameraX) == "table" then
-			local camera = cameraX --[[@as PineCamera]]
-			self.camera = {
-				camera.x or self.camera[1] or 0,
-				camera.y or self.camera[2] or 0,
-				camera.z or self.camera[3] or 0,
-				camera.rotX and rad(camera.rotX + 90) or self.camera[4] or 0,
-				camera.rotY and rad(camera.rotY) or self.camera[5] or 0,
-				camera.rotZ and rad(camera.rotZ) or self.camera[6] or 0,
-				self.camera[7],
-				self.camera[8],
-			}
-		else
-			self.camera = {
-				cameraX or self.camera[1] or 0,
-				cameraY or self.camera[2] or 0,
-				cameraZ or self.camera[3] or 0,
-				rotX and rad(rotX + 90) or self.camera[4] or 0,
-				rotY and rad(rotY) or self.camera[5] or 0,
-				rotZ and rad(rotZ) or self.camera[6] or 0,
-				self.camera[7],
-				self.camera[8],
-			}
-		end
-		if self.camera[4] == math.pi * 0.5 then
-			self.camera[4] = nil
-		end
-	end
-
-	function frame:setFoV(FoV)
-		self.FoV = FoV or 90
-		self.t = tan(rad(self.FoV / 2)) * 2 * 0.0001
-		updateMappingConstants()
-		self.camera[7] = rad(self.FoV)
-		self.camera[8] = 2 * math.atan(math.tan(rad(self.FoV) * 0.5) / (self.width / self.height / 1.5))
-	end
-
-	function frame:setWireFrame(enabled)
-		self.buffer:useTriangleEdges(enabled)
-	end
-
-	function frame:getObjectIndexTrace(objects, x, y)
-		local function sign(x1, y1, x2, y2, x3, y3)
-			return (x1 - x3) * (y2 - y3) - (x2 - x3) * (y1 - y3)
-		end
-
-		local function isInTriangle(checkX, checkY, x1, y1, x2, y2, x3, y3, framex1, framey1, framex2, framey2)
-			local b1 = sign(checkX, checkY, x1, y1, x2, y2) < 0
-			local b2 = sign(checkX, checkY, x2, y2, x3, y3) < 0
-			local b3 = sign(checkX, checkY, x3, y3, x1, y1) < 0
-
-			return b1 == b2 and b2 == b3
-		end
-
-		local y = y - 1
-
-		local selfX1 = self.x1
-		local selfY1 = self.y1
-		local selfX2 = self.x2
-		local selfY2 = self.y2
-
-		x = x * 2
-		y = y * 3 + 1
-
-		local camera = self.camera
-
-		local cameraAngles = {
-			sin(camera[4] or 0), cos(camera[4] or 0),
-			sin(-camera[5]), cos(-camera[5]),
-			sin(camera[6]), cos(camera[6]),
-		}
-		local cA1 = cameraAngles[1]
-		local cA2 = cameraAngles[2]
-		local cA3 = cameraAngles[3]
-		local cA4 = cameraAngles[4]
-		local cA5 = cameraAngles[5]
-		local cA6 = cameraAngles[6]
-
-		local solutions = {}
-		for i = 1, #objects do
-			local object = objects[i]
-
-			local model = object[7]
-
-			local rotX = object[4]
-			local rotY = object[5]
-			local rotZ = object[6]
-			if (rotX and rotX ~= 0) or (rotY and rotY ~= 0) or (rotZ and rotZ ~= 0) then
-				model = rotateCollapsedModel(model, rotX, rotY, rotZ)
-			end
-			local oX = object[1]
-			local oY = object[2]
-			local oZ = object[3]
-			computePolyCamDistance(model, oX, oY, oZ, camera)
-
-			local renderOffsetX = renderOffsetX
-			local renderOffsetY = renderOffsetY
-
-			local sXFactor = sXFactor
-			local sYFactor = sYFactor
-
-			local cA1 = cA1
-			local cA2 = cA2
-			local cA3 = cA3
-			local cA4 = cA4
-			local cA5 = cA5
-			local cA6 = cA6
-
-			local xCameraOffset = oX - camera[1]
-			local yCameraOffset = oY - camera[2]
-			local zCameraOffset = oZ - camera[3]
-
-			local function map3dTo2d(x, y, z)
-				local dX = x + xCameraOffset
-				local dY = y + yCameraOffset
-				local dZ = z + zCameraOffset
-
-				local dX2 = cA4 * dX - cA3 * dZ
-				dZ = cA3 * dX + cA4 * dZ
-				dX = dX2
-
-				local dY2 = cA6 * dY - cA5 * dX
-				dX = cA5 * dY + cA6 * dX
-				dY = dY2
-
-				if cA1 ~= 0 then
-					local dZ2 = cA1 * dZ - cA2 * dY
-					dY = cA2 * dZ + cA1 * dY
-					dZ = dZ2
-				end
-
-				local sX = (dZ / dX) * sXFactor + renderOffsetX
-				local sY = (dY / dX) * sYFactor + renderOffsetY
-
-				return sX, sY, dX > 0
-			end
-
-			for j = 1, #model do
-				local polygon = model[j]
-
-				local x1, y1, onScreen1 = map3dTo2d(polygon[1], polygon[2], polygon[3])
-				if onScreen1 then
-					local x2, y2, onScreen2 = map3dTo2d(polygon[4], polygon[5], polygon[6])
-					if onScreen2 then
-						local x3, y3, onScreen3 = map3dTo2d(polygon[7], polygon[8], polygon[9])
-						if onScreen3 then
-							if polygon[10] or (x2 - x1) * (y3 - y2) - (y2 - y1) * (x3 - x2) < 0 then
-								local avgX = xCameraOffset + (polygon[1] + polygon[4] + polygon[7]) / 3
-								local avgY = yCameraOffset + (polygon[2] + polygon[5] + polygon[8]) / 3
-								local avgZ = zCameraOffset + (polygon[3] + polygon[6] + polygon[9]) / 3
-
-								local depth = avgX * avgX + avgY * avgY + avgZ * avgZ -- relative distance
-
-								if isInTriangle(x, y, x1, y1, x2, y2, x3, y3, (selfX2 - 1) * 2 + 1, (selfY1 - 1) * 3 + 1, (selfX2) * 2, (selfY2 + 1) * 3) then
-									solutions[#solutions + 1] = {objectIndex = i, polygonIndex = j, depth = depth}
-								end
-							end
-						end
-					end
-				end
-			end
-		end
-
-		if #solutions <= 0 then
-			return
-		elseif #solutions == 1 then
-			return solutions[1].objectIndex, solutions[1].polygonIndex, solutions[1].depth
-		end
-
-		local closestSolution = -1
-		local closestSolutionDepth = math.huge
-		for i = 1, #solutions do
-			local solution = solutions[i]
-			if solution.depth < closestSolutionDepth then
-				closestSolutionDepth = solution.depth
-				closestSolution = i
-			end
-		end
-
-		local solution = solutions[closestSolution]
-		return solution.objectIndex, solution.polygonIndex, solution.depth
-	end
-
-	function frame:newObject(model, x, y, z, rotX, rotY, rotZ)
-		local objModel = nil
-		local modelSize = nil
-
-		if type(model) == "table" then
-			if model.initObject then
-				-- @cast model LoDModel
-				-- objModel, modelSize = loadModelRaw(model)
-				-- model:initObject(object)
-			else
-				objModel, modelSize = loadModelRaw(model)
-			end
-		else
-			local modelRaw = loadModel(model)
-			objModel, modelSize = loadModelRaw(modelRaw)
-		end
-
-		local object = {
-			x, y, z,
-			rotX, rotY, rotZ,
-			objModel, modelSize,
-		}
-		object.frame = self
-
-		function object:setPos(newX, newY, newZ)
-			self[1] = newX or self[1]
-			self[2] = newY or self[2]
-			self[3] = newZ or self[3]
-		end
-
-		function object:setRot(newRotX, newRotY, newRotZ)
-			self[4] = newRotX or self[4]
-			self[5] = newRotY or self[5]
-			self[6] = newRotZ or self[6]
-		end
-
-		function object:setModel(ref)
-			if type(ref) == "table" then
-				objModel, modelSize = loadModelRaw(ref)
-				self[7] = objModel
-				self[8] = modelSize
-			else
-				local modelRaw = loadModel(ref)
-				objModel, modelSize = loadModelRaw(modelRaw)
-				self[7] = objModel
-				self[8] = modelSize
-			end
-		end
-
-		if type(model) == "table" then
-			if model.initObject then
-				model:initObject(object)
-			end
-		end
-
-		return object
-	end
-
-	frame:depthInterpolation(true)
-
-	return frame
+local term_width, term_height = term.getSize()
+x = x or 1
+y = y or 1
+w = w or term_width
+h = h or term_height
+local frame = {
+camera = {
+0,
+0,
+0,
+nil,
+0,
+0,
+},
+buffer = newBuffer(x, y, w, h),
+width = w * 2,
+height = h * 3,
+}
+frame.FoV = 90
+frame.camera[7] = rad(frame.FoV)
+frame.camera[8] = 2 * math.atan(math.tan(rad(frame.FoV) * 0.5) / (frame.width / frame.height / 1.5))
+frame.t = tan(rad(frame.FoV / 2)) * 2 * 0.0001
+local renderOffsetX, renderOffsetY, sXFactor, sYFactor
+function frame:setBackgroundColor(c)
+local buff = self.buffer
+buff.backgroundColor = c
+buff:fastClear()
 end
-
+local function updateMappingConstants()
+renderOffsetX = floor(frame.width * 0.5) + 1
+renderOffsetY = floor(frame.height * 0.5)
+sXFactor = 0.0001 * frame.width / frame.t
+sYFactor = -0.0001 * frame.width / (frame.t * frame.height) * frame.height
+end
+updateMappingConstants()
+function frame:setSize(x, y, w, h)
+self.width = w * 2
+self.height = h * 3
+self.buffer:setSize(x, y, w, h)
+updateMappingConstants()
+end
+function frame:depthInterpolation(enabled)
+self.interpolateDepth = enabled
+self.buffer:depthInterpolation(enabled)
+end
+function frame:map3dTo2d(x, y, z)
+local camera = self.camera
+local cA1 = sin(camera[4] or 0)
+local cA2 = cos(camera[4] or 0)
+local cA3 = sin(-camera[5])
+local cA4 = cos(-camera[5])
+local cA5 = sin(camera[6])
+local cA6 = cos(camera[6])
+local dX = x - camera[1]
+local dY = y - camera[2]
+local dZ = z - camera[3]
+local dX2 = cA4 * dX - cA3 * dZ
+dZ = cA3 * dX + cA4 * dZ
+dX = dX2
+local dY2 = cA6 * dY - cA5 * dX
+dX = cA5 * dY + cA6 * dX
+dY = dY2
+if cA1 ~= 0 then
+local dZ2 = cA1 * dZ - cA2 * dY
+dY = cA2 * dZ + cA1 * dY
+dZ = dZ2
+end
+local sX = (dZ / dX) * sXFactor + renderOffsetX
+local sY = (dY / dX) * sYFactor + renderOffsetY
+return sX, sY, dX >= 0.0001
+end
+function frame:drawObject(object, camera, cameraAngles)
+local oX = object[1]
+local oY = object[2]
+local oZ = object[3]
+local cA1 = cameraAngles[1]
+local cA2 = cameraAngles[2]
+local cA3 = cameraAngles[3]
+local cA4 = cameraAngles[4]
+local cA5 = cameraAngles[5]
+local cA6 = cameraAngles[6]
+local xCameraOffset = oX and (oX - camera[1]) or 0
+local yCameraOffset = oY and (oY - camera[2]) or 0
+local zCameraOffset = oZ and (oZ - camera[3]) or 0
+local LoDModel = object[9]
+if LoDModel then
+LoDModel:update(object, camera)
+end
+local model = object[7]
+if #model <= 0 then
+return
+end
+local modelSize = object[8]
+local dX = xCameraOffset
+local dY = yCameraOffset
+local dZ = zCameraOffset
+local dX2 = cA4 * dX - cA3 * dZ
+local dZ = cA3 * dX + cA4 * dZ
+local dX = dX2
+local dY2 = cA6 * dY - cA5 * dX
+local dX = cA5 * dY + cA6 * dX
+dY = dY2
+if dX < -modelSize then
+return true
+end
+local FoV = 0.5 * camera[7]
+local dotX = sin(FoV)
+local dotZ = cos(FoV)
+if (dX + modelSize) * dotX + (dZ + modelSize) * dotZ < 0 then
+return true
+end
+if (dX + modelSize) * dotX - (dZ - modelSize) * dotZ < 0 then
+return true
+end
+local verticalFOV = 0.5 * camera[8]
+local dotX = sin(verticalFOV)
+local dotY = cos(verticalFOV)
+if (dX + modelSize) * dotX + (dY + modelSize) * dotY < 0 then
+return true
+end
+if (dX + modelSize) * dotX - (dY - modelSize) * dotY < 0 then
+return true
+end
+local rotX = object[4]
+local rotY = object[5]
+local rotZ = object[6]
+if (rotX and rotX ~= 0) or (rotY and rotY ~= 0) or (rotZ and rotZ ~= 0) then
+model = rotateCollapsedModel(model, rotX, rotY, rotZ)
+end
+computePolyCamDistance(model, oX, oY, oZ, camera)
+local clippingEnabled = xCameraOffset * xCameraOffset + yCameraOffset * yCameraOffset + zCameraOffset * zCameraOffset <
+modelSize * modelSize * 4
+local renderOffsetX = renderOffsetX
+local renderOffsetY = renderOffsetY
+local sXFactor = sXFactor
+local sYFactor = sYFactor
+local cA1 = cA1
+local cA2 = cA2
+local cA3 = cA3
+local cA4 = cA4
+local cA5 = cA5
+local cA6 = cA6
+local xCameraOffset = xCameraOffset
+local yCameraOffset = yCameraOffset
+local zCameraOffset = zCameraOffset
+local function map3dTo2d(dX, dY, dZ)
+local dX2 = cA4 * dX - cA3 * dZ
+dZ = cA3 * dX + cA4 * dZ
+dX = dX2
+local dY2 = cA6 * dY - cA5 * dX
+dX = cA5 * dY + cA6 * dX
+dY = dY2
+local sX = (dZ / dX) * sXFactor + renderOffsetX
+local sY = (dY / dX) * sYFactor + renderOffsetY
+return sX, sY, dX
+end
+if cA1 ~= 0 then
+function map3dTo2d(dX, dY, dZ)
+local dX2 = cA4 * dX - cA3 * dZ
+dZ = cA3 * dX + cA4 * dZ
+dX = dX2
+local dY2 = cA6 * dY - cA5 * dX
+dX = cA5 * dY + cA6 * dX
+dY = dY2
+local dZ2 = cA1 * dZ - cA2 * dY
+dY = cA2 * dZ + cA1 * dY
+dZ = dZ2
+local sX = (dZ / dX) * sXFactor + renderOffsetX
+local sY = (dY / dX) * sYFactor + renderOffsetY
+return sX, sY, dX
+end
+end
+local depthPolygons = model
+local buff = self.buffer
+for i = 1, #depthPolygons do
+local polygon = depthPolygons[i]
+local depth = polygon[16]
+local x1, y1, dX1 = map3dTo2d(polygon[1] + xCameraOffset, polygon[2] + yCameraOffset, polygon[3] + zCameraOffset)
+if dX1 > 0.00010000001 then
+local x2, y2, dX2 = map3dTo2d(polygon[4] + xCameraOffset, polygon[5] + yCameraOffset, polygon[6] + zCameraOffset)
+if dX2 > 0.00010000001 then
+local x3, y3, dX3 = map3dTo2d(polygon[7] + xCameraOffset, polygon[8] + yCameraOffset, polygon[9] + zCameraOffset)
+if dX3 > 0.00010000001 then
+if polygon[10] or (x2 - x1) * (y3 - y2) - (y2 - y1) * (x3 - x2) < 0 then
+buff:drawTriangle(x1, y1, x2, y2, x3, y3, polygon[11], polygon[12], depth, dX1, dX2, dX3)
+end
+elseif clippingEnabled then
+local function map3dTo2dFull(x, y, z)
+local dX = x + xCameraOffset
+local dY = y + yCameraOffset
+local dZ = z + zCameraOffset
+local dX2 = cA4 * dX - cA3 * dZ
+dZ = cA3 * dX + cA4 * dZ
+dX = dX2
+local dY2 = cA6 * dY - cA5 * dX
+dX = cA5 * dY + cA6 * dX
+dY = dY2
+if cA1 ~= 0 then
+local dZ2 = cA1 * dZ - cA2 * dY
+dY = cA2 * dZ + cA1 * dY
+dZ = dZ2
+end
+local sX = (dZ / dX) * sXFactor + renderOffsetX
+local sY = (dY / dX) * sYFactor + renderOffsetY
+return sX, sY, dX, dY, dZ
+end
+local x1, y1, dX1, dY1, dZ1 = map3dTo2dFull(polygon[1], polygon[2], polygon[3])
+local x2, y2, dX2, dY2, dZ2 = map3dTo2dFull(polygon[4], polygon[5], polygon[6])
+local x3, y3, dX3, dY3, dZ3 = map3dTo2dFull(polygon[7], polygon[8], polygon[9])
+local abs = math.abs
+local w3 = abs(dX3 - 0.0001)
+local w1 = abs(dX1 - 0.0001)
+local wT = w1 + w3
+local newPosAZ = (dZ3 * w1 + dZ1 * w3) / wT
+local newPosAY = (dY3 * w1 + dY1 * w3) / wT
+local renderOffsetX, sXFactor, renderOffsetY, sYFactor = renderOffsetX, sXFactor, renderOffsetY, sYFactor
+local AX = (newPosAZ * 10000) * sXFactor + renderOffsetX
+local AY = (newPosAY * 10000) * sYFactor + renderOffsetY
+if polygon[10] or (x2 - x1) * (AY - y2) - (y2 - y1) * (AX - x2) < 0 then
+buff:drawTriangle(x1, y1, x2, y2, AX, AY, polygon[11], polygon[12], depth, dX1, dX2, 0.0001)
+local w2 = abs(dX2 - 0.0001)
+local wT = w2 + w3
+local newPosAZ = (dZ2 * w3 + dZ3 * w2) / wT
+local newPosAY = (dY2 * w3 + dY3 * w2) / wT
+local BX = (newPosAZ * 10000) * sXFactor + renderOffsetX
+local BY = (newPosAY * 10000) * sYFactor + renderOffsetY
+buff:drawTriangle(BX, BY, x2, y2, AX, AY, polygon[11], polygon[12], depth, 0.0001, dX2, 0.0001)
+end
+end
+elseif clippingEnabled then
+local function map3dTo2dFull(x, y, z)
+local dX = x + xCameraOffset
+local dY = y + yCameraOffset
+local dZ = z + zCameraOffset
+local dX2 = cA4 * dX - cA3 * dZ
+dZ = cA3 * dX + cA4 * dZ
+dX = dX2
+local dY2 = cA6 * dY - cA5 * dX
+dX = cA5 * dY + cA6 * dX
+dY = dY2
+if cA1 ~= 0 then
+local dZ2 = cA1 * dZ - cA2 * dY
+dY = cA2 * dZ + cA1 * dY
+dZ = dZ2
+end
+local sX = (dZ / dX) * sXFactor + renderOffsetX
+local sY = (dY / dX) * sYFactor + renderOffsetY
+return sX, sY, dX, dY, dZ
+end
+local x1, y1, dX1, dY1, dZ1 = map3dTo2dFull(polygon[1], polygon[2], polygon[3])
+local x2, y2, dX2, dY2, dZ2 = map3dTo2dFull(polygon[4], polygon[5], polygon[6])
+local x3, y3, dX3, dY3, dZ3 = map3dTo2dFull(polygon[7], polygon[8], polygon[9])
+local abs = math.abs
+if dX3 > 0.00010000001 then
+local w2 = abs(dX2 - 0.0001)
+local w1 = abs(dX1 - 0.0001)
+local wT = w1 + w2
+local newPosAZ = (dZ2 * w1 + dZ1 * w2) / wT
+local newPosAY = (dY2 * w1 + dY1 * w2) / wT
+local renderOffsetX, sXFactor, renderOffsetY, sYFactor = renderOffsetX, sXFactor, renderOffsetY, sYFactor
+local AX = (newPosAZ * 10000) * sXFactor + renderOffsetX
+local AY = (newPosAY * 10000) * sYFactor + renderOffsetY
+if polygon[10] or (AX - x1) * (y3 - AY) - (AY - y1) * (x3 - AX) < 0 then
+buff:drawTriangle(x1, y1, AX, AY, x3, y3, polygon[11], polygon[12], depth, dX1, 0.0001, dX3)
+local w3 = abs(dX3 - 0.0001)
+local wT = w2 + w3
+local newPosAZ = (dZ2 * w3 + dZ3 * w2) / wT
+local newPosAY = (dY2 * w3 + dY3 * w2) / wT
+local BX = (newPosAZ * 10000) * sXFactor + renderOffsetX
+local BY = (newPosAY * 10000) * sYFactor + renderOffsetY
+buff:drawTriangle(BX, BY, AX, AY, x3, y3, polygon[11], polygon[12], depth, 0.0001, 0.0001, dX3)
+end
+else
+local w1 = abs(dX1 - 0.0001)
+local w2 = abs(dX2 - 0.0001)
+local w3 = abs(dX3 - 0.0001)
+local wTA = w1 + w2
+local wTB = w1 + w3
+local newPosAZ = (dZ1 * w2 + dZ2 * w1) / wTA
+local newPosAY = (dY1 * w2 + dY2 * w1) / wTA
+local renderOffsetX, sXFactor, renderOffsetY, sYFactor = renderOffsetX, sXFactor, renderOffsetY, sYFactor
+local AX = (newPosAZ * 10000) * sXFactor + renderOffsetX
+local AY = (newPosAY * 10000) * sYFactor + renderOffsetY
+local newPosBZ = (dZ1 * w3 + dZ3 * w1) / wTB
+local newPosBY = (dY1 * w3 + dY3 * w1) / wTB
+local BX = (newPosBZ * 10000) * sXFactor + renderOffsetX
+local BY = (newPosBY * 10000) * sYFactor + renderOffsetY
+if polygon[10] or (AX - x1) * (BY - AY) - (AY - y1) * (BX - AX) < 0 then
+buff:drawTriangle(x1, y1, AX, AY, BX, BY, polygon[11], polygon[12], depth, dX1, 0.0001, 0.0001)
+end
+end
+end
+elseif clippingEnabled then
+local function map3dTo2dFull(x, y, z)
+local dX = x + xCameraOffset
+local dY = y + yCameraOffset
+local dZ = z + zCameraOffset
+local dX2 = cA4 * dX - cA3 * dZ
+dZ = cA3 * dX + cA4 * dZ
+dX = dX2
+local dY2 = cA6 * dY - cA5 * dX
+dX = cA5 * dY + cA6 * dX
+dY = dY2
+if cA1 ~= 0 then
+local dZ2 = cA1 * dZ - cA2 * dY
+dY = cA2 * dZ + cA1 * dY
+dZ = dZ2
+end
+local sX = (dZ / dX) * sXFactor + renderOffsetX
+local sY = (dY / dX) * sYFactor + renderOffsetY
+return sX, sY, dX, dY, dZ
+end
+local x1, y1, dX1, dY1, dZ1 = map3dTo2dFull(polygon[1], polygon[2], polygon[3])
+local x2, y2, dX2, dY2, dZ2 = map3dTo2dFull(polygon[4], polygon[5], polygon[6])
+local x3, y3, dX3, dY3, dZ3 = map3dTo2dFull(polygon[7], polygon[8], polygon[9])
+local abs = math.abs
+if dX2 > 0.00010000001 then
+if dX3 > 0.00010000001 then
+local w1 = abs(dX1 - 0.0001)
+local w2 = abs(dX2 - 0.0001)
+local wT = w1 + w2
+local newPosAZ = (dZ1 * w2 + dZ2 * w1) / wT
+local newPosAY = (dY1 * w2 + dY2 * w1) / wT
+local renderOffsetX, sXFactor, renderOffsetY, sYFactor = renderOffsetX, sXFactor, renderOffsetY, sYFactor
+local AX = (newPosAZ * 10000) * sXFactor + renderOffsetX
+local AY = (newPosAY * 10000) * sYFactor + renderOffsetY
+if polygon[10] or (x2 - AX) * (y3 - y2) - (y2 - AY) * (x3 - x2) < 0 then
+buff:drawTriangle(AX, AY, x2, y2, x3, y3, polygon[11], polygon[12], depth, 0.0001, dX2, dX3)
+local w3 = abs(dX3 - 0.0001)
+local wT = w1 + w3
+local newPosAZ = (dZ1 * w3 + dZ3 * w1) / wT
+local newPosAY = (dY1 * w3 + dY3 * w1) / wT
+local BX = (newPosAZ * 10000) * sXFactor + renderOffsetX
+local BY = (newPosAY * 10000) * sYFactor + renderOffsetY
+buff:drawTriangle(AX, AY, BX, BY, x3, y3, polygon[11], polygon[12], depth, 0.0001, 0.0001, dX3)
+end
+else
+local w1 = abs(dX1 - 0.0001)
+local w2 = abs(dX2 - 0.0001)
+local w3 = abs(dX3 - 0.0001)
+local wTA = w2 + w1
+local wTB = w2 + w3
+local newPosAZ = (dZ1 * w2 + dZ2 * w1) / wTA
+local newPosAY = (dY1 * w2 + dY2 * w1) / wTA
+local renderOffsetX, sXFactor, renderOffsetY, sYFactor = renderOffsetX, sXFactor, renderOffsetY, sYFactor
+local AX = (newPosAZ * 10000) * sXFactor + renderOffsetX
+local AY = (newPosAY * 10000) * sYFactor + renderOffsetY
+local newPosBZ = (dZ2 * w3 + dZ3 * w2) / wTB
+local newPosBY = (dY2 * w3 + dY3 * w2) / wTB
+local BX = (newPosBZ * 10000) * sXFactor + renderOffsetX
+local BY = (newPosBY * 10000) * sYFactor + renderOffsetY
+if polygon[10] or (x2 - AX) * (BY - y2) - (y2 - AY) * (BX - x2) < 0 then
+buff:drawTriangle(AX, AY, x2, y2, BX, BY, polygon[11], polygon[12], depth, 0.0001, dX2, 0.0001)
+end
+end
+else
+if dX3 > 0.00010000001 then
+local w1 = abs(dX1 - 0.0001)
+local w2 = abs(dX2 - 0.0001)
+local w3 = abs(dX3 - 0.0001)
+local wTA = w3 + w1
+local wTB = w3 + w2
+local newPosAZ = (dZ1 * w3 + dZ3 * w1) / wTA
+local newPosAY = (dY1 * w3 + dY3 * w1) / wTA
+local renderOffsetX, sXFactor, renderOffsetY, sYFactor = renderOffsetX, sXFactor, renderOffsetY, sYFactor
+local AX = (newPosAZ * 10000) * sXFactor + renderOffsetX
+local AY = (newPosAY * 10000) * sYFactor + renderOffsetY
+local newPosBZ = (dZ2 * w3 + dZ3 * w2) / wTB
+local newPosBY = (dY2 * w3 + dY3 * w2) / wTB
+local BX = (newPosBZ * 10000) * sXFactor + renderOffsetX
+local BY = (newPosBY * 10000) * sYFactor + renderOffsetY
+if polygon[10] or (BX - AX) * (y3 - BY) - (BY - AY) * (x3 - BX) < 0 then
+buff:drawTriangle(AX, AY, BX, BY, x3, y3, polygon[11], polygon[12], depth, 0.0001, 0.0001, dX3)
+end
+end
+end
+end
+end
+end
+function frame:drawObjects(objects)
+self.buffer:clearDepth()
+local camera = self.camera
+local cameraAngles = {
+sin(camera[4] or 0), cos(camera[4] or 0),
+sin(-camera[5]), cos(-camera[5]),
+sin(camera[6]), cos(camera[6]),
+}
+local objects = objects
+for i = 1, #objects do
+self:drawObject(objects[i], camera, cameraAngles)
+end
+end
+function frame:drawBuffer()
+local buff = self.buffer
+buff:drawBuffer()
+buff:fastClear()
+end
+function frame:setCamera(cameraX, cameraY, cameraZ, rotX, rotY, rotZ)
+local rad = math.rad
+if type(cameraX) == "table" then
+local camera = cameraX --[[@as PineCamera]]
+self.camera = {
+camera.x or self.camera[1] or 0,
+camera.y or self.camera[2] or 0,
+camera.z or self.camera[3] or 0,
+camera.rotX and rad(camera.rotX + 90) or self.camera[4] or 0,
+camera.rotY and rad(camera.rotY) or self.camera[5] or 0,
+camera.rotZ and rad(camera.rotZ) or self.camera[6] or 0,
+self.camera[7],
+self.camera[8],
+}
+else
+self.camera = {
+cameraX or self.camera[1] or 0,
+cameraY or self.camera[2] or 0,
+cameraZ or self.camera[3] or 0,
+rotX and rad(rotX + 90) or self.camera[4] or 0,
+rotY and rad(rotY) or self.camera[5] or 0,
+rotZ and rad(rotZ) or self.camera[6] or 0,
+self.camera[7],
+self.camera[8],
+}
+end
+if self.camera[4] == math.pi * 0.5 then
+self.camera[4] = nil
+end
+end
+function frame:setFoV(FoV)
+self.FoV = FoV or 90
+self.t = tan(rad(self.FoV / 2)) * 2 * 0.0001
+updateMappingConstants()
+self.camera[7] = rad(self.FoV)
+self.camera[8] = 2 * math.atan(math.tan(rad(self.FoV) * 0.5) / (self.width / self.height / 1.5))
+end
+function frame:setWireFrame(enabled)
+self.buffer:useTriangleEdges(enabled)
+end
+function frame:getObjectIndexTrace(objects, x, y)
+local function sign(x1, y1, x2, y2, x3, y3)
+return (x1 - x3) * (y2 - y3) - (x2 - x3) * (y1 - y3)
+end
+local function isInTriangle(checkX, checkY, x1, y1, x2, y2, x3, y3, framex1, framey1, framex2, framey2)
+local b1 = sign(checkX, checkY, x1, y1, x2, y2) < 0
+local b2 = sign(checkX, checkY, x2, y2, x3, y3) < 0
+local b3 = sign(checkX, checkY, x3, y3, x1, y1) < 0
+return b1 == b2 and b2 == b3
+end
+local y = y - 1
+local selfX1 = self.x1
+local selfY1 = self.y1
+local selfX2 = self.x2
+local selfY2 = self.y2
+x = x * 2
+y = y * 3 + 1
+local camera = self.camera
+local cameraAngles = {
+sin(camera[4] or 0), cos(camera[4] or 0),
+sin(-camera[5]), cos(-camera[5]),
+sin(camera[6]), cos(camera[6]),
+}
+local cA1 = cameraAngles[1]
+local cA2 = cameraAngles[2]
+local cA3 = cameraAngles[3]
+local cA4 = cameraAngles[4]
+local cA5 = cameraAngles[5]
+local cA6 = cameraAngles[6]
+local solutions = {}
+for i = 1, #objects do
+local object = objects[i]
+local model = object[7]
+local rotX = object[4]
+local rotY = object[5]
+local rotZ = object[6]
+if (rotX and rotX ~= 0) or (rotY and rotY ~= 0) or (rotZ and rotZ ~= 0) then
+model = rotateCollapsedModel(model, rotX, rotY, rotZ)
+end
+local oX = object[1]
+local oY = object[2]
+local oZ = object[3]
+computePolyCamDistance(model, oX, oY, oZ, camera)
+local renderOffsetX = renderOffsetX
+local renderOffsetY = renderOffsetY
+local sXFactor = sXFactor
+local sYFactor = sYFactor
+local cA1 = cA1
+local cA2 = cA2
+local cA3 = cA3
+local cA4 = cA4
+local cA5 = cA5
+local cA6 = cA6
+local xCameraOffset = oX - camera[1]
+local yCameraOffset = oY - camera[2]
+local zCameraOffset = oZ - camera[3]
+local function map3dTo2d(x, y, z)
+local dX = x + xCameraOffset
+local dY = y + yCameraOffset
+local dZ = z + zCameraOffset
+local dX2 = cA4 * dX - cA3 * dZ
+dZ = cA3 * dX + cA4 * dZ
+dX = dX2
+local dY2 = cA6 * dY - cA5 * dX
+dX = cA5 * dY + cA6 * dX
+dY = dY2
+if cA1 ~= 0 then
+local dZ2 = cA1 * dZ - cA2 * dY
+dY = cA2 * dZ + cA1 * dY
+dZ = dZ2
+end
+local sX = (dZ / dX) * sXFactor + renderOffsetX
+local sY = (dY / dX) * sYFactor + renderOffsetY
+return sX, sY, dX > 0
+end
+for j = 1, #model do
+local polygon = model[j]
+local x1, y1, onScreen1 = map3dTo2d(polygon[1], polygon[2], polygon[3])
+if onScreen1 then
+local x2, y2, onScreen2 = map3dTo2d(polygon[4], polygon[5], polygon[6])
+if onScreen2 then
+local x3, y3, onScreen3 = map3dTo2d(polygon[7], polygon[8], polygon[9])
+if onScreen3 then
+if polygon[10] or (x2 - x1) * (y3 - y2) - (y2 - y1) * (x3 - x2) < 0 then
+local avgX = xCameraOffset + (polygon[1] + polygon[4] + polygon[7]) / 3
+local avgY = yCameraOffset + (polygon[2] + polygon[5] + polygon[8]) / 3
+local avgZ = zCameraOffset + (polygon[3] + polygon[6] + polygon[9]) / 3
+local depth = avgX * avgX + avgY * avgY + avgZ * avgZ -- relative distance
+if isInTriangle(x, y, x1, y1, x2, y2, x3, y3, (selfX2 - 1) * 2 + 1, (selfY1 - 1) * 3 + 1, (selfX2) * 2, (selfY2 + 1) * 3) then
+solutions[#solutions + 1] = {objectIndex = i, polygonIndex = j, depth = depth}
+end
+end
+end
+end
+end
+end
+end
+if #solutions <= 0 then
+return
+elseif #solutions == 1 then
+return solutions[1].objectIndex, solutions[1].polygonIndex, solutions[1].depth
+end
+local closestSolution = -1
+local closestSolutionDepth = math.huge
+for i = 1, #solutions do
+local solution = solutions[i]
+if solution.depth < closestSolutionDepth then
+closestSolutionDepth = solution.depth
+closestSolution = i
+end
+end
+local solution = solutions[closestSolution]
+return solution.objectIndex, solution.polygonIndex, solution.depth
+end
+function frame:newObject(model, x, y, z, rotX, rotY, rotZ)
+local objModel = nil
+local modelSize = nil
+if type(model) == "table" then
+if model.initObject then
+else
+objModel, modelSize = loadModelRaw(model)
+end
+else
+local modelRaw = loadModel(model)
+objModel, modelSize = loadModelRaw(modelRaw)
+end
+local object = {
+x, y, z,
+rotX, rotY, rotZ,
+objModel, modelSize,
+}
+object.frame = self
+function object:setPos(newX, newY, newZ)
+self[1] = newX or self[1]
+self[2] = newY or self[2]
+self[3] = newZ or self[3]
+end
+function object:setRot(newRotX, newRotY, newRotZ)
+self[4] = newRotX or self[4]
+self[5] = newRotY or self[5]
+self[6] = newRotZ or self[6]
+end
+function object:setModel(ref)
+if type(ref) == "table" then
+objModel, modelSize = loadModelRaw(ref)
+self[7] = objModel
+self[8] = modelSize
+else
+local modelRaw = loadModel(ref)
+objModel, modelSize = loadModelRaw(modelRaw)
+self[7] = objModel
+self[8] = modelSize
+end
+end
+if type(model) == "table" then
+if model.initObject then
+model:initObject(object)
+end
+end
+return object
+end
+frame:depthInterpolation(true)
+return frame
+end
 local models = {}
 local function newPoly(x1, y1, z1, x2, y2, z2, x3, y3, z3, c)
-
-	local poly = {
-		x1 = x1,
-		y1 = y1,
-		z1 = z1,
-		x2 = x2,
-		y2 = y2,
-		z2 = z2,
-		x3 = x3,
-		y3 = y3,
-		z3 = z3,
-		c = c,
-	}
-	return poly
+local poly = {
+x1 = x1,
+y1 = y1,
+z1 = z1,
+x2 = x2,
+y2 = y2,
+z2 = z2,
+x3 = x3,
+y3 = y3,
+z3 = z3,
+c = c,
+}
+return poly
 end
-
 function models:cube(options)
-	options.color = options.color or colors.red
-	local cube = {
-		newPoly(-.5, -.5, -.5, .5, -.5, .5, -.5, -.5, .5, options.bottom or options.color),
-		newPoly(-.5, -.5, -.5, .5, -.5, -.5, .5, -.5, .5, options.bottom2 or options.bottom or options.color),
-		newPoly(-.5, .5, -.5, -.5, .5, .5, .5, .5, .5, options.top or options.color),
-		newPoly(-.5, .5, -.5, .5, .5, .5, .5, .5, -.5, options.top or options.color),
-		newPoly(-.5, -.5, -.5, -.5, -.5, .5, -.5, .5, -.5, options.side or options.color),
-		newPoly(-.5, -.5, .5, -.5, .5, .5, -.5, .5, -.5, options.side2 or options.side or options.color),
-		newPoly(.5, -.5, -.5, .5, .5, .5, .5, -.5, .5, options.side or options.color),
-		newPoly(.5, -.5, -.5, .5, .5, -.5, .5, .5, .5, options.side2 or options.side or options.color),
-		newPoly(-.5, -.5, -.5, .5, .5, -.5, .5, -.5, -.5, options.side or options.color),
-		newPoly(-.5, -.5, -.5, -.5, .5, -.5, .5, .5, -.5, options.side2 or options.side or options.color),
-		newPoly(-.5, -.5, .5, .5, -.5, .5, -.5, .5, .5, options.side or options.color),
-		newPoly(.5, -.5, .5, .5, .5, .5, -.5, .5, .5, options.side2 or options.side or options.color),
-	}
-
-	for name, func in pairs(transforms) do
-		cube[name] = func
-	end
-
-	return cube
+options.color = options.color or colors.red
+local cube = {
+newPoly(-.5, -.5, -.5, .5, -.5, .5, -.5, -.5, .5, options.bottom or options.color),
+newPoly(-.5, -.5, -.5, .5, -.5, -.5, .5, -.5, .5, options.bottom2 or options.bottom or options.color),
+newPoly(-.5, .5, -.5, -.5, .5, .5, .5, .5, .5, options.top or options.color),
+newPoly(-.5, .5, -.5, .5, .5, .5, .5, .5, -.5, options.top or options.color),
+newPoly(-.5, -.5, -.5, -.5, -.5, .5, -.5, .5, -.5, options.side or options.color),
+newPoly(-.5, -.5, .5, -.5, .5, .5, -.5, .5, -.5, options.side2 or options.side or options.color),
+newPoly(.5, -.5, -.5, .5, .5, .5, .5, -.5, .5, options.side or options.color),
+newPoly(.5, -.5, -.5, .5, .5, -.5, .5, .5, .5, options.side2 or options.side or options.color),
+newPoly(-.5, -.5, -.5, .5, .5, -.5, .5, -.5, -.5, options.side or options.color),
+newPoly(-.5, -.5, -.5, -.5, .5, -.5, .5, .5, -.5, options.side2 or options.side or options.color),
+newPoly(-.5, -.5, .5, .5, -.5, .5, -.5, .5, .5, options.side or options.color),
+newPoly(.5, -.5, .5, .5, .5, .5, -.5, .5, .5, options.side2 or options.side or options.color),
+}
+for name, func in pairs(transforms) do
+cube[name] = func
 end
-
+return cube
+end
 function models:sphere(options)
-	options.res = options.res or 32
-	options.color = options.color or colors.red
-	local model = {}
-	local prevPoints = {}
-	for i = 0, options.res do
-		local y = 0.5 * cos(i / options.res * pi)
-		local newPrevPoints = {}
-		for j = 0, options.res do
-			local radius = 0.5 * sqrt(1 - (y * 2) * (y * 2))
-			local x = cos(j / options.res * pi * 2) * radius
-			local z = sin(j / options.res * pi * 2) * radius
-			local x2 = cos((j + 1) / options.res * pi * 2) * radius
-			local z2 = sin((j + 1) / options.res * pi * 2) * radius
-			if (prevPoints[j]) then
-				model[#model + 1] = {
-					x1 = prevPoints[(j + 1) % options.res].x,
-					y1 = prevPoints[(j + 1) % options.res].y,
-					z1 = prevPoints[(j + 1) % options.res].z,
-					x2 = x,
-					y2 = y,
-					z2 = z,
-					x3 = prevPoints[j].x,
-					y3 = prevPoints[j].y,
-					z3 = prevPoints[j].z,
-					c = options.color,
-				}
-				model[#model + 1] = {
-					x1 = x2,
-					y1 = y,
-					z1 = z2,
-					x2 = x,
-					y2 = y,
-					z2 = z,
-					x3 = prevPoints[(j + 1) % options.res].x,
-					y3 = prevPoints[(j + 1) % options.res].y,
-					z3 = prevPoints[(j + 1) % options.res].z,
-					c = options.color2 or options.color,
-				}
-			end
-
-			newPrevPoints[j] = {x = x, y = y, z = z}
-		end
-		prevPoints = newPrevPoints
-	end
-
-	if options.colors or options.top or options.bottom then
-		for i = 1, #model do
-			local poly = model[i]
-			local avgY = (poly.y1 + poly.y2 + poly.y3) / 3
-			if options.colors then
-				local index = floor((-avgY + 0.5) * (#options.colors) + 1)
-				poly.c = options.colors[index] or poly.c
-			else
-				if avgY >= 0 then
-					poly.c = options.top or poly.c
-				else
-					poly.c = options.bottom or poly.c
-				end
-			end
-		end
-	end
-
-	for name, func in pairs(transforms) do
-		model[name] = func
-	end
-
-	return model
+options.res = options.res or 32
+options.color = options.color or colors.red
+local model = {}
+local prevPoints = {}
+for i = 0, options.res do
+local y = 0.5 * cos(i / options.res * pi)
+local newPrevPoints = {}
+for j = 0, options.res do
+local radius = 0.5 * sqrt(1 - (y * 2) * (y * 2))
+local x = cos(j / options.res * pi * 2) * radius
+local z = sin(j / options.res * pi * 2) * radius
+local x2 = cos((j + 1) / options.res * pi * 2) * radius
+local z2 = sin((j + 1) / options.res * pi * 2) * radius
+if (prevPoints[j]) then
+model[#model + 1] = {
+x1 = prevPoints[(j + 1) % options.res].x,
+y1 = prevPoints[(j + 1) % options.res].y,
+z1 = prevPoints[(j + 1) % options.res].z,
+x2 = x,
+y2 = y,
+z2 = z,
+x3 = prevPoints[j].x,
+y3 = prevPoints[j].y,
+z3 = prevPoints[j].z,
+c = options.color,
+}
+model[#model + 1] = {
+x1 = x2,
+y1 = y,
+z1 = z2,
+x2 = x,
+y2 = y,
+z2 = z,
+x3 = prevPoints[(j + 1) % options.res].x,
+y3 = prevPoints[(j + 1) % options.res].y,
+z3 = prevPoints[(j + 1) % options.res].z,
+c = options.color2 or options.color,
+}
 end
-
+newPrevPoints[j] = {x = x, y = y, z = z}
+end
+prevPoints = newPrevPoints
+end
+if options.colors or options.top or options.bottom then
+for i = 1, #model do
+local poly = model[i]
+local avgY = (poly.y1 + poly.y2 + poly.y3) / 3
+if options.colors then
+local index = floor((-avgY + 0.5) * (#options.colors) + 1)
+poly.c = options.colors[index] or poly.c
+else
+if avgY >= 0 then
+poly.c = options.top or poly.c
+else
+poly.c = options.bottom or poly.c
+end
+end
+end
+end
+for name, func in pairs(transforms) do
+model[name] = func
+end
+return model
+end
 function models:icosphere(options)
-	options.res = options.res or 1
-
-	local phi = (1 + sqrt(5)) / 2
-	local v = {
-		{phi,  1,    0},
-		{phi,  -1,   0},
-		{-phi, -1,   0},
-		{-phi, 1,    0},
-		{1,    0,    phi},
-		{-1,   0,    phi},
-		{-1,   0,    -phi},
-		{1,    0,    -phi},
-		{0,    phi,  1},
-		{0,    phi,  -1},
-		{0,    -phi, -1},
-		{0,    -phi, 1},
-	}
-
-	local function buildPoly(i1, i2, i3)
-		return newPoly(v[i1][1], v[i1][2], v[i1][3], v[i2][1], v[i2][2], v[i2][3], v[i3][1], v[i3][2], v[i3][3],
-			options.colors and 1 or options.color)
-	end
-
-	local model = {
-		buildPoly(11, 2, 12),
-		buildPoly(11, 8, 2),
-		buildPoly(11, 7, 8),
-		buildPoly(11, 3, 7),
-		buildPoly(11, 12, 3),
-
-		buildPoly(4, 7, 3),
-		buildPoly(4, 10, 7),
-		buildPoly(4, 9, 10),
-		buildPoly(4, 6, 9),
-		buildPoly(4, 3, 6),
-
-		buildPoly(5, 6, 12),
-		buildPoly(5, 9, 6),
-		buildPoly(5, 1, 9),
-		buildPoly(5, 2, 1),
-		buildPoly(5, 12, 2),
-
-		buildPoly(3, 12, 6),
-		buildPoly(1, 8, 10),
-		buildPoly(1, 10, 9),
-		buildPoly(1, 2, 8),
-		buildPoly(10, 8, 7),
-	}
-
-	local function subdivide()
-		local newModel = {}
-		for i = 1, #model do
-			local poly = model[i]
-
-			local AB = {
-				x = (poly.x1 + poly.x2) / 2,
-				y = (poly.y1 + poly.y2) / 2,
-				z = (poly.z1 + poly.z2) / 2,
-			}
-			local AC = {
-				x = (poly.x1 + poly.x3) / 2,
-				y = (poly.y1 + poly.y3) / 2,
-				z = (poly.z1 + poly.z3) / 2,
-			}
-			local BC = {
-				x = (poly.x2 + poly.x3) / 2,
-				y = (poly.y2 + poly.y3) / 2,
-				z = (poly.z2 + poly.z3) / 2,
-			}
-
-			local nextColor = poly.c
-			if options.colorsFractal then
-				nextColor = (nextColor % #options.colors) + 1
-			end
-
-			newModel[#newModel + 1] = newPoly(AB.x, AB.y, AB.z, BC.x, BC.y, BC.z, AC.x, AC.y, AC.z, poly.c)
-			newModel[#newModel + 1] = newPoly(poly.x1, poly.y1, poly.z1, AB.x, AB.y, AB.z, AC.x, AC.y, AC.z, nextColor)
-			newModel[#newModel + 1] = newPoly(AB.x, AB.y, AB.z, poly.x2, poly.y2, poly.z2, BC.x, BC.y, BC.z, nextColor)
-			newModel[#newModel + 1] = newPoly(AC.x, AC.y, AC.z, BC.x, BC.y, BC.z, poly.x3, poly.y3, poly.z3, nextColor)
-		end
-		model = newModel
-	end
-
-	for i = 1, options.res - 1 do
-		subdivide()
-	end
-
-	local function forceLength(x, y, z)
-		local length = math.sqrt(x * x + y * y + z * z)
-		local ratio = 0.5 / length
-		return x * ratio, y * ratio, z * ratio
-	end
-
-	for i = 1, #model do
-		local poly = model[i]
-		poly.x1, poly.y1, poly.z1 = forceLength(poly.x1, poly.y1, poly.z1)
-		poly.x2, poly.y2, poly.z2 = forceLength(poly.x2, poly.y2, poly.z2)
-		poly.x3, poly.y3, poly.z3 = forceLength(poly.x3, poly.y3, poly.z3)
-		if not options.colorsFractal then
-			local avgY = (poly.y1 + poly.y2 + poly.y3) / 3
-			if (options.colors) then
-				local index = math.floor((-avgY + 0.5) * (#options.colors) + 1)
-				poly.c = options.colors[index] or poly.c
-			else
-				if (avgY >= 0) then
-					poly.c = options.top or poly.c
-				else
-					poly.c = options.bottom or poly.c
-				end
-			end
-		else
-			poly.c = options.colors[poly.c]
-		end
-	end
-
-	for name, func in pairs(transforms) do
-		model[name] = func
-	end
-
-	return model
+options.res = options.res or 1
+local phi = (1 + sqrt(5)) / 2
+local v = {
+{phi,  1,    0},
+{phi,  -1,   0},
+{-phi, -1,   0},
+{-phi, 1,    0},
+{1,    0,    phi},
+{-1,   0,    phi},
+{-1,   0,    -phi},
+{1,    0,    -phi},
+{0,    phi,  1},
+{0,    phi,  -1},
+{0,    -phi, -1},
+{0,    -phi, 1},
+}
+local function buildPoly(i1, i2, i3)
+return newPoly(v[i1][1], v[i1][2], v[i1][3], v[i2][1], v[i2][2], v[i2][3], v[i3][1], v[i3][2], v[i3][3],
+options.colors and 1 or options.color)
 end
-
+local model = {
+buildPoly(11, 2, 12),
+buildPoly(11, 8, 2),
+buildPoly(11, 7, 8),
+buildPoly(11, 3, 7),
+buildPoly(11, 12, 3),
+buildPoly(4, 7, 3),
+buildPoly(4, 10, 7),
+buildPoly(4, 9, 10),
+buildPoly(4, 6, 9),
+buildPoly(4, 3, 6),
+buildPoly(5, 6, 12),
+buildPoly(5, 9, 6),
+buildPoly(5, 1, 9),
+buildPoly(5, 2, 1),
+buildPoly(5, 12, 2),
+buildPoly(3, 12, 6),
+buildPoly(1, 8, 10),
+buildPoly(1, 10, 9),
+buildPoly(1, 2, 8),
+buildPoly(10, 8, 7),
+}
+local function subdivide()
+local newModel = {}
+for i = 1, #model do
+local poly = model[i]
+local AB = {
+x = (poly.x1 + poly.x2) / 2,
+y = (poly.y1 + poly.y2) / 2,
+z = (poly.z1 + poly.z2) / 2,
+}
+local AC = {
+x = (poly.x1 + poly.x3) / 2,
+y = (poly.y1 + poly.y3) / 2,
+z = (poly.z1 + poly.z3) / 2,
+}
+local BC = {
+x = (poly.x2 + poly.x3) / 2,
+y = (poly.y2 + poly.y3) / 2,
+z = (poly.z2 + poly.z3) / 2,
+}
+local nextColor = poly.c
+if options.colorsFractal then
+nextColor = (nextColor % #options.colors) + 1
+end
+newModel[#newModel + 1] = newPoly(AB.x, AB.y, AB.z, BC.x, BC.y, BC.z, AC.x, AC.y, AC.z, poly.c)
+newModel[#newModel + 1] = newPoly(poly.x1, poly.y1, poly.z1, AB.x, AB.y, AB.z, AC.x, AC.y, AC.z, nextColor)
+newModel[#newModel + 1] = newPoly(AB.x, AB.y, AB.z, poly.x2, poly.y2, poly.z2, BC.x, BC.y, BC.z, nextColor)
+newModel[#newModel + 1] = newPoly(AC.x, AC.y, AC.z, BC.x, BC.y, BC.z, poly.x3, poly.y3, poly.z3, nextColor)
+end
+model = newModel
+end
+for i = 1, options.res - 1 do
+subdivide()
+end
+local function forceLength(x, y, z)
+local length = math.sqrt(x * x + y * y + z * z)
+local ratio = 0.5 / length
+return x * ratio, y * ratio, z * ratio
+end
+for i = 1, #model do
+local poly = model[i]
+poly.x1, poly.y1, poly.z1 = forceLength(poly.x1, poly.y1, poly.z1)
+poly.x2, poly.y2, poly.z2 = forceLength(poly.x2, poly.y2, poly.z2)
+poly.x3, poly.y3, poly.z3 = forceLength(poly.x3, poly.y3, poly.z3)
+if not options.colorsFractal then
+local avgY = (poly.y1 + poly.y2 + poly.y3) / 3
+if (options.colors) then
+local index = math.floor((-avgY + 0.5) * (#options.colors) + 1)
+poly.c = options.colors[index] or poly.c
+else
+if (avgY >= 0) then
+poly.c = options.top or poly.c
+else
+poly.c = options.bottom or poly.c
+end
+end
+else
+poly.c = options.colors[poly.c]
+end
+end
+for name, func in pairs(transforms) do
+model[name] = func
+end
+return model
+end
 function models:plane(options)
-	options.color = options.color or colors.lime
-	options.size = options.size or 1
-	options.y = options.y or 0
-	local plane = {
-		newPoly(-1 * options.size, options.y, 1 * options.size, 1 * options.size, options.y, -1 * options.size, -1 * options.size, options.y,
-			-1 * options.size, options.color),
-		newPoly(-1 * options.size, options.y, 1 * options.size, 1 * options.size, options.y, 1 * options.size, 1 * options.size, options.y,
-			-1 * options.size, options.color),
-	}
-
-	for name, func in pairs(transforms) do
-		plane[name] = func
-	end
-
-	return plane
+options.color = options.color or colors.lime
+options.size = options.size or 1
+options.y = options.y or 0
+local plane = {
+newPoly(-1 * options.size, options.y, 1 * options.size, 1 * options.size, options.y, -1 * options.size, -1 * options.size, options.y,
+-1 * options.size, options.color),
+newPoly(-1 * options.size, options.y, 1 * options.size, 1 * options.size, options.y, 1 * options.size, 1 * options.size, options.y,
+-1 * options.size, options.color),
+}
+for name, func in pairs(transforms) do
+plane[name] = func
 end
-
+return plane
+end
 function models:mountains(options)
-	options.res = options.res or 20
-	options.randomOffset = options.randomOffset or 0
-	options.height = options.height or 1
-	options.randomHeight = options.randomHeight or 0
-	options.y = options.y or 0
-	options.scale = options.scale or 100
-	options.color = options.color or colors.green
-	options.snowColor = options.snowColor or colors.white
-
-	local minHeight = 3 / options.res * options.height / (options.randomHeight + 1)
-	local maxHeight = 3 / options.res * options.height * (options.randomHeight + 1)
-
-	local model = {}
-	for i = 0, options.res do
-		local offset = math.random(-options.randomOffset * 100, options.randomOffset * 100) / 100
-		local pos = i + offset
-		local x1 = cos((pos - 1) / options.res * pi * 2) * options.scale
-		local z1 = sin((pos - 1) / options.res * pi * 2) * options.scale
-		local x2 = cos((pos - 0.5) / options.res * pi * 2) * options.scale
-		local z2 = sin((pos - 0.5) / options.res * pi * 2) * options.scale
-		local x3 = cos(pos / options.res * pi * 2) * options.scale
-		local z3 = sin(pos / options.res * pi * 2) * options.scale
-
-		local mountainHeight = math.random(minHeight * 100, maxHeight * 100) / 100 * options.scale
-
-		local polygon = {
-			x1 = x1,
-			y1 = options.y,
-			z1 = z1,
-			x2 = x3,
-			y2 = options.y,
-			z2 = z3,
-			x3 = x2,
-			y3 = options.y + mountainHeight,
-			z3 = z2,
-			c = options.color,
-			forceRender = true,
-		}
-		model[#model + 1] = polygon
-
-		if options.snow then
-			local snowDistance = 0.93
-			local realSnowRatio = options.snowHeight or 0.5
-			local snowRatio = 1 - (realSnowRatio * maxHeight) / (mountainHeight / options.scale)
-			snowRatio = max(0, min(1, snowRatio))
-
-			if snowRatio > 0.2 then
-				local snowPolygon = {
-					x1 = (x1 * snowRatio + x2 * (1 - snowRatio)) * snowDistance,
-					y1 = options.y + mountainHeight * (1 - snowRatio),
-					z1 = (z1 * snowRatio + z2 * (1 - snowRatio)) * snowDistance,
-					x2 = (x3 * snowRatio + x2 * (1 - snowRatio)) * snowDistance,
-					y2 = options.y + mountainHeight * (1 - snowRatio),
-					z2 = (z3 * snowRatio + z2 * (1 - snowRatio)) * snowDistance,
-					x3 = x2 * snowDistance,
-					y3 = options.y + mountainHeight,
-					z3 = z2 * snowDistance,
-					c = options.snowColor,
-					forceRender = true,
-				}
-				model[#model + 1] = snowPolygon
-			end
-		end
-	end
-
-	for name, func in pairs(transforms) do
-		model[name] = func
-	end
-
-	return model
+options.res = options.res or 20
+options.randomOffset = options.randomOffset or 0
+options.height = options.height or 1
+options.randomHeight = options.randomHeight or 0
+options.y = options.y or 0
+options.scale = options.scale or 100
+options.color = options.color or colors.green
+options.snowColor = options.snowColor or colors.white
+local minHeight = 3 / options.res * options.height / (options.randomHeight + 1)
+local maxHeight = 3 / options.res * options.height * (options.randomHeight + 1)
+local model = {}
+for i = 0, options.res do
+local offset = math.random(-options.randomOffset * 100, options.randomOffset * 100) / 100
+local pos = i + offset
+local x1 = cos((pos - 1) / options.res * pi * 2) * options.scale
+local z1 = sin((pos - 1) / options.res * pi * 2) * options.scale
+local x2 = cos((pos - 0.5) / options.res * pi * 2) * options.scale
+local z2 = sin((pos - 0.5) / options.res * pi * 2) * options.scale
+local x3 = cos(pos / options.res * pi * 2) * options.scale
+local z3 = sin(pos / options.res * pi * 2) * options.scale
+local mountainHeight = math.random(minHeight * 100, maxHeight * 100) / 100 * options.scale
+local polygon = {
+x1 = x1,
+y1 = options.y,
+z1 = z1,
+x2 = x3,
+y2 = options.y,
+z2 = z3,
+x3 = x2,
+y3 = options.y + mountainHeight,
+z3 = z2,
+c = options.color,
+forceRender = true,
+}
+model[#model + 1] = polygon
+if options.snow then
+local snowDistance = 0.93
+local realSnowRatio = options.snowHeight or 0.5
+local snowRatio = 1 - (realSnowRatio * maxHeight) / (mountainHeight / options.scale)
+snowRatio = max(0, min(1, snowRatio))
+if snowRatio > 0.2 then
+local snowPolygon = {
+x1 = (x1 * snowRatio + x2 * (1 - snowRatio)) * snowDistance,
+y1 = options.y + mountainHeight * (1 - snowRatio),
+z1 = (z1 * snowRatio + z2 * (1 - snowRatio)) * snowDistance,
+x2 = (x3 * snowRatio + x2 * (1 - snowRatio)) * snowDistance,
+y2 = options.y + mountainHeight * (1 - snowRatio),
+z2 = (z3 * snowRatio + z2 * (1 - snowRatio)) * snowDistance,
+x3 = x2 * snowDistance,
+y3 = options.y + mountainHeight,
+z3 = z2 * snowDistance,
+c = options.snowColor,
+forceRender = true,
+}
+model[#model + 1] = snowPolygon
 end
-
+end
+end
+for name, func in pairs(transforms) do
+model[name] = func
+end
+return model
+end
 return {
-	newFrame = newFrame,
-	loadModel = loadModel,
-	newBuffer = newBuffer,
-	models = models,
-	transforms = transforms,
+newFrame = newFrame,
+loadModel = loadModel,
+newBuffer = newBuffer,
+models = models,
+transforms = transforms,
 }
 ]=])
 
@@ -11049,8 +10666,8 @@ Runtime files copied from that commit:
 No network access is needed at runtime. The converters, sample models, and
 noise helper are not runtime dependencies of this adapter.
 
-Pine3D.lua has its "---" editor notes removed to save about 8 KB on each computer's
-1 MB disk. The code is the same.
+Pine3D.lua has its editor notes, comments and indentation removed to save about 14 KB
+on each computer's 1 MB disk. The code is the same; read it at the commit above.
 ]])
 
 writeFile('derby/vendor/betterblittle.lua', [=[
@@ -12910,7 +12527,7 @@ local function myName()
  return (label and label~='' and label or 'PC'..(os.getComputerID and os.getComputerID() or 0)):sub(1,8)
 end
 -- options: watch (a spectator screen: follows the race, never drives or hosts), solo, join (false: join only; an id: that computer), rednet, find, now, id,
--- seed, sound, coin (pay to play), prize, prepaid, course, laps
+-- seed, sound, coin (pay to play), prize, prepaid, course, laps, hard (starts on HARD)
 function M.new(options)
  options=options or {}
  local self=setmetatable({options=options,prepaid=options.prepaid,running=true,input=input.new(),camera=1,assist=true,
@@ -12928,7 +12545,7 @@ function M.new(options)
 end
 function App:becomeHost()
  local o=self.options
- self.session=net.host({rn=self.rn,solo=o.solo,name=myName(),id=o.id,find=o.find,now=self.now,course=o.course,laps=o.laps,
+ self.session=net.host({rn=self.rn,solo=o.solo,name=myName(),id=o.id,find=o.find,now=self.now,course=o.course,laps=o.laps,hard=o.hard,
   seed=o.seed or os.epoch('utc')%100000})
  self.phase=nil
 end
@@ -13000,10 +12617,10 @@ function App:hear()
  local s=self.session; local st=s.state
  if s.phase~=self.phase then
   local was=self.phase; self.phase=s.phase
-  if s.phase=='play' then self.heard,self.lapAt,self.warned,self.lastLap=nil,nil,nil,nil; self.felt,self.tyre,self.tapAt=nil,nil,nil; self.notice=nil
+  if s.phase=='play' then self.heard,self.lapAt,self.warned,self.lastLap=nil,nil,nil,nil; self.felt,self.tyre,self.tapAt,self.bend=nil,nil,nil,nil; self.notice=nil
   elseif s.phase=='over' and was=='play' and st then
    local me=st.cars[s.mySeat or 0]
-   if me and me.fin==1 and self.options.prize then
+   if me and me.fin==1 and self.options.prize and not st.easy then
     local ok,_,message=pcall(self.options.prize,1)
     if ok and message then self.notice=message end
    end
@@ -13031,6 +12648,10 @@ function App:hear()
  local _,_,who=world.hazard(st,me or 1)
  if who and who~=self.warned and car.state=='drive' then self.sound:play('yellow') end
  self.warned=who
+ -- And so does each bend, before it: down for LEFT, up for RIGHT.
+ local bend=st.phase=='race' and car.state=='drive' and not car.fin and world.bend(car) or nil
+ if bend and bend~=self.bend then self.sound:play(bend=='LEFT' and 'left' or 'right') end
+ self.bend=bend
 end
 function App:command(cmd)
  local s=self.session
@@ -13049,7 +12670,7 @@ function App:command(cmd)
   if not self:pay() then return true end
   self.overlay=nil; self.input:clear(); self.last=self.now(); s:start(); self:hear(); return true
  end
- if (cmd=='course' or cmd=='laps') and s.role=='host' then self.notice=nil; return s:choose(cmd) end
+ if (cmd=='course' or cmd=='laps' or cmd=='level') and s.role=='host' then self.notice=nil; return s:choose(cmd) end
  if cmd=='retry' and s.role=='client' and s.phase=='lost' then
   if not self:pay() then return true end
   self:reconnect(); return true
@@ -13193,6 +12814,8 @@ function Bot:pace(st,i,humans)
  local best
  for j,p in ipairs(st.cars) do if humans and humans[j] and (not best or p.dist>best) then best=p.dist end end
  local gap=best and st.cars[i].dist-best or 0
+ -- On EASY they drive at the people's own pace, wait for them, and never run away.
+ if st.easy and best then return (self.skill+math.max(-.22,math.min(.10,.05-gap*.004)))*world.EASY end
  return self.skill+math.max(-.07,math.min(.04,-gap*.0012))
 end
 function Bot:input(st,i,humans)
@@ -13262,7 +12885,7 @@ M.bits={gas=world.GAS,brake=world.BRAKE,left=world.LEFT,right=world.RIGHT}
 local HOLD={up=world.GAS,w=world.GAS,down=world.BRAKE,s=world.BRAKE,space=world.BRAKE,
  left=world.LEFT,a=world.LEFT,right=world.RIGHT,d=world.RIGHT}
 local COMMAND={enter='start',numPadEnter='start',r='retry',f1='help',h='help',p='menu',backspace='quit',
- m='course',l='laps',v='camera',t='assist'}
+ m='course',l='laps',e='level',v='camera',t='assist'}
 local function codes(names)
  local out={}
  for name,v in pairs(names) do if keys and keys[name] then out[keys[name]]=v end end
@@ -13369,7 +12992,7 @@ function net.host(opts)
   opts=opts or {}
   local self=setmetatable({rn=opts.rn,now=opts.now or function() return os.epoch("utc") end,
     phase="lobby",seed=opts.seed or 1,seats={},watchers={},message="",role="host",mySeat=1,
-    id=opts.id or myId(),course=opts.course or 1,laps=opts.laps or 1},Host)
+    id=opts.id or myId(),course=opts.course or 1,laps=opts.laps or 1,easy=not opts.hard},Host)
   self.seats[1]={kind="H",name=opts.name or "HOST",isLocal=true}
   for i=2,world.SEATS do self.seats[i]={kind="B",name="BOT"} end
   if not opts.solo and self.rn and openModems(self.rn,opts.find or defaultFind) then
@@ -13404,7 +13027,7 @@ function Host:remotes()
 end
 function Host:lobbyMsg()
   local n,k=self:names()
-  return {t="lobby",n=n,k=k,ph=self.phase,co=self.course,l=self.laps}
+  return {t="lobby",n=n,k=k,ph=self.phase,co=self.course,l=self.laps,z=self.easy}
 end
 function Host:announce(msg)
   for _,r in ipairs(self:remotes()) do self:send(r.id,msg) end
@@ -13477,8 +13100,9 @@ end
 function Host:choose(what)
   if self.phase=="play" then return false end
   if what=="course" then self.course=self.course%#world.courses+1
+  elseif what=="level" then self.easy=not self.easy
   else self.laps=self.laps%#world.laps+1 end
-  self.message=world.courses[self.course].name..", "..world.laps[self.laps].." laps."
+  self.message=world.courses[self.course].name..", "..world.laps[self.laps].." laps, "..(self.easy and "easy." or "hard.")
   self.snap=nil;self.state=nil -- the last race's cars don't belong on another course
   if self.phase=="over" then self.phase="lobby" end
   self:announce(self:lobbyMsg())
@@ -13486,7 +13110,7 @@ function Host:choose(what)
 end
 function Host:start()
   self.seed=self.seed+1
-  self.state=world.new(self.seed,self.course,world.laps[self.laps],world.SEATS)
+  self.state=world.new(self.seed,self.course,world.laps[self.laps],world.SEATS,self.easy)
   for i,s in ipairs(self.seats) do s.bot=nil;s.mask=0 end
   self.phase="play";self.message=""
   self:announce(self:lobbyMsg())
@@ -13533,7 +13157,7 @@ end
 function Host:view()
   local n,k=self:names()
   return {role="host",phase=self.phase,state=self.state,mySeat=1,names=n,kinds=k,
-    message=self.message,online=self.online,course=self.course,laps=world.laps[self.laps],stateAt=self.stateAt}
+    message=self.message,online=self.online,course=self.course,laps=world.laps[self.laps],easy=self.easy,stateAt=self.stateAt}
 end
 function Host:close()
   if self.online then self:announce({t="end"}) end
@@ -13591,6 +13215,7 @@ function Client:handle(sender,msg,protocol)
     self.names=msg.n;self.kinds=msg.k
     if world.courses[msg.co] then self.course=msg.co end
     if world.laps[msg.l] then self.laps=msg.l end
+    self.easy=msg.z
     if msg.ph=="lobby" and (self.phase=="over" or self.phase=="play") then self.phase="lobby";self.state=nil end
   elseif msg.t=="full" then self.phase="waiting";self.message="The game is full. You join when a seat opens."
   elseif msg.t=="start" then self.phase="play";self.message=""
@@ -13641,7 +13266,7 @@ end
 function Client:view()
   return {role="client",watch=self.watch,phase=self.phase,state=self.state,mySeat=self.mySeat,names=self.names or {},
     kinds=self.kinds or "",message=self.message,online=self.online,hostId=self.hostId,
-    course=self.course or 1,laps=world.laps[self.laps or 1],stateAt=self.stateAt}
+    course=self.course or 1,laps=world.laps[self.laps or 1],easy=self.easy,stateAt=self.stateAt}
 end
 function Client:close()
   if self.online and self.hostId and self.phase~="lost" and self.phase~="finding" then
@@ -13902,6 +13527,8 @@ local CUES={ -- {ms to wait, instrument, volume, pitch 0-24}
  lap={{0,'bit',.8,12},{90,'bit',.8,19}},
  last={{0,'bit',1,12},{90,'bit',1,19},{180,'bit',1,12},{270,'bit',1,24}},
  yellow={{0,'bit',.9,18},{140,'bit',.9,12},{280,'bit',.9,18}},
+ left={{0,'pling',1,8},{110,'pling',1,3}},    -- two notes down
+ right={{0,'pling',1,15},{110,'pling',1,22}}, -- two notes up
  back={{0,'bit',.8,7},{90,'bit',.8,12},{180,'bit',.8,19}},
  win={{0,'bit',1,12},{130,'bit',1,16},{260,'bit',1,19},{390,'bit',1,24},{650,'bit',1,19},{780,'bit',1.2,24}},
  home={{0,'bit',1,12},{160,'bit',1,12},{320,'bit',1,19}},
@@ -14172,15 +13799,19 @@ local function banner(t,box,y,text,fg,bg,note)
   put(t,box.x+math.max(0,math.floor((box.w-#note)/2)),y+2,note,C.white,C.black)
  end
 end
-local function buttonsFor(v)
+local function buttonsFor(v,w)
  if v.watch then return {} end
  if v.overlay then return {{'resume','RESUME','go',2},{'camera','VIEW','plain',1},{'assist','STEER HELP','plain',2},{'quit','QUIT','stop',1}} end
  if v.phase=='play' then
-  return {{'left','< LEFT','plain',2},{'gas',v.auto and 'GAS ON' or 'GAS','go',2},{'brake','BRAKE','stop',2},{'right','RIGHT >','plain',2},{'menu','MENU','plain',1}}
+  return {{'left','< LEFT','plain',2},{'gas',(v.auto or v.state and v.state.easy) and 'GAS ON' or 'GAS','go',2},{'brake','BRAKE','stop',2},{'right','RIGHT >','plain',2},{'menu','MENU','plain',1}}
  end
  local host=v.role=='host'
  if v.phase=='lobby' or v.phase=='over' then
-  if host then return {{'start',v.phase=='over' and 'RACE AGAIN' or 'START','go',2},{'course','TRACK','plain',1},{'laps','LAPS','plain',1},{'help','HELP','plain',1},{'quit','QUIT','stop',1}} end
+  if host then
+   local narrow=w<48
+   return {{'start',v.phase=='over' and not narrow and 'RACE AGAIN' or 'START','go',narrow and 1 or 2},{'level',v.easy and 'EASY' or 'HARD','plain',1},{'course','TRACK','plain',1},
+    {'laps','LAPS','plain',1},{'help','HELP','plain',1},{'quit','QUIT','stop',1}}
+  end
   return {{'help','HELP','plain',1},{'quit','QUIT','stop',1}}
  end
  if v.phase=='lost' then return {{'retry','RETRY','go',2},{'quit','QUIT','stop',1}} end
@@ -14197,7 +13828,7 @@ function M.layout(w,h,v)
  -- A wall of monitors gets letters that can be read from across the room.
  out.huge=v.watch and w>=120 and h>=50
  local bh=v.watch and 0 or out.big and 4 or 2
- local list=buttonsFor(v); local units=0
+ local list=buttonsFor(v,w); local units=0
  for _,b in ipairs(list) do units=units+b[4] end
  local free,x,used=w-(#list-1),1,0
  for i,b in ipairs(list) do
@@ -14253,7 +13884,7 @@ M.name=name
 -- What the middle of the screen should shout: text, letters, band, small note.
 function M.shout(v,L)
  local s=v.state; local me=s.cars[v.mySeat or 1]
- if s.phase=='grid' then return tostring(math.max(1,math.ceil(s.count/10))),C.black,C.yellow,'HOLD THE GAS: W OR UP' end
+ if s.phase=='grid' then return tostring(math.max(1,math.ceil(s.count/10))),C.black,C.yellow,s.easy and 'JUST STEER: A AND D' or 'HOLD THE GAS: W OR UP' end
  if me.fin then
   return me.fin==1 and 'YOU WIN' or 'FINISHED '..M.ordinal[me.fin],C.black,me.fin==1 and C.yellow or C.white
  end
@@ -14281,11 +13912,11 @@ local function dashboard(t,v,L)
  big(t,w-X-bigtext.width(long),1,long,C.yellow,C.black,16)
  -- Damage: a word, a number and a bar.
  local y=L.scene.y+L.scene.h
- local label=' DAMAGE '..math.floor(me.dmg+.5)..'% '
+ local label=s.easy and ' EASY' or ' DAMAGE '..math.floor(me.dmg+.5)..'% '
  put(t,1,y,label,C.white,C.black,14)
  local room=w-14-(me.draft and 13 or 0)
  local fill=math.floor(room*me.dmg/100+.5)
- put(t,15,y,'',C.white,C.gray,room); if fill>0 then put(t,15,y,'',C.white,C.red,fill) end
+ put(t,15,y,'',C.white,s.easy and C.black or C.gray,room); if fill>0 then put(t,15,y,'',C.white,C.red,fill) end
  if me.draft then put(t,w-12,y,' SLIPSTREAM ',C.black,C.yellow,13) end
  -- Who is where: everyone on a big screen, else the car ahead, you, and the car behind.
  local order={}; for i,p in ipairs(s.cars) do order[p.place]=i end
@@ -14318,10 +13949,29 @@ local function dashboard(t,v,L)
    banner(t,{x=x,w=w-x+1},L.scene.y+(L.big and 2 or 0),text,fg,bg,note)
   end
  end
+ -- The next bend, before you reach it: a word and an arrow, on the side it goes.
+ local bend=s.phase=='race' and me.state=='drive' and not me.fin and not text and world.bend(me)
+ if bend then
+  local left=bend=='LEFT'; local say=left and '< LEFT' or 'RIGHT >'
+  local from=L.big and 26 or 16
+  local gw=bigtext.giantWidth(say)
+  if L.big and gw+8<=w-from then
+   local x=left and from or w-gw-7
+   band(t,x,L.scene.y,gw+8,12,C.white); bigtext.giant(t,x+4,L.scene.y+1,say,C.black)
+  else
+   local bw=bigtext.width(say)+4; local x=left and from or w-bw+1
+   band(t,x,L.scene.y,bw,2,C.white); bigtext.draw(t,x+2,L.scene.y,say,C.black,C.white)
+  end
+ end
  -- The spotter: a car right beside you.
  local l,r=world.beside(v.cars or s.cars,v.mySeat or 1)
  if s.phase=='race' and me.state=='drive' and me.shield==0 then
   local my=L.scene.y+math.floor(L.scene.h*.6)
+  if L.big then
+   if l then band(t,1,my,bigtext.width('< CAR')+3,4,C.white); bigtext.draw(t,2,my+1,'< CAR',C.black,C.white) end
+   if r then local x=w-bigtext.width('CAR >')-2; band(t,x,my,w-x+1,4,C.white); bigtext.draw(t,x+1,my+1,'CAR >',C.black,C.white) end
+   return
+  end
   if l then band(t,1,my,10,2,C.white); put(t,1,my,' < CAR',C.black,C.white,10); put(t,1,my+1,'   LEFT',C.black,C.white,10) end
   if r then band(t,w-9,my,10,2,C.white); put(t,w-9,my,'   CAR >',C.black,C.white,10); put(t,w-9,my+1,'  RIGHT',C.black,C.white,10) end
  end
@@ -14399,7 +14049,7 @@ local function lobby(t,v,L)
  local y=L.scene.y+L.scene.h
  band(t,1,y,L.w,L.info,C.black)
  local course=world.courses[v.course or 1]
- local head=course.name..'  '..(v.laps or world.laps[1])..' LAPS'
+ local head=course.name..'  '..(v.laps or world.laps[1])..' LAPS'..(v.easy~=nil and (v.easy and '  EASY' or '  HARD') or '')
  local step=1
  if L.big then big(t,2,y,head,C.white,C.black,L.w-2); step=2
  else put(t,2,y,head,C.white,C.black,L.w-2) end
@@ -14464,17 +14114,17 @@ local function results(t,v,L)
  local message=v.message~='' and v.message or (v.role=='host' and 'ENTER or RACE AGAIN for another.' or v.watch and 'The next race starts soon.' or 'Waiting for the host to start another.')
  if L.big then big(t,2,26,message,C.yellow,C.black,L.w-2) else put(t,2,14,message,C.yellow,C.black,L.w-2) end
 end
-local HELP={
+local HELP={ -- ten lines: more would lose the big letters on a 100 x 40 screen
+ 'EASY: the car does the gas and brakes.',
+ 'A D or < >   steer (or tap the sides)',
  'W or UP      gas (or tap GAS: it stays on)',
  'S or SPACE   brake',
- 'A D or < >   steer (or tap the sides)',
- 'V  view: behind, driver, above',
- 'T  steering help on or off',
+ 'V  view      T  steering help on or off',
  'P  menu      BACKSPACE  quit',
- 'Walls and cars are solid. Damage slows you.',
- 'A hard hit wrecks the car: a new one comes.',
+ 'HARD: a hard hit wrecks the car.',
  'YELLOW FLAG: a crash ahead, and which side.',
- 'Host: ENTER start, M track, L laps.',
+ 'Host: ENTER start, E easy or hard,',
+ '      M track, L laps.',
 }
 function M.draw(t,v,L)
  if L.small then
@@ -14498,7 +14148,7 @@ function M.draw(t,v,L)
    title(t,L)
    big(t,2,5,'MENU',C.white,C.black,L.w)
    local step=L.w>=60 and 3 or 2
-   for k,line in ipairs({{'THE RACE KEEPS GOING',C.yellow},{'VIEW: '..M.cameras[v.camera or 1],C.white},{'STEER HELP: '..(v.assist and 'ON' or 'OFF'),C.white}}) do
+   for k,line in ipairs({{'THE RACE KEEPS GOING',C.yellow},{'VIEW: '..M.cameras[v.camera or 1],C.white},{'STEER HELP: '..((v.assist or v.state and v.state.easy) and 'ON' or 'OFF'),C.white}}) do
     big(t,2,5+k*step,line[1],line[2],C.black,L.w-2)
    end
   elseif v.phase=='over' and v.state then results(t,v,L)
@@ -14524,6 +14174,10 @@ writeFile('pine500/world.lua', [=[
 -- solid, a scrape adds damage and costs top speed, a glancing hit spins you, and a hard
 -- one wrecks the car. A wreck stays on the road for everyone else to miss (or not)
 -- until it is towed; then the driver gets a fresh car where they crashed.
+--
+-- EASY (st.easy, the usual way to play) is for the people in the race, not the bots: the car
+-- works its own gas and brakes, never leaves the driver short of road, and shrugs off
+-- walls and other cars. The driver steers.
 local scene=require('derby.scene')
 local M={}
 local sin,cos,abs,min,max,floor,pi=math.sin,math.cos,math.abs,math.min,math.max,math.floor,math.pi
@@ -14535,6 +14189,7 @@ M.MPH=4.6         -- what the dashboard shows for each of those
 M.ACC,M.STOP=17,34
 M.GRIP=56         -- sideways pull the tyres hold
 M.KERB=.7
+M.EASY=.68        -- share of top speed on EASY
 M.NOSE,M.R=.9,.85 -- a car is two circles, this far ahead of and behind its middle
 M.COUNT=40        -- ticks of 3, 2, 1
 M.TOW=35          -- ticks a wreck sits on the road
@@ -14590,9 +14245,9 @@ function M.limits()
  return -(edge+(scene.apron or 0))+M.R,edge+.4-M.R
 end
 function M.speed(p) return p.vx*cos(p.a)-p.vz*sin(p.a) end
-function M.new(seed,course,laps,cars)
+function M.new(seed,course,laps,cars,easy)
  M.use(course)
- local st={tick=0,phase='grid',count=M.COUNT,course=course,laps=laps,rnd=seed%2147483648,cars={},order={},events={}}
+ local st={easy=easy or nil,tick=0,phase='grid',count=M.COUNT,course=course,laps=laps,rnd=seed%2147483648,cars={},order={},events={}}
  for i=1,cars or M.SEATS do
   -- Two by two behind the line.
   local back=5+floor((i-1)/2)*7+(i-1)%2*2
@@ -14612,13 +14267,13 @@ local function wreck(st,p,i,big)
  event(st,{k='crash',i=i,big=p.big})
 end
 local function spin(st,p,i,way)
- if not st or p.state~='drive' then return end
+ if not st or p.easy or p.state~='drive' then return end
  p.state,p.t='spin',0
  p.w=(way<0 and -1 or 1)*(6+random(st)*2)
  event(st,{k='spin',i=i})
 end
 local function hurt(st,p,i,amount)
- if not st or p.state=='wreck' or amount<=0 then return end
+ if not st or p.easy or p.state=='wreck' or amount<=0 then return end
  p.dmg=min(100,p.dmg+amount)
  if p.dmg>=100 then wreck(st,p,i,false) end
 end
@@ -14631,27 +14286,35 @@ function M.move(st,p,i,mask,dt)
  local grass=M.onGrass(p)
  if p.state=='drive' then
   local gas,brake=M.bit(mask,M.GAS),M.bit(mask,M.BRAKE)
+  if p.easy and not p.fin then gas=not brake end
   local want=(M.bit(mask,M.LEFT) and 1 or 0)-(M.bit(mask,M.RIGHT) and 1 or 0)
   local rate=(want==0 and 9 or 5)*dt
   p.st=p.st+max(-rate,min(rate,want-p.st))
-  local top=M.TOP*(1-.18*p.dmg/100)*(p.pace or 1)*(p.draft and 1.07 or 1)*(grass and .55 or 1)
+  local top=M.TOP*(1-.18*p.dmg/100)*(p.pace or 1)*(p.draft and 1.07 or 1)*(grass and (p.easy and .8 or .55) or 1)*(p.easy and M.EASY or 1)
   if brake then
    if u>.5 then u=max(0,u-M.STOP*dt) elseif not gas then u=max(-8,u-10*dt) end
   elseif gas then
    if u<top then u=min(top,u+M.ACC*max(.12,1-(u/top)^2)*dt+(u<0 and 20*dt or 0)) else u=max(top,u-16*dt) end
   else u=u-min(abs(u),4*dt)*(u<0 and -1 or 1) end
+  if p.easy and p.cap and u>p.cap then u=max(p.cap,u-22*dt) end
   local grip=M.GRIP*(grass and .5 or 1)
   -- How fast the wheel can turn the car: tight when slow, limited by the tyres when fast.
   local v=abs(u)
   local limit=min(2.2,v*.22,grip/max(v,1))
   local turn=p.st*limit*(u<0 and -1 or 1)
   local rel=wrap(p.a-p.road)
-  if M.bit(mask,M.HELP) and abs(rel)<1.3 and u>0 then
+  if (p.easy or M.bit(mask,M.HELP)) and abs(rel)<1.3 and u>0 then
    -- Steering help: the car follows most of the bend by itself, LEFT and RIGHT lean it
    -- across the road at a gentle angle, and hands off straightens it up. A long lean still
    -- ends in the wall, and so does a bend taken faster than the tyres can hold.
-   local lean=p.st*min(.6,13/max(v,1))
-   turn=p.k/max(.2,1+p.k*p.off)*u*cos(rel)*.82+(lean-rel)*5
+   local lean=p.st*min(.6,(p.easy and 10 or 13)/max(v,1))
+   -- (On EASY it follows the bend closer, and stops leaning when it runs out of road.)
+   if p.easy then
+    local _,hi=M.limits()
+    local room=lean>0 and p.off+scene.half+1 or hi-p.off -- LEFT leans toward the inside, up to the grass
+    lean=lean*max(-.5,min(1,(room-1.3)/3))
+   end
+   turn=p.k/max(.2,1+p.k*p.off)*u*cos(rel)*(p.easy and .92 or .82)+(lean-rel)*5
    turn=max(-limit*.97,min(limit*.97,turn))
   else turn=turn*1.18 end
   p.w=p.w-p.w*min(1,7*dt) -- a knock dies away
@@ -14700,7 +14363,7 @@ function M.move(st,p,i,mask,dt)
     p.vx,p.vz=p.vx*(1-drag),p.vz*(1-drag)
     if st then
      if -vn>2 then event(st,{k='wall',i=i,p=-vn}) end
-     if -vn>M.WALLWRECK then wreck(st,p,i,-vn>22)
+     if -vn>M.WALLWRECK and not p.easy then wreck(st,p,i,-vn>22)
      else
       hurt(st,p,i,(-vn-2)*2.6)
       if -vn>9 then spin(st,p,i,over*e) end
@@ -14750,11 +14413,11 @@ local function touch(st,i,j)
   -- Being pushed at the nose or tail turns the car: + is a turn to the left.
   local side=(nx*-sin(car.a)+nz*-cos(car.a))*c[4]
   local kick=side*c[3]*imp*.55
-  if close>M.WRECK and car.state~='wreck' then car.w=kick; wreck(st,car,c[2],close>28)
+  if close>M.WRECK and car.state~='wreck' and not car.easy then car.w=kick; wreck(st,car,c[2],close>28)
   else
    hurt(st,car,c[2],(close-2)*2)
    if car.state=='drive' then
-    car.w=car.w+max(-4,min(4,kick))
+    car.w=car.w+max(-4,min(4,kick))*(car.easy and .3 or 1)
     if abs(kick)>2.4 then spin(st,car,c[2],kick) end
    end
   end
@@ -14784,6 +14447,28 @@ local function tow(st,p,i)
  p.state,p.t,p.dmg,p.shield,p.big='drive',0,0,M.SHIELD,false
  event(st,{k='back',i=i})
 end
+-- How fast an EASY car may go here: slow enough for the bends it can see, and for a wreck
+-- in its way.
+function M.safe(st,p,i)
+ local u=max(0,M.speed(p)); local cap=M.TOP
+ for d=0,u*u/40+6,3 do
+  local _,_,_,k=scene.centre(p.s+d)
+  if abs(k)>.001 then cap=min(cap,math.sqrt(M.GRIP*.66/abs(k)+2*18*d)) end
+ end
+ for j,q in ipairs(st.cars) do
+  local ahead=(q.s-p.s)%scene.length
+  if j~=i and q.state~='drive' and ahead<5+u*.8 and abs(q.off-p.off)<2.2 then cap=min(cap,14) end
+ end
+ return cap
+end
+-- The next bend, as soon as there are seconds enough to get ready for it: 'LEFT' or 'RIGHT'.
+function M.bend(p,seconds)
+ local u=max(12,M.speed(p))
+ for d=u*.4,u*(seconds or 2.4),3 do
+  local _,_,_,k=scene.centre(p.s+d)
+  if abs(k)>.015 then return k>0 and 'LEFT' or 'RIGHT' end
+ end
+end
 -- One tick. inputs[i] is what driver i holds.
 function M.step(st,inputs)
  st.tick=st.tick+1; st.events={}
@@ -14798,6 +14483,8 @@ function M.step(st,inputs)
  end
  for i,p in ipairs(st.cars) do
   p.m=inputs[i] or 0
+  p.easy=st.easy and st.humans and st.humans[i] or nil
+  p.cap=p.easy and M.safe(st,p,i) or nil
   if p.fin then p.m=M.HELP end -- over the line: roll on and slow down
   p.t=p.t+1
   if p.shield>0 then p.shield=p.shield-1 end
@@ -14849,6 +14536,7 @@ function M.glide(st,me,mask,dt)
  local out={}
  for i,p in ipairs(st.cars) do
   local q={}; for k,v in pairs(p) do q[k]=v end
+  if q.easy and i==me then q.cap=M.safe(st,q,i) end
   if st.phase=='race' and dt>0 then M.move(nil,q,i,i==me and not p.fin and mask or p.m,dt) end
   out[i]=q
  end
@@ -14888,18 +14576,20 @@ local CODE={}; for k,v in ipairs(STATES) do CODE[v]=k end
 local function r3(v) return floor(v*1000+.5)/1000 end
 function M.snapshot(st)
  local c={}
+ local easy=st.easy and ''
  for i,p in ipairs(st.cars) do
+  if easy then easy=easy..(st.humans and st.humans[i] and 'y' or 'n') end
   c[i]={r3(p.x),r3(p.z),r3(wrap(p.a)),r3(p.vx),r3(p.vz),r3(p.st),r3(p.w),p.m,floor(p.dmg+.5),CODE[p.state],p.t,p.shield,
    r3(p.dist),p.lap,p.crashes,p.place,p.fin or 0,(p.big and 1 or 0)+(p.draft and 2 or 0),r3(p.pace or 1)}
  end
- return {i=st.tick,ph=st.phase,n=st.count,co=st.course,l=st.laps,c=c,e=st.events,o=st.order}
+ return {i=st.tick,ph=st.phase,n=st.count,co=st.course,l=st.laps,c=c,e=st.events,o=st.order,z=easy or nil}
 end
 function M.fromSnapshot(s)
  M.use(s.co)
- local st={tick=s.i,phase=s.ph,count=s.n,course=s.co,laps=s.l,events=s.e or {},order=s.o or {},cars={}}
+ local st={easy=s.z and true or nil,tick=s.i,phase=s.ph,count=s.n,course=s.co,laps=s.l,events=s.e or {},order=s.o or {},cars={}}
  for i,v in ipairs(s.c) do
   local p={x=v[1],z=v[2],a=v[3],vx=v[4],vz=v[5],st=v[6],w=v[7],m=v[8],dmg=v[9],state=STATES[v[10]] or 'drive',t=v[11],shield=v[12],
-   dist=v[13],lap=v[14],crashes=v[15],place=v[16],fin=v[17]>0 and v[17] or nil,big=v[18]%2==1,draft=v[18]>=2,pace=v[19]}
+   dist=v[13],lap=v[14],crashes=v[15],place=v[16],fin=v[17]>0 and v[17] or nil,big=v[18]%2==1,draft=v[18]>=2,pace=v[19],easy=s.z and s.z:sub(i,i)=='y' or nil}
   p.s,p.off,p.road,p.k=M.project(p.x,p.z,p.dist%scene.length)
   st.cars[i]=p
  end
@@ -14914,6 +14604,7 @@ writeFile('pine500.lua', [[
 --   pine500 --join [ID]   join only, never host
 --   pine500 --solo        you against three bots, no network
 --   pine500 --watch       spectator screen: shows the race on this network, never drives
+--   pine500 --hard        host on HARD (E in the lobby changes it): gas, brakes, damage and all
 --   --terminal | --monitor NAME   which screen (default: the first colour monitor)
 local args={...}
 local options={}
@@ -14923,10 +14614,11 @@ while i<=#args do
  if a=='--terminal' then options.terminal=true
  elseif a=='--monitor' then i=i+1; options.monitor=assert(args[i],'--monitor needs a name')
  elseif a=='--solo' then options.solo=true
+ elseif a=='--hard' then options.hard=true
  elseif a=='--watch' then options.watch=true
  elseif a=='--join' then
   if tonumber(args[i+1] or '') then i=i+1; options.join=args[i] else options.join=false end
- else error('Unknown option: '..a..'\nUsage: pine500 [--join [ID] | --solo | --watch] [--terminal | --monitor NAME]',0) end
+ else error('Unknown option: '..a..'\nUsage: pine500 [--join [ID] | --solo | --watch] [--hard] [--terminal | --monitor NAME]',0) end
  i=i+1
 end
 -- On a house station each race costs a credit (casino/coin.lua); anywhere else it's free.

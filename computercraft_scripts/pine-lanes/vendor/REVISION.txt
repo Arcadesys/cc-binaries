@@ -10,5 +10,5 @@ Runtime files copied from that commit:
 No network access is needed at runtime. The converters, sample models, and
 noise helper are not runtime dependencies of this adapter.
 
-Pine3D.lua has its "---" editor notes removed to save about 8 KB on each computer's
-1 MB disk. The code is the same.
+Pine3D.lua has its editor notes, comments and indentation removed to save about 14 KB
+on each computer's 1 MB disk. The code is the same; read it at the commit above.
