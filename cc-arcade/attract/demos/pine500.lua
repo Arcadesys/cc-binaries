@@ -2,7 +2,7 @@
 -- so the demo never shows up on other computers as a race to join.
 local M={}
 local noop=function() end
-local quiet={play=noop,engine=noop,tick=noop}
+local quiet={play=noop,engine=noop,tyres=noop,tick=noop}
 function M.run(ctx)
  local bot=require('pine500.bot')
  local driver,since,phase

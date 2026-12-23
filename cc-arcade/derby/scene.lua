@@ -36,10 +36,13 @@ M.pieces={
 }
 M.title='PINE GP' -- on the gantry over the start line
 -- Another course can be laid with M.use (Pine 500 does): {pieces=, half= (half the road
--- width), title=, apron= (a strip of grass this wide, then a wall, on the inside too)}.
+-- width), title=, apron= (a strip of grass this wide, then a wall, on the inside too),
+-- heights= ({{distance, height}, ...} round the lap, for a course with hills)}.
 local N=480
 local segs,px,pz={},{},{}
 local centre
+local lumps={}
+local hills -- the course's heights, with the slope at each, or nil when it is flat
 -- Walk the pieces once: where each starts (x, z, heading) and how far along it is.
 -- Heading a means travel along (cos a, -sin a), the way Pine3D turns a model that
 -- points along +x; left of travel is (-sin a, -cos a).
@@ -64,6 +67,17 @@ function M.use(course)
  end
  M.length=s
  assert(math.abs(x)<1e-6 and math.abs(z)<1e-6 and math.abs(a-2*pi)<1e-6,'scene: the circuit must close')
+ M.long=s>700 -- too big to draw the whole of it every frame
+ M.setPosts()
+ hills,lumps=nil,{}
+ if course.heights then
+  local k=course.heights; hills={}
+  for i,p in ipairs(k) do
+   local a,b=k[i-1],k[i+1]
+   local s0,h0=a and a[1] or k[#k][1]-s,a and a[2] or k[#k][2]; local s1,h1=b and b[1] or k[1][1]+s,b and b[2] or k[1][2]
+   hills[i]={p[1],p[2],(h1-h0)/(s1-s0)}
+  end
+ end
  -- Sample the centre line for tree placement.
  for i=0,N-1 do px[i],pz[i]=centre(i/N*M.length) end
 end
@@ -80,14 +94,64 @@ function centre(s)
  return g.cx-side*g.r*-sin(a),g.cz-side*g.r*-cos(a),a,side/g.r
 end
 M.centre=function(s) return centre(s) end
+-- Height of the road at a distance along it: a smooth curve through the course's heights.
+function M.height(s)
+ if not hills then return 0 end
+ s=s%M.length
+ local n=#hills
+ while n>1 and hills[n][1]>s do n=n-1 end
+ local a,b=hills[n],hills[n+1] or hills[1]
+ local len=(b[1]-a[1])%M.length; local u=(s-a[1])/len
+ local v=u*u
+ return math.max(0,(2*v*u-3*v+1)*a[2]+(v*u-2*v+u)*len*a[3]+(3*v-2*v*u)*b[2]+(v*u-v)*len*b[3])
+end
+-- Height of the ground anywhere: just under the road beside it, levelling out further off.
+function M.ground(x,z)
+ if not hills then return 0 end
+ local sum,weight,near=0,0,math.huge
+ for i=0,N-1,3 do
+  local d=(px[i]-x)^2+(pz[i]-z)^2
+  local w=1/(d*d+400); sum,weight=sum+w*M.height(i/N*M.length),weight+w
+  if d<near then near=d end
+ end
+ local far=math.max(0,math.min(1,(110-sqrt(near))/70))
+ return math.max(0,sum/weight-.4)*far
+end
+-- Does a hill stand between the eye and a point? The picture is painted flat things first,
+-- so without this a car over the brow shows through the road. Heights are looked up on a
+-- coarse grid and remembered.
+local function lump(i,k)
+ local n=i*10000+k; local y=lumps[n]
+ if not y then y=M.ground(i*10,k*10); lumps[n]=y end
+ return y
+end
+function M.behindHill(ex,ey,ez,x,y,z)
+ if not hills then return false end
+ local far=sqrt((x-ex)^2+(z-ez)^2); local n=floor(far/8)
+ for q=1,n-1 do
+  local u=q/n; local gx,gz=(ex+(x-ex)*u)/10,(ez+(z-ez)*u)/10
+  local i,k=floor(gx),floor(gz); local a,b=gx-i,gz-k
+  local ground=(lump(i,k)*(1-a)+lump(i+1,k)*a)*(1-b)+(lump(i,k+1)*(1-a)+lump(i+1,k+1)*a)*b
+  if ground>ey+(y-ey)*u then return true end
+ end
+ return false
+end
+-- Fixed TV camera posts beside the track (lap fraction, side, height): the director
+-- cuts to the post just ahead of the car it is following.
+M.posts={}
+function M.setPosts()
+ local n=M.long and 28 or 14
+ M.posts={}
+ for k=0,n-1 do M.posts[k+1]={(k+.5)/n,k%2==0 and 10 or -9,k%2==0 and 6.5 or 2.5+k%3} end
+end
 M.use({pieces=M.pieces})
 
 -- Track position for a fraction of one lap and a lane: x, z, heading, height, slope.
--- Lane 0 is on the inside of the circuit (left of travel). The circuit is flat.
+-- Lane 0 is on the inside of the circuit (left of travel). The race's own circuit is flat.
 function M.pose(progress,lane)
  local x,z,a=centre((progress%1)*M.length)
  local off=(1.5-(lane or 1.5))*M.laneWidth
- return x-sin(a)*off,z-cos(a)*off,a,0,0
+ return x-sin(a)*off,z-cos(a)*off,a,M.height((progress%1)*M.length),0
 end
 -- Where a car is for its share of the race (0..1) and lane.
 -- A little past 1 lets finished cars roll on down the straight.
@@ -215,10 +279,6 @@ M.signs={
  {.37,'IRON OIL',colors.red,colors.white},{.55,'GO GO',colors.white,colors.blue},
  {.73,'FAST',colors.yellow,colors.black},{.88,'PINE GP',colors.blue,colors.yellow},
 }
--- Fixed TV camera posts beside the track (lap fraction, side, height): the director
--- cuts to the post just ahead of the car it is following.
-M.posts={}
-for k=0,13 do M.posts[#M.posts+1]={(k+.5)/14,k%2==0 and 10 or -9,k%2==0 and 6.5 or 2.5+k%3} end
 
 -- The world, in layers that render.lua draws in order, each over the last:
 --  sky    the horizon ring and distant hills (follows the camera)
@@ -249,21 +309,40 @@ function M.world()
  -- lawn, out to the hills.
  do
   local size=40
-  for gx=-5,4 do for gz=-5,3 do
+  local gx0,gx1,gz0,gz1=-5,4,-5,3
+  if M.long then
+   local x0,x1,z0,z1=M.bounds()
+   gx0,gx1,gz0,gz1=floor(x0/size)-2,floor(x1/size)+2,floor(z0/size)-2,floor(z1/size)+2
+  end
+  for gx=gx0,gx1 do for gz=gz0,gz1 do
    local m={}
    local x,z=gx*size,gz*size
-   mesh.quad(m,{x,0,z},{x+size,0,z},{x+size,0,z+size},{x,0,z+size},(gx+gz)%2==0 and colors.green or colors.brown,{0,1,0})
+   local c=(gx+gz)%2==0 and colors.green or colors.brown
+   local up=0
+   if hills then for i=0,2 do for k=0,2 do up=math.max(up,M.ground(x+i*size/2,z+k*size/2)) end end end
+   if up<.3 then mesh.quad(m,{x,0,z},{x+size,0,z},{x+size,0,z+size},{x,0,z+size},c,{0,1,0})
+   else
+    -- On a hill the tile bends in the middle.
+    local h=size/2
+    for i=0,1 do for k=0,1 do
+     local ax,az=x+i*h,z+k*h
+     local function at(ex,ez) return {ex,M.ground(ex,ez),ez} end
+     mesh.quad(m,at(ax,az),at(ax+h,az),at(ax+h,az+h),at(ax,az+h),c)
+    end end
+   end
    add(W.ground,m)
   end end
   local m={}; local F=900
-  mesh.quad(m,{-F,-.05,-F},{F,-.05,-F},{F,-.05,-200},{-F,-.05,-200},colors.green,{0,1,0})
-  mesh.quad(m,{-F,-.05,160},{F,-.05,160},{F,-.05,F},{-F,-.05,F},colors.green,{0,1,0})
-  mesh.quad(m,{-F,-.05,-200},{-200,-.05,-200},{-200,-.05,160},{-F,-.05,160},colors.green,{0,1,0})
-  mesh.quad(m,{160,-.05,-200},{F,-.05,-200},{F,-.05,160},{160,-.05,160},colors.green,{0,1,0})
+  local x0,x1,z0,z1=gx0*size,(gx1+1)*size,gz0*size,(gz1+1)*size
+  if not M.long then x1=160 end
+  mesh.quad(m,{-F,-.05,-F},{F,-.05,-F},{F,-.05,z0},{-F,-.05,z0},colors.green,{0,1,0})
+  mesh.quad(m,{-F,-.05,z1},{F,-.05,z1},{F,-.05,F},{-F,-.05,F},colors.green,{0,1,0})
+  mesh.quad(m,{-F,-.05,z0},{x0,-.05,z0},{x0,-.05,z1},{-F,-.05,z1},colors.green,{0,1,0})
+  mesh.quad(m,{x1,-.05,z0},{F,-.05,z0},{F,-.05,z1},{x1,-.05,z1},colors.green,{0,1,0})
   W.far=m
  end
  -- Road, kerbs on the bends, and a low wall on the outside.
- local steps=216
+ local steps=M.long and floor(M.length/3.4/12)*12 or 216
  local kerb=.7
  local function edge(u,off,h)
   local x,z,a,y=M.pose(u,1.5)
@@ -328,8 +407,8 @@ function M.world()
   box(g,-34,6.2,z0+10.6,58,1.4,.4,colors.red)
   add(W.solid,g)
   local t={}
-  local tx,_,tz=table.unpack(edge(.2,14))
-  box(t,tx-1,0,tz-1,2,12,2,colors.lightGray); box(t,tx-2.2,12,tz-2.2,4.4,2,4.4,colors.blue,colors.white)
+  local tx,ty,tz=table.unpack(edge(.2,14))
+  box(t,tx-1,ty,tz-1,2,12,2,colors.lightGray); box(t,tx-2.2,ty+12,tz-2.2,4.4,2,4.4,colors.blue,colors.white)
   add(W.solid,t)
  end
  -- Billboards on posts behind the outside wall, letters facing the road.
@@ -354,24 +433,35 @@ function M.world()
   local function rnd() seed=(seed*1103515245+12345)%2147483648; return seed/2147483648 end
   local groups={{},{},{},{}}
   local placed=0
-  while placed<44 do
-   local x,z=-110+rnd()*220,-110+rnd()*125
+  local x0,z0,wide,deep=-110,-110,220,125
+  if M.long then local a,b,c,d=M.bounds(); x0,z0,wide,deep=a-40,c-40,b-a+80,d-c+80 end
+  while placed<(M.long and 90 or 44) do
+   local x,z=x0+rnd()*wide,z0+rnd()*deep
    local near=math.huge
    for i=0,N-1,4 do local d=(px[i]-x)^2+(pz[i]-z)^2; if d<near then near=d end end
+   -- Nor just below a drop in the road, where it would show through the brow.
+   if hills and near<70*70 then
+    local y=M.ground(x,z)
+    for i=0,N-1,4 do if (px[i]-x)^2+(pz[i]-z)^2<70*70 and M.height(i/N*M.length)>y+3 then near=0 end end
+   end
    if near>20*20 and not (z>4 and z<26 and x>-40 and x<30) then
-    local g=groups[(x<-20 and 1 or 2)+(z<-40 and 2 or 0)]
+    local g
+    if M.long then local k=#groups+1; groups[k]={top=M.ground(x,z)+2}; g=groups[k] -- each on its own, to hide behind hills
+    else g=groups[(x<-20 and 1 or 2)+(z<-40 and 2 or 0)] end
+    local y=M.ground(x,z)
     local h,r=4+rnd()*3,1.4+rnd()*.8
-    local top={x,h,z}
-    local base={{x-r,1,z-r},{x+r,1,z-r},{x+r,1,z+r},{x-r,1,z+r}}
+    local top={x,y+h,z}
+    local base={{x-r,y+1,z-r},{x+r,y+1,z-r},{x+r,y+1,z+r},{x-r,y+1,z+r}}
     for k=1,4 do
      local p,q=base[k],base[k%4+1]
      mesh.tri(g,p,q,top,k%2==0 and colors.green or colors.brown,{(p[1]+q[1])/2-x,.5,(p[3]+q[3])/2-z})
     end
-    box(g,x-.25,0,z-.25,.5,1,.5,colors.pink)
+    box(g,x-.25,y,z-.25,.5,1,.5,colors.pink)
     placed=placed+1
    end
   end
-  for _,g in ipairs(groups) do add(W.solid,g) end
+  local order={}; for k in pairs(groups) do order[#order+1]=k end
+  table.sort(order); for _,k in ipairs(order) do add(W.solid,groups[k]); if groups[k].top then W.solid[#W.solid].top=groups[k].top end end
  end
  return W
 end
@@ -387,8 +477,7 @@ end
 -- Car colours (body, trim). Numbers on the engine cover and nose say which car is
 -- which, so colour is never the only cue.
 M.carScale=.82
-M.bodies={{colors.red,colors.white},{colors.lightBlue,colors.white},{colors.lime,colors.black},{colors.yellow,colors.black},
- {colors.white,colors.red},{colors.blue,colors.yellow}} -- 5 and 6 race in Pine 500 only
+M.bodies={{colors.red,colors.white},{colors.lightBlue,colors.white},{colors.lime,colors.black},{colors.yellow,colors.black}}
 -- A chunky open-wheel racer facing +x, wheels on y=0. Flat shaded: bright tops, dark
 -- sides. pitch tips the nose up (+) or down (-) for hills; spin turns the wheel marks.
 -- wreck draws what is left after a big crash: no wings, and one wheel still on.

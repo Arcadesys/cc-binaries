@@ -11,14 +11,16 @@ local function myName()
  local label=os.getComputerLabel and os.getComputerLabel()
  return (label and label~='' and label or 'PC'..(os.getComputerID and os.getComputerID() or 0)):sub(1,8)
 end
--- options: solo, join (false: join only; an id: that computer), rednet, find, now, id,
+-- options: watch (a spectator screen: follows the race, never drives or hosts), solo, join (false: join only; an id: that computer), rednet, find, now, id,
 -- seed, sound, coin (pay to play), prize, prepaid, course, laps
 function M.new(options)
  options=options or {}
  local self=setmetatable({options=options,prepaid=options.prepaid,running=true,input=input.new(),camera=1,assist=true,
   now=options.now or function() return os.epoch('utc') end,sound=options.sound or require('pine500.sound').new()},App)
  self.rn=options.rednet or rednet
- if options.solo then self:becomeHost()
+ if options.watch then
+  self.session=net.client({rn=self.rn,name=myName(),id=options.id,find=options.find,now=self.now,watch=true}); self.session:join()
+ elseif options.solo then self:becomeHost()
  else
   self.session=net.client({rn=self.rn,name=myName(),id=options.id,find=options.find,now=self.now,
    hostId=options.join and tonumber(options.join) or nil,claim=options.join==nil})
@@ -49,6 +51,7 @@ function App:pay()
  return ok
 end
 function App:mask()
+ if self.options.watch then return 0 end
  local m=self.overlay and 0 or self.input:mask()
  return m+(self.assist and world.HELP or 0)
 end
@@ -57,7 +60,7 @@ function App:view()
  v.overlay,v.camera,v.assist,v.auto=self.overlay,self.camera,self.assist,self.input.auto
  if self.notice then v.message=self.notice end
  v.time=self.now()/1000
- v.lapAt=self.lapAt
+ v.lapAt,v.skip=self.lapAt,self.skip
  if v.state and v.phase=='play' then
   local age=v.stateAt and math.max(0,math.min(.3,(self.now()-v.stateAt)/1000)) or 0
   world.use(v.state.course)
@@ -65,12 +68,41 @@ function App:view()
  end
  return v
 end
+-- What a spectator screen's speaker plays: the whole race rather than one driver's.
+function App:hearAll(st)
+ for _,e in ipairs(st.events) do
+  local cue
+  if e.k=='count' or e.k=='green' or e.k=='crash' then cue=e.k
+  elseif e.k=='lap' and e.n==st.laps and not self.lastLap then self.lastLap=true; cue='last'
+  elseif e.k=='finish' and e.place==1 then cue='win' end
+  if cue then self.sound:play(cue) end
+ end
+end
+-- What the tyres of the car on this screen are doing, for the sound: worked out from how
+-- it moved since the last word of the race, so it is the same for a host, a player who
+-- joined and a spectator screen.
+function App:feel(st)
+ local i=self.onScreen or self.session.mySeat or 1
+ local car,was=st.cars[i],self.felt
+ local v=world.fast(car)
+ local kind
+ if car.state=='spin' then kind=v>3 and 'skid' or nil
+ elseif car.state=='drive' and was and was.i==i and was.state=='drive' and st.tick>was.tick and st.tick-was.tick<=5 then
+  local dt=(st.tick-was.tick)*TICK/1000
+  local load=math.abs(world.wrap(car.a-was.a))/dt*v/world.GRIP -- 1 is all the tyres can hold
+  if v>10 and load>(self.tyre=='skid' and .78 or .86) then kind='skid'
+  elseif v>4 and world.onGrass(car) then kind='grass'
+  elseif was.v>8 and (was.v-v)/dt>world.STOP*.7 then kind='brake' end
+ end
+ self.tyre=kind
+ self.felt={i=i,tick=st.tick,a=car.a,v=v,state=car.state}
+end
 -- Sounds and notices from what happened this tick, from this driver's seat.
 function App:hear()
  local s=self.session; local st=s.state
  if s.phase~=self.phase then
   local was=self.phase; self.phase=s.phase
-  if s.phase=='play' then self.heard,self.lapAt,self.warned=nil,nil,nil; self.notice=nil
+  if s.phase=='play' then self.heard,self.lapAt,self.warned,self.lastLap=nil,nil,nil,nil; self.felt,self.tyre,self.tapAt=nil,nil,nil; self.notice=nil
   elseif s.phase=='over' and was=='play' and st then
    local me=st.cars[s.mySeat or 0]
    if me and me.fin==1 and self.options.prize then
@@ -81,14 +113,17 @@ function App:hear()
  end
  if s.phase~='play' or not st or st.tick==self.heard then return end
  self.heard=st.tick
+ self:feel(st)
+ if self.options.watch then return self:hearAll(st) end
  local me=s.mySeat
  for _,e in ipairs(st.events) do
   local mine=e.i==me or e.j==me
   local cue
   if e.k=='count' then cue='count' elseif e.k=='green' then cue='green'
   elseif e.k=='crash' then cue=mine and 'crash' or 'crash_far'
-  elseif mine and (e.k=='hit' or e.k=='wall') then cue=e.p>5 and e.k or nil
-  elseif mine and (e.k=='spin' or e.k=='back') then cue=e.k
+  elseif mine and (e.k=='hit' or e.k=='wall') then
+   if e.p>5 then cue=e.k elseif st.tick>=(self.tapAt or 0) then cue='tap'; self.tapAt=st.tick+3 end
+  elseif mine and e.k=='back' then cue='back'
   elseif mine and e.k=='lap' then self.lapAt=st.tick; cue=e.n==st.laps and 'last' or 'lap'
   elseif mine and e.k=='finish' then cue=e.place==1 and 'win' or 'home' end
   if cue then self.sound:play(cue) end
@@ -102,6 +137,10 @@ end
 function App:command(cmd)
  local s=self.session
  if cmd=='quit' then self.running=false; return true end
+ if self.options.watch then
+  if cmd=='camera' then self.skip=(self.skip or 0)+1; return true end
+  return false
+ end
  if cmd=='help' or cmd=='menu' then
   self.overlay=self.overlay~=cmd and cmd or nil; self.input:clear(); return true
  end
@@ -114,11 +153,15 @@ function App:command(cmd)
  end
  if (cmd=='course' or cmd=='laps') and s.role=='host' then self.notice=nil; return s:choose(cmd) end
  if cmd=='retry' and s.role=='client' and s.phase=='lost' then
-  s.online=s.rn and net.openModems(s.rn,self.options.find or function(kind,fn) if peripheral then peripheral.find(kind,fn) end end)
   if not self:pay() then return true end
-  s:join(); return true
+  self:reconnect(); return true
  end
  return false
+end
+function App:reconnect()
+ local s=self.session
+ s.online=s.rn and net.openModems(s.rn,self.options.find or function(kind,fn) if peripheral then peripheral.find(kind,fn) end end)
+ return s:join()
 end
 -- Keep up with the clock: the host steps the race, a player sends what they hold.
 function App:update()
@@ -140,13 +183,18 @@ function App:update()
  end
  if now-self.last>=TICK*3 then self.last=now end -- too far behind: let the time go
  local s=self.session
+ -- Nobody stands at a spectator screen to press RETRY: it notices a new modem by itself.
+ if self.options.watch and s.phase=='lost' and now-(self.triedAt or 0)>=2000 then
+  self.triedAt=now; if self:reconnect() then changed=true end
+ end
  if s.phase=='play' then
   changed=true
-  local car=s.state and s.state.cars[s.mySeat or 1]
+  local car=s.state and s.state.cars[self.onScreen or s.mySeat or 1]
   if car and car.state=='drive' then
    local revs=s.state.phase=='grid' and (world.bit(self:mask(),world.GAS) and .5 or .05) or world.fast(car)/world.TOP
    self.sound:engine(revs)
   end
+  if car then self.sound:tyres(self.tyre,world.fast(car)/world.TOP) end
  end
  return changed
 end
@@ -179,11 +227,19 @@ function M.run(options)
    assert(target.isColor and target.isColor(),'Use an Advanced Monitor')
   else peripheral.find('monitor',function(name,mon) if not monitorName and mon.isColor() then target,monitorName=mon,name end end) end
  end
+ -- A spectator screen is one big picture: the finest text, like the race wall.
+ local scale
+ if options.watch and target.setTextScale then
+  scale=target.getTextScale and target.getTextScale() or 1; target.setTextScale(.5)
+ end
  local app=M.new(options); app.monitorName=monitorName
  local renderer
  local ok,err=xpcall(function()
   renderer=render.new(target)
-  local function draw() renderer:draw(app:view()); app.buttons=renderer.buttons end
+  local function draw()
+   local v=app:view(); renderer:draw(v); app.buttons=renderer.buttons
+   app.onScreen=v.tv and v.tv.car
+  end
   draw()
   local w,h=target.getSize()
   local dirty=false
@@ -193,6 +249,12 @@ function M.run(options)
    if event[1]=='terminate' then app.running=false
    elseif event[1]=='peripheral_detach' and event[2]==monitorName and monitorName then
     renderer:close(); target,monitorName,app.monitorName=original,nil,nil
+    renderer=render.new(target); dirty=true
+   elseif options.watch and not options.terminal and not options.target and not monitorName and event[1]=='peripheral' and peripheral.getType(event[2])=='monitor'
+    and (not options.monitor or options.monitor==event[2]) and peripheral.wrap(event[2]).isColor() then
+    -- A spectator screen that was taken down and put back up (or made bigger) carries on.
+    renderer:close(); target,monitorName,app.monitorName=peripheral.wrap(event[2]),event[2],event[2]
+    if target.setTextScale then scale=scale or 1; target.setTextScale(.5) end
     renderer=render.new(target); dirty=true
    elseif event[1]=='timer' and event[2]==timer then
     local nw,nh=target.getSize()
@@ -207,6 +269,7 @@ function M.run(options)
  end,debug and debug.traceback or tostring)
  pcall(function() app.session:close() end)
  if renderer then renderer:close() end
+ if scale then pcall(target.setTextScale,scale) end
  term.redirect(original); original.setTextColor(fg); original.setBackgroundColor(bg)
  if not ok then error(err,0) end
  if not options.target then original.clear(); original.setCursorPos(1,1) end
