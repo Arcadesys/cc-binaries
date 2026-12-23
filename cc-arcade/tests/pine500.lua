@@ -318,7 +318,20 @@ do
   end
   eq(shown,'finish','At the line for the finish')
  end end
- for _,name in ipairs({'grid','chase','trackside','incar','heli','headon','overhead','battle','crash','finish'}) do check((shots[name] or 0)>20,name..' is used: '..tostring(shots[name])) end
+ for _,name in ipairs({'grid','chase','trackside','incar','heli','headon','overhead','battle','spin','crash','finish'}) do check((shots[name] or 0)>20,name..' is used: '..tostring(shots[name])) end
+ for name,n in pairs(shots) do check(name=='chase' or n<shots.chase*.6,'The chase camera is home: '..name..' '..n..', chase '..shots.chase) end
+ check(shots.chase/(frames+shots.overhead)>.35,'And has the picture a good part of the race: '..shots.chase..'/'..frames)
+ -- What happens takes the picture at once, and the chase camera has it back afterwards.
+ local s=world.new(5,1,5); s.phase='race'; s.tick=100; local d=tv.new(); local now=0
+ for i,p in ipairs(s.cars) do p.dist,p.s=400-i*60,400-i*60; p.x,p.z,p.road=world.place(p.s,0); p.a=p.road; p.place=i end
+ local function look(seconds) local shot; for _=1,seconds*10 do now=now+.1; s.tick=s.tick+1; shot=d:update(s,s.cars,'BBBB',now,0) end return shot.name,shot.car,shot.other end
+ eq(look(3),'chase','Starts behind a car')
+ local x,z,y=s.cars[3].x,s.cars[3].z,s.cars[3]; y.x,y.z=s.cars[2].x+4,s.cars[2].z
+ local name,a,b=look(.1); eq(name..a..b,'battle23','Two cars close together take the picture')
+ y.x,y.z=x,z; eq(look(.1),'chase','They part: back behind a car')
+ y.state='spin'; name,a=look(.1); eq(name..a,'spin3','A spin takes it')
+ y.state,y.crashes='wreck',1; name,a=look(.1); eq(name..a,'crash3','And the crash it ends in')
+ y.state='drive'; eq(look(4.2),'chase','Then back')
  check(behind==0,'The camera never faces away from its car: '..behind..'/'..frames)
  for i=1,4 do if i~=3 then check(time[3]>(time[i] or 0),'The person is on screen most') end end
 end
