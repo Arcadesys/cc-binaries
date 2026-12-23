@@ -716,15 +716,15 @@
    },
    {
     "dest": "/arcade/pine500/tv.lua",
-    "size": 7883,
+    "size": 9507,
     "src": "cc-arcade/pine500/tv.lua",
-    "sum": 2354723754
+    "sum": 3749733778
    },
    {
     "dest": "/arcade/pine500/ui.lua",
-    "size": 18363,
+    "size": 18468,
     "src": "cc-arcade/pine500/ui.lua",
-    "sum": 3863739973
+    "sum": 2618499300
    },
    {
     "dest": "/arcade/pine500/world.lua",
@@ -3862,5 +3862,5 @@
    "title": "ONE WALLPAPER"
   }
  },
- "version": "acb6b82e0736"
+ "version": "68b30061ca92"
 }

@@ -19,7 +19,9 @@ With no modem, or with `--solo`, it is you against three bots. `--join [ID]` nev
 `pine500 --watch` (or the PINE 500 SCREEN install, which boots into it) shows the race to people who are not driving. Give that computer a modem and Advanced Monitors. An 8 x 6 wall is the best size; 39 x 19 characters is the smallest.
 
 - It finds the race by itself, waits when there is none, and never hosts or takes a car. Any number of screens can watch.
-- It cuts between cameras every few seconds: behind a car, from the driver's seat, trackside, from the air, head on, the whole track. It goes to crashes, fights for the lead and the finish as they happen. Cars with a person in them get more time than bots.
+- **Its home is a chase camera**, behind one car. Cars with a person in them get more time than bots.
+- **It looks for things happening** and cuts to them at once: a crash, a spin, two cars close together, a new leader, and the finish. Then it goes back to chasing.
+- When nothing is happening it takes a short look from another camera now and then: trackside, the driver's seat, the air, head on, the whole track.
 - Everybody's place is down the left, and the car on screen is named along the bottom in its own colour, in giant letters on a wall.
 - Touch it, or press V, for the next camera. Backspace quits. There is no QUIT button for passers-by to press.
 - It is always free, also on a casino house station.

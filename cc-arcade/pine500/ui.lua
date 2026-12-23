@@ -205,6 +205,7 @@ function M.tvShout(v)
  local lead=s.cars[first]
  if lead.fin and shot.name=='finish' then return name(v,first)..' WINS',C.black,C.yellow end
  if shot.name=='crash' then return 'CRASH',C.white,C.red end
+ if shot.name=='spin' then return 'SPIN',C.black,C.yellow end
  if s.tick<world.COUNT+12 then return 'GO',C.black,C.lime end
  if not lead.fin and lead.lap==s.laps and lead.dist%scene.length<110 then return 'LAST LAP',C.black,C.white end
  if shot.ledAt and s.tick-shot.ledAt<30 and not lead.fin and shot.name~='finish' then return name(v,shot.lead)..' LEADS',C.black,C.yellow end
@@ -237,6 +238,7 @@ local function broadcast(t,v,L)
   text=(M.ordinal[p.place] or '')..' '..clean(name(v,i))
   if shot.name=='battle' and shot.other then extra='VS '..clean(name(v,shot.other))
   elseif p.state=='wreck' then extra='CRASHED'
+  elseif p.state=='spin' then extra='SPUN'
   else extra=math.floor(math.abs(world.speed(p))*world.MPH+.5)..' MPH' end
  end
  band(t,1,y,w,L.caption,bg)
