@@ -594,6 +594,58 @@ return function(check,eq)
   eq(paid.ann,1,'First tied account receives one'); eq(paid.bo,1,'Second tied account receives one')
   eq(f.balances.ann,100,'First account breaks even'); eq(f.balances.bo,100,'Second account breaks even'); check(rt:quit(),'Two-card match completes')
  end
+ -- Free play (the Arcade): one tap picks 1 to 4 players, then turns. No bets, no antes,
+ -- no credits spent or won. Mascots never repeat at a table.
+ for seats=1,4 do
+  local rt=gameRuntime()
+  rt.stubs['credits']=setmetatable({},{__index=function() error('Free Box touched credits') end})
+  rt.stubs['derby.config']={read=function() return nil end}
+  local w=rt.env.require('casino.app').wallet({},'pinebox','PINE SHUT THE BOX')
+  check(w.free,'The Arcade wallet is free play')
+  for _,op in ipairs({'begin','increase','settle','refund'}) do w[op]=function() error('Free Box moved money: '..op) end end
+  local rolls={}; for i=1,seats*4 do rolls[i]=1 end
+  if seats>=3 then rolls[10]=2 end -- player 3 takes 3 on their first roll instead of 2
+  rt:run('pinebox.game',w,boxOptions(rolls)); rt:tick()
+  eq(#rt.frame.options,4,'Free Box offers four table sizes')
+  for i,o in ipairs(rt.frame.options) do eq(o.label,tostring(i),'Table size '..i) end
+  rt:key(({'one','two','three','four'})[seats],2)
+  eq(rt.frame.options[2].name,'roll','First turn starts straight away with '..seats)
+  eq(rt.frame.credits,nil,'No credits on screen'); check(rt.frame.free,'Title bar shows no credits or bet')
+  if seats>1 then eq(#rt.frame.players.list,seats,seats..' seats at the table') end
+  rt:key('one',1) -- swap the first player's mascot
+  local first=rt.frame.avatar; check(first>seats or seats==1,'Swapped mascot is not one another seat uses')
+  for p=1,seats do
+   if seats>1 then eq(rt.frame.players.current,p,'Turn passes to player '..p) end
+   -- Roll and take; the next roll of two ones has no tile left, so the turn ends.
+   rt:key('r',6)
+   if p==3 then break end
+   rt:key('t',2); eq(rt.frame.options[1].label,'','The mascot is fixed after the first roll'); rt:key('r',9)
+  end
+  if seats<3 then
+   rt:tick(6) -- the final scores hold for a few seconds
+   if seats==1 then check(rt.frame.info:find('YOU SCORED 43',1,true),'Solo score: '..rt.frame.info) else
+    check(rt.frame.info:find('P1 43  P2 43',1,true),'Last scores stay up: '..rt.frame.info)
+    local said=''; for _,f in ipairs(rt.frames) do said=said..f.message..'\n' end
+    check(said:find('P1 & P2 TIE WITH 43',1,true),'Tie is announced'); check(not said:find('CREDIT') and not said:find('ANTE'),'No money words')
+   end
+   eq(#rt.frame.options,4,'Back to choosing players'); check(rt:quit(),'Free Box can exit between games')
+  end
+ end
+ -- A whole four-player game to the winner.
+ do
+  local rt=gameRuntime(); local w=rt.env.require('casino.wallet').exhibition('BOX')
+  rt:run('pinebox.game',w,boxOptions({1,1,1,1, 1,1,1,1, 5,6,1,1, 1,1,1,1})); rt:tick(); rt:key('four',2)
+  for p=1,4 do rt:key('r',6); rt:key('t',2); rt:key('r',9) end; rt:tick(6)
+  check(rt.frame.info:find('P1 43  P2 43  P3 34  P4 43',1,true),'Four scores: '..rt.frame.info)
+  local won=false; for _,f in ipairs(rt.frames) do won=won or f.message=='PLAYER 3 WINS WITH 34!' end
+  check(won,'Lowest score wins'); eq(w:session().balance,100,'Nothing was spent'); check(rt:quit(),'Four-player game completes')
+ end
+ -- Casino PRACTICE keeps the pretend bets.
+ do
+  local rt=gameRuntime(); local w=rt.env.require('casino.wallet').house('pinebox','BOX',{unlock=noop},function() return nil end)
+  w:practice(); check(not w.free,'Casino practice still bets'); rt:run('pinebox.game',w,boxOptions({})); rt:tick()
+  eq(rt.frame.options[1].name,'bet','Casino practice shows BET')
+ end
  -- Exhibition selection is the production launcher decision, not a test-only
  -- switch. --demo overrides a configured station and never loads credits.
  do

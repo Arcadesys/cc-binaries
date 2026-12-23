@@ -33,7 +33,7 @@ local oldPull,oldTimer=os.pullEvent,os.startTimer
 os.pullEvent=function() return coroutine.yield() end; os.startTimer=function() return 1 end
 local function send(...) assert(coroutine.resume(co,...)) end
 local function run(s) for _=1,math.floor(s*20) do now=now+.05; send('timer',1) end end
-send(); run(1); send('key',keys.two); run(1); send('key',keys.one); run(1); send('key',keys.two); run(1); send('key',keys.two)
+send(); run(1); send('key',keys.one); run(1); send('key',keys.two)
 local landed=0
 for _=1,200 do run(.05); landed=landed+1; if landed==50 then dump(t,'box-game-zoom') end; local text=t.getLine(39); if text:find('TAKE') then break end end
 dump(t,'box-game-choose')

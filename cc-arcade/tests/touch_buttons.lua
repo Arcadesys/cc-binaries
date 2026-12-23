@@ -100,7 +100,7 @@ local lua=arg and arg[-1] or 'lua'
 for _,size in ipairs({{51,19},{39,19},{80,40}}) do
  local ok=os.execute(('%s tools/screens/shoot.lua %s %d %d > /dev/null'):format(lua,dir,size[1],size[2]))
  check(ok==true or ok==0,'Screens render at '..size[1]..' x '..size[2])
- for _,name in ipairs({'pinejack-2-decide','pineslots-1-ready','pinebox-3-roll'}) do
+ for _,name in ipairs({'pinejack-2-decide','pineslots-1-ready','pinebox-3-roll','pinebox-free-2-roll'}) do
   local f=io.open(dir..'/'..name..'.json'); check(f,name..' written at '..size[1]..' x '..size[2])
   local text=f:read('a'); f:close()
   check(text:find('"w":'..size[1]),name..' has the right width')

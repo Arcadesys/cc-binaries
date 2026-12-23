@@ -43,7 +43,7 @@ NO_MONITOR = {'race'}
 ORDER = [LAUNCHER, 'pineslots', 'pinejack', 'pinebox', 'pineroulette', 'race', 'pine500', *FURBALL, 'wordle', *KIOSKS, *TOOLS]
 REQ = re.compile(r"""require\s*\(?\s*['"]([\w.\-]+)['"]""")
 PINE = ['derby/vendor/Pine3D.lua', 'derby/vendor/betterblittle.lua', 'derby/vendor/LICENSE', 'derby/vendor/REVISION.txt']
-SHARED = 'lib/big.lua'
+SHARED = ['lib/big.lua', 'lib/mascots.lua']
 def deps(base, entry):
     seen, todo = set(), [entry]
     while todo:
@@ -72,11 +72,12 @@ for name, (title, folder, main, desc) in FURBALL.items():
     for v in PINE:
         mine = base / 'vendor' / Path(v).name
         assert mine.read_bytes() == (root / v).read_bytes(), f'{mine} differs from cc-arcade/{v}; run cc-arcade/tools/sync_pine3d.py'
-    files = [entry(f'{folder}/{f}', f'computercraft_scripts/{folder}/{f}') for f in sorted(found) if not f.startswith('vendor/') and f != SHARED]
-    # Bowling and golf carry the same big letters: one copy in derby/, where they look for Pine3D too.
-    if SHARED in found:
-        assert (base / SHARED).read_bytes() == (repo / 'computercraft_scripts/pine-lanes' / SHARED).read_bytes(), f'{folder}/{SHARED} differs from pine-lanes'
-        files.append(entry(f'derby/{SHARED}', f'computercraft_scripts/pine-lanes/{SHARED}'))
+    files = [entry(f'{folder}/{f}', f'computercraft_scripts/{folder}/{f}') for f in sorted(found) if not f.startswith('vendor/') and f not in SHARED]
+    # Bowling and golf carry the same big letters and mascots: one copy in derby/, where they look for Pine3D too.
+    for f in SHARED:
+        if f not in found: continue
+        assert (base / f).read_bytes() == (repo / 'computercraft_scripts/pine-lanes' / f).read_bytes(), f'{folder}/{f} differs from pine-lanes'
+        files.append(entry(f'derby/{f}', f'computercraft_scripts/pine-lanes/{f}'))
     # Pay to play (casino/coin.lua) and the house client it uses, from cc-arcade.
     files += [entry(f) for f in sorted(deps(root, 'casino/coin.lua'))]
     # The lockout (players who may not use the computer's own screen), also from cc-arcade.

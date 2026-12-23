@@ -3,6 +3,8 @@
 -- ends the turn. The house reserves the grand prize up front and settles once per turn.
 -- A match seats 2-4 players: each antes from their own card into a pot, then takes a
 -- turn on a fresh board scoring the tiles left standing. Lowest score takes the pot.
+-- Free play (wallet.free: the Arcade) has no credits, bets or antes at all: tap how many
+-- are playing, 1 to 4, take turns, and the lowest score wins.
 local rules=require('pinebox.rules')
 local dice=require('pinebox.dice')
 local renderer=require('pinebox.render')
@@ -17,6 +19,8 @@ local HOTKEYS={[keys.r]='roll',[keys.t]='take',[keys.b]='bet',[keys.c]='cash',[k
 function M.run(opts)
  local t=opts.target
  local wallet=opts.wallet
+ local free=wallet.free
+ local lastGame -- free play: the last game's scores, for the start screen
  local clock=opts.clock or function() return os.epoch('utc')/1000 end
  local random=opts.random or math.random
  local button=opts.button or function(e,p) if e=='redstone' then return require('input').getButton(e,p) end end
@@ -79,6 +83,21 @@ function M.run(opts)
   if n then for q,m in pairs(players.names) do if q~=p and m==n then n=nil break end end end
   return n and n:upper() or ('PLAYER '..p)
  end
+ -- Free play: the next mascot nobody else at the table is using.
+ local function swapMascot(p)
+  local taken={}
+  for q,a in pairs(players and players.avatars or {}) do if q~=p then taken[a]=true end end
+  local a=players and players.avatars[p] or soloAvatar
+  repeat a=a%#avatars.list+1 until not taken[a]
+  if players then players.avatars[p]=a else soloAvatar=a end
+  sound:play(clock(),'hat',.5,12+a)
+ end
+ -- The info row shares its line with the score tags (8 columns a player). In free play,
+ -- words that would be cut off give way to the short form, or nothing.
+ local function fit(text,short)
+  if not free or not players or #text+1<=t.getSize()-8*#players.list then return text end
+  return short or ''
+ end
  -- One turn on a fresh board. Returns the score: the tiles left standing, 0 for a
  -- shut box. Solo turns stake the bet against the grand prize; match turns play for
  -- the pot, so they touch no money. Solo returns nil if the house refused the stake.
@@ -86,7 +105,8 @@ function M.run(opts)
   local solo=not players
   local stake=bet(); local prize=stake*rules.prize
   local r
-  if solo then
+  local fresh=true -- free play: the mascot can still be swapped, until the first roll
+  if solo and not free then
    local err; r,err=wallet:begin(stake,prize)
    if not r then say(tostring(err):upper()); wait(1.5); return end
   end
@@ -94,16 +114,22 @@ function M.run(opts)
   resetBoard(); wait(.4)
   while true do
    -- The score tags fill the info row in a match; the chips already show the board.
-   info=solo and ('BOARD %s   CHANCE TO CLEAR %.1f%%'):format(boardText(),rules.chance(board)*100) or ('POT %d   CLEAR %.1f%%'):format(players.pot,rules.chance(board)*100)
+   info=solo and ('BOARD %s   CHANCE TO CLEAR %.1f%%'):format(boardText(),rules.chance(board)*100) or fit((free and 'LOW SCORE WINS' or ('POT %d'):format(players.pot))..('   CLEAR %.1f%%'):format(rules.chance(board)*100))
    say(tag..'ROLL THE DICE',not solo)
-   ask({{name='',label=''},{name='roll',label='ROLL'},{name='',label=''}},nil,{scene='roll'})
+   local swap={name='',label=''}
+   while true do
+    if free and fresh then swap={name='mascot',label=avatarName(players and players.avatars[p] or soloAvatar)..' >'} end
+    if ask({swap,{name='roll',label='ROLL'},{name='',label=''}},nil,{scene='roll'})~='mascot' then break end
+    swapMascot(p)
+   end
+   fresh=false
    local values=roll()
    local total=values[1]+values[2]
    local moves=rules.moves(board,total)
-   info=('ROLLED %d + %d = %d'):format(values[1],values[2],total)..(solo and '   BOARD '..boardText() or '')
+   info=solo and ('ROLLED %d + %d = %d   BOARD %s'):format(values[1],values[2],total,boardText()) or fit(('ROLLED %d + %d = %d'):format(values[1],values[2],total),('%d+%d=%d'):format(values[1],values[2],total))
    if #moves==0 then
     local left=rules.sum(board)
-    say(solo and ('NO WAY TO MAKE %d. ROUND OVER'):format(total) or ('NO %d. %s SCORES %d'):format(total,who(p),left))
+    say(solo and (free and ('NO %d. YOU SCORED %d'):format(total,left) or ('NO WAY TO MAKE %d. ROUND OVER'):format(total)) or ('NO %d. %s SCORES %d'):format(total,who(p),left))
     sound:play(clock(),'didgeridoo',1,4); sound:play(clock()+.35,'didgeridoo',1,1)
     if solo then host:say('host/lose',{now=true}) end
     if r then settle(r,0) end
@@ -141,8 +167,8 @@ function M.run(opts)
    board=bit32.band(board,bit32.bnot(selection)); selection=0
    wait(.6)
    if board==0 then
-    info='BOARD CLEARED!'
-    say(solo and ('GRAND PRIZE! YOU WIN %d CREDITS'):format(prize) or tag..'SHUT THE BOX!',true)
+    info=fit('BOARD CLEARED!')
+    say(solo and not free and ('GRAND PRIZE! YOU WIN %d CREDITS'):format(prize) or tag..'SHUT THE BOX!',true)
     celebrate=clock()+4; host:say('box/shut',{now=true})
     local tune={12,16,19,24,19,24,28,31,24,28,31,36}
     for i,q in ipairs(tune) do sound:play(clock()+i*.12,'bell',1,math.min(24,q)) ; sound:play(clock()+i*.12,'pling',.6,math.min(24,q-12)) end
@@ -212,18 +238,28 @@ function M.run(opts)
   players.current=1
   return true
  end
+ local function score(p) return ('P%d %d'):format(p,players.list[p]) end
  -- Everyone takes a turn, then the lowest score takes the pot; a tie splits it (any odd
  -- credit to the first tied seat). Every account's round settles with its share.
  local function match(n)
-  if not ante(n) then return end
+  if free then
+   players={list={},names={},seat={},rounds={},avatars={},current=1,pot=0}
+   for i=1,n do players.list[i]=false; players.avatars[i]=i end
+  elseif not ante(n) then return end
   for p=1,n do players.current=p; players.list[p]=round(p) end
   local low=math.huge; for _,sc in ipairs(players.list) do low=math.min(low,sc) end
   local won={}; for p,sc in ipairs(players.list) do if sc==low then won[#won+1]=p end end
   local pot=players.pot; local share=math.floor(pot/#won)
   local paid={}
-  for i,p in ipairs(won) do local key=players.seat[p]; paid[key]=(paid[key] or 0)+share+(i==1 and pot-share*#won or 0) end
-  players.current=nil; info=('FINAL SCORES: POT %d'):format(pot)
-  if #won>1 then
+  if not free then for i,p in ipairs(won) do local key=players.seat[p]; paid[key]=(paid[key] or 0)+share+(i==1 and pot-share*#won or 0) end end
+  players.current=nil; info=free and fit('FINAL SCORES') or ('FINAL SCORES: POT %d'):format(pot)
+  if free then
+   local all,tied={},{}
+   for p=1,n do all[p]=score(p) end
+   for i,p in ipairs(won) do tied[i]='P'..p end
+   lastGame='LAST GAME: '..table.concat(all,'  ')
+   say(#won>1 and ('%s TIE WITH %d'):format(table.concat(tied,' & '),low) or ('%s WINS WITH %d!'):format(who(won[1]),low),true)
+  elseif #won>1 then
    local names={}; for _,p in ipairs(won) do names[#names+1]=who(p) end
    say(('TIE AT %d: %s SPLIT %d'):format(low,table.concat(names,' & '),pot),true)
   else say(('%s WINS WITH %d: +%d CREDITS'):format(who(won[1]),low,pot),true) end
@@ -264,7 +300,22 @@ function M.run(opts)
    elseif a=='start' then return seats end
   end
  end
+ -- Free play: one tap says how many are playing and the first turn begins.
+ local function freePlay()
+  local options={}
+  for n=1,4 do local word=n==1 and 'PLAYER' or 'PLAYERS'; options[n]={name='players'..n,label=tostring(n),icon=word,note=buttons.pad and word or nil,tone='go'} end
+  while true do
+   say('HOW MANY PLAYERS?',true); info=lastGame or 'FREE PLAY. LOWEST SCORE WINS'
+   local a=ask(options,true)
+   local n=tonumber(tostring(a):match('^players(%d)$'))
+   if n==1 then
+    soloShowing=true; lastGame='LAST GAME: YOU SCORED '..round(1); soloShowing=false
+   elseif n then match(n) end
+   if n then resetBoard() end
+  end
+ end
  local function script()
+  if free then return freePlay() end
   while true do
    local s=wallet:session()
    local options={}
@@ -362,7 +413,7 @@ function M.run(opts)
   if not avatar and s then avatar=avatars.index(s.mascot or avatars.default(s.name)) end
   local ready=false
   if request and request.ask then for _,o in ipairs(request.ask) do if o.name=='roll' then ready=true break end end end
-  view:draw({tiles=view_tiles,players=players,dice=d,camera=camera,credits=balance(),bet=bet(),title=wallet.title,info=info,
+  view:draw({tiles=view_tiles,players=players,dice=d,camera=camera,free=free,credits=not free and balance() or nil,bet=bet(),title=wallet.title,info=info,
    message=message,highlight=highlight or (party and phase%2==0),options=request and request.ask,
    avatar=avatar,avatarReady=ready,avatarPhase=math.floor(now*2),avatarLabel=label,
    lamps=function(i) if party then return (i+phase)%2==0 end return (i+phase)%4==0 end})
