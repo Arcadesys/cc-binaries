@@ -61,6 +61,7 @@ wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/install.lu
 | Pine Lanes | best score 120: 1 iron, 160: 2, 200: 4, 250: 8, a perfect 300: 25 |
 | Pine Links | par: 1 iron (your credit back), birdie: 3, hole in one: 10 |
 | Pine Face | win the match: 2 iron |
+| Pine 500 | win the race: 2 iron |
 | Daily Wordle | solved with guesses to spare: 1 to 5 iron, once a day per player on each computer |
 
 Change them on a game computer with `/casino-prizes.json`, for example `{"pinelanes": [[150,2],[220,6]]}` (each step is `[score, iron]`; `[]` turns a game's prizes off). The table lives in [`cc-arcade/casino/prizes.lua`](../cc-arcade/casino/prizes.lua).
@@ -90,6 +91,7 @@ wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/cc-arcade/
 | `pinebox` | [Pine Shut the Box](../cc-arcade/pinebox/README.md): High Rollers–style grand prize round with thrown dice |
 | `pineroulette` | [Pine Roulette](../cc-arcade/pineroulette/README.md): touchscreen roulette, wheel 0 to 15 |
 | `race` | Pine Grand Prix: four-car race wall, touch betting kiosk or exhibition. `race practice` runs the kiosk with pretend players (ALPHA, BRAVO, DELTA) and a pretend house (derby/practice.lua); `race podium` shows the last race's podium and bets (derby/podium.lua) |
+| `pine500` | [Pine 500](../cc-arcade/pine500/README.md): drive the Grand Prix cars, up to six networked players, bots in the rest |
 | `pinelinks` | [Pine Links](../computercraft_scripts/pine-links/README.md): mini golf |
 | `pinelanes` | [Pine Lanes](../computercraft_scripts/pine-lanes/README.md): bowling |
 | `pineface` | [Pine Face](../computercraft_scripts/pine-face/README.md): Faceball-style Smiley tag for up to four networked players, bots filling empty seats |
@@ -101,7 +103,7 @@ To put every Pine game on one computer and choose between them, install `all`:
 wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/cc-arcade/get.lua all --startup
 ```
 
-That boots into [Pine Arcade](../cc-arcade/pinearcade/README.md), a Pine3D carousel of the installed games (about 665 KiB in all; the games share one copy of Pine3D). Pick a game to play it, or to make it what the computer starts into; the STARTUP tile switches back to the menu or turns autostart off.
+That boots into [Pine Arcade](../cc-arcade/pinearcade/README.md), a Pine3D carousel of the installed games (about 950 KiB in all; the games share one copy of Pine3D). Pick a game to play it, or to make it what the computer starts into; the STARTUP tile switches back to the menu or turns autostart off.
 
 Run it with no program name to choose from a menu. Every install also includes `house`, which joins the computer to the house bank (`house setup station`; it finds the bank by itself), and `config`, which teaches the three cabinet buttons. Games run on a practice meter until the computer is a house station.
 

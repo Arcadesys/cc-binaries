@@ -44,6 +44,7 @@ M.games={
  pinejack={title='Pine Jack',entry='pinejack.lua',description='Blackjack against the house'},
  pinebox={title='Pine Shut the Box',entry='pinebox.lua',description='Roll the dice and shut the tiles'},
  pineroulette={title='Pine Roulette',entry='pineroulette.lua',description='Spin the wheel: bet on 0 to 15'},
+ pine500={title='Pine 500',entry='pine500.lua',description='Drive! Six racers, walls and wrecks'},
  race={title='Pine Grand Prix',entry='race.lua',description='Four cars, one winner',monitor=false},
  wordle={title='Daily Wordle',entry='wordle.lua',description="Guess the day's Minecraft word in six tries"},
 }
@@ -71,7 +72,7 @@ function M.run(opts)
  local name=opts.game
  if not name or name=='' then
   print('Usage: attract <game> [--terminal | --monitor NAME]')
-  print('Games: pinelinks pinelanes pineface pineslots pinejack pinebox pineroulette race wordle')
+  print('Games: pinelinks pinelanes pineface pineslots pinejack pinebox pineroulette race pine500 wordle')
   return
  end
  local item=assert(M.item(dir,name),'No game called '..name..' here. Install it first (get '..name..').')
@@ -124,6 +125,32 @@ function M.run(opts)
  restore()
  t.setBackgroundColor(colors.black); t.setTextColor(colors.white); t.clear(); t.setCursorPos(1,1)
  if not ok then error(err,0) end
+end
+return M
+]])
+
+writeFile('attract/demos/pine500.lua', [[
+-- Pine 500 attract demo: a solo race with a computer driver in your seat too. No network,
+-- so the demo never shows up on other computers as a race to join.
+local M={}
+local noop=function() end
+local quiet={play=noop,engine=noop,tick=noop}
+function M.run(ctx)
+ local bot=require('pine500.bot')
+ local driver,since,phase
+ require('pine500.app').run({target=ctx.target,solo=true,sound=quiet,now=function() return ctx.clock()*1000 end,
+  seed=math.random(1,99999),course=math.random(1,2),
+  brain=function(app)
+   local s=app.session
+   if not driver then
+    driver=bot.new(math.random(1,9999))
+    app.mask=function() return s.state and driver:input(s.state,1) or 0 end
+   end
+   if s.phase~=phase then phase,since=s.phase,ctx.clock() end
+   if phase~='play' and ctx.clock()-since>(phase=='over' and 6 or 1.5) then app:command('start') end
+   -- Show off a different view now and then.
+   app.camera=math.floor(ctx.clock()/9)%3+1
+  end})
 end
 return M
 ]])
@@ -599,7 +626,7 @@ writeFile('attract/reel.lua', [[
 local harness=require('attract.harness')
 local M={}
 -- Furball games need this much screen for their demo; smaller screens show the title card.
-M.minimum={pinelinks={39,19},pinelanes={39,19},pineface={39,19}}
+M.minimum={pinelinks={39,19},pinelanes={39,19},pineface={39,19},pine500={39,19}}
 -- The demo spec for a game, or nil when it has none.
 function M.spec(name)
  local found,spec=pcall(require,'attract.demos.'..name)
@@ -2515,6 +2542,24 @@ function M.draw(t,x,y,text,fg,bg)
  end
  return true
 end
+-- Giant letters for one number or a short word on a wide screen: each font pixel is a
+-- block of 2 x 2 character cells, so a letter is 6 wide and 10 tall.
+function M.giantWidth(text)
+ for ch in text:gmatch('.') do if not M.glyphs[ch] then return nil end end
+ return #text*8-2
+end
+function M.giant(t,x,y,text,fg)
+ for ch in text:gmatch('.') do
+  for row,bits in ipairs(M.glyphs[ch]) do
+   for col=1,#bits do
+    if bits:sub(col,col)=='#' then
+     for dy=0,1 do t.setCursorPos(x+(col-1)*2,y+(row-1)*2+dy); t.setBackgroundColor(fg); t.write('  ') end
+    end
+   end
+  end
+  x=x+8
+ end
+end
 return M
 ]])
 
@@ -3191,6 +3236,7 @@ M.games={
  pinelanes={what='best score',steps={{120,1},{160,2},{200,4},{250,8},{300,25}}},
  -- 1 when you win the match.
  pineface={what='won',steps={{1,2}}},
+ pine500={what='won',steps={{1,2}}},
  -- Guesses left over (solved in 2 = 4 left). Once a day per card on each computer.
  wordle={what='guesses to spare',steps={{1,1},{2,2},{3,3},{4,5}},daily=true},
 }
@@ -6598,25 +6644,8 @@ local function say(t,x,y,text,fg,bg,width,big)
  if bw and bw<=width then bigtext.draw(t,x,y,text,fg,bg); return 2 end
  put(t,x,y,text:sub(1,width),fg,bg); return 1
 end
--- Giant letters for the betting countdown on a big wall: each pixel of the big-screen
--- font is a block of 2 x 2 character cells, so a letter is 6 wide and 10 tall.
-function M.giantWidth(text)
- for ch in text:gmatch('.') do if not bigtext.glyphs[ch] then return nil end end
- return #text*8-2
-end
-function M.giant(t,x,y,text,fg)
- local px=x
- for ch in text:gmatch('.') do
-  for row,bits in ipairs(bigtext.glyphs[ch]) do
-   for col=1,#bits do
-    if bits:sub(col,col)=='#' then
-     for dy=0,1 do t.setCursorPos(px+(col-1)*2,y+(row-1)*2+dy); t.setBackgroundColor(fg); t.write('  ') end
-    end
-   end
-  end
-  px=px+8
- end
-end
+-- Giant letters for the betting countdown on a big wall (casino/bigtext.lua).
+M.giantWidth,M.giant=bigtext.giantWidth,bigtext.giant
 -- Nose up or down a little on the hill, picked from the road's slope.
 M.pitches={-.07,0,.07}
 local function pitchIndex(slope) return slope>.025 and 3 or slope<-.025 and 1 or 2 end
@@ -6869,7 +6898,7 @@ M.half=M.laneWidth*2 -- half the road width
 -- straight, two wide corners, a back straight with a bite out of the middle (a dip
 -- into the infield and out again), two wide corners and home.
 -- Each piece is {length} for a straight or {degrees, radius} for a corner: positive
--- degrees turn right (toward the infield), negative turn left.
+-- degrees turn left (toward the infield), negative turn right.
 M.corner=18   -- radius of the four big corners
 M.bend=12     -- radius of the four bends in the bite
 M.pieces={
@@ -6877,13 +6906,20 @@ M.pieces={
  {14},{90,M.bend},{14},{-90,M.bend},{24},{-90,M.bend},{14},{90,M.bend},{14},
  {90,M.corner},{30},{90,M.corner},{50},
 }
+M.title='PINE GP' -- on the gantry over the start line
+-- Another course can be laid with M.use (Pine 500 does): {pieces=, half= (half the road
+-- width), title=, apron= (a strip of grass this wide, then a wall, on the inside too)}.
+local N=480
+local segs,px,pz={},{},{}
+local centre
 -- Walk the pieces once: where each starts (x, z, heading) and how far along it is.
 -- Heading a means travel along (cos a, -sin a), the way Pine3D turns a model that
--- points along +x; right of travel is (-sin a, -cos a).
-local segs={}
-do
+-- points along +x; left of travel is (-sin a, -cos a).
+function M.use(course)
+ M.half,M.title,M.apron=course.half or M.half,course.title or M.title,course.apron
+ segs={}
  local x,z,a,s=0,0,0,0
- for _,p in ipairs(M.pieces) do
+ for _,p in ipairs(course.pieces) do
   local g={x=x,z=z,a=a,s=s}
   if p[2] then
    local turn,r=math.rad(p[1]),p[2]
@@ -6900,10 +6936,12 @@ do
  end
  M.length=s
  assert(math.abs(x)<1e-6 and math.abs(z)<1e-6 and math.abs(a-2*pi)<1e-6,'scene: the circuit must close')
+ -- Sample the centre line for tree placement.
+ for i=0,N-1 do px[i],pz[i]=centre(i/N*M.length) end
 end
 -- Centre line at a distance along the road: x, z, heading, and how hard it turns
--- there (radians per unit of road; + is right).
-local function centre(s)
+-- there (radians per unit of road; + is left).
+function centre(s)
  s=s%M.length
  local lo,hi=1,#segs
  while lo<hi do local m=floor((lo+hi+1)/2); if segs[m].s<=s then lo=m else hi=m-1 end end
@@ -6913,13 +6951,11 @@ local function centre(s)
  local a=g.a+side*d/g.r
  return g.cx-side*g.r*-sin(a),g.cz-side*g.r*-cos(a),a,side/g.r
 end
--- Sample the centre line for tree placement.
-local N=480
-local px,pz={},{}
-for i=0,N-1 do px[i],pz[i]=centre(i/N*M.length) end
+M.centre=function(s) return centre(s) end
+M.use({pieces=M.pieces})
 
 -- Track position for a fraction of one lap and a lane: x, z, heading, height, slope.
--- Lane 0 is on the inside of the circuit (right of travel). The circuit is flat.
+-- Lane 0 is on the inside of the circuit (left of travel). The circuit is flat.
 function M.pose(progress,lane)
  local x,z,a=centre((progress%1)*M.length)
  local off=(1.5-(lane or 1.5))*M.laneWidth
@@ -7104,7 +7140,7 @@ function M.world()
  local function edge(u,off,h)
   local x,z,a,y=M.pose(u,1.5)
   local tx,tz=cos(a),-sin(a)
-  -- off > 0 is outside (left of travel).
+  -- off > 0 is outside (right of travel).
   return {x-tz*off,y+(h or 0),z+tx*off}
  end
  local roadChunk,solidChunk={},{}
@@ -7121,6 +7157,10 @@ function M.world()
   -- A low concrete wall on the outside, both faces drawn.
   local wo=half+kerb+.4
   mesh.quad(solidChunk,edge(a,wo),edge(b,wo),edge(b,wo,1),edge(a,wo,1),n%8<4 and colors.lightGray or colors.white)
+  if M.apron then
+   local wi=-half-kerb-M.apron
+   mesh.quad(solidChunk,edge(a,wi),edge(b,wi),edge(b,wi,1),edge(a,wi,1),n%8<4 and colors.white or colors.lightGray)
+  end
   if (n+1)%per==0 then add(W.road,roadChunk); add(W.solid,solidChunk); roadChunk,solidChunk={},{} end
  end
  add(W.road,roadChunk); add(W.solid,solidChunk)
@@ -7141,8 +7181,8 @@ function M.world()
   local zl,zr=edge(0,M.half+1.6)[3],edge(0,-M.half-1.6)[3]
   box(g,x-.3,0,zl,.6,6,.6,colors.lightGray); box(g,x-.3,0,zr-.6,.6,6,.6,colors.lightGray)
   box(g,x-.4,5,zr-.6,.8,1.6,zl-zr+1.2,colors.black)
-  -- "PINE GP" on the side that faces the cars coming to the line.
-  letters(g,'PINE GP',-textWidth('PINE GP',.24)/2,1.3,.24,colors.yellow,function(u,v) return {x-.45,5.2+v,z+u} end,{-1,0,0})
+  -- The race's name on the side that faces the cars coming to the line.
+  letters(g,M.title,-textWidth(M.title,.24)/2,1.3,.24,colors.yellow,function(u,v) return {x-.45,5.2+v,z+u} end,{-1,0,0})
   letters(g,'FINISH',-textWidth('FINISH',.24)/2,1.3,.24,colors.yellow,function(u,v) return {x+.45,5.2+v,z-u} end,{1,0,0})
   add(W.solid,g)
  end
@@ -7219,10 +7259,12 @@ end
 -- Car colours (body, trim). Numbers on the engine cover and nose say which car is
 -- which, so colour is never the only cue.
 M.carScale=.82
-M.bodies={{colors.red,colors.white},{colors.lightBlue,colors.white},{colors.lime,colors.black},{colors.yellow,colors.black}}
+M.bodies={{colors.red,colors.white},{colors.lightBlue,colors.white},{colors.lime,colors.black},{colors.yellow,colors.black},
+ {colors.white,colors.red},{colors.blue,colors.yellow}} -- 5 and 6 race in Pine 500 only
 -- A chunky open-wheel racer facing +x, wheels on y=0. Flat shaded: bright tops, dark
 -- sides. pitch tips the nose up (+) or down (-) for hills; spin turns the wheel marks.
-function M.car(i,spin,pitch)
+-- wreck draws what is left after a big crash: no wings, and one wheel still on.
+function M.car(i,spin,pitch,wreck)
  local m={}; local body,trim=M.bodies[i][1],M.bodies[i][2]
  local dark=shade(body)
  local q=mesh.quad
@@ -7236,9 +7278,11 @@ function M.car(i,spin,pitch)
  q(m,v(1.1,.18,.36),v(2.1,.18,.16),v(2.1,.32,.16),v(1.1,.6,.36),dark,{0,0,1})
  q(m,v(2.1,.18,-.16),v(2.1,.18,.16),v(2.1,.32,.16),v(2.1,.32,-.16),dark,{1,0,0})
  -- Wings.
- box(m,1.75,.08,-.95,.45,.1,1.9,trim)
- box(m,-2.05,.95,-.85,.5,.1,1.7,trim)
- box(m,-1.95,.45,-.85,.35,.5,.08,dark); box(m,-1.95,.45,.77,.35,.5,.08,dark)
+ if not wreck then
+  box(m,1.75,.08,-.95,.45,.1,1.9,trim)
+  box(m,-2.05,.95,-.85,.5,.1,1.7,trim)
+  box(m,-1.95,.45,-.85,.35,.5,.08,dark); box(m,-1.95,.45,.77,.35,.5,.08,dark)
+ end
  -- Engine cover with the race number, cockpit and helmet.
  box(m,-1.55,.6,-.26,1.0,.28,.52,body)
  font.flat(m,.9,tostring(i),-.2,-.6,.16,trim)
@@ -7246,7 +7290,7 @@ function M.car(i,spin,pitch)
  box(m,-.42,.62,-.16,.32,.32,.32,trim,colors.yellow)
  font.flat(m,.61,tostring(i),-.08,1.0,.08,trim)
  -- Big exposed wheels.
- for _,w in ipairs({{1.1,-.95,.32},{1.1,.63,.32},{-1.25,-1.05,.42},{-1.25,.63,.42}}) do
+ for _,w in ipairs(wreck and {{-1.25,.63,.42}} or {{1.1,-.95,.32},{1.1,.63,.32},{-1.25,-1.05,.42},{-1.25,.63,.42}}) do
   box(m,w[1]-.34,0,w[2],.68,.68,w[3],colors.black,colors.gray)
   local a=spin or 0
   local side=w[2]<0 and w[2]-.01 or w[2]+w[3]+.01
@@ -12956,6 +13000,1628 @@ end
 main()
 ]])
 
+writeFile('pine500/app.lua', [[
+-- Pine 500: one computer's side of the race. It hosts or joins (pine500/net.lua), reads
+-- the controls, steps or follows the race ten times a second, and draws as often as it
+-- can in between, guessing each car's place forward so driving feels immediate.
+local net=require('pine500.net')
+local world=require('pine500.world')
+local input=require('pine500.input')
+local M={}
+local App={}; App.__index=App
+local TICK=100 -- ms
+local function myName()
+ local label=os.getComputerLabel and os.getComputerLabel()
+ return (label and label~='' and label or 'PC'..(os.getComputerID and os.getComputerID() or 0)):sub(1,8)
+end
+-- options: solo, join (false: join only; an id: that computer), rednet, find, now, id,
+-- seed, sound, coin (pay to play), prize, prepaid, course, laps
+function M.new(options)
+ options=options or {}
+ local self=setmetatable({options=options,prepaid=options.prepaid,running=true,input=input.new(),camera=1,assist=true,
+  now=options.now or function() return os.epoch('utc') end,sound=options.sound or require('pine500.sound').new()},App)
+ self.rn=options.rednet or rednet
+ if options.solo then self:becomeHost()
+ else
+  self.session=net.client({rn=self.rn,name=myName(),id=options.id,find=options.find,now=self.now,
+   hostId=options.join and tonumber(options.join) or nil,claim=options.join==nil})
+  if not self.session:join() and options.join==nil then self:becomeHost() end
+ end
+ return self
+end
+function App:becomeHost()
+ local o=self.options
+ self.session=net.host({rn=self.rn,solo=o.solo,name=myName(),id=o.id,find=o.find,now=self.now,course=o.course,laps=o.laps,
+  seed=o.seed or os.epoch('utc')%100000})
+ self.phase=nil
+end
+-- Another computer was already hosting: hand our players over and join that game.
+function App:joinOther(to)
+ local o=self.options
+ self.session:handOver(to)
+ self.session=net.client({rn=self.rn,name=myName(),id=o.id,find=o.find,now=self.now,claim=true})
+ self.session:joinHost(to)
+ self.overlay=nil; self.phase=nil
+end
+-- One credit per race on a house station (options.coin, set by the entry script).
+function App:pay()
+ if self.prepaid then self.prepaid=false; return true end
+ if not self.options.coin then return true end
+ local ok,message=self.options.coin()
+ self.notice=not ok and message or nil
+ return ok
+end
+function App:mask()
+ local m=self.overlay and 0 or self.input:mask()
+ return m+(self.assist and world.HELP or 0)
+end
+function App:view()
+ local v=self.session:view()
+ v.overlay,v.camera,v.assist,v.auto=self.overlay,self.camera,self.assist,self.input.auto
+ if self.notice then v.message=self.notice end
+ v.time=self.now()/1000
+ v.lapAt=self.lapAt
+ if v.state and v.phase=='play' then
+  local age=v.stateAt and math.max(0,math.min(.3,(self.now()-v.stateAt)/1000)) or 0
+  world.use(v.state.course)
+  v.cars=world.glide(v.state,v.mySeat,self:mask(),age)
+ end
+ return v
+end
+-- Sounds and notices from what happened this tick, from this driver's seat.
+function App:hear()
+ local s=self.session; local st=s.state
+ if s.phase~=self.phase then
+  local was=self.phase; self.phase=s.phase
+  if s.phase=='play' then self.heard,self.lapAt,self.warned=nil,nil,nil; self.notice=nil
+  elseif s.phase=='over' and was=='play' and st then
+   local me=st.cars[s.mySeat or 0]
+   if me and me.fin==1 and self.options.prize then
+    local ok,_,message=pcall(self.options.prize,1)
+    if ok and message then self.notice=message end
+   end
+  end
+ end
+ if s.phase~='play' or not st or st.tick==self.heard then return end
+ self.heard=st.tick
+ local me=s.mySeat
+ for _,e in ipairs(st.events) do
+  local mine=e.i==me or e.j==me
+  local cue
+  if e.k=='count' then cue='count' elseif e.k=='green' then cue='green'
+  elseif e.k=='crash' then cue=mine and 'crash' or 'crash_far'
+  elseif mine and (e.k=='hit' or e.k=='wall') then cue=e.p>5 and e.k or nil
+  elseif mine and (e.k=='spin' or e.k=='back') then cue=e.k
+  elseif mine and e.k=='lap' then self.lapAt=st.tick; cue=e.n==st.laps and 'last' or 'lap'
+  elseif mine and e.k=='finish' then cue=e.place==1 and 'win' or 'home' end
+  if cue then self.sound:play(cue) end
+ end
+ local car=st.cars[me or 1]
+ -- The yellow flag sounds once for each crash that comes up ahead.
+ local _,_,who=world.hazard(st,me or 1)
+ if who and who~=self.warned and car.state=='drive' then self.sound:play('yellow') end
+ self.warned=who
+end
+function App:command(cmd)
+ local s=self.session
+ if cmd=='quit' then self.running=false; return true end
+ if cmd=='help' or cmd=='menu' then
+  self.overlay=self.overlay~=cmd and cmd or nil; self.input:clear(); return true
+ end
+ if cmd=='resume' then self.overlay=nil; return true end
+ if cmd=='camera' then self.camera=self.camera%3+1; return true end
+ if cmd=='assist' then self.assist=not self.assist; return true end
+ if cmd=='start' and s.role=='host' and s.phase~='play' then
+  if not self:pay() then return true end
+  self.overlay=nil; self.input:clear(); self.last=self.now(); s:start(); self:hear(); return true
+ end
+ if (cmd=='course' or cmd=='laps') and s.role=='host' then self.notice=nil; return s:choose(cmd) end
+ if cmd=='retry' and s.role=='client' and s.phase=='lost' then
+  s.online=s.rn and net.openModems(s.rn,self.options.find or function(kind,fn) if peripheral then peripheral.find(kind,fn) end end)
+  if not self:pay() then return true end
+  s:join(); return true
+ end
+ return false
+end
+-- Keep up with the clock: the host steps the race, a player sends what they hold.
+function App:update()
+ local now=self.now(); local changed=false
+ self.last=self.last or now
+ local steps=0
+ while now-self.last>=TICK and steps<3 do
+  self.last=self.last+TICK; steps=steps+1
+  local s=self.session
+  if s.role=='host' then
+   if s:tick(self:mask()) then s.stateAt=self.last; changed=true end
+  else
+   local r=s:tick(self:mask())
+   if r=='claim' then self:becomeHost() end
+   changed=changed or r and true
+  end
+  self.input:decay()
+  self:hear()
+ end
+ if now-self.last>=TICK*3 then self.last=now end -- too far behind: let the time go
+ local s=self.session
+ if s.phase=='play' then
+  changed=true
+  local car=s.state and s.state.cars[s.mySeat or 1]
+  if car and car.state=='drive' then
+   local revs=s.state.phase=='grid' and (world.bit(self:mask(),world.GAS) and .5 or .05) or world.fast(car)/world.TOP
+   self.sound:engine(revs)
+  end
+ end
+ return changed
+end
+function App:handle(event)
+ if event[1]=='rednet_message' then
+  local r=self.session:handle(event[2],event[3],event[4])
+  if r=='yield' then self:joinOther(self.session.yieldTo); return true end
+  self:hear()
+  return r and true or false
+ end
+ local result=self.input:event(event,self.buttons,self.monitorName)
+ if result=='held' then
+  -- Tell the host at once rather than at the next tick.
+  if self.session.role=='client' then self.session:tick(self:mask()) end
+  return true
+ end
+ if result then return self:command(result) end
+ return false
+end
+function M.run(options)
+ options=options or {}
+ local render=require('pine500.render')
+ local original=term.current()
+ local fg,bg=original.getTextColor(),original.getBackgroundColor()
+ local target,monitorName=original,nil
+ if options.target then target=options.target
+ elseif not options.terminal then
+  if options.monitor then
+   target=assert(peripheral.wrap(options.monitor),'Monitor not found: '..options.monitor); monitorName=options.monitor
+   assert(target.isColor and target.isColor(),'Use an Advanced Monitor')
+  else peripheral.find('monitor',function(name,mon) if not monitorName and mon.isColor() then target,monitorName=mon,name end end) end
+ end
+ local app=M.new(options); app.monitorName=monitorName
+ local renderer
+ local ok,err=xpcall(function()
+  renderer=render.new(target)
+  local function draw() renderer:draw(app:view()); app.buttons=renderer.buttons end
+  draw()
+  local w,h=target.getSize()
+  local dirty=false
+  local timer=os.startTimer(.05)
+  while app.running do
+   local event={os.pullEventRaw()}
+   if event[1]=='terminate' then app.running=false
+   elseif event[1]=='peripheral_detach' and event[2]==monitorName and monitorName then
+    renderer:close(); target,monitorName,app.monitorName=original,nil,nil
+    renderer=render.new(target); dirty=true
+   elseif event[1]=='timer' and event[2]==timer then
+    local nw,nh=target.getSize()
+    if nw~=w or nh~=h then w,h=nw,nh; dirty=true end
+    if options.brain then options.brain(app) end
+    if app:update() then dirty=true end
+    app.sound:tick()
+    if dirty and app.running then draw(); dirty=false end
+    timer=os.startTimer(.05)
+   elseif app:handle(event) then dirty=true end
+  end
+ end,debug and debug.traceback or tostring)
+ pcall(function() app.session:close() end)
+ if renderer then renderer:close() end
+ term.redirect(original); original.setTextColor(fg); original.setBackgroundColor(bg)
+ if not ok then error(err,0) end
+ if not options.target then original.clear(); original.setCursorPos(1,1) end
+ return app
+end
+return M
+]])
+
+writeFile('pine500/bot.lua', [[
+-- The computer drivers. A bot holds the same controls a person does: it aims at a line
+-- on the road ahead, brakes for bends it can't take flat out, and steers for the gap when
+-- a car or a wreck is in the way. Bots keep the race close: they ease off a little when
+-- far ahead of the best human and push a little when far behind.
+local scene=require('derby.scene')
+local world=require('pine500.world')
+local M={}
+local Bot={}; Bot.__index=Bot
+function M.new(seed)
+ local r={rnd=seed*7919%2147483648}
+ return setmetatable({rnd=r,skill=.93+.06*world.random(r),line=(world.random(r)-.5)*.9,wait=0},Bot)
+end
+function Bot:pace(st,i,humans)
+ local best
+ for j,p in ipairs(st.cars) do if humans and humans[j] and (not best or p.dist>best) then best=p.dist end end
+ local gap=best and st.cars[i].dist-best or 0
+ return self.skill+math.max(-.07,math.min(.04,-gap*.0012))
+end
+function Bot:input(st,i,humans)
+ local p=st.cars[i]
+ p.pace=self:pace(st,i,humans)
+ if p.state~='drive' then return world.HELP end
+ local u=math.max(0,world.speed(p))
+ -- Pick a line: our own favourite, unless someone slower is in it.
+ self.wait=self.wait-1
+ if self.wait<=0 then
+  self.wait=3
+  if world.random(self.rnd)<.02 then self.line=(world.random(self.rnd)-.5)*.9 end
+  local want=self.line*scene.half
+  local best,score
+  for _,off in ipairs({want,-scene.half*.62,0,scene.half*.62}) do
+   local cost=math.abs(off-want)*.4+math.abs(off-p.off)*.5
+   for j,q in ipairs(st.cars) do
+    if j~=i then
+     local ahead=(q.s-p.s+20)%scene.length-20
+     local closing=u-world.speed(q)
+     local reach=q.state=='drive' and 5+math.max(0,closing)*.9 or 12+u*1.1
+     if ahead>-3.5 and ahead<reach and math.abs(q.off-off)<2.3 then cost=cost+(q.state=='drive' and 8 or 25)*(1.3-math.max(0,ahead)/reach) end
+    end
+   end
+   if not score or cost<score then best,score=off,cost end
+  end
+  self.aim=best
+ end
+ local look=5+u*.32
+ local x,z=world.place(p.s+look,self.aim)
+ local want=(math.atan2 or math.atan)(-(z-p.z),x-p.x)
+ local err=world.wrap(want-p.a)
+ local m=world.HELP
+ if err>.045 then m=m+world.LEFT elseif err<-.045 then m=m+world.RIGHT end
+ -- Slow enough for every bend between here and where we could stop for it?
+ local brake=false
+ for d=0,u*u/50+6,3 do
+  local _,_,_,k=scene.centre(p.s+d)
+  k=math.abs(k)
+  if k>0 then
+   local top=math.sqrt(world.GRIP*.95/k)*self.skill
+   if u>math.sqrt(top*top+2*24*d) then brake=true break end
+  end
+ end
+ -- Boxed in behind a wreck: slow down rather than drive into it.
+ for j,q in ipairs(st.cars) do
+  if j~=i and world.speed(q)<u*.5 then
+   local ahead=(q.s-p.s)%scene.length
+   if ahead<4+u*.55 and math.abs(q.off-p.off)<2 then brake=true end
+  end
+ end
+ return m+(brake and world.BRAKE or world.GAS)
+end
+return M
+]])
+
+writeFile('pine500/input.lua', [=[
+-- Held keys and taps become the controls a driver holds; other keys are one-shot commands.
+-- A monitor can't tell how long it is touched, so a tap on LEFT, RIGHT or BRAKE holds it
+-- for a moment, and GAS stays down until BRAKE (or a second tap). On the computer's own
+-- screen the mouse can hold a button down like a pedal.
+local world=require('pine500.world')
+local M={}
+local Input={}; Input.__index=Input
+local PULSE={[world.LEFT]=3,[world.RIGHT]=3,[world.BRAKE]=7}
+M.bits={gas=world.GAS,brake=world.BRAKE,left=world.LEFT,right=world.RIGHT}
+local HOLD={up=world.GAS,w=world.GAS,down=world.BRAKE,s=world.BRAKE,space=world.BRAKE,
+ left=world.LEFT,a=world.LEFT,right=world.RIGHT,d=world.RIGHT}
+local COMMAND={enter='start',numPadEnter='start',r='retry',f1='help',h='help',p='menu',backspace='quit',
+ m='course',l='laps',v='camera',t='assist'}
+local function codes(names)
+ local out={}
+ for name,v in pairs(names) do if keys and keys[name] then out[keys[name]]=v end end
+ return out
+end
+function M.new()
+ return setmetatable({held={},pulses={},auto=false,holds=codes(HOLD),commands=codes(COMMAND)},Input)
+end
+function M.hit(buttons,x,y)
+ for _,b in ipairs(buttons or {}) do
+  if x>=b.x and x<b.x+b.w and y>=b.y and y<b.y+b.h then return b.id end
+ end
+end
+-- Returns a command, 'held' when the controls changed, or nil.
+function Input:event(e,buttons,monitorName)
+ local kind=e[1]
+ if kind=='key' then
+  local b=self.holds[e[2]]
+  if b then
+   if b==world.GAS or b==world.BRAKE then self.auto=false end
+   if self.held[e[2]] then return nil end
+   self.held[e[2]]=b; return 'held'
+  end
+  if e[3] then return nil end
+  return self.commands[e[2]]
+ elseif kind=='key_up' then
+  if self.held[e[2]] then self.held[e[2]]=nil; return 'held' end
+  return nil
+ elseif kind=='mouse_up' then
+  if self.held.mouse then self.held.mouse=nil; return 'held' end
+  return nil
+ end
+ local id
+ if kind=='monitor_touch' then
+  if e[2]~=monitorName then return nil end
+  id=M.hit(buttons,e[3],e[4])
+ elseif kind=='mouse_click' then
+  if monitorName then return nil end
+  id=M.hit(buttons,e[3],e[4])
+ end
+ if not id then return nil end
+ local b=M.bits[id]
+ if not b then return id end
+ if b==world.GAS then self.auto=not self.auto
+ else
+  if b==world.BRAKE then self.auto=false end
+  if kind=='mouse_click' then self.held.mouse=b end
+  self.pulses[world.LEFT],self.pulses[world.RIGHT]=nil,nil
+  self.pulses[b]=PULSE[b]
+ end
+ return 'held'
+end
+function Input:mask()
+ local on={}
+ for _,b in pairs(self.held) do on[b]=true end
+ for b in pairs(self.pulses) do on[b]=true end
+ if self.auto and not on[world.BRAKE] then on[world.GAS]=true end
+ local m=0; for b in pairs(on) do m=m+b end
+ return m
+end
+-- Once a tick, after the controls were read.
+function Input:decay() for b,n in pairs(self.pulses) do self.pulses[b]=n>1 and n-1 or nil end end
+function Input:clear() self.held={}; self.pulses={}; self.auto=false end
+return M
+]=])
+
+writeFile('pine500/net.lua', [[
+-- Sessions over rednet protocol pine-500-v1. There is only ever one game: the first
+-- computer to open Pine 500 claims host, and every one after it finds that game and joins.
+-- The host owns the only world and steps it; players send held-key masks and draw the
+-- host's snapshots. Seat 1 is always the host.
+--
+-- Finding the game: a player broadcasts {t="find"} and the host answers {t="here"}. The
+-- host also broadcasts "here" every few seconds. If two computers claim host at once,
+-- the one with the higher ID hands its players over ({t="moved"}) and joins the other,
+-- so they end up in one game. If the host goes away, its players look again and one of
+-- them claims host.
+-- (The same way of finding the game as Pine Face, computercraft_scripts/pine-face/lib/net.lua.)
+-- `rn` is the rednet API (or a test double) and `now` returns milliseconds.
+local world=require("pine500.world")
+local bot=require("pine500.bot")
+local net={PROTOCOL="pine-500-v1",TIMEOUT=3000,KEEPALIVE=500,FIND_WAIT=1500,FIND_EVERY=500,
+  HERE_EVERY=2000,FULL_RETRY=3000}
+local function myId() return os.getComputerID and os.getComputerID() or 0 end
+local function openModems(rn,find)
+  local any=false
+  if not rn then return false end
+  find("modem",function(name)
+    if not rn.isOpen(name) then pcall(rn.open,name) end
+    any=any or rn.isOpen(name)
+  end)
+  return any
+end
+net.openModems=openModems
+local function defaultFind(kind,fn) if peripheral then peripheral.find(kind,fn) end end
+
+local Host={};Host.__index=Host
+-- opts: rn, now, find, name, seed, solo, id (this computer's ID), course and laps (which
+-- of world.courses and world.laps)
+function net.host(opts)
+  opts=opts or {}
+  local self=setmetatable({rn=opts.rn,now=opts.now or function() return os.epoch("utc") end,
+    phase="lobby",seed=opts.seed or 1,seats={},message="",role="host",mySeat=1,
+    id=opts.id or myId(),course=opts.course or 1,laps=opts.laps or 1},Host)
+  self.seats[1]={kind="H",name=opts.name or "HOST",isLocal=true}
+  for i=2,world.SEATS do self.seats[i]={kind="B",name="BOT"} end
+  if not opts.solo and self.rn and openModems(self.rn,opts.find or defaultFind) then
+    self.online=true
+    self:here()
+  end
+  self.message=self.online and "You are the host. Others just open Pine 500 to join."
+    or "No modem: you vs 5 bots. Press START."
+  return self
+end
+-- "Here is the game": answers a find (to one computer) or tells everyone (no id).
+function Host:here(to)
+  if not self.online then return end
+  local humans=0
+  for _,s in ipairs(self.seats) do if s.kind~="B" then humans=humans+1 end end
+  local msg={t="here",name=self.seats[1].name,ph=self.phase,p=humans}
+  if to then self.rn.send(to,msg,net.PROTOCOL) else pcall(self.rn.broadcast,msg,net.PROTOCOL) end
+  self.lastHere=self.now()
+end
+function Host:names()
+  local n,k={},{}
+  for i,s in ipairs(self.seats) do n[i]=s.name;k[i]=s.kind end
+  return n,table.concat(k)
+end
+function Host:send(id,msg) if self.online then self.rn.send(id,msg,net.PROTOCOL) end end
+function Host:remotes()
+  local out={}
+  for i,s in ipairs(self.seats) do if s.kind=="R" then out[#out+1]={seat=i,id=s.id} end end
+  return out
+end
+function Host:lobbyMsg()
+  local n,k=self:names()
+  return {t="lobby",n=n,k=k,ph=self.phase,co=self.course,l=self.laps}
+end
+function Host:announce(msg)
+  for _,r in ipairs(self:remotes()) do self:send(r.id,msg) end
+end
+local function seatFor(self,id)
+  for i,s in ipairs(self.seats) do if s.id==id then return i,s end end
+end
+function Host:handle(sender,msg,protocol)
+  if protocol~=net.PROTOCOL or type(msg)~="table" then return false end
+  local now=self.now()
+  if msg.t=="find" then self:here(sender);return true end
+  if msg.t=="here" then
+    -- Another computer is hosting too. Outside a match, the higher ID gives way.
+    if sender==self.id then return false end
+    if self.phase~="play" and sender<self.id then self.yieldTo=sender;return "yield" end
+    self:here(sender) -- make sure the other one hears us and gives way
+    return true
+  end
+  if msg.t=="join" then
+    local seat,s=seatFor(self,sender)
+    -- A computer that dropped gets its old seat back (seatFor matches the kept id);
+    -- otherwise take a bot seat, preferring one nobody has dropped from.
+    for pass=1,2 do
+      for i,v in ipairs(self.seats) do
+        if not seat and v.kind=="B" and (pass==2 or not v.id) then seat,s=i,v end
+      end
+    end
+    if not seat then self:send(sender,{t="full"});return true end
+    s.kind="R";s.id=sender;s.name=tostring(msg.name or ("PC"..sender)):sub(1,8);s.mask=0;s.last=now
+    s.bot=nil
+    self.message=s.name.." joined as P"..seat.."."
+    self:send(sender,{t="seat",seat=seat})
+    self:announce(self:lobbyMsg())
+    if self.phase~="lobby" then self:send(sender,{t="start"}) end
+    return true
+  end
+  local seat,s=seatFor(self,sender)
+  if not seat or s.kind~="R" then return false end
+  s.last=now
+  if msg.t=="in" then
+    s.mask=math.max(0,math.min(31,math.floor(tonumber(msg.mask) or 0)))
+  elseif msg.t=="leave" then self:drop(seat,s.name.." left; a bot takes P"..seat..".") end
+  return true
+end
+function Host:drop(seat,message)
+  local s=self.seats[seat]
+  s.kind="B";s.mask=0;s.name="BOT";s.bot=nil -- keep s.id so that computer can rejoin
+  self.message=message
+  self:announce(self:lobbyMsg())
+end
+function Host:checkTimeouts()
+  local now=self.now()
+  for i,s in ipairs(self.seats) do
+    if s.kind=="R" and now-s.last>net.TIMEOUT then self:drop(i,"P"..i.." timed out; a bot takes over.") end
+  end
+end
+-- Pick the next course or race length (lobby or results screen only).
+function Host:choose(what)
+  if self.phase=="play" then return false end
+  if what=="course" then self.course=self.course%#world.courses+1
+  else self.laps=self.laps%#world.laps+1 end
+  self.message=world.courses[self.course].name..", "..world.laps[self.laps].." laps."
+  self.snap=nil;self.state=nil -- the last race's cars don't belong on another course
+  if self.phase=="over" then self.phase="lobby" end
+  self:announce(self:lobbyMsg())
+  return true
+end
+function Host:start()
+  self.seed=self.seed+1
+  self.state=world.new(self.seed,self.course,world.laps[self.laps],world.SEATS)
+  for i,s in ipairs(self.seats) do s.bot=nil;s.mask=0 end
+  self.phase="play";self.message=""
+  self:announce(self:lobbyMsg())
+  self:announce({t="start"})
+  self:broadcastSnap()
+end
+function Host:broadcastSnap()
+  self.snap=world.snapshot(self.state)
+  for _,r in ipairs(self:remotes()) do self:send(r.id,{t="snap",s=self.snap}) end
+end
+-- One fixed tick. localMask is the host keyboard's held keys.
+function Host:tick(localMask)
+  self:checkTimeouts()
+  if self.online and self.now()-(self.lastHere or 0)>=net.HERE_EVERY then self:here() end
+  if self.phase~="play" then
+    -- Keep clients from timing out while nobody is playing.
+    local now=self.now()
+    if now-(self.lastLobby or 0)>=1000 then
+      self.lastLobby=now
+      self:announce(self:lobbyMsg())
+      if self.snap then for _,r in ipairs(self:remotes()) do self:send(r.id,{t="snap",s=self.snap}) end end
+    end
+    return false
+  end
+  local inputs,humans={},{}
+  for i,s in ipairs(self.seats) do humans[i]=s.kind~="B" end
+  self.state.humans=humans
+  for i,s in ipairs(self.seats) do
+    if s.kind~="B" then self.state.cars[i].pace=nil end
+    if s.isLocal then inputs[i]=localMask or 0
+    elseif s.kind=="R" then
+      inputs[i]=s.mask or 0
+    else
+      s.bot=s.bot or bot.new(self.seed*10+i)
+      inputs[i]=s.bot:input(self.state,i,humans)
+    end
+  end
+  world.step(self.state,inputs)
+  self.stateAt=self.now()
+  if self.state.phase=="over" then self.phase="over" end
+  self:broadcastSnap()
+  return true
+end
+function Host:view()
+  local n,k=self:names()
+  return {role="host",phase=self.phase,state=self.state,mySeat=1,names=n,kinds=k,
+    message=self.message,online=self.online,course=self.course,laps=world.laps[self.laps],stateAt=self.stateAt}
+end
+function Host:close()
+  if self.online then self:announce({t="end"}) end
+end
+-- Give way to the game on computer `to`: our players move there with us.
+function Host:handOver(to)
+  if self.online then self:announce({t="moved",to=to}) end
+  self.online=false
+end
+
+local Client={};Client.__index=Client
+-- opts: rn, now, find, name, hostId (join only that computer), claim (become host when
+-- no game is found), id
+function net.client(opts)
+  opts=opts or {}
+  local self=setmetatable({rn=opts.rn,now=opts.now or function() return os.epoch("utc") end,
+    name=opts.name or "PLAYER",hostId=opts.hostId,fixedHost=opts.hostId,claim=opts.claim,
+    id=opts.id or myId(),phase="finding",role="client",mask=0,
+    lastSent=0,lastHeard=0,message="Looking for a Pine 500 game..."},Client)
+  self.online=self.rn and openModems(self.rn,opts.find or defaultFind)
+  if not self.online then self.phase="lost";self.message="No modem attached." end
+  return self
+end
+local function sendJoin(self)
+  self.phase="joining";self.lastHeard=self.now();self.lastJoin=self.lastHeard
+  self.message="Joining the game on #"..self.hostId.."..."
+  self.rn.send(self.hostId,{t="join",name=self.name},net.PROTOCOL)
+end
+-- Start looking for the game (or join the given host). Returns false with no modem.
+function Client:join(message)
+  if not self.online then return false end
+  self.hostId=self.fixedHost
+  if self.hostId then sendJoin(self);return true end
+  self.phase="finding";self.findStart=self.now();self.lastFind=self.findStart
+  self.message=message or "Looking for a Pine 500 game..."
+  pcall(self.rn.broadcast,{t="find"},net.PROTOCOL)
+  return true
+end
+-- Join the game on computer id straight away (no search).
+function Client:joinHost(id)
+  if not self.online then return false end
+  self.hostId=id;sendJoin(self);return true
+end
+function Client:handle(sender,msg,protocol)
+  if protocol~=net.PROTOCOL or type(msg)~="table" then return false end
+  if msg.t=="here" and self.phase=="finding" and (not self.fixedHost or sender==self.fixedHost) then
+    self.hostId=sender;sendJoin(self);return true
+  end
+  if sender~=self.hostId then return false end
+  self.lastHeard=self.now()
+  if msg.t=="seat" then self.mySeat=msg.seat;if self.phase=="joining" or self.phase=="waiting" then self.phase="lobby" end
+    self.message="You are P"..msg.seat..". Waiting for the host to start."
+  elseif msg.t=="lobby" then
+    self.names=msg.n;self.kinds=msg.k
+    if world.courses[msg.co] then self.course=msg.co end
+    if world.laps[msg.l] then self.laps=msg.l end
+    if msg.ph=="lobby" and (self.phase=="over" or self.phase=="play") then self.phase="lobby";self.state=nil end
+  elseif msg.t=="full" then self.phase="waiting";self.message="The game is full. You join when a seat opens."
+  elseif msg.t=="start" then self.phase="play";self.message=""
+  elseif msg.t=="end" then self.mySeat=nil;self:join("The host left. Looking for the game...")
+  elseif msg.t=="moved" and tonumber(msg.to) then
+    self.hostId=tonumber(msg.to);self.fixedHost=self.fixedHost and self.hostId;self.mySeat=nil;sendJoin(self)
+  elseif msg.t=="snap" and type(msg.s)=="table" then
+    if self.phase=="waiting" or self.phase=="joining" then return true end
+    if not world.courses[msg.s.co] then return true end
+    self.snap=msg.s;self.state=world.fromSnapshot(msg.s);self.course=msg.s.co
+    -- Messages arrive a little early or late; a steadier clock keeps the picture smooth.
+    local late=self.now()-msg.s.i*100
+    if not self.clock or math.abs(late-self.clock)>300 then self.clock=late else self.clock=self.clock+(late-self.clock)*.15 end
+    self.stateAt=msg.s.i*100+self.clock
+    self.phase=msg.s.ph=="over" and "over" or "play"
+    return "snap"
+  end
+  return true
+end
+-- Send the held-key mask when it changes, and a keepalive otherwise. Returns "claim"
+-- when no game answered and this computer should become the host.
+function Client:tick(mask)
+  if not self.online or self.phase=="lost" then return false end
+  local now=self.now()
+  if self.phase=="finding" then
+    if now-self.lastFind>=net.FIND_EVERY then
+      self.lastFind=now;pcall(self.rn.broadcast,{t="find"},net.PROTOCOL)
+    end
+    if self.claim and now-self.findStart>=net.FIND_WAIT then return "claim" end
+    return false
+  end
+  if self.phase=="waiting" then
+    if now-self.lastJoin>=net.FULL_RETRY then
+      self.lastJoin=now;self.rn.send(self.hostId,{t="join",name=self.name},net.PROTOCOL)
+    end
+    if now-self.lastHeard>net.TIMEOUT+net.FULL_RETRY then self:join("Lost the game. Looking again...");return true end
+    return false
+  end
+  if now-self.lastHeard>net.TIMEOUT then
+    self.mySeat=nil;self:join("Lost the host. Looking for the game...");return true
+  end
+  if mask~=self.mask or now-self.lastSent>=net.KEEPALIVE then
+    self.mask=mask;self.lastSent=now
+    self.rn.send(self.hostId,{t="in",mask=mask},net.PROTOCOL)
+  end
+  return false
+end
+function Client:view()
+  return {role="client",phase=self.phase,state=self.state,mySeat=self.mySeat,names=self.names or {},
+    kinds=self.kinds or "",message=self.message,online=self.online,hostId=self.hostId,
+    course=self.course or 1,laps=world.laps[self.laps or 1],stateAt=self.stateAt}
+end
+function Client:close()
+  if self.online and self.hostId and self.phase~="lost" and self.phase~="finding" then
+    pcall(self.rn.send,self.hostId,{t="leave"},net.PROTOCOL)
+  end
+end
+return net
+]])
+
+writeFile('pine500/render.lua', [[
+-- The 3D picture: the Grand Prix scenery and cars (derby/scene.lua) seen from your car,
+-- with wrecks that tumble, parts that fly off, and smoke.
+local pine=require('derby.vendor.Pine3D')
+local scene=require('derby.scene')
+local mesh=require('casino.mesh')
+local world=require('pine500.world')
+local ui=require('pine500.ui')
+local M={}
+local pi,sin,cos,min,max,floor=math.pi,math.sin,math.cos,math.min,math.max,math.floor
+local function box(sx,sy,sz,c,top) local m={}; scene.box(m,-sx/2,-sy/2,-sz/2,sx,sy,sz,c,top); return m end
+-- A car rolled over by angle r about its own length, for tumbling wrecks.
+local function rolled(model,r)
+ local c,s=cos(r),sin(r); local out={}
+ for n,t in ipairs(model) do
+  local q={c=t.c,forceRender=true}
+  for _,k in ipairs({'1','2','3'}) do
+   local y,z=t['y'..k]-.4,t['z'..k]
+   q['x'..k],q['y'..k],q['z'..k]=t['x'..k],y*c-z*s+.4,y*s+z*c
+  end
+  out[n]=q
+ end
+ return out
+end
+local ROLLS=8
+function M.new(target)
+ local t=target or term.current()
+ assert(t.isColor(),'Pine 500 needs an advanced colour computer or monitor')
+ local restore=require('derby.palette').save(t)
+ scene.applyPalette(t)
+ local home=term.current()
+ local api={buttons={}}
+ local L,f,W,course
+ local function build(n,s)
+  world.use(n); course=n
+  term.redirect(t)
+  f=pine.newFrame(s.x,s.y,s.w,s.h); f:setBackgroundColor(colors.blue)
+  term.redirect(home)
+  local w=scene.world()
+  W={sky=f:newObject(w.sky,0,0,0),far=f:newObject(w.far,0,0,0),ground={},road={},solid={}}
+  for _,layer in ipairs({'ground','road','solid'}) do
+   for _,p in ipairs(w[layer]) do W[layer][#W[layer]+1]={x=p.x,z=p.z,o=f:newObject(p.model,p.x,p.y,p.z)} end
+  end
+  W.cars={}
+  for i=1,world.SEATS do W.cars[i]={f:newObject(scene.car(i,0),0,0,0),scene.car(i,0),scene.car(i,pi/2),{}} end
+  W.bits={}
+ end
+ -- Bits flying about: wheels, bodywork, smoke and sparks. Just for show, so each screen
+ -- works out its own.
+ local bits,models={},{
+  wheel=box(.55,.55,.3,colors.black,colors.gray),wing=box(1.3,.08,.4,colors.white),
+  spark=box(.16,.16,.16,colors.yellow,colors.white),
+  smoke={box(.7,.7,.7,colors.lightGray,colors.white),box(1.2,1.1,1.2,colors.lightGray,colors.white),box(1.8,1.5,1.8,colors.lightGray,colors.white)},
+  dark={box(.5,.5,.5,colors.lightGray,colors.gray),box(.9,.8,.9,colors.lightGray,colors.gray),box(1.3,1.1,1.3,colors.lightGray,colors.gray)},
+ }
+ for i=1,world.SEATS do models[i]=box(.8,.1,.6,scene.bodies[i][1]) end
+ local rnd={rnd=77}
+ local function r(a,b) return a+(b-a)*world.random(rnd) end
+ local function throw(kind,p,life,speed,up)
+  if #bits>=34 then table.remove(bits,1) end
+  local a=r(0,2*pi)
+  bits[#bits+1]={kind=kind,x=p.x+r(-.6,.6),y=.6,z=p.z+r(-.6,.6),vx=(p.vx or 0)*.6+cos(a)*speed,vz=(p.vz or 0)*.6+sin(a)*speed,
+   vy=up,life=life,age=0,spin=r(-9,9),rot=a}
+ end
+ local heard,smokeAt
+ local function effects(st,cars,dt)
+  if st.tick~=heard then
+   heard=st.tick
+   for _,e in ipairs(st.events) do
+    local p=e.i and st.cars[e.i]
+    if e.k=='crash' then
+     for _=1,3 do throw('wheel',p,5,r(3,8),r(7,13)) end
+     for _=1,3 do throw(e.i,p,5,r(3,8),r(5,11)) end
+     throw('wing',p,5,r(3,7),r(6,11))
+     for _=1,3 do throw('dark',p,1.6,r(0,2),r(2,4)) end
+    elseif e.k=='wall' or e.k=='hit' then for _=1,min(4,1+floor(e.p/4)) do throw('spark',p,.5,r(2,6),r(3,7)) end end
+   end
+   if st.tick%2==0 then
+    for i,p in ipairs(cars) do
+     if p.state=='wreck' then throw('dark',{x=p.x,z=p.z},1.5,.6,3)
+     elseif p.state=='spin' and world.fast(p)>6 then throw('smoke',{x=p.x,z=p.z},.8,1,1.2)
+     elseif p.dmg>70 then throw('dark',{x=p.x,z=p.z},.7,.4,2) end
+    end
+   end
+  end
+  for n=#bits,1,-1 do
+   local b=bits[n]
+   b.age=b.age+dt
+   if b.age>b.life then table.remove(bits,n)
+   else
+    local smoke=b.kind=='smoke' or b.kind=='dark'
+    b.x,b.y,b.z=b.x+b.vx*dt,b.y+b.vy*dt,b.z+b.vz*dt
+    if not smoke then
+     b.vy=b.vy-26*dt; b.rot=b.rot+b.spin*dt
+     if b.y<.15 then b.y,b.vy=.15,-b.vy*.45; b.vx,b.vz,b.spin=b.vx*.6,b.vz*.6,b.spin*.5 end
+    else b.vx,b.vz=b.vx*(1-min(1,3*dt)),b.vz*(1-min(1,3*dt)) end
+   end
+  end
+ end
+ local function look(ex,ey,ez,tx,ty,tz,fov)
+  f:setFoV(fov); mesh.look(f,ex,ey,ez,tx,ty,tz)
+  W.sky:setPos(ex,ey,ez)
+  -- Leave out scenery that is well behind the camera.
+  local dx,dz=tx-ex,tz-ez; local n=math.sqrt(dx*dx+dz*dz); if n<.01 then dx,dz,n=1,0,1 end
+  dx,dz=dx/n,dz/n
+  local out={}
+  for _,layer in ipairs({'ground','road','solid'}) do
+   out[layer]={}
+   for _,p in ipairs(W[layer]) do
+    if (p.x-ex)*dx+(p.z-ez)*dz>-32 then out[layer][#out[layer]+1]=p.o end
+   end
+  end
+  f:drawObjects({W.sky})
+  table.insert(out.ground,1,W.far); f:drawObjects(out.ground)
+  f:drawObjects(out.road)
+  return out.solid
+ end
+ -- The whole course from above, for the lobby.
+ local function overhead()
+  local x0,x1,z0,z1=scene.bounds()
+  local cx,cz=(x0+x1)/2,(z0+z1)/2
+  -- Far enough back for the width and the depth of it, whatever the screen's shape.
+  local wide=L.scene.w*2/(L.scene.h*3)
+  local d=max((x1-x0)/min(wide,2.6)*2.1,(z1-z0)*2.15)
+  return look(cx,d*.8,cz+d*.62,cx,0,cz+7,60)
+ end
+ local yaw,last
+ local function driving(v)
+  local st,cars=v.state,v.cars or v.state.cars
+  local me=cars[v.mySeat or 1]
+  local dt=max(0,min(.3,v.time-(last or v.time))); last=v.time
+  effects(st,cars,dt)
+  -- The camera swings after the car, but does not spin round with it.
+  local want=me.state=='drive' and me.a or me.road
+  if not yaw or math.abs(world.wrap(want-yaw))>2.2 and me.state=='drive' then yaw=want end
+  yaw=yaw+world.wrap(want-yaw)*min(1,dt*(v.camera==2 and 14 or 8))
+  local fx,fz=cos(yaw),-sin(yaw)
+  local solid
+  if me.state=='wreck' or me.fin then
+   -- The replay camera: from the infield side, drifting round.
+   local a=me.road-pi/2+(me.t%100)*.012-.25
+   local back=me.fin and 13 or 9
+   solid=look(me.x+cos(a)*back,4.2,me.z-sin(a)*back,me.x,.8,me.z,62)
+  elseif v.camera==2 then
+   solid=look(me.x-fx*1.15,1.3,me.z-fz*1.15,me.x+fx*10,.1,me.z+fz*10,80)
+  elseif v.camera==3 then
+   solid=look(me.x-fx*6,40,me.z-fz*6,me.x+fx*7,0,me.z+fz*7,60)
+  else
+   solid=look(me.x-fx*7.4,3.1,me.z-fz*7.4,me.x+fx*8,1.35,me.z+fz*8,66)
+  end
+  for i,p in ipairs(cars) do
+   local c=W.cars[i]
+   -- A fresh car blinks while the others pass through it.
+   if p.shield==0 or p.shield%4<2 or i==v.mySeat then
+    local y=0
+    if p.state=='wreck' then
+     local k=1
+     if p.big then
+      -- Over and over through the air, and down on its wheels (or not).
+      local u=min(1,p.t/13); y=max(0,math.abs(sin(u*pi*2))*2.6*(1-u)); k=floor(u*ROLLS*1.5)%ROLLS+1
+     end
+     c[4][k]=c[4][k] or rolled(scene.car(i,0,0,true),(k-1)/ROLLS*2*pi)
+     c[1]:setModel(c[4][k])
+    else c[1]:setModel(c[2+(world.fast(p)>1 and floor(v.time*12+i)%2 or 0)]) end
+    c[1]:setPos(p.x,y,p.z); c[1]:setRot(0,p.a,0)
+    solid[#solid+1]=c[1]
+   end
+  end
+  for n,b in ipairs(bits) do
+   local m=models[b.kind]
+   if b.kind=='smoke' or b.kind=='dark' then m=m[min(3,1+floor(b.age/b.life*3))] end
+   W.bits[n]=W.bits[n] or f:newObject(m,0,0,0)
+   local o=W.bits[n]; o:setModel(m); o:setPos(b.x,b.y,b.z); o:setRot(0,b.rot,0)
+   solid[#solid+1]=o
+  end
+  return solid
+ end
+ function api:draw(v)
+  local previous=term.redirect(t)
+  local w,h=t.getSize()
+  L=ui.layout(w,h,v)
+  if L.scene then
+   local s=L.scene; local n=v.state and L.driving and v.state.course or v.course or 1
+   if not f or n~=course then build(n,s); term.redirect(t)
+   elseif self.sw~=s.w or self.sh~=s.h or self.sy~=s.y then f:setSize(s.x,s.y,s.w,s.h) end
+   self.sw,self.sh,self.sy=s.w,s.h,s.y
+   local solid
+   if L.driving then solid=driving(v) else bits,yaw,last={},nil,nil; solid=overhead() end
+   f:drawObjects(solid); f:drawBuffer()
+  end
+  ui.draw(t,v,L)
+  self.buttons=L.buttons
+  term.redirect(previous)
+ end
+ function api:close() pcall(restore) end
+ return api
+end
+return M
+]])
+
+writeFile('pine500/sound.lua', [[
+-- Pine 500's sounds: an engine that follows your speed, and a cue for each thing that
+-- happens to you. Notes wait in a queue the frame loop plays, so sound never sleeps the
+-- game. No speaker means silence.
+local M={}
+local CUES={
+ count={{0,'pling',1,12}},
+ green={{0,'pling',1.2,24},{0,'snare',1,12},{80,'didgeridoo',1,8},{160,'didgeridoo',1,14},{240,'didgeridoo',1,20}},
+ crash={{0,'basedrum',2,2},{0,'snare',2,4},{60,'basedrum',1.5,0},{120,'snare',1.2,8},{200,'hat',1,6},{330,'iron_xylophone',.8,4},{450,'iron_xylophone',.6,9}},
+ crash_far={{0,'basedrum',.5,4},{60,'snare',.4,6}},
+ hit={{0,'snare',1.4,10},{0,'basedrum',1,8}},
+ wall={{0,'snare',1,16},{50,'hat',.8,10}},
+ spin={{0,'flute',.7,22},{70,'flute',.7,20},{140,'flute',.6,18},{210,'flute',.5,16}},
+ lap={{0,'bell',.8,12},{90,'bell',.8,16}},
+ last={{0,'bell',1,12},{90,'bell',1,16},{180,'bell',1,19},{270,'bell',1,24}},
+ yellow={{0,'bit',.9,18},{140,'bit',.9,12},{280,'bit',.9,18}},
+ back={{0,'harp',.8,14},{90,'harp',.8,19}},
+ win={{0,'bell',1,12},{130,'bell',1,16},{260,'bell',1,19},{390,'bell',1,24},{650,'bell',1,19},{780,'bell',1.2,24}},
+ home={{0,'bell',1,12},{160,'bell',1,12},{320,'bell',1,19}},
+}
+-- Minecraft's own sounds on top (a speaker plays one of these at a time).
+local SAMPLE={crash={'entity.generic.explode',1,1.1},wall={'block.anvil.land',.4,1.6},hit={'block.anvil.land',.5,1.2}}
+function M.new(speaker)
+ speaker=speaker or (peripheral and peripheral.find and peripheral.find('speaker'))
+ local queue,engineAt,beat={},0,0
+ local self={}
+ function self:play(name)
+  if not speaker then return end
+  local now=os.epoch('utc')
+  if #queue<48 then for _,n in ipairs(CUES[name] or {}) do queue[#queue+1]={now+n[1],n[2],n[3],n[4]} end end
+  local s=SAMPLE[name]
+  if s and speaker.playSound then pcall(speaker.playSound,s[1],s[2],s[3]) end
+ end
+ -- pace: 0 (standing) to 1 (flat out), or nil for no engine.
+ function self:engine(pace)
+  if not speaker or not pace then return end
+  local now=os.epoch('utc')
+  if now<engineAt then return end
+  engineAt=now+140; beat=beat+1
+  pcall(speaker.playNote,'didgeridoo',.5,math.floor(math.max(0,math.min(23,2+pace*20))+.5)+beat%2)
+ end
+ function self:tick()
+  if not speaker then return end
+  local now=os.epoch('utc')
+  for i=#queue,1,-1 do
+   local q=queue[i]
+   if q[1]<=now then table.remove(queue,i); pcall(speaker.playNote,q[2],q[3],q[4]) end
+  end
+ end
+ return self
+end
+return M
+]])
+
+writeFile('pine500/ui.lua', [[
+-- Everything on screen that isn't the 3D picture: the dashboard, banners, lobby, results
+-- and buttons. Made to be read at a glance with low vision: big block letters, dark on
+-- light or white on dark, and always a word or a number as well as a colour.
+local world=require('pine500.world')
+local bigtext=require('casino.bigtext')
+local M={}
+local C=colors
+M.carBg={C.red,C.lightBlue,C.lime,C.yellow,C.white,C.blue}
+M.carFg={C.white,C.black,C.black,C.black,C.black,C.white}
+M.ordinal={'1ST','2ND','3RD','4TH','5TH','6TH'}
+M.cameras={'BEHIND','DRIVER','ABOVE'}
+M.minW,M.minH=39,19
+local function put(t,x,y,s,fg,bg,width)
+ local w,h=t.getSize()
+ if y<1 or y>h or x>w then return end
+ s=tostring(s); width=math.max(0,math.min(width or #s,w-x+1)); s=s:sub(1,width)
+ t.setCursorPos(x,y); t.setTextColor(fg); t.setBackgroundColor(bg)
+ t.write(s..(' '):rep(width-#s))
+end
+local function clean(s) return (tostring(s):upper():gsub('.',function(ch) return bigtext.glyphs[ch] and ch or ' ' end)) end
+-- Block letters when they fit in width, else plain text on the first row. Returns the
+-- columns used.
+local function big(t,x,y,s,fg,bg,width)
+ local text=clean(s); local bw=bigtext.width(text)
+ if bw<=width then bigtext.draw(t,x,y,text,fg,bg); return bw,true end
+ put(t,x,y,s,fg,bg,math.min(#s,width)); return math.min(#s,width),false
+end
+local function band(t,x,y,w,rows,bg) for r=y,y+rows-1 do put(t,x,r,'',C.white,bg,w) end end
+-- A band across the picture with big words in it, and a plain line under it.
+local function banner(t,box,y,text,fg,bg,note)
+ band(t,box.x,y,box.w,2,bg)
+ local bw=bigtext.width(clean(text))
+ if bw>box.w-2 then put(t,box.x+math.max(0,math.floor((box.w-#text)/2)),y,text,fg,bg)
+ else bigtext.draw(t,box.x+math.floor((box.w-bw)/2),y,clean(text),fg,bg) end
+ if note then
+  put(t,box.x,y+2,'',C.white,C.black,box.w)
+  put(t,box.x+math.max(0,math.floor((box.w-#note)/2)),y+2,note,C.white,C.black)
+ end
+end
+local function buttonsFor(v)
+ if v.overlay then return {{'resume','RESUME','go',2},{'camera','VIEW','plain',1},{'assist','STEER HELP','plain',2},{'quit','QUIT','stop',1}} end
+ if v.phase=='play' then
+  return {{'left','< LEFT','plain',2},{'gas',v.auto and 'GAS ON' or 'GAS','go',2},{'brake','BRAKE','stop',2},{'right','RIGHT >','plain',2},{'menu','MENU','plain',1}}
+ end
+ local host=v.role=='host'
+ if v.phase=='lobby' or v.phase=='over' then
+  if host then return {{'start',v.phase=='over' and 'RACE AGAIN' or 'START','go',2},{'course','TRACK','plain',1},{'laps','LAPS','plain',1},{'help','HELP','plain',1},{'quit','QUIT','stop',1}} end
+  return {{'help','HELP','plain',1},{'quit','QUIT','stop',1}}
+ end
+ if v.phase=='lost' then return {{'retry','RETRY','go',2},{'quit','QUIT','stop',1}} end
+ return {{'quit','QUIT','stop',1}}
+end
+function M.layout(w,h,v)
+ local out={buttons={},w=w,h=h}
+ if w<M.minW or h<M.minH then
+  out.small=true; out.buttons[1]={id='quit',label='QUIT',tone='stop',x=1,y=h,w=w,h=1}
+  return out
+ end
+ out.big=w>=80 and h>=30
+ local bh=out.big and 4 or 2
+ local list=buttonsFor(v); local units=0
+ for _,b in ipairs(list) do units=units+b[4] end
+ local free,x,used=w-(#list-1),1,0
+ for i,b in ipairs(list) do
+  used=used+b[4]
+  local x2=i==#list and w or math.floor(free*used/units+.5)+(i-1)
+  out.buttons[i]={id=b[1],label=b[2],tone=b[3],x=x,y=h-bh+1,w=x2-x+1,h=bh}
+  x=x2+2
+ end
+ local driving=v.phase=='play' and v.state and not v.overlay
+ local text=v.overlay=='help' or v.phase=='over' or not v.state and v.phase~='lobby'
+ if driving then
+  out.driving=true
+  out.scene={x=1,y=3,w=w,h=h-bh-3}
+  -- The picture is a touch pad too: left side, right side, and gas in the middle.
+  local s,third=out.scene,math.floor(w/3)
+  out.buttons[#out.buttons+1]={id='left',zone=true,x=1,y=s.y,w=third,h=s.h}
+  out.buttons[#out.buttons+1]={id='right',zone=true,x=w-third+1,y=s.y,w=third,h=s.h}
+  out.buttons[#out.buttons+1]={id='gas',zone=true,x=third+1,y=s.y,w=w-2*third,h=s.h}
+ elseif not text and not v.overlay then
+  out.lobby=true
+  out.info=out.big and 11 or 4
+  out.scene={x=1,y=3,w=w,h=h-bh-2-out.info}
+ end
+ return out
+end
+local TONES={go={C.black,C.yellow},plain={C.black,C.white},stop={C.white,C.red}}
+local function drawButtons(t,L)
+ band(t,1,L.buttons[1].y,L.w,L.h-L.buttons[1].y+1,C.black)
+ for _,b in ipairs(L.buttons) do
+  if not b.zone then
+   local fg,bg=TONES[b.tone][1],TONES[b.tone][2]
+   band(t,b.x,b.y,b.w,b.h,bg)
+   local bw=b.h>=4 and bigtext.width(clean(b.label))
+   if bw and bw<=b.w-2 then bigtext.draw(t,b.x+math.floor((b.w-bw)/2),b.y+1,clean(b.label),fg,bg)
+   else put(t,b.x+math.max(0,math.floor((b.w-#b.label)/2)),b.y+math.floor((b.h-1)/2),b.label,fg,bg,math.min(#b.label,b.w)) end
+  end
+ end
+end
+local function name(v,i)
+ if i==v.mySeat then return 'YOU' end
+ local kind=(v.kinds or ''):sub(i,i)
+ if kind=='B' or kind=='' then return 'BOT' end
+ return v.names and v.names[i] or 'P'..i
+end
+M.name=name
+-- What the middle of the screen should shout: text, letters, band, small note.
+function M.shout(v,L)
+ local s=v.state; local me=s.cars[v.mySeat or 1]
+ if s.phase=='grid' then return tostring(math.max(1,math.ceil(s.count/10))),C.black,C.yellow,'HOLD THE GAS: W OR UP' end
+ if me.fin then
+  return me.fin==1 and 'YOU WIN' or 'FINISHED '..M.ordinal[me.fin],C.black,me.fin==1 and C.yellow or C.white
+ end
+ if me.state=='wreck' then return 'CRASH',C.white,C.red,'NEW CAR IN '..math.max(1,math.ceil((world.TOW-me.t)/10)) end
+ if me.state=='spin' or me.state=='recover' then return 'SPIN OUT',C.black,C.white end
+ if s.tick<world.COUNT+12 then return 'GO',C.black,C.lime end
+ if math.abs(world.wrap(me.a-me.road))>2 and world.speed(me)>4 then return 'WRONG WAY',C.white,C.red end
+ local d,side=world.hazard(s,v.mySeat or 1)
+ if d then return 'CRASH '..side,C.black,C.yellow,L.big and 'YELLOW FLAG: SLOW DOWN' or nil end -- on a small screen the note would hide it
+ if me.shield>0 then return 'BACK IN THE RACE',C.black,C.white end
+ if v.lapAt and s.tick-v.lapAt<15 then return me.lap==s.laps and 'LAST LAP' or 'LAP '..me.lap,C.black,C.white end
+end
+local function dashboard(t,v,L)
+ local w=L.w; local s=v.state; local me=s.cars[v.mySeat or 1]
+ local X=w>=60 and L.h>=24 and 6 or 4 -- the exit X lives in the corner
+ band(t,1,1,w,2,C.black)
+ local place=M.ordinal[me.place] or '?'
+ band(t,1,1,8,2,M.carBg[v.mySeat or 1])
+ big(t,2,1,place,M.carFg[v.mySeat or 1],M.carBg[v.mySeat or 1],7)
+ local lap='LAP '..math.min(me.lap,s.laps)..'/'..s.laps
+ local lw=big(t,10,1,lap,C.white,C.black,w-10-X-8)
+ local mph=tostring(math.floor(math.abs(world.speed(me))*world.MPH+.5))
+ local long=mph..' MPH'
+ if 10+lw+2+bigtext.width(long)+X>w then long=mph end
+ big(t,w-X-bigtext.width(long),1,long,C.yellow,C.black,16)
+ -- Damage: a word, a number and a bar.
+ local y=L.scene.y+L.scene.h
+ local label=' DAMAGE '..math.floor(me.dmg+.5)..'% '
+ put(t,1,y,label,C.white,C.black,14)
+ local room=w-14-(me.draft and 13 or 0)
+ local fill=math.floor(room*me.dmg/100+.5)
+ put(t,15,y,'',C.white,C.gray,room); if fill>0 then put(t,15,y,'',C.white,C.red,fill) end
+ if me.draft then put(t,w-12,y,' SLIPSTREAM ',C.black,C.yellow,13) end
+ -- Who is where: everyone on a big screen, else the car ahead, you, and the car behind.
+ local order={}; for i,p in ipairs(s.cars) do order[p.place]=i end
+ local from,to=1,#order
+ if not L.big then from=math.max(1,math.min(me.place-1,#order-2)); to=math.min(#order,from+2) end
+ for k=from,to do
+  local i=order[k]
+  if i then
+   local row=L.scene.y+(L.big and (k-from)*3+1 or k-from)
+   if L.big then
+    local who=name(v,i)=='BOT' and '' or ' '..clean(name(v,i)):sub(1,5)
+    local text=M.ordinal[k]..who; local bw=bigtext.width(text)
+    band(t,1,row,bw+2,2,M.carBg[i]); bigtext.draw(t,2,row,text,M.carFg[i],M.carBg[i])
+   else
+    put(t,1,row,' '..M.ordinal[k]..' ',M.carFg[i],M.carBg[i])
+    put(t,6,row,' '..name(v,i)..' ',i==v.mySeat and C.black or C.white,i==v.mySeat and C.white or C.black)
+   end
+  end
+ end
+ local text,fg,bg,note=M.shout(v,L)
+ if text then
+  local giant=L.big and #text==1
+  if giant then
+   local x=math.floor((w-bigtext.giantWidth(text))/2)
+   band(t,x-3,L.scene.y+2,bigtext.giantWidth(text)+8,12,bg); bigtext.giant(t,x+1,L.scene.y+3,text,fg)
+  else
+   -- Clear of the list on the left.
+   local x=L.big and 26 or 16
+   banner(t,{x=x,w=w-x+1},L.scene.y+(L.big and 2 or 0),text,fg,bg,note)
+  end
+ end
+ -- The spotter: a car right beside you.
+ local l,r=world.beside(v.cars or s.cars,v.mySeat or 1)
+ if s.phase=='race' and me.state=='drive' and me.shield==0 then
+  local my=L.scene.y+math.floor(L.scene.h*.6)
+  if l then band(t,1,my,10,2,C.white); put(t,1,my,' < CAR',C.black,C.white,10); put(t,1,my+1,'   LEFT',C.black,C.white,10) end
+  if r then band(t,w-9,my,10,2,C.white); put(t,w-9,my,'   CAR >',C.black,C.white,10); put(t,w-9,my+1,'  RIGHT',C.black,C.white,10) end
+ end
+end
+local function title(t,L)
+ band(t,1,1,L.w,2,C.yellow)
+ bigtext.draw(t,2,1,'PINE 500',C.black,C.yellow)
+end
+local function lobby(t,v,L)
+ title(t,L)
+ local y=L.scene.y+L.scene.h
+ band(t,1,y,L.w,L.info,C.black)
+ local course=world.courses[v.course or 1]
+ local head=course.name..'  '..(v.laps or world.laps[1])..' LAPS'
+ local step=1
+ if L.big then big(t,2,y,head,C.white,C.black,L.w-2); step=2
+ else put(t,2,y,head,C.white,C.black,L.w-2) end
+ y=y+step
+ local cell=math.floor(L.w/3)
+ for i=1,world.SEATS do
+  local x,row=1+(i-1)%3*cell,y+math.floor((i-1)/3)*(L.big and 3 or 1)+(L.big and 1 or 0)
+  local text=i..' '..name(v,i)
+  if L.big then band(t,x,row,cell-1,2,M.carBg[i]); big(t,x+1,row,text,M.carFg[i],M.carBg[i],cell-3)
+  else put(t,x,row,' '..text,M.carFg[i],M.carBg[i],cell-1) end
+ end
+ if L.big then big(t,2,y+7,v.message or '',C.yellow,C.black,L.w-2) else put(t,2,y+2,v.message or '',C.yellow,C.black,L.w-2) end
+end
+local function results(t,v,L)
+ title(t,L)
+ local s=v.state; local order={}
+ for i,p in ipairs(s.cars) do order[p.place]=i end
+ local win=order[1]
+ local text=win and (name(v,win)=='YOU' and 'YOU WIN' or 'CAR '..win..' '..name(v,win)..' WINS') or 'RACE OVER'
+ band(t,1,4,L.w,2,M.carBg[win or 1]); big(t,2,4,text,M.carFg[win or 1],M.carBg[win or 1],L.w-2)
+ for k,i in ipairs(order) do
+  local p=s.cars[i]
+  local crashes=p.crashes==1 and '1 CRASH' or p.crashes..' CRASHES'
+  if L.big then
+   local y=7+(k-1)*3
+   band(t,1,y,12,2,M.carBg[i]); big(t,2,y,M.ordinal[k]..' '..i,M.carFg[i],M.carBg[i],11)
+   big(t,15,y,name(v,i),C.white,C.black,34); big(t,52,y,crashes,C.white,C.black,L.w-52)
+  else
+   local y=6+k
+   put(t,1,y,(' %s  %d '):format(M.ordinal[k],i),M.carFg[i],M.carBg[i],9)
+   put(t,11,y,('%-9s %s'):format(name(v,i),crashes),i==v.mySeat and C.black or C.white,i==v.mySeat and C.white or C.black,L.w-10)
+  end
+ end
+ local message=v.message~='' and v.message or (v.role=='host' and 'ENTER or RACE AGAIN for another.' or 'Waiting for the host to start another.')
+ if L.big then big(t,2,26,message,C.yellow,C.black,L.w-2) else put(t,2,14,message,C.yellow,C.black,L.w-2) end
+end
+local HELP={
+ 'W or UP      gas (or tap GAS: it stays on)',
+ 'S or SPACE   brake',
+ 'A D or < >   steer (or tap the sides)',
+ 'V  view: behind, driver, above',
+ 'T  steering help on or off',
+ 'P  menu      BACKSPACE  quit',
+ 'Walls and cars are solid. Damage slows you.',
+ 'A hard hit wrecks the car: a new one comes.',
+ 'YELLOW FLAG: a crash ahead, and which side.',
+ 'Host: ENTER start, M track, L laps.',
+}
+function M.draw(t,v,L)
+ if L.small then
+  t.setBackgroundColor(C.black); t.clear()
+  put(t,1,1,'PINE 500',C.black,C.yellow,L.w); put(t,1,3,'Needs 39 x 19',C.white,C.black,L.w); put(t,1,4,'or a bigger screen.',C.white,C.black,L.w)
+  drawButtons(t,L); return
+ end
+ if L.driving then dashboard(t,v,L)
+ elseif L.lobby then lobby(t,v,L)
+ else
+  t.setBackgroundColor(C.black); t.clear()
+  if v.overlay=='help' then
+   title(t,L)
+   -- Block letters when the screen has room for them.
+   local tall=L.big and L.h>=#HELP*3+8
+   for i,line in ipairs(HELP) do
+    if tall then big(t,2,1+i*3,line,C.white,C.black,L.w-2) else put(t,2,3+i,line,C.white,C.black,L.w-2) end
+   end
+  elseif v.overlay then
+   title(t,L)
+   big(t,2,5,'MENU',C.white,C.black,L.w)
+   local step=L.w>=60 and 3 or 2
+   for k,line in ipairs({{'THE RACE KEEPS GOING',C.yellow},{'VIEW: '..M.cameras[v.camera or 1],C.white},{'STEER HELP: '..(v.assist and 'ON' or 'OFF'),C.white}}) do
+    big(t,2,5+k*step,line[1],line[2],C.black,L.w-2)
+   end
+  elseif v.phase=='over' and v.state then results(t,v,L)
+  else title(t,L); put(t,2,6,v.message or '',C.white,C.black,L.w-2)
+   if v.phase=='finding' then put(t,2,8,'None? Then this computer hosts it.',C.lightGray,C.black,L.w-2) end
+  end
+ end
+ drawButtons(t,L)
+end
+return M
+]])
+
+writeFile('pine500/world.lua', [=[
+-- Pine 500: the whole driving game, with no clock, screen or network, so a race from a
+-- given seed always plays the same way. It drives on the Grand Prix's own scenery
+-- (derby/scene.lua): its courses, its road and its cars.
+--
+-- A tick is a tenth of a second, worked out in SUB smaller steps so fast cars can't
+-- jump through each other. Heading a travels along (cos a, -sin a) and grows as the car turns left; s is the distance
+-- round the lap and off the distance from the middle of the road (+ is the outside).
+--
+-- Crashing, in the spirit of the 1989 Indianapolis 500 simulation: walls and cars are
+-- solid, a scrape adds damage and costs top speed, a glancing hit spins you, and a hard
+-- one wrecks the car. A wreck stays on the road for everyone else to miss (or not)
+-- until it is towed; then the driver gets a fresh car where they crashed.
+local scene=require('derby.scene')
+local M={}
+local sin,cos,abs,min,max,floor,pi=math.sin,math.cos,math.abs,math.min,math.max,math.floor,math.pi
+M.SEATS=6
+M.DT=.1; M.SUB=3
+M.GAS,M.BRAKE,M.LEFT,M.RIGHT,M.HELP=1,2,4,8,16
+M.TOP=48          -- top speed, road units a second
+M.MPH=4.6         -- what the dashboard shows for each of those
+M.ACC,M.STOP=17,34
+M.GRIP=56         -- sideways pull the tyres hold
+M.KERB=.7
+M.NOSE,M.R=.9,.85 -- a car is two circles, this far ahead of and behind its middle
+M.COUNT=40        -- ticks of 3, 2, 1
+M.TOW=35          -- ticks a wreck sits on the road
+M.SHIELD=25       -- ticks a fresh car passes through the others
+M.SPIN=14
+M.AFTER=300       -- ticks the rest have to finish once somebody has won
+M.WRECK=19        -- closing speed that wrecks a car
+M.WALLWRECK=15    -- speed straight into a wall that wrecks a car
+M.laps={5,10,20}
+M.courses={
+ {name='PINE SPEEDWAY',about='Fast oval. Flat out, if you dare.',half=5.6,apron=3.5,title='PINE 500',
+  pieces={{70},{90,42},{30},{90,42},{140},{90,42},{30},{90,42},{70}}},
+ {name='GRAND PRIX',about='The casino race track. Brake for the bends!',half=4.6,apron=2.4,title='PINE 500',pieces=scene.pieces},
+}
+function M.bit(m,b) return floor((m or 0)/b)%2==1 end
+-- Lay a course. Every computer in a race does this before it drives or draws.
+function M.use(n)
+ if M.course~=n then scene.use(M.courses[n]); M.course=n end
+end
+local function wrap(d) return (d+pi)%(2*pi)-pi end
+M.wrap=wrap
+local function random(st) st.rnd=(st.rnd*1103515245+12345)%2147483648; return st.rnd/2147483648 end
+M.random=random
+-- Where the road is beside (x, z), starting from a nearby distance s: s, off, the road's
+-- heading and how hard it turns there.
+function M.project(x,z,s)
+ local cx,cz,a,k,off
+ for _=1,3 do
+  cx,cz,a,k=scene.centre(s)
+  local tx,tz=cos(a),-sin(a)
+  local d=(x-cx)*tx+(z-cz)*tz
+  off=(z-cz)*tx-(x-cx)*tz
+  s=s+d/max(.2,1+k*off)
+ end
+ return s%scene.length,off,a,k
+end
+-- The middle of the road at s, moved off toward the outside: x, z, heading.
+function M.place(s,off)
+ local x,z,a=scene.centre(s)
+ return x+sin(a)*off,z+cos(a)*off,a
+end
+function M.limits()
+ local edge=scene.half+M.KERB
+ return -(edge+(scene.apron or 0))+M.R,edge+.4-M.R
+end
+function M.speed(p) return p.vx*cos(p.a)-p.vz*sin(p.a) end
+function M.new(seed,course,laps,cars)
+ M.use(course)
+ local st={tick=0,phase='grid',count=M.COUNT,course=course,laps=laps,rnd=seed%2147483648,cars={},order={},events={}}
+ for i=1,cars or M.SEATS do
+  -- Two by two behind the line.
+  local back=5+floor((i-1)/2)*7+(i-1)%2*2
+  local off=(i%2==1 and -1 or 1)*scene.half*.42
+  local x,z,a=M.place(-back,off)
+  st.cars[i]={x=x,z=z,a=a,vx=0,vz=0,st=0,w=0,m=0,dmg=0,state='drive',t=0,shield=0,s=(-back)%scene.length,off=off,k=0,road=a,
+   dist=-back,lap=1,crashes=0,place=i}
+ end
+ return st
+end
+local function event(st,e) if st then st.events[#st.events+1]=e end end
+local function wreck(st,p,i,big)
+ if not st or p.state=='wreck' or p.shield>0 then return end
+ p.state,p.t,p.big,p.dmg='wreck',0,big and true or false,100
+ p.crashes=p.crashes+1
+ if abs(p.w)<3 then p.w=(random(st)<.5 and -1 or 1)*(4+random(st)*4) end
+ event(st,{k='crash',i=i,big=p.big})
+end
+local function spin(st,p,i,way)
+ if not st or p.state~='drive' then return end
+ p.state,p.t='spin',0
+ p.w=(way<0 and -1 or 1)*(6+random(st)*2)
+ event(st,{k='spin',i=i})
+end
+local function hurt(st,p,i,amount)
+ if not st or p.state=='wreck' or amount<=0 then return end
+ p.dmg=min(100,p.dmg+amount)
+ if p.dmg>=100 then wreck(st,p,i,false) end
+end
+-- Drive car p for dt seconds holding mask. st is nil when a screen is only guessing where
+-- a car has got to since the last word from the host (M.glide): then nothing crashes.
+function M.move(st,p,i,mask,dt)
+ local fx,fz=cos(p.a),-sin(p.a)
+ local u,w=p.vx*fx+p.vz*fz,p.vx*-fz+p.vz*fx -- forward, and sideways to the right
+ local edge=scene.half+M.KERB
+ local grass=p.off<-edge
+ if p.state=='drive' then
+  local gas,brake=M.bit(mask,M.GAS),M.bit(mask,M.BRAKE)
+  local want=(M.bit(mask,M.LEFT) and 1 or 0)-(M.bit(mask,M.RIGHT) and 1 or 0)
+  local rate=(want==0 and 9 or 5)*dt
+  p.st=p.st+max(-rate,min(rate,want-p.st))
+  local top=M.TOP*(1-.18*p.dmg/100)*(p.pace or 1)*(p.draft and 1.07 or 1)*(grass and .55 or 1)
+  if brake then
+   if u>.5 then u=max(0,u-M.STOP*dt) elseif not gas then u=max(-8,u-10*dt) end
+  elseif gas then
+   if u<top then u=min(top,u+M.ACC*max(.12,1-(u/top)^2)*dt+(u<0 and 20*dt or 0)) else u=max(top,u-16*dt) end
+  else u=u-min(abs(u),4*dt)*(u<0 and -1 or 1) end
+  local grip=M.GRIP*(grass and .5 or 1)
+  -- How fast the wheel can turn the car: tight when slow, limited by the tyres when fast.
+  local v=abs(u)
+  local limit=min(2.2,v*.22,grip/max(v,1))
+  local turn=p.st*limit*(u<0 and -1 or 1)
+  local rel=wrap(p.a-p.road)
+  if M.bit(mask,M.HELP) and abs(rel)<1.3 and u>0 then
+   -- Steering help: the car follows most of the bend by itself, LEFT and RIGHT lean it
+   -- across the road at a gentle angle, and hands off straightens it up. A long lean still
+   -- ends in the wall, and so does a bend taken faster than the tyres can hold.
+   local lean=p.st*min(.6,13/max(v,1))
+   turn=p.k/max(.2,1+p.k*p.off)*u*cos(rel)*.82+(lean-rel)*5
+   turn=max(-limit*.97,min(limit*.97,turn))
+  else turn=turn*1.18 end
+  p.w=p.w-p.w*min(1,7*dt) -- a knock dies away
+  local da=(turn+p.w)*dt
+  p.a=p.a+da
+  -- The car keeps going where it was going; the tyres pull it round to where it points.
+  local c,s=cos(da),sin(da)
+  u,w=u*c-w*s,u*s+w*c
+  w=w-max(-grip*dt,min(grip*dt,w))
+  u=u-abs(w)*.5*dt
+  if abs(w)>8 then spin(st,p,i,da) end
+ elseif p.state=='spin' or p.state=='wreck' then
+  local slow=(p.state=='wreck' and 15 or 19)*dt
+  local v=math.sqrt(u*u+w*w)
+  local keep=v>0 and max(0,v-slow)/v or 0
+  local da=p.w*dt
+  p.a=p.a+da
+  local c,s=cos(da),sin(da)
+  u,w=(u*c-w*s)*keep,(u*s+w*c)*keep
+  p.w=p.w*max(0,1-(p.state=='wreck' and 1 or .5)*dt)
+  if v<2 then p.w=p.w*max(0,1-6*dt) end
+ elseif p.state=='recover' then
+  -- After a spin the driver gathers the car up and points it down the road.
+  local rel=wrap(p.a-p.road)
+  p.a=p.a-max(-5*dt,min(5*dt,rel))
+  u,w=u*max(0,1-3*dt),w*max(0,1-6*dt)
+ end
+ fx,fz=cos(p.a),-sin(p.a)
+ p.vx,p.vz=fx*u-fz*w,fz*u+fx*w
+ p.x,p.z=p.x+p.vx*dt,p.z+p.vz*dt
+ -- Walls, at the nose and at the tail.
+ local lo,hi=M.limits()
+ for e=1,-1,-2 do
+  local ex,ez=p.x+fx*M.NOSE*e,p.z+fz*M.NOSE*e
+  local s,off,a=M.project(ex,ez,p.s+M.NOSE*e)
+  local over=off>hi and off-hi or off<lo and off-lo or 0
+  if over~=0 then
+   local nx,nz=-sin(a),-cos(a) -- toward the inside
+   if over<0 then nx,nz=-nx,-nz end
+   p.x,p.z=p.x+nx*abs(over),p.z+nz*abs(over)
+   local vn=p.vx*nx+p.vz*nz
+   if vn<0 then
+    p.vx,p.vz=p.vx-1.3*vn*nx,p.vz-1.3*vn*nz
+    -- Concrete drags along the side.
+    local drag=min(.5,.02+.02*-vn)
+    p.vx,p.vz=p.vx*(1-drag),p.vz*(1-drag)
+    if st then
+     if -vn>2 then event(st,{k='wall',i=i,p=-vn}) end
+     if -vn>M.WALLWRECK then wreck(st,p,i,-vn>22)
+     else
+      hurt(st,p,i,(-vn-2)*2.6)
+      if -vn>9 then spin(st,p,i,over*e) end
+     end
+    end
+    -- A glancing hit turns the car along the wall.
+    if p.state=='drive' then
+     local rel=wrap(p.a-a)
+     if abs(rel)<pi/2 then p.a=p.a-rel*.5 elseif abs(rel)>pi/2 then p.a=p.a-wrap(rel-pi)*.5 end
+     fx,fz=cos(p.a),-sin(p.a)
+    end
+   end
+  end
+ end
+ local was=p.s
+ p.s,p.off,p.road,p.k=M.project(p.x,p.z,p.s)
+ local ds=p.s-was
+ if ds>scene.length/2 then ds=ds-scene.length elseif ds<-scene.length/2 then ds=ds+scene.length end
+ p.dist=p.dist+ds
+end
+-- Two cars touching: push them apart, swap some speed, and see who comes off worst.
+local function touch(st,i,j)
+ local p,q=st.cars[i],st.cars[j]
+ if p.shield>0 or q.shield>0 then return end
+ local dx,dz=q.x-p.x,q.z-p.z
+ local reach=2*(M.NOSE+M.R)
+ if dx*dx+dz*dz>reach*reach then return end
+ local best,bx,bz,ep,eq=2*M.R
+ for a=1,-1,-2 do for b=1,-1,-2 do
+  local x=q.x+cos(q.a)*M.NOSE*b-p.x-cos(p.a)*M.NOSE*a
+  local z=q.z-sin(q.a)*M.NOSE*b-p.z+sin(p.a)*M.NOSE*a
+  local d=math.sqrt(x*x+z*z)
+  if d<best then best,bx,bz,ep,eq=d,x,z,a,b end
+ end end
+ if not bx then return end
+ local nx,nz
+ if best>.01 then nx,nz=bx/best,bz/best else nx,nz=-sin(p.a),-cos(p.a) end
+ local push=(2*M.R-best)/2
+ p.x,p.z,q.x,q.z=p.x-nx*push,p.z-nz*push,q.x+nx*push,q.z+nz*push
+ local close=(p.vx-q.vx)*nx+(p.vz-q.vz)*nz
+ if close<=0 then return end
+ local imp=close*.65
+ p.vx,p.vz,q.vx,q.vz=p.vx-nx*imp,p.vz-nz*imp,q.vx+nx*imp,q.vz+nz*imp
+ event(st,{k='hit',i=i,j=j,p=close})
+ for _,c in ipairs({{p,i,ep,-1},{q,j,eq,1}}) do
+  local car=c[1]
+  -- Being pushed at the nose or tail turns the car: + is a turn to the left.
+  local side=(nx*-sin(car.a)+nz*-cos(car.a))*c[4]
+  local kick=side*c[3]*imp*.55
+  if close>M.WRECK and car.state~='wreck' then car.w=kick; wreck(st,car,c[2],close>28)
+  else
+   hurt(st,car,c[2],(close-2)*2)
+   if car.state=='drive' then
+    car.w=car.w+max(-4,min(4,kick))
+    if abs(kick)>2.4 then spin(st,car,c[2],kick) end
+   end
+  end
+ end
+end
+-- Race order: finishers first, then by distance.
+function M.ranks(st)
+ local r={}; for i=1,#st.cars do r[i]=i end
+ table.sort(r,function(a,b)
+  local p,q=st.cars[a],st.cars[b]
+  if p.fin and q.fin then return p.fin<q.fin elseif p.fin or q.fin then return p.fin~=nil end
+  if p.dist~=q.dist then return p.dist>q.dist end
+  return a<b
+ end)
+ return r
+end
+-- Put a fresh car on the road where the old one stopped, on whichever side is clear.
+local function tow(st,p,i)
+ local best,room=0,-1
+ for _,off in ipairs({0,-scene.half*.5,scene.half*.5}) do
+  local x,z=M.place(p.s,off); local near=99
+  for j,q in ipairs(st.cars) do if j~=i then near=min(near,math.sqrt((q.x-x)^2+(q.z-z)^2)) end end
+  if near>room+.5 then best,room=off,near end
+ end
+ local x,z,a=M.place(p.s,best)
+ p.x,p.z,p.a,p.vx,p.vz,p.w,p.st,p.off,p.road=x,z,a,0,0,0,0,best,a
+ p.state,p.t,p.dmg,p.shield,p.big='drive',0,0,M.SHIELD,false
+ event(st,{k='back',i=i})
+end
+-- One tick. inputs[i] is what driver i holds.
+function M.step(st,inputs)
+ st.tick=st.tick+1; st.events={}
+ if st.phase=='over' then return end
+ if st.phase=='grid' then
+  st.count=st.count-1
+  if st.count<=0 then st.phase='race'; event(st,{k='green'})
+  else
+   if st.count%10==0 then event(st,{k='count',n=st.count/10}) end
+   return
+  end
+ end
+ for i,p in ipairs(st.cars) do
+  p.m=inputs[i] or 0
+  if p.fin then p.m=M.HELP end -- over the line: roll on and slow down
+  p.t=p.t+1
+  if p.shield>0 then p.shield=p.shield-1 end
+  if p.state=='wreck' and p.t>=M.TOW then tow(st,p,i)
+  elseif p.state=='spin' and (p.t>=M.SPIN or M.fast(p)<3 and p.t>=8) then p.state,p.t,p.w='recover',0,0
+  elseif p.state=='recover' and (abs(wrap(p.a-p.road))<.15 or p.t>12) then p.state,p.t='drive',0 end
+  -- Slipstream: tucked in behind another car there is less wind.
+  p.draft=false
+  local u=M.speed(p)
+  if u>20 then
+   for j,q in ipairs(st.cars) do
+    if j~=i and q.state=='drive' and not p.draft then
+     local dx,dz=q.x-p.x,q.z-p.z
+     local ahead,side=dx*cos(p.a)-dz*sin(p.a),abs(dx*sin(p.a)+dz*cos(p.a))
+     p.draft=ahead>2 and ahead<14 and side<1.4
+    end
+   end
+  end
+ end
+ local dt=M.DT/M.SUB
+ for _=1,M.SUB do
+  for i,p in ipairs(st.cars) do M.move(st,p,i,p.m,dt) end
+  for i=1,#st.cars-1 do for j=i+1,#st.cars do touch(st,i,j) end end
+ end
+ for i,p in ipairs(st.cars) do
+  local lap=max(1,floor(p.dist/scene.length)+1)
+  if lap>p.lap then
+   p.lap=lap
+   if lap>st.laps and not p.fin then
+    st.order[#st.order+1]=i; p.fin=#st.order; p.time=st.tick
+    st.ends=st.ends or st.tick+M.AFTER
+    event(st,{k='finish',i=i,place=p.fin})
+   elseif not p.fin then event(st,{k='lap',i=i,n=lap}) end
+  end
+ end
+ for k,i in ipairs(M.ranks(st)) do st.cars[i].place=k end
+ local done=true
+ for i,p in ipairs(st.cars) do if not p.fin and (not st.humans or st.humans[i]) then done=false end end
+ if #st.order==0 then done=false end
+ -- A moment to watch the winner cross before the results come up.
+ if done then st.ends=min(st.ends,st.lastHome or st.tick+40); st.lastHome=st.ends end
+ if st.ends and st.tick>=st.ends then st.phase='over'; event(st,{k='over'}) end
+end
+function M.fast(p) return math.sqrt(p.vx*p.vx+p.vz*p.vz) end
+-- Where every car has got to dt seconds after this state, for smooth pictures between
+-- ticks: each keeps doing what it was doing, and seat me does what its driver holds now.
+function M.glide(st,me,mask,dt)
+ local out={}
+ for i,p in ipairs(st.cars) do
+  local q={}; for k,v in pairs(p) do q[k]=v end
+  if st.phase=='race' and dt>0 then M.move(nil,q,i,i==me and not p.fin and mask or p.m,dt) end
+  out[i]=q
+ end
+ return out
+end
+-- The nearest trouble on the road ahead of car i (a wreck or a spinning car): how far,
+-- which side of us it is on ('LEFT', 'RIGHT' or 'AHEAD'), and which car.
+function M.hazard(st,i,reach)
+ local p=st.cars[i]; local best,side,who
+ for j,q in ipairs(st.cars) do
+  if j~=i and (q.state=='wreck' or q.state=='spin') then
+   local d=(q.s-p.s)%scene.length
+   if d>3 and d<(reach or 110) and (not best or d<best) then
+    best,who=d,j
+    local o=q.off-p.off
+    side=o>1.5 and 'RIGHT' or o<-1.5 and 'LEFT' or 'AHEAD'
+   end
+  end
+ end
+ return best,side,who
+end
+-- The spotter: is there a car right beside us? Returns left, right.
+function M.beside(cars,i)
+ local p=cars[i]; local l,r=false,false
+ for j,q in ipairs(cars) do
+  if j~=i then
+   local dx,dz=q.x-p.x,q.z-p.z
+   local ahead,right=dx*cos(p.a)-dz*sin(p.a),dx*sin(p.a)+dz*cos(p.a)
+   if abs(ahead)<4.5 and abs(right)<5 then if right<0 then l=true else r=true end end
+  end
+ end
+ return l,r
+end
+-- Snapshots for the network: short lists of rounded numbers.
+local STATES={'drive','spin','wreck','recover'}
+local CODE={}; for k,v in ipairs(STATES) do CODE[v]=k end
+local function r3(v) return floor(v*1000+.5)/1000 end
+function M.snapshot(st)
+ local c={}
+ for i,p in ipairs(st.cars) do
+  c[i]={r3(p.x),r3(p.z),r3(wrap(p.a)),r3(p.vx),r3(p.vz),r3(p.st),r3(p.w),p.m,floor(p.dmg+.5),CODE[p.state],p.t,p.shield,
+   r3(p.dist),p.lap,p.crashes,p.place,p.fin or 0,(p.big and 1 or 0)+(p.draft and 2 or 0),r3(p.pace or 1)}
+ end
+ return {i=st.tick,ph=st.phase,n=st.count,co=st.course,l=st.laps,c=c,e=st.events,o=st.order}
+end
+function M.fromSnapshot(s)
+ M.use(s.co)
+ local st={tick=s.i,phase=s.ph,count=s.n,course=s.co,laps=s.l,events=s.e or {},order=s.o or {},cars={}}
+ for i,v in ipairs(s.c) do
+  local p={x=v[1],z=v[2],a=v[3],vx=v[4],vz=v[5],st=v[6],w=v[7],m=v[8],dmg=v[9],state=STATES[v[10]] or 'drive',t=v[11],shield=v[12],
+   dist=v[13],lap=v[14],crashes=v[15],place=v[16],fin=v[17]>0 and v[17] or nil,big=v[18]%2==1,draft=v[18]>=2,pace=v[19]}
+  p.s,p.off,p.road,p.k=M.project(p.x,p.z,p.dist%scene.length)
+  st.cars[i]=p
+ end
+ return st
+end
+return M
+]=])
+
+writeFile('pine500.lua', [[
+-- Pine 500: drive the Grand Prix cars yourself, up to six players, one computer each.
+--   pine500               join the race on the network, or host it if there is none
+--   pine500 --join [ID]   join only, never host
+--   pine500 --solo        you against five bots, no network
+--   --terminal | --monitor NAME   which screen (default: the first colour monitor)
+local args={...}
+local options={}
+local i=1
+while i<=#args do
+ local a=args[i]
+ if a=='--terminal' then options.terminal=true
+ elseif a=='--monitor' then i=i+1; options.monitor=assert(args[i],'--monitor needs a name')
+ elseif a=='--solo' then options.solo=true
+ elseif a=='--join' then
+  if tonumber(args[i+1] or '') then i=i+1; options.join=args[i] else options.join=false end
+ else error('Unknown option: '..a..'\nUsage: pine500 [--join [ID] | --solo] [--terminal | --monitor NAME]',0) end
+ i=i+1
+end
+-- On a house station each race costs a credit (casino/coin.lua); anywhere else it's free.
+local coin=require('casino.coin')
+local made,pay=pcall(coin.new,'pine500')
+if made then
+ local paid,message=pay()
+ if not paid then coin.notice(message) return end
+ options.coin,options.prepaid=pay,options.join==nil
+end
+local hasPrize,prize=pcall(coin.prizer,'pine500')
+if hasPrize then options.prize=prize end
+require('pinearcade.lockout').run(function() require('pine500.app').run(options) end)
+]])
+
 writeFile('pinearcade/app.lua', [[
 -- Pine Arcade: the menu of the games get.lua installed beside it.
 -- It opens on a grid of game tiles, 4 or 6 to a page, each looping a short clip of the game
@@ -13595,6 +15261,19 @@ function E.pineface()
  box(m,-.92,.96,-.58,.12,.14,.16,colors.black)
  box(m,-.92,.96,.42,.12,.14,.16,colors.black)
  box(m,-.5,.15,.75,.22,.22,.22,colors.white)
+ return m
+end
+function E.pine500()
+ local m={}
+ -- A racing car's nose, wheels and wing, coming at you under a chequered flag.
+ box(m,-.5,.35,-.35,1,.5,.7,colors.red)
+ box(m,-.75,.3,-.2,.3,.3,.4,colors.red)
+ box(m,-.8,.15,-1,.3,.12,2,colors.white)
+ box(m,-.3,.85,-.2,.4,.35,.4,colors.yellow)
+ for _,z in ipairs({-1,.65}) do box(m,-.55,0,z,.6,.75,.35,colors.gray) end
+ box(m,.2,.9,-.8,.3,.12,1.6,colors.white)
+ box(m,.3,1,.85,.08,1.4,.08,colors.lightGray)
+ for r=0,2 do for k=0,3 do box(m,.3,1.65+r*.22,-.05+k*.22,.05,.22,.22,(r+k)%2==0 and colors.white or colors.black) end end
  return m
 end
 function E.wordle()

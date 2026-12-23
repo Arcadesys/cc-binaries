@@ -117,12 +117,13 @@ return {
         local ran = shell.run(ROOT, "arcade", "--no-run")
         T.ok(ran, "installer ran:\n" .. __screen.text() .. "\nFREE " .. fs.getFreeSpace("/"))
         T.ok(fs.exists("/arcade/pinearcade.lua"), "Pine Arcade menu")
-        for _, f in ipairs({ "pine-lanes/bowl.lua", "pine-links/golf.lua", "pine-face/face.lua", "wordle.lua", "get.lua",
+        for _, f in ipairs({ "pine-lanes/bowl.lua", "pine-links/golf.lua", "pine-face/face.lua", "wordle.lua", "get.lua", "pine500.lua",
                 "pinejack.lua", "pinebox.lua", "casino/voice.lua", "attract.lua", "attract/clips/pinelanes.txt" }) do
             T.ok(fs.exists("/arcade/" .. f), "installed " .. f)
         end
         -- Slots and the Grand Prix are Casino only, and so is the house tool (the race engine).
-        for _, f in ipairs({ "pineslots.lua", "race.lua", "house.lua", "derby/scene.lua",
+        -- Pine 500 brings only the race's scenery (derby/scene.lua).
+        for _, f in ipairs({ "pineslots.lua", "race.lua", "house.lua", "derby/sim.lua",
                 "attract/clips/pineslots.txt", "attract/clips/race.txt" }) do
             T.ok(not fs.exists("/arcade/" .. f), "left out " .. f)
         end
@@ -151,6 +152,18 @@ return {
         local state = readJSON("/.install.json")
         T.eq(state.role_key, "faceball", "role saved")
         T.eq(state.start.run, "/arcade/pine-face/face.lua", "boots straight into Pine Face")
+        T.ok(fs.getFreeSpace("/") >= 500000, "plenty of room: " .. fs.getFreeSpace("/"))
+    end },
+
+    { "install pine500: a driving game computer that starts the game on boot", function(T)
+        computer()
+        T.ok(shell.run(ROOT, "pine500", "--no-run"), "installer ran:\n" .. __screen.text())
+        T.ok(fs.exists("/arcade/pine500.lua") and fs.exists("/arcade/derby/scene.lua"), "Pine 500 and the race scenery installed")
+        T.ok(not fs.exists("/arcade/pinearcade.lua") and not fs.exists("/arcade/house.lua"), "no arcade menu or house")
+        T.ok(read("/startup.lua"):find(STARTUP, 1, true), read("/startup.lua"))
+        local state = readJSON("/.install.json")
+        T.eq(state.role_key, "pine500", "role saved")
+        T.eq(state.start.run, "/arcade/pine500.lua", "boots straight into Pine 500")
         T.ok(fs.getFreeSpace("/") >= 500000, "plenty of room: " .. fs.getFreeSpace("/"))
     end },
 

@@ -1,0 +1,61 @@
+# Pine 500
+
+A driving game for CC:Tweaked: the Pine Grand Prix's cars and scenery, with you at the wheel. Walls and cars are solid, and hard hits wreck cars, in the spirit of the old *Indianapolis 500* PC simulation. Up to six players race, one computer each. Bots drive every car without a person.
+
+## Playing together
+
+Put a wireless, ender or wired modem on every computer and open Pine 500 on each (`pine500`, or the PINE 500 install, which boots into it).
+
+- **The first computer hosts.** It looks for a race for a second and a half, finds none, and becomes the host.
+- **Every other computer finds that race and joins it**, in the lobby or in the middle of a race (it takes over a bot's car).
+- **The host starts the race** with ENTER or START, and picks the track (M) and the laps (L): 5, 10 or 20.
+- **A player who drops out** is replaced by a bot and gets the same car back. A seventh player waits for a free car.
+- **If the host leaves**, the others find each other and one of them hosts. That race ends; start a new one.
+
+With no modem, or with `--solo`, it is you against five bots. `--join [ID]` never hosts. `--terminal` and `--monitor NAME` pick the screen (39 x 19 or bigger, colour).
+
+## Controls
+
+| Action | Keys | Touch or mouse |
+|---|---|---|
+| Gas | W or Up | GAS (stays on until BRAKE) or the middle of the picture |
+| Brake, then reverse | S, Down or Space | BRAKE |
+| Steer | A/D or Left/Right | LEFT and RIGHT, or the sides of the picture |
+| View: behind, driver, above | V | MENU, VIEW |
+| Steering help on or off | T | MENU, STEER HELP |
+| Menu, help | P, H | MENU, HELP |
+| Quit | Backspace | MENU, QUIT |
+
+**Steering help** starts on. The car follows most of each bend, and LEFT and RIGHT lean it gently across the road. Turn it off to do all the steering yourself; then a car can slide and spin.
+
+## Tracks
+
+| Track | Feel |
+|---|---|
+| PINE SPEEDWAY | A wide oval. Flat out all the way round, in traffic. |
+| GRAND PRIX | The casino race's own circuit, a little wider. You have to brake for the bends. |
+
+## Crashing
+
+- **Scrapes** cost damage. Damage takes away top speed, up to 18%. At 100% the car is a wreck.
+- **A knock on the corner** of a car spins it round. The driver gathers it up and carries on.
+- **A hard hit** on a wall or a car wrecks it. Wheels and bodywork fly off, and the biggest ones tumble. The view cuts to a trackside camera.
+- **The wreck stays on the road** for 3.5 seconds, and everybody else has to miss it. Then you get a fresh car in the same place, which passes through the others for a moment.
+- **YELLOW FLAG** says there is a crash ahead and on which side. **CAR LEFT** and **CAR RIGHT** say someone is beside you.
+- **SLIPSTREAM**: tucked in close behind another car, you go faster.
+
+## How it works
+
+- `world.lua` is the whole game with no clock, screen or network: driving, walls, contact, wrecks, laps and the finish. It runs ten ticks a second, each in three steps, on the courses it lays with `derby/scene.lua` (`scene.use`).
+- `bot.lua` drives the other cars with the same controls a person has.
+- `net.lua` speaks rednet protocol `pine-500-v1`. The host owns the only copy of the race and sends each player a snapshot every tick; players send only what they are holding. It finds the game the way Pine Face does.
+- `app.lua` guesses every car forward between snapshots (`world.glide`), so steering answers at once.
+- `render.lua` draws the 3D picture, `ui.lua` the dashboard, lobby and buttons.
+
+On a casino house station a race costs one credit and winning pays 2 iron (`casino/prizes.lua`). Everywhere else it is free.
+
+## Tests
+
+`python3 cc-arcade/tools/test_contracts.py --suite tests/pine500.lua` runs the driving, the crashes, whole bot races, network games between up to seven pretend computers, the controls, the screens at three sizes and the real event loop. `lua5.4 tools/screens/pine500.lua OUTDIR` (from `cc-arcade`) draws the pictures.
+
+It has not been played between real Minecraft computers yet.

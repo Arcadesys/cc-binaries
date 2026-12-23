@@ -1,0 +1,261 @@
+-- Pine 500: driving, walls, crashes, computer drivers, the network game between pretend
+-- computers, controls, screens at three sizes and the real event loop.
+-- Execute with: python3 cc-arcade/tools/test_contracts.py --suite tests/pine500.lua
+local count=0
+local function check(v,msg) count=count+1; if not v then error(msg or 'check failed',2) end end
+local function eq(a,b,msg) count=count+1; if a~=b then error((msg or '')..': expected '..tostring(b)..', got '..tostring(a),2) end end
+local screen=dofile('tools/screens/screen.lua')
+local sim=dofile('tools/screens/sim.lua')
+local function computer(w,h) local m=screen.new(w or 51,h or 19); local env=sim.computer(m); env.term.redirect(m); return env,m end
+local env=computer()
+colors=env.colors
+local world=env.require('pine500.world'); local bot=env.require('pine500.bot'); local scene=env.require('derby.scene')
+local GAS,BRAKE,LEFT,RIGHT,HELP=world.GAS,world.BRAKE,world.LEFT,world.RIGHT,world.HELP
+local function saw(st,k,i) for _,e in ipairs(st.events) do if e.k==k and (not i or e.i==i or e.j==i) then return e end end end
+local function go(st,inputs,n,till) for t=1,n do world.step(st,inputs); if till and till() then return t end end end
+local function green(st) go(st,{},100,function() return st.phase=='race' end); eq(st.phase,'race','Green flag') end
+
+-- The road: measuring a place gives back the place, on both courses.
+for c=1,#world.courses do
+ world.use(c)
+ for k=0,60 do
+  for _,off in ipairs({-scene.half,0,scene.half}) do
+   local s=scene.length*k/61
+   local x,z=world.place(s,off); local s2,off2=world.project(x,z,s+1)
+   check(math.abs(s2-s)<.05 and math.abs(off2-off)<.05,'Place on course '..c..' at '..s)
+  end
+ end
+end
+-- Alone on the road: nothing moves before the green, then gas goes and brake stops.
+local st=world.new(1,1,5,1)
+local x0=st.cars[1].x
+go(st,{GAS},20); eq(st.cars[1].x,x0,'Held on the grid'); green(st)
+go(st,{GAS+HELP},40); local fast=world.speed(st.cars[1]); check(fast>35 and fast<=world.TOP,'Up to speed: '..fast)
+check(go(st,{BRAKE+HELP},20,function() return world.speed(st.cars[1])<1 end),'Brakes to a stop')
+go(st,{BRAKE+HELP},20); check(world.speed(st.cars[1])<-3,'then backs up')
+go(st,{GAS+HELP},20)
+local off=st.cars[1].off; go(st,{GAS+HELP},12); go(st,{GAS+HELP+LEFT},4); check(st.cars[1].off<off-.3,'LEFT goes to the inside of a left-hand circuit')
+off=st.cars[1].off; go(st,{GAS+HELP+RIGHT},14); check(st.cars[1].off>off,'RIGHT goes back out')
+-- Straight at the concrete: a wreck, a wait, and a fresh car in the same place.
+local function aim(p,angle,v) p.a=p.road+angle; p.vx,p.vz=math.cos(p.a)*v,-math.sin(p.a)*v; p.w=0 end
+aim(st.cars[1],-1.2,46)
+check(go(st,{0},20,function() return saw(st,'crash',1) end),'Hits the wall and crashes')
+local p=st.cars[1]; eq(p.state,'wreck'); eq(p.crashes,1); eq(p.dmg,100); local where=p.dist
+go(st,{GAS},10); eq(p.state,'wreck','Gas does nothing in a wreck')
+check(go(st,{0},40,function() return saw(st,'back',1) end),'Towed'); eq(p.dmg,0,'Fresh car'); eq(p.state,'drive')
+check(math.abs(p.dist-where)<40,'Where it crashed'); check(p.shield>0,'Protected for a moment')
+-- A scrape costs damage but not the car.
+go(st,{GAS+HELP},40); p.off=0; local x,z,a=world.place(p.s,4); p.x,p.z,p.a=x,z,a; aim(p,-.15,40)
+check(go(st,{GAS},15,function() return saw(st,'wall',1) end),'Scrapes the wall'); check(p.dmg>0 and p.dmg<60 and p.state=='drive','Only damaged: '..p.dmg..' '..p.state..' '..saw(st,'wall',1).p)
+-- Cars stay between the walls whatever anybody does.
+local rnd={rnd=99}
+for c=1,#world.courses do
+ st=world.new(5,c,20); green(st); local lo,hi=world.limits()
+ local held={}
+ for t=1,1500 do
+  for i=1,6 do if t%7==i then held[i]=math.floor(world.random(rnd)*32) end end
+  world.step(st,held)
+  for i,q in ipairs(st.cars) do check(q.off>lo-1.6 and q.off<hi+1.6 and q.x==q.x,'Car '..i..' inside the walls: '..q.off) end
+ end
+end
+-- Car against car. Side by side they bump; nose to tail at speed they wreck.
+local function pair(gap,v1,v2,side)
+ local s=world.new(1,1,5,2); green(s)
+ for i,c in ipairs(s.cars) do
+  local x2,z2,a2=world.place(20+(i==2 and gap or 0),i==2 and side or 0)
+  c.x,c.z,c.a,c.s,c.dist,c.road,c.off=x2,z2,a2,20+(i==2 and gap or 0),20,a2,i==2 and side or 0
+  local v=i==1 and v1 or v2; c.vx,c.vz=math.cos(a2)*v,-math.sin(a2)*v
+ end
+ return s
+end
+st=pair(9,46,0,0); go(st,{GAS,0},8,function() return saw(st,'crash') end)
+eq(st.cars[1].state,'wreck','Rear-ender wrecks the one behind'); eq(st.cars[2].state,'wreck','and the one in front')
+st=pair(5,30,26,0); check(go(st,{GAS,0},15,function() return saw(st,'hit') end),'A nudge'); check(st.cars[1].state~='wreck' and st.cars[2].state~='wreck','A nudge wrecks nobody')
+check(st.cars[2].dmg>0 or saw(st,'hit').p<2.5,'but costs damage')
+-- Clipped on the back corner: that car spins, gathers itself up and drives on.
+st=pair(3,44,30,1.2); check(go(st,{GAS+RIGHT,GAS},15,function() return saw(st,'spin') or saw(st,'crash') end),'A clipped corner spins somebody')
+local spun=saw(st,'spin') or saw(st,'crash'); check(go(st,{GAS+HELP,GAS+HELP},80,function() return st.cars[spun.i].state=='drive' end),'and it recovers')
+-- A shielded car passes through.
+st=pair(6,40,0,0); st.cars[2].shield=20; go(st,{GAS,0},6); eq(st.cars[1].state,'drive','Fresh cars are not solid')
+-- The yellow flag says which side.
+st=pair(40,30,0,-3); st.cars[2].state='wreck'; local d,side,who=world.hazard(st,1); check(math.abs(d-40)<2 and side=='LEFT' and who==2,'Wreck ahead on the left')
+-- Slipstream.
+st=pair(7,45,45,0); world.step(st,{GAS,GAS}); check(st.cars[1].draft and not st.cars[2].draft,'Tucked in behind')
+-- Laps cannot be had by going backwards or shuffling over the line.
+st=world.new(1,1,5,1); green(st); p=st.cars[1]; aim(p,math.pi,20); go(st,{GAS},30); eq(p.lap,1); check(p.dist<0,'Backwards counts down')
+
+-- Computer drivers finish on both courses, and the same seed is the same race.
+local function race(seed,c)
+ local s=world.new(seed,c,5); local b={}; for i=1,6 do b[i]=bot.new(seed*10+i) end
+ local crashes=0
+ while s.phase~='over' and s.tick<4000 do
+  local m={}; for i=1,6 do m[i]=b[i]:input(s,i) end
+  world.step(s,m); if saw(s,'crash') then crashes=crashes+1 end
+ end
+ return s,crashes
+end
+local total=0
+for c=1,2 do for seed=1,4 do
+ local s,n=race(seed,c); total=total+n
+ eq(s.phase,'over','Race ends'); check(#s.order>=4,'Most finish: '..#s.order); local q=race(seed,c)
+ if seed==1 then eq(table.concat(s.order,' ')..s.tick,table.concat(q.order,' ')..q.tick,'Same seed, same race') end
+end end
+check(total>0,'There are crashes'); print('bot races: '..total..' crashes in 8 races')
+
+-- Snapshots rebuild the race, and the guess between ticks lands near the next tick.
+st=world.new(3,2,5); local bots={}; for i=1,6 do bots[i]=bot.new(i) end
+local far,n=0,0
+for _=1,500 do
+ local m={}; for i=1,6 do m[i]=bots[i]:input(st,i) end
+ local before=world.fromSnapshot(world.snapshot(st)); eq(before.tick,st.tick)
+ for i,q in ipairs(st.cars) do local w=before.cars[i]; check(math.abs(w.x-q.x)<.01 and w.state==q.state and w.lap==q.lap and w.fin==q.fin,'Snapshot car '..i) end
+ for i,q in ipairs(before.cars) do q.m=m[i] end
+ local guess=world.glide(before,1,m[1],.1)
+ world.step(st,m)
+ if st.phase=='race' then for i,q in ipairs(st.cars) do if q.state=='drive' then far=far+math.sqrt((guess[i].x-q.x)^2+(guess[i].z-q.z)^2); n=n+1 end end end
+end
+check(far/n<.6,'Guesses are close: '..far/n)
+
+-- What the words say is what the picture shows: a lime car we call LEFT is drawn on the
+-- left, one on the right on the right, and the LEFT key swings the view the same way.
+do
+ local e,m=computer(51,19); local clock=0
+ local quiet={play=function() end,engine=function() end,tick=function() end}
+ local app=e.require('pine500.app').new({solo=true,seed=2,now=function() return clock end,sound=quiet})
+ local r=e.require('pine500.render').new(m); local W=e.require('pine500.world'); app:command('start')
+ local s=app.session.state; s.phase='race'; s.tick=200
+ local function put(i,at,o,state) local c=s.cars[i]; local x2,z2,a2=W.place(at,o)
+  c.x,c.z,c.a,c.road,c.s,c.off,c.state,c.shield,c.vx,c.vz=x2,z2,a2,a2,at,o,state or 'drive',0,0,0 end
+ local function lime() local l,q=0,0
+  for y=6,15 do for x=1,51 do for _,k in ipairs({m.bg(x,y),m.fgAt(x,y)}) do if k=='5' then if x<26 then l=l+1 else q=q+1 end end end end end
+  return l,q end
+ for i=2,6 do put(i,200+i*20,0) end
+ put(1,20,0)
+ put(3,32,-3,'wreck'); app.session.stateAt=clock; r:draw(app:view()); local l,q=lime(); local _,where=W.hazard(s,1)
+ eq(where,'LEFT'); check(l>q,'LEFT is drawn on the left: '..l..' '..q)
+ put(3,32,3,'wreck'); r:draw(app:view()); l,q=lime(); _,where=W.hazard(s,1)
+ eq(where,'RIGHT'); check(q>l,'RIGHT is drawn on the right: '..l..' '..q)
+ put(3,20,-3); eq(select(1,W.beside(s.cars,1)),true,'Beside on the left'); put(3,20,3); eq(select(2,W.beside(s.cars,1)),true,'Beside on the right')
+ -- Turning left makes a car dead ahead drift to the right of the picture.
+ for _=1,4 do s.cars[1].vx=math.cos(s.cars[1].a)*8; s.cars[1].vz=-math.sin(s.cars[1].a)*8; W.move(nil,s.cars[1],1,W.LEFT,.1) end
+ put(3,34,0); r=e.require('pine500.render').new(m); r:draw(app:view()); l,q=lime(); check(q>l,'LEFT turns left: '..l..' '..q)
+end
+
+-- The network: pretend computers on one modem, a message arriving at the next pump.
+local function network()
+ local net={time=0,queue={},pcs={}}
+ function net.pc(id,options)
+  local e=computer(); local App=e.require('pine500.app')
+  e.os.getComputerLabel=function() return 'PC'..id end
+  local rn={isOpen=function() return true end,open=function() end,
+   send=function(to,msg) net.queue[#net.queue+1]={to=to,from=id,msg=msg} end,
+   broadcast=function(msg) net.queue[#net.queue+1]={from=id,msg=msg} end}
+  local pc={id=id,env=e,events={}}
+  local o={rednet=rn,id=id,seed=id,find=function(kind,fn) fn('modem') end,now=function() return net.time end,
+   sound={play=function(_,c) pc.events[c]=(pc.events[c] or 0)+1 end,engine=function() end,tick=function() end}}
+  for k,v in pairs(options or {}) do o[k]=v end
+  pc.app=App.new(o); net.pcs[id]=pc
+  return pc
+ end
+ local function copy(v) if type(v)~='table' then return v end local c={}; for k,q in pairs(v) do c[k]=copy(q) end return c end
+ function net.run(ms)
+  for _=1,ms/50 do
+   net.time=net.time+50
+   local q=net.queue; net.queue={}
+   for _,m in ipairs(q) do for id,pc in pairs(net.pcs) do
+    if id~=m.from and (not m.to or m.to==id) then pc.app:handle({'rednet_message',m.from,copy(m.msg),'pine-500-v1'}) end
+   end end
+   for _,pc in pairs(net.pcs) do pc.app:update() end
+  end
+ end
+ function net.off(id,clean) if clean then net.pcs[id].app.session:close() end net.pcs[id]=nil end
+ return net
+end
+local function drives(pc,m) pc.app.mask=function() return m end end
+local net=network()
+local host=net.pc(1); net.run(2000); eq(host.app.session.role,'host','First one hosts')
+local ps={}; for id=2,6 do ps[id]=net.pc(id) end
+net.run(1000)
+for id=2,6 do local s=ps[id].app.session; eq(s.role,'client'); eq(s.phase,'lobby','PC'..id..' in the lobby'); check(s.mySeat and s.mySeat>1,'has a car') end
+local seventh=net.pc(7); net.run(1000); eq(seventh.app.session.phase,'waiting','Six cars, so the seventh waits')
+check(not ps[2].app:command('start') and host.app.session.phase=='lobby','Only the host starts')
+host.app:command('course'); host.app:command('laps'); net.run(300)
+eq(ps[4].app.session.course,2,'Everyone sees the track'); eq(ps[4].app.session:view().laps,10,'and the laps')
+host.app:command('start'); net.run(300)
+for id=2,6 do eq(ps[id].app.session.phase,'play','PC'..id..' racing') end
+drives(host,GAS+HELP); for id=2,6 do drives(ps[id],id==3 and 0 or GAS+HELP) end
+net.run(7000)
+local hs=host.app.session.state
+eq(hs.phase,'race')
+for id=2,6 do
+ local s=ps[id].app.session; local mine=hs.cars[s.mySeat]
+ if id==3 then check(world.fast(mine)<30,'No gas, no go') else check(mine.dist>5,'PC'..id..' drives its own car') end
+ check(math.abs(s.state.tick-hs.tick)<=2,'PC'..id..' is up to date')
+ check(ps[id].events.green==1,'PC'..id..' heard the start once')
+ local v=ps[id].app:view(); check(v.cars and #v.cars==6,'Draws six cars')
+end
+-- Two players' cars meet on the host, and both computers hear it.
+local a1,b1=ps[2].app.session.mySeat,ps[4].app.session.mySeat
+for k,i in ipairs({a1,b1}) do local c=hs.cars[i]; local s=200+k*6; local x2,z2,a2=world.place(s,0)
+ c.x,c.z,c.a,c.s,c.road,c.shield,c.state,c.dmg=x2,z2,a2,s%scene.length,a2,0,'drive',0; c.vx,c.vz=math.cos(a2)*(k==1 and 46 or 0),-math.sin(a2)*(k==1 and 46 or 0) end
+drives(ps[4],0); net.run(600)
+check(ps[2].events.crash and ps[4].events.crash,'Both players in the crash hear it'); check(not ps[3].events.crash and ps[3].events.crash_far,'The rest hear it far off')
+-- Someone drops: a bot drives on, the waiting player gets a car, and nobody stops.
+net.off(5); net.run(8000)
+eq(seventh.app.session.phase,'play','The seventh gets the free car'); check(host.app.session.phase=='play','Race goes on')
+-- The host switches off: one of the rest takes over and the others join it.
+net.off(1,true); net.run(6000)
+local hosts=0; for _,pc in pairs(net.pcs) do if pc.app.session.role=='host' then hosts=hosts+1 else check(pc.app.session.mySeat,'Back in a car') end end
+eq(hosts,1,'One new host')
+-- Two that open at the same moment end up in one game.
+net=network(); local one,two=net.pc(11),net.pc(12); net.run(6000)
+check((one.app.session.role=='host')~=(two.app.session.role=='host'),'One game, not two')
+-- Bad messages do no harm.
+one.app:handle({'rednet_message',12,{t='in',mask='x'},'pine-500-v1'}); one.app:handle({'rednet_message',12,{t='in',mask=1e9},'pine-500-v1'})
+one.app:handle({'rednet_message',12,'hello','pine-500-v1'}); one.app:handle({'rednet_message',12,{t='in'},'other'}); net.run(500)
+
+-- Controls: keys hold, a tap steers for a moment, GAS stays on until BRAKE.
+env=computer(); local keys=env.keys; local input=env.require('pine500.input').new()
+local buttons={{id='gas',x=1,y=1,w=5,h=1},{id='brake',x=6,y=1,w=5,h=1},{id='left',x=11,y=1,w=5,h=1}}
+input:event({'key',keys.w,false},buttons); input:event({'key',keys.a,false},buttons); eq(input:mask(),GAS+LEFT,'W and A')
+input:event({'key_up',keys.a},buttons); eq(input:mask(),GAS,'A let go'); input:event({'key_up',keys.w},buttons); eq(input:mask(),0)
+input:event({'monitor_touch','top',1,1},buttons,'top'); eq(input:mask(),GAS,'Tap GAS'); for _=1,50 do input:decay() end; eq(input:mask(),GAS,'Stays on')
+input:event({'monitor_touch','top',11,1},buttons,'top'); eq(input:mask(),GAS+LEFT); for _=1,4 do input:decay() end; eq(input:mask(),GAS,'Steering lets go')
+input:event({'monitor_touch','top',6,1},buttons,'top'); eq(input:mask(),BRAKE,'BRAKE takes the gas off'); for _=1,9 do input:decay() end; eq(input:mask(),0)
+input:event({'mouse_click',1,11,1},buttons); for _=1,20 do input:decay() end; eq(input:mask(),LEFT,'Mouse holds the button'); input:event({'mouse_up',1,11,1},buttons); eq(input:mask(),0)
+eq(input:event({'key',keys.v,false},buttons),'camera'); eq(input:event({'key',keys.backspace,false},buttons),'quit')
+
+-- Screens at three sizes: buttons on screen, not overlapping, and words where they matter.
+local ui=env.require('pine500.ui')
+for _,size in ipairs({{39,19},{51,19},{100,40}}) do
+ local e,m=computer(size[1],size[2]); local clock=0
+ local app=e.require('pine500.app').new({solo=true,seed=2,now=function() return clock end,sound={play=function() end,engine=function() end,tick=function() end}})
+ local r=e.require('pine500.render').new(m)
+ local function text() local t={}; for y=1,size[2] do t[y]=m.getLine(y) end return table.concat(t,'\n') end
+ local function look(what)
+  r:draw(app:view())
+  local used={}
+  for _,b in ipairs(r.buttons) do if not b.zone then
+   check(b.x>=1 and b.x+b.w-1<=size[1] and b.y+b.h-1<=size[2] and #b.label<=b.w,what..' '..b.label..' fits at '..size[1])
+   for x3=b.x,b.x+b.w-1 do check(not used[x3],'No overlap'); used[x3]=true end
+  end end
+ end
+ look('lobby'); app:command('course'); look('lobby 2'); app:command('start'); drives({app=app},GAS+HELP)
+ for t=1,90 do clock=clock+100; app:update(); if t%10==0 then app.camera=t/10%3+1; look('race') end end
+ check(text():find('DAMAGE',1,true),'Damage in words')
+ app.session.state.cars[1].state,app.session.state.cars[1].t='wreck',3; look('crash'); check(text():find('NEW CAR IN',1,true),'Says when you are back')
+ app:command('help'); look('help'); app:command('menu'); look('menu'); app:command('resume')
+ app.session.state.phase='over'; app.session.phase='over'; look('results')
+end
+local e2,m2=computer(20,10); e2.require('pine500.render').new(m2):draw({phase='lobby',role='host'}); check(m2.getLine(3):find('Needs 39',1,true),'Too small says so')
+
+-- The whole program through its event loop: start, drive, pause menu, quit.
+local e3,m3=computer(); local s3=e3.sim
+local done
+local co=coroutine.create(function() e3.require('pine500.app').run({solo=true}); done=true end)
+local function send(...) local ok,err=coroutine.resume(co,...); assert(ok,err) end
+local function ticks(k) for _=1,k do local id,at; for i,v in pairs(s3.timers) do if not at or v<at then id,at=i,v end end; s3.timers[id]=nil; s3.now=at; send('timer',id) end end
+send(); ticks(5); send('key',e3.keys.enter,false); send('key',e3.keys.w,false); ticks(160)
+check(not m3.getLine(1):find('PINE',1,true) and s3.sounds>0,'Racing, with sound')
+send('monitor_touch','top',49,18); ticks(3); send('key',e3.keys.backspace,false); check(done,'Backspace leaves')
+print('PASS pine 500 ('..count..' checks)')

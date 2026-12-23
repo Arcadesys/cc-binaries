@@ -17,6 +17,7 @@ M.games={
  pinelanes={what='best score',steps={{120,1},{160,2},{200,4},{250,8},{300,25}}},
  -- 1 when you win the match.
  pineface={what='won',steps={{1,2}}},
+ pine500={what='won',steps={{1,2}}},
  -- Guesses left over (solved in 2 = 4 left). Once a day per card on each computer.
  wordle={what='guesses to spare',steps={{1,1},{2,2},{3,3},{4,5}},daily=true},
 }

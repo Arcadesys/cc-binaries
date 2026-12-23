@@ -79,6 +79,8 @@ jobs:
         run: python3 cc-arcade/tools/test_contracts.py --lua lua${{ matrix.lua }} --suite tests/roulette.lua
       - name: Test four-car race
         run: python3 cc-arcade/tools/test_contracts.py --lua lua${{ matrix.lua }} --suite tests/four_car_race.lua
+      - name: Test Pine 500 (driving, crashes, network game)
+        run: python3 cc-arcade/tools/test_contracts.py --lua lua${{ matrix.lua }} --suite tests/pine500.lua
       - name: Test casino host voice
         run: python3 cc-arcade/tools/test_contracts.py --lua lua${{ matrix.lua }} --suite tests/casino_voice.lua
       - name: Test Storage Vault

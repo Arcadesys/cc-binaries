@@ -51,4 +51,22 @@ function M.draw(t,x,y,text,fg,bg)
  end
  return true
 end
+-- Giant letters for one number or a short word on a wide screen: each font pixel is a
+-- block of 2 x 2 character cells, so a letter is 6 wide and 10 tall.
+function M.giantWidth(text)
+ for ch in text:gmatch('.') do if not M.glyphs[ch] then return nil end end
+ return #text*8-2
+end
+function M.giant(t,x,y,text,fg)
+ for ch in text:gmatch('.') do
+  for row,bits in ipairs(M.glyphs[ch]) do
+   for col=1,#bits do
+    if bits:sub(col,col)=='#' then
+     for dy=0,1 do t.setCursorPos(x+(col-1)*2,y+(row-1)*2+dy); t.setBackgroundColor(fg); t.write('  ') end
+    end
+   end
+  end
+  x=x+8
+ end
+end
 return M

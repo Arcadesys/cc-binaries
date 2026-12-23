@@ -18,6 +18,12 @@
    "kind": "tool",
    "title": "House setup"
   },
+  "pine500": {
+   "description": "Drive the Grand Prix cars: six racers over rednet, walls, wrecks and all",
+   "entry": "pine500.lua",
+   "kind": "game",
+   "title": "Pine 500"
+  },
   "pinearcade": {
    "description": "Pine3D menu of every installed game; picks what this computer boots into",
    "entry": "pinearcade.lua",
@@ -96,9 +102,9 @@
    },
    {
     "dest": "/arcade/attract/app.lua",
-    "size": 5567,
+    "size": 5674,
     "src": "cc-arcade/attract/app.lua",
-    "sum": 450265422
+    "sum": 619947230
    },
    {
     "dest": "/arcade/attract/harness.lua",
@@ -114,9 +120,9 @@
    },
    {
     "dest": "/arcade/attract/reel.lua",
-    "size": 3893,
+    "size": 3909,
     "src": "cc-arcade/attract/reel.lua",
-    "sum": 3496553518
+    "sum": 2854564050
    },
    {
     "dest": "/arcade/attract/title.lua",
@@ -126,9 +132,9 @@
    },
    {
     "dest": "/arcade/casino/bigtext.lua",
-    "size": 3280,
+    "size": 3869,
     "src": "cc-arcade/casino/bigtext.lua",
-    "sum": 1506755766
+    "sum": 3922002245
    },
    {
     "dest": "/arcade/casino/font.lua",
@@ -204,9 +210,9 @@
    },
    {
     "dest": "/arcade/pinearcade/emblems.lua",
-    "size": 9463,
+    "size": 10041,
     "src": "cc-arcade/pinearcade/emblems.lua",
-    "sum": 1704676574
+    "sum": 679539234
    },
    {
     "dest": "/arcade/pinearcade/exit.lua",
@@ -240,9 +246,9 @@
   "arcade/house": [
    {
     "dest": "/arcade/casino/bigtext.lua",
-    "size": 3280,
+    "size": 3869,
     "src": "cc-arcade/casino/bigtext.lua",
-    "sum": 1506755766
+    "sum": 3922002245
    },
    {
     "dest": "/arcade/casino/buttons.lua",
@@ -408,15 +414,15 @@
    },
    {
     "dest": "/arcade/derby/render.lua",
-    "size": 13040,
+    "size": 12547,
     "src": "cc-arcade/derby/render.lua",
-    "sum": 295230706
+    "sum": 1796358661
    },
    {
     "dest": "/arcade/derby/scene.lua",
-    "size": 18974,
+    "size": 19799,
     "src": "cc-arcade/derby/scene.lua",
-    "sum": 3912993923
+    "sum": 3250365531
    },
    {
     "dest": "/arcade/derby/server.lua",
@@ -509,6 +515,224 @@
     "sum": 3623231385
    }
   ],
+  "arcade/pine500": [
+   {
+    "dest": "/arcade/attract/clips/pine500.txt",
+    "size": 3878,
+    "src": "cc-arcade/attract/clips/pine500.txt",
+    "sum": 3222089845
+   },
+   {
+    "dest": "/arcade/attract/demos/pine500.lua",
+    "size": 952,
+    "src": "cc-arcade/attract/demos/pine500.lua",
+    "sum": 4173873230
+   },
+   {
+    "dest": "/arcade/casino/bigtext.lua",
+    "size": 3869,
+    "src": "cc-arcade/casino/bigtext.lua",
+    "sum": 3922002245
+   },
+   {
+    "dest": "/arcade/casino/buttons.lua",
+    "size": 11203,
+    "src": "cc-arcade/casino/buttons.lua",
+    "sum": 3436228365
+   },
+   {
+    "dest": "/arcade/casino/coin.lua",
+    "size": 6749,
+    "src": "cc-arcade/casino/coin.lua",
+    "sum": 3496467689
+   },
+   {
+    "dest": "/arcade/casino/font.lua",
+    "size": 1708,
+    "src": "cc-arcade/casino/font.lua",
+    "sum": 3107052824
+   },
+   {
+    "dest": "/arcade/casino/mascots.lua",
+    "size": 5226,
+    "src": "cc-arcade/casino/mascots.lua",
+    "sum": 63750553
+   },
+   {
+    "dest": "/arcade/casino/mesh.lua",
+    "size": 1551,
+    "src": "cc-arcade/casino/mesh.lua",
+    "sum": 549453171
+   },
+   {
+    "dest": "/arcade/casino/prizes.lua",
+    "size": 2787,
+    "src": "cc-arcade/casino/prizes.lua",
+    "sum": 2488444257
+   },
+   {
+    "dest": "/arcade/casino/signin.lua",
+    "size": 13202,
+    "src": "cc-arcade/casino/signin.lua",
+    "sum": 842766329
+   },
+   {
+    "dest": "/arcade/casino/testmode.lua",
+    "size": 2611,
+    "src": "cc-arcade/casino/testmode.lua",
+    "sum": 4083578881
+   },
+   {
+    "dest": "/arcade/credits.lua",
+    "size": 8380,
+    "src": "cc-arcade/credits.lua",
+    "sum": 1014277427
+   },
+   {
+    "dest": "/arcade/derby/client.lua",
+    "size": 4748,
+    "src": "cc-arcade/derby/client.lua",
+    "sum": 3206962477
+   },
+   {
+    "dest": "/arcade/derby/config.lua",
+    "size": 5292,
+    "src": "cc-arcade/derby/config.lua",
+    "sum": 580000101
+   },
+   {
+    "dest": "/arcade/derby/currency.lua",
+    "size": 9615,
+    "src": "cc-arcade/derby/currency.lua",
+    "sum": 490293520
+   },
+   {
+    "dest": "/arcade/derby/palette.lua",
+    "size": 432,
+    "src": "cc-arcade/derby/palette.lua",
+    "sum": 783911058
+   },
+   {
+    "dest": "/arcade/derby/players.lua",
+    "size": 3156,
+    "src": "cc-arcade/derby/players.lua",
+    "sum": 1836329185
+   },
+   {
+    "dest": "/arcade/derby/scene.lua",
+    "size": 19799,
+    "src": "cc-arcade/derby/scene.lua",
+    "sum": 3250365531
+   },
+   {
+    "dest": "/arcade/derby/sha256.lua",
+    "size": 3708,
+    "src": "cc-arcade/derby/sha256.lua",
+    "sum": 3117572894
+   },
+   {
+    "dest": "/arcade/derby/sign.lua",
+    "size": 5477,
+    "src": "cc-arcade/derby/sign.lua",
+    "sum": 2541445855
+   },
+   {
+    "dest": "/arcade/derby/store.lua",
+    "size": 4531,
+    "src": "cc-arcade/derby/store.lua",
+    "sum": 3264221523
+   },
+   {
+    "dest": "/arcade/derby/ui.lua",
+    "size": 1530,
+    "src": "cc-arcade/derby/ui.lua",
+    "sum": 2758477756
+   },
+   {
+    "dest": "/arcade/derby/vendor/LICENSE",
+    "size": 1062,
+    "src": "cc-arcade/derby/vendor/LICENSE",
+    "sum": 3067892184
+   },
+   {
+    "dest": "/arcade/derby/vendor/Pine3D.lua",
+    "size": 69417,
+    "src": "cc-arcade/derby/vendor/Pine3D.lua",
+    "sum": 3801559646
+   },
+   {
+    "dest": "/arcade/derby/vendor/REVISION.txt",
+    "size": 422,
+    "src": "cc-arcade/derby/vendor/REVISION.txt",
+    "sum": 3262549384
+   },
+   {
+    "dest": "/arcade/derby/vendor/betterblittle.lua",
+    "size": 6135,
+    "src": "cc-arcade/derby/vendor/betterblittle.lua",
+    "sum": 2116493240
+   },
+   {
+    "dest": "/arcade/pine500.lua",
+    "size": 1357,
+    "src": "cc-arcade/pine500.lua",
+    "sum": 2646984776
+   },
+   {
+    "dest": "/arcade/pine500/app.lua",
+    "size": 8852,
+    "src": "cc-arcade/pine500/app.lua",
+    "sum": 2622549102
+   },
+   {
+    "dest": "/arcade/pine500/bot.lua",
+    "size": 2738,
+    "src": "cc-arcade/pine500/bot.lua",
+    "sum": 2505409351
+   },
+   {
+    "dest": "/arcade/pine500/input.lua",
+    "size": 2903,
+    "src": "cc-arcade/pine500/input.lua",
+    "sum": 3830372959
+   },
+   {
+    "dest": "/arcade/pine500/net.lua",
+    "size": 13264,
+    "src": "cc-arcade/pine500/net.lua",
+    "sum": 268667242
+   },
+   {
+    "dest": "/arcade/pine500/render.lua",
+    "size": 7805,
+    "src": "cc-arcade/pine500/render.lua",
+    "sum": 3756899184
+   },
+   {
+    "dest": "/arcade/pine500/sound.lua",
+    "size": 2407,
+    "src": "cc-arcade/pine500/sound.lua",
+    "sum": 2952002381
+   },
+   {
+    "dest": "/arcade/pine500/ui.lua",
+    "size": 12568,
+    "src": "cc-arcade/pine500/ui.lua",
+    "sum": 1533847315
+   },
+   {
+    "dest": "/arcade/pine500/world.lua",
+    "size": 15494,
+    "src": "cc-arcade/pine500/world.lua",
+    "sum": 912092287
+   },
+   {
+    "dest": "/arcade/pinearcade/lockout.lua",
+    "size": 5967,
+    "src": "cc-arcade/pinearcade/lockout.lua",
+    "sum": 2690970043
+   }
+  ],
   "arcade/pinearcade": [
    {
     "dest": "/arcade/casino/app.lua",
@@ -518,9 +742,9 @@
    },
    {
     "dest": "/arcade/casino/bigtext.lua",
-    "size": 3280,
+    "size": 3869,
     "src": "cc-arcade/casino/bigtext.lua",
-    "sum": 1506755766
+    "sum": 3922002245
    },
    {
     "dest": "/arcade/casino/buttons.lua",
@@ -686,9 +910,9 @@
    },
    {
     "dest": "/arcade/pinearcade/emblems.lua",
-    "size": 9463,
+    "size": 10041,
     "src": "cc-arcade/pinearcade/emblems.lua",
-    "sum": 1704676574
+    "sum": 679539234
    },
    {
     "dest": "/arcade/pinearcade/exit.lua",
@@ -736,9 +960,9 @@
    },
    {
     "dest": "/arcade/casino/bigtext.lua",
-    "size": 3280,
+    "size": 3869,
     "src": "cc-arcade/casino/bigtext.lua",
-    "sum": 1506755766
+    "sum": 3922002245
    },
    {
     "dest": "/arcade/casino/buttons.lua",
@@ -966,9 +1190,9 @@
    },
    {
     "dest": "/arcade/casino/bigtext.lua",
-    "size": 3280,
+    "size": 3869,
     "src": "cc-arcade/casino/bigtext.lua",
-    "sum": 1506755766
+    "sum": 3922002245
    },
    {
     "dest": "/arcade/casino/buttons.lua",
@@ -990,9 +1214,9 @@
    },
    {
     "dest": "/arcade/casino/prizes.lua",
-    "size": 2750,
+    "size": 2787,
     "src": "cc-arcade/casino/prizes.lua",
-    "sum": 797612267
+    "sum": 2488444257
    },
    {
     "dest": "/arcade/casino/signin.lua",
@@ -1172,9 +1396,9 @@
    },
    {
     "dest": "/arcade/casino/bigtext.lua",
-    "size": 3280,
+    "size": 3869,
     "src": "cc-arcade/casino/bigtext.lua",
-    "sum": 1506755766
+    "sum": 3922002245
    },
    {
     "dest": "/arcade/casino/buttons.lua",
@@ -1390,9 +1614,9 @@
    },
    {
     "dest": "/arcade/casino/bigtext.lua",
-    "size": 3280,
+    "size": 3869,
     "src": "cc-arcade/casino/bigtext.lua",
-    "sum": 1506755766
+    "sum": 3922002245
    },
    {
     "dest": "/arcade/casino/buttons.lua",
@@ -1414,9 +1638,9 @@
    },
    {
     "dest": "/arcade/casino/prizes.lua",
-    "size": 2750,
+    "size": 2787,
     "src": "cc-arcade/casino/prizes.lua",
-    "sum": 797612267
+    "sum": 2488444257
    },
    {
     "dest": "/arcade/casino/signin.lua",
@@ -1614,9 +1838,9 @@
    },
    {
     "dest": "/arcade/casino/bigtext.lua",
-    "size": 3280,
+    "size": 3869,
     "src": "cc-arcade/casino/bigtext.lua",
-    "sum": 1506755766
+    "sum": 3922002245
    },
    {
     "dest": "/arcade/casino/buttons.lua",
@@ -1638,9 +1862,9 @@
    },
    {
     "dest": "/arcade/casino/prizes.lua",
-    "size": 2750,
+    "size": 2787,
     "src": "cc-arcade/casino/prizes.lua",
-    "sum": 797612267
+    "sum": 2488444257
    },
    {
     "dest": "/arcade/casino/signin.lua",
@@ -1832,9 +2056,9 @@
    },
    {
     "dest": "/arcade/casino/bigtext.lua",
-    "size": 3280,
+    "size": 3869,
     "src": "cc-arcade/casino/bigtext.lua",
-    "sum": 1506755766
+    "sum": 3922002245
    },
    {
     "dest": "/arcade/casino/buttons.lua",
@@ -2056,9 +2280,9 @@
    },
    {
     "dest": "/arcade/casino/bigtext.lua",
-    "size": 3280,
+    "size": 3869,
     "src": "cc-arcade/casino/bigtext.lua",
-    "sum": 1506755766
+    "sum": 3922002245
    },
    {
     "dest": "/arcade/casino/buttons.lua",
@@ -2262,9 +2486,9 @@
    },
    {
     "dest": "/arcade/casino/bigtext.lua",
-    "size": 3280,
+    "size": 3869,
     "src": "cc-arcade/casino/bigtext.lua",
-    "sum": 1506755766
+    "sum": 3922002245
    },
    {
     "dest": "/arcade/casino/buttons.lua",
@@ -2436,15 +2660,15 @@
    },
    {
     "dest": "/arcade/derby/render.lua",
-    "size": 13040,
+    "size": 12547,
     "src": "cc-arcade/derby/render.lua",
-    "sum": 295230706
+    "sum": 1796358661
    },
    {
     "dest": "/arcade/derby/scene.lua",
-    "size": 18974,
+    "size": 19799,
     "src": "cc-arcade/derby/scene.lua",
-    "sum": 3912993923
+    "sum": 3250365531
    },
    {
     "dest": "/arcade/derby/server.lua",
@@ -2552,9 +2776,9 @@
    },
    {
     "dest": "/arcade/casino/bigtext.lua",
-    "size": 3280,
+    "size": 3869,
     "src": "cc-arcade/casino/bigtext.lua",
-    "sum": 1506755766
+    "sum": 3922002245
    },
    {
     "dest": "/arcade/casino/buttons.lua",
@@ -2576,9 +2800,9 @@
    },
    {
     "dest": "/arcade/casino/prizes.lua",
-    "size": 2750,
+    "size": 2787,
     "src": "cc-arcade/casino/prizes.lua",
-    "sum": 797612267
+    "sum": 2488444257
    },
    {
     "dest": "/arcade/casino/signin.lua",
@@ -3120,6 +3344,7 @@
     "pinelinks",
     "pinelanes",
     "pineface",
+    "pine500",
     "wordle",
     "pinejack",
     "pinebox"
@@ -3135,6 +3360,7 @@
     "arcade/pinelinks",
     "arcade/pinelanes",
     "arcade/pineface",
+    "arcade/pine500",
     "arcade/wordle",
     "arcade/pinejack",
     "arcade/pinebox",
@@ -3403,6 +3629,30 @@
    "more": true,
    "title": "ONE ARCADE GAME"
   },
+  "pine500": {
+   "_why": "A driving game needs a computer per player, so like Pine Face it gets an install that boots straight into it. The first computer on hosts and the rest join.",
+   "aliases": {
+    "drive": "/arcade/pine500.lua"
+   },
+   "arcade": [
+    "pine500"
+   ],
+   "color": "yellow",
+   "done": "Boots straight into Pine 500. Put a wireless or ender modem on every racing computer: the first one on hosts and the rest join it.",
+   "line": "Driving game: every computer on its network races",
+   "more": true,
+   "needs": "computer",
+   "packages": [
+    "core",
+    "arcade/pine500",
+    "arcade/get"
+   ],
+   "start": {
+    "run": "/arcade/pine500.lua"
+   },
+   "title": "PINE 500",
+   "tools": []
+  },
   "pocket": {
    "_why": "Under MORE on computers so the main menu keeps two lines per choice; first on the main menu of a pocket computer.",
    "aliases": {
@@ -3567,5 +3817,5 @@
    "title": "ONE WALLPAPER"
   }
  },
- "version": "4c037ba2f6bf"
+ "version": "69e325b9d2e9"
 }

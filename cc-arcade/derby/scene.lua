@@ -26,7 +26,7 @@ M.half=M.laneWidth*2 -- half the road width
 -- straight, two wide corners, a back straight with a bite out of the middle (a dip
 -- into the infield and out again), two wide corners and home.
 -- Each piece is {length} for a straight or {degrees, radius} for a corner: positive
--- degrees turn right (toward the infield), negative turn left.
+-- degrees turn left (toward the infield), negative turn right.
 M.corner=18   -- radius of the four big corners
 M.bend=12     -- radius of the four bends in the bite
 M.pieces={
@@ -34,13 +34,20 @@ M.pieces={
  {14},{90,M.bend},{14},{-90,M.bend},{24},{-90,M.bend},{14},{90,M.bend},{14},
  {90,M.corner},{30},{90,M.corner},{50},
 }
+M.title='PINE GP' -- on the gantry over the start line
+-- Another course can be laid with M.use (Pine 500 does): {pieces=, half= (half the road
+-- width), title=, apron= (a strip of grass this wide, then a wall, on the inside too)}.
+local N=480
+local segs,px,pz={},{},{}
+local centre
 -- Walk the pieces once: where each starts (x, z, heading) and how far along it is.
 -- Heading a means travel along (cos a, -sin a), the way Pine3D turns a model that
--- points along +x; right of travel is (-sin a, -cos a).
-local segs={}
-do
+-- points along +x; left of travel is (-sin a, -cos a).
+function M.use(course)
+ M.half,M.title,M.apron=course.half or M.half,course.title or M.title,course.apron
+ segs={}
  local x,z,a,s=0,0,0,0
- for _,p in ipairs(M.pieces) do
+ for _,p in ipairs(course.pieces) do
   local g={x=x,z=z,a=a,s=s}
   if p[2] then
    local turn,r=math.rad(p[1]),p[2]
@@ -57,10 +64,12 @@ do
  end
  M.length=s
  assert(math.abs(x)<1e-6 and math.abs(z)<1e-6 and math.abs(a-2*pi)<1e-6,'scene: the circuit must close')
+ -- Sample the centre line for tree placement.
+ for i=0,N-1 do px[i],pz[i]=centre(i/N*M.length) end
 end
 -- Centre line at a distance along the road: x, z, heading, and how hard it turns
--- there (radians per unit of road; + is right).
-local function centre(s)
+-- there (radians per unit of road; + is left).
+function centre(s)
  s=s%M.length
  local lo,hi=1,#segs
  while lo<hi do local m=floor((lo+hi+1)/2); if segs[m].s<=s then lo=m else hi=m-1 end end
@@ -70,13 +79,11 @@ local function centre(s)
  local a=g.a+side*d/g.r
  return g.cx-side*g.r*-sin(a),g.cz-side*g.r*-cos(a),a,side/g.r
 end
--- Sample the centre line for tree placement.
-local N=480
-local px,pz={},{}
-for i=0,N-1 do px[i],pz[i]=centre(i/N*M.length) end
+M.centre=function(s) return centre(s) end
+M.use({pieces=M.pieces})
 
 -- Track position for a fraction of one lap and a lane: x, z, heading, height, slope.
--- Lane 0 is on the inside of the circuit (right of travel). The circuit is flat.
+-- Lane 0 is on the inside of the circuit (left of travel). The circuit is flat.
 function M.pose(progress,lane)
  local x,z,a=centre((progress%1)*M.length)
  local off=(1.5-(lane or 1.5))*M.laneWidth
@@ -261,7 +268,7 @@ function M.world()
  local function edge(u,off,h)
   local x,z,a,y=M.pose(u,1.5)
   local tx,tz=cos(a),-sin(a)
-  -- off > 0 is outside (left of travel).
+  -- off > 0 is outside (right of travel).
   return {x-tz*off,y+(h or 0),z+tx*off}
  end
  local roadChunk,solidChunk={},{}
@@ -278,6 +285,10 @@ function M.world()
   -- A low concrete wall on the outside, both faces drawn.
   local wo=half+kerb+.4
   mesh.quad(solidChunk,edge(a,wo),edge(b,wo),edge(b,wo,1),edge(a,wo,1),n%8<4 and colors.lightGray or colors.white)
+  if M.apron then
+   local wi=-half-kerb-M.apron
+   mesh.quad(solidChunk,edge(a,wi),edge(b,wi),edge(b,wi,1),edge(a,wi,1),n%8<4 and colors.white or colors.lightGray)
+  end
   if (n+1)%per==0 then add(W.road,roadChunk); add(W.solid,solidChunk); roadChunk,solidChunk={},{} end
  end
  add(W.road,roadChunk); add(W.solid,solidChunk)
@@ -298,8 +309,8 @@ function M.world()
   local zl,zr=edge(0,M.half+1.6)[3],edge(0,-M.half-1.6)[3]
   box(g,x-.3,0,zl,.6,6,.6,colors.lightGray); box(g,x-.3,0,zr-.6,.6,6,.6,colors.lightGray)
   box(g,x-.4,5,zr-.6,.8,1.6,zl-zr+1.2,colors.black)
-  -- "PINE GP" on the side that faces the cars coming to the line.
-  letters(g,'PINE GP',-textWidth('PINE GP',.24)/2,1.3,.24,colors.yellow,function(u,v) return {x-.45,5.2+v,z+u} end,{-1,0,0})
+  -- The race's name on the side that faces the cars coming to the line.
+  letters(g,M.title,-textWidth(M.title,.24)/2,1.3,.24,colors.yellow,function(u,v) return {x-.45,5.2+v,z+u} end,{-1,0,0})
   letters(g,'FINISH',-textWidth('FINISH',.24)/2,1.3,.24,colors.yellow,function(u,v) return {x+.45,5.2+v,z-u} end,{1,0,0})
   add(W.solid,g)
  end
@@ -376,10 +387,12 @@ end
 -- Car colours (body, trim). Numbers on the engine cover and nose say which car is
 -- which, so colour is never the only cue.
 M.carScale=.82
-M.bodies={{colors.red,colors.white},{colors.lightBlue,colors.white},{colors.lime,colors.black},{colors.yellow,colors.black}}
+M.bodies={{colors.red,colors.white},{colors.lightBlue,colors.white},{colors.lime,colors.black},{colors.yellow,colors.black},
+ {colors.white,colors.red},{colors.blue,colors.yellow}} -- 5 and 6 race in Pine 500 only
 -- A chunky open-wheel racer facing +x, wheels on y=0. Flat shaded: bright tops, dark
 -- sides. pitch tips the nose up (+) or down (-) for hills; spin turns the wheel marks.
-function M.car(i,spin,pitch)
+-- wreck draws what is left after a big crash: no wings, and one wheel still on.
+function M.car(i,spin,pitch,wreck)
  local m={}; local body,trim=M.bodies[i][1],M.bodies[i][2]
  local dark=shade(body)
  local q=mesh.quad
@@ -393,9 +406,11 @@ function M.car(i,spin,pitch)
  q(m,v(1.1,.18,.36),v(2.1,.18,.16),v(2.1,.32,.16),v(1.1,.6,.36),dark,{0,0,1})
  q(m,v(2.1,.18,-.16),v(2.1,.18,.16),v(2.1,.32,.16),v(2.1,.32,-.16),dark,{1,0,0})
  -- Wings.
- box(m,1.75,.08,-.95,.45,.1,1.9,trim)
- box(m,-2.05,.95,-.85,.5,.1,1.7,trim)
- box(m,-1.95,.45,-.85,.35,.5,.08,dark); box(m,-1.95,.45,.77,.35,.5,.08,dark)
+ if not wreck then
+  box(m,1.75,.08,-.95,.45,.1,1.9,trim)
+  box(m,-2.05,.95,-.85,.5,.1,1.7,trim)
+  box(m,-1.95,.45,-.85,.35,.5,.08,dark); box(m,-1.95,.45,.77,.35,.5,.08,dark)
+ end
  -- Engine cover with the race number, cockpit and helmet.
  box(m,-1.55,.6,-.26,1.0,.28,.52,body)
  font.flat(m,.9,tostring(i),-.2,-.6,.16,trim)
@@ -403,7 +418,7 @@ function M.car(i,spin,pitch)
  box(m,-.42,.62,-.16,.32,.32,.32,trim,colors.yellow)
  font.flat(m,.61,tostring(i),-.08,1.0,.08,trim)
  -- Big exposed wheels.
- for _,w in ipairs({{1.1,-.95,.32},{1.1,.63,.32},{-1.25,-1.05,.42},{-1.25,.63,.42}}) do
+ for _,w in ipairs(wreck and {{-1.25,.63,.42}} or {{1.1,-.95,.32},{1.1,.63,.32},{-1.25,-1.05,.42},{-1.25,.63,.42}}) do
   box(m,w[1]-.34,0,w[2],.68,.68,w[3],colors.black,colors.gray)
   local a=spin or 0
   local side=w[2]<0 and w[2]-.01 or w[2]+w[3]+.01

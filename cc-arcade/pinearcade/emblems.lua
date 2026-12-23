@@ -165,6 +165,19 @@ function E.pineface()
  box(m,-.5,.15,.75,.22,.22,.22,colors.white)
  return m
 end
+function E.pine500()
+ local m={}
+ -- A racing car's nose, wheels and wing, coming at you under a chequered flag.
+ box(m,-.5,.35,-.35,1,.5,.7,colors.red)
+ box(m,-.75,.3,-.2,.3,.3,.4,colors.red)
+ box(m,-.8,.15,-1,.3,.12,2,colors.white)
+ box(m,-.3,.85,-.2,.4,.35,.4,colors.yellow)
+ for _,z in ipairs({-1,.65}) do box(m,-.55,0,z,.6,.75,.35,colors.gray) end
+ box(m,.2,.9,-.8,.3,.12,1.6,colors.white)
+ box(m,.3,1,.85,.08,1.4,.08,colors.lightGray)
+ for r=0,2 do for k=0,3 do box(m,.3,1.65+r*.22,-.05+k*.22,.05,.22,.22,(r+k)%2==0 and colors.white or colors.black) end end
+ return m
+end
 function E.wordle()
  local m={}
  -- Three guesses' worth of letter blocks, the last row solved, on a wooden board.

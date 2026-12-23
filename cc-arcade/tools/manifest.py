@@ -13,6 +13,7 @@ PROGRAMS = {
     'pinebox': ('Pine Shut the Box', 'pinebox.lua', [], 'Pine3D grand prize round with physically thrown dice'),
     'pineroulette': ('Pine Roulette', 'pineroulette.lua', [], 'Pine3D roulette wheel, 0 to 15, bet by touch'),
     'race': ('Pine Grand Prix', 'race.lua', ['derby/odds.json'], 'House-run 3D four-car race: display, betting station or exhibition'),
+    'pine500': ('Pine 500', 'pine500.lua', [], 'Drive the Grand Prix cars: six racers over rednet, walls, wrecks and all'),
     'wordle': ('Daily Wordle', 'wordle.lua', [], "The server's Minecraft word of the day in six guesses"),
     # Kiosks: installed by name only, never by `get all` or shown as games.
     'softstore': ('Pine Software', 'softstore.lua', ['softstore/disk/install.lua', 'softstore/disk/startup.lua'],
@@ -39,7 +40,7 @@ KIOSKS = ['softstore']
 LAUNCHER = 'pinearcade'
 # Games whose entry does not take --monitor NAME.
 NO_MONITOR = {'race'}
-ORDER = [LAUNCHER, 'pineslots', 'pinejack', 'pinebox', 'pineroulette', 'race', *FURBALL, 'wordle', *KIOSKS, *TOOLS]
+ORDER = [LAUNCHER, 'pineslots', 'pinejack', 'pinebox', 'pineroulette', 'race', 'pine500', *FURBALL, 'wordle', *KIOSKS, *TOOLS]
 REQ = re.compile(r"""require\s*\(?\s*['"]([\w.\-]+)['"]""")
 PINE = ['derby/vendor/Pine3D.lua', 'derby/vendor/betterblittle.lua', 'derby/vendor/LICENSE', 'derby/vendor/REVISION.txt']
 def deps(base, entry):
