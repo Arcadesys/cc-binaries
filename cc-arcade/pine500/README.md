@@ -12,7 +12,23 @@ Put a wireless, ender or wired modem on every computer and open Pine 500 on each
 - **A player who drops out** is replaced by a bot and gets the same car back. A fifth player waits for a free car.
 - **If the host leaves**, the others find each other and one of them hosts. That race ends; start a new one.
 
-With no modem, or with `--solo`, it is you against three bots. `--join [ID]` never hosts. `--terminal` and `--monitor NAME` pick the screen (39 x 19 or bigger, colour).
+With no modem, or with `--solo`, it is you against three bots. `--hard` starts on HARD. `--join [ID]` never hosts. `--terminal` and `--monitor NAME` pick the screen (39 x 19 or bigger, colour).
+
+## Easy and hard
+
+The host picks with E, or the EASY / HARD button in the lobby. Every new game starts on **EASY**.
+
+| | EASY | HARD |
+|---|---|---|
+| Gas and brakes | The car does both. BRAKE still stops it. | You do |
+| Steering | It follows the road; you lean it left and right. It won't run you off the road. | Steering help can be turned off (T) |
+| Top speed | About two thirds | Full |
+| Walls and other cars | A bump slows you down. No damage, no spins, no wrecks. | Damage, spins and wrecks |
+| Bots | Slower, and they wait for you | Racing speed |
+
+EASY is for the people in the race; the bots can still wreck each other. Bends are called before you reach them on both: **< LEFT** or **RIGHT >** in big letters on that side, with two notes down for left and two notes up for right.
+
+In simulated races, a pretend driver who never steers, or steers most of a second late, finishes every EASY race without a crash.
 
 ## Spectator screen
 
@@ -71,6 +87,7 @@ Attach a speaker to hear them. They are simple beeps, buzzes and thumps in the m
 | A soft rumble | You are on the grass |
 | A small thump | You touched something. A hard thump: that did damage |
 | A long rattle of thumps | A crash |
+| Two notes down, or two notes up | A bend to the left, or to the right |
 | Three beeps, high then low then high | Yellow flag: a crash ahead |
 | Two beeps up | A new lap. Four: the last one |
 
@@ -86,7 +103,7 @@ A spectator screen with a speaker plays the car it is showing.
 - `sound.lua` plays note blocks. `App:feel` works out what the tyres are doing from how the car moved, so nothing extra is sent over the network.
 - `render.lua` draws the 3D picture, `ui.lua` the dashboard, lobby and buttons.
 
-On a casino house station a race costs one credit and winning pays 2 iron (`casino/prizes.lua`). Everywhere else it is free.
+On a casino house station a race costs one credit and winning on HARD pays 2 iron (`casino/prizes.lua`). Everywhere else it is free.
 
 ## Tests
 

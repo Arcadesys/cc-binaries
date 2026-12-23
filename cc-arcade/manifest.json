@@ -970,11 +970,11 @@
    "files": [
     {
      "path": "attract/clips/pine500.txt",
-     "size": 3633
+     "size": 4128
     },
     {
      "path": "attract/demos/pine500.lua",
-     "size": 963
+     "size": 973
     },
     {
      "path": "casino/bigtext.lua",
@@ -1074,23 +1074,23 @@
     },
     {
      "path": "pine500.lua",
-     "size": 1576
+     "size": 1725
     },
     {
      "path": "pine500/app.lua",
-     "size": 12124
+     "size": 12473
     },
     {
      "path": "pine500/bot.lua",
-     "size": 2738
+     "size": 2925
     },
     {
      "path": "pine500/input.lua",
-     "size": 2903
+     "size": 2913
     },
     {
      "path": "pine500/net.lua",
-     "size": 14313
+     "size": 14493
     },
     {
      "path": "pine500/render.lua",
@@ -1098,7 +1098,7 @@
     },
     {
      "path": "pine500/sound.lua",
-     "size": 3248
+     "size": 3374
     },
     {
      "path": "pine500/tv.lua",
@@ -1106,11 +1106,11 @@
     },
     {
      "path": "pine500/ui.lua",
-     "size": 18468
+     "size": 19765
     },
     {
      "path": "pine500/world.lua",
-     "size": 16456
+     "size": 18440
     },
     {
      "path": "pinearcade/lockout.lua",

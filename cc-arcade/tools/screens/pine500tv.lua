@@ -7,7 +7,7 @@ local clock,queue=0,{}
 local silent=setmetatable({},{__index=function() return function() end end})
 local function computer(id,w,h,options)
  local m=screen.new(w,h); local env=sim.computer(m); env.term.redirect(m)
- local o={id=id,seed=4,course=tonumber(arg[4] or 1),sound=silent,now=function() return clock end,find=function(_,fn) fn('modem') end,
+ local o={id=id,seed=4,hard=true,course=tonumber(arg[4] or 1),sound=silent,now=function() return clock end,find=function(_,fn) fn('modem') end,
   rednet={isOpen=function() return true end,open=function() end,send=function(to,msg) queue[#queue+1]={from=id,to=to,msg=msg} end,
    broadcast=function(msg) queue[#queue+1]={from=id,msg=msg} end}}
  for k,v in pairs(options) do o[k]=v end

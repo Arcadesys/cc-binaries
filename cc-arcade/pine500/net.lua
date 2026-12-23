@@ -37,7 +37,7 @@ function net.host(opts)
   opts=opts or {}
   local self=setmetatable({rn=opts.rn,now=opts.now or function() return os.epoch("utc") end,
     phase="lobby",seed=opts.seed or 1,seats={},watchers={},message="",role="host",mySeat=1,
-    id=opts.id or myId(),course=opts.course or 1,laps=opts.laps or 1},Host)
+    id=opts.id or myId(),course=opts.course or 1,laps=opts.laps or 1,easy=not opts.hard},Host)
   self.seats[1]={kind="H",name=opts.name or "HOST",isLocal=true}
   for i=2,world.SEATS do self.seats[i]={kind="B",name="BOT"} end
   if not opts.solo and self.rn and openModems(self.rn,opts.find or defaultFind) then
@@ -72,7 +72,7 @@ function Host:remotes()
 end
 function Host:lobbyMsg()
   local n,k=self:names()
-  return {t="lobby",n=n,k=k,ph=self.phase,co=self.course,l=self.laps}
+  return {t="lobby",n=n,k=k,ph=self.phase,co=self.course,l=self.laps,z=self.easy}
 end
 function Host:announce(msg)
   for _,r in ipairs(self:remotes()) do self:send(r.id,msg) end
@@ -145,8 +145,9 @@ end
 function Host:choose(what)
   if self.phase=="play" then return false end
   if what=="course" then self.course=self.course%#world.courses+1
+  elseif what=="level" then self.easy=not self.easy
   else self.laps=self.laps%#world.laps+1 end
-  self.message=world.courses[self.course].name..", "..world.laps[self.laps].." laps."
+  self.message=world.courses[self.course].name..", "..world.laps[self.laps].." laps, "..(self.easy and "easy." or "hard.")
   self.snap=nil;self.state=nil -- the last race's cars don't belong on another course
   if self.phase=="over" then self.phase="lobby" end
   self:announce(self:lobbyMsg())
@@ -154,7 +155,7 @@ function Host:choose(what)
 end
 function Host:start()
   self.seed=self.seed+1
-  self.state=world.new(self.seed,self.course,world.laps[self.laps],world.SEATS)
+  self.state=world.new(self.seed,self.course,world.laps[self.laps],world.SEATS,self.easy)
   for i,s in ipairs(self.seats) do s.bot=nil;s.mask=0 end
   self.phase="play";self.message=""
   self:announce(self:lobbyMsg())
@@ -201,7 +202,7 @@ end
 function Host:view()
   local n,k=self:names()
   return {role="host",phase=self.phase,state=self.state,mySeat=1,names=n,kinds=k,
-    message=self.message,online=self.online,course=self.course,laps=world.laps[self.laps],stateAt=self.stateAt}
+    message=self.message,online=self.online,course=self.course,laps=world.laps[self.laps],easy=self.easy,stateAt=self.stateAt}
 end
 function Host:close()
   if self.online then self:announce({t="end"}) end
@@ -259,6 +260,7 @@ function Client:handle(sender,msg,protocol)
     self.names=msg.n;self.kinds=msg.k
     if world.courses[msg.co] then self.course=msg.co end
     if world.laps[msg.l] then self.laps=msg.l end
+    self.easy=msg.z
     if msg.ph=="lobby" and (self.phase=="over" or self.phase=="play") then self.phase="lobby";self.state=nil end
   elseif msg.t=="full" then self.phase="waiting";self.message="The game is full. You join when a seat opens."
   elseif msg.t=="start" then self.phase="play";self.message=""
@@ -309,7 +311,7 @@ end
 function Client:view()
   return {role="client",watch=self.watch,phase=self.phase,state=self.state,mySeat=self.mySeat,names=self.names or {},
     kinds=self.kinds or "",message=self.message,online=self.online,hostId=self.hostId,
-    course=self.course or 1,laps=world.laps[self.laps or 1],stateAt=self.stateAt}
+    course=self.course or 1,laps=world.laps[self.laps or 1],easy=self.easy,stateAt=self.stateAt}
 end
 function Client:close()
   if self.online and self.hostId and self.phase~="lost" and self.phase~="finding" then

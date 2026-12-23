@@ -6,7 +6,7 @@ local quiet={play=noop,engine=noop,tyres=noop,tick=noop}
 function M.run(ctx)
  local bot=require('pine500.bot')
  local driver,since,phase
- require('pine500.app').run({target=ctx.target,solo=true,sound=quiet,now=function() return ctx.clock()*1000 end,
+ require('pine500.app').run({target=ctx.target,solo=true,hard=true,sound=quiet,now=function() return ctx.clock()*1000 end,
   seed=math.random(1,99999),course=math.random(1,2),
   brain=function(app)
    local s=app.session

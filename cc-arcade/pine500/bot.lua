@@ -14,6 +14,8 @@ function Bot:pace(st,i,humans)
  local best
  for j,p in ipairs(st.cars) do if humans and humans[j] and (not best or p.dist>best) then best=p.dist end end
  local gap=best and st.cars[i].dist-best or 0
+ -- On EASY they drive at the people's own pace, wait for them, and never run away.
+ if st.easy and best then return (self.skill+math.max(-.22,math.min(.10,.05-gap*.004)))*world.EASY end
  return self.skill+math.max(-.07,math.min(.04,-gap*.0012))
 end
 function Bot:input(st,i,humans)

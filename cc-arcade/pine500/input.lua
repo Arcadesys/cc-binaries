@@ -10,7 +10,7 @@ M.bits={gas=world.GAS,brake=world.BRAKE,left=world.LEFT,right=world.RIGHT}
 local HOLD={up=world.GAS,w=world.GAS,down=world.BRAKE,s=world.BRAKE,space=world.BRAKE,
  left=world.LEFT,a=world.LEFT,right=world.RIGHT,d=world.RIGHT}
 local COMMAND={enter='start',numPadEnter='start',r='retry',f1='help',h='help',p='menu',backspace='quit',
- m='course',l='laps',v='camera',t='assist'}
+ m='course',l='laps',e='level',v='camera',t='assist'}
 local function codes(names)
  local out={}
  for name,v in pairs(names) do if keys and keys[name] then out[keys[name]]=v end end
