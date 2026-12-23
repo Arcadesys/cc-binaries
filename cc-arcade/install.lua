@@ -14153,8 +14153,10 @@ return M
 
 writeFile('pine500/tv.lua', [=[
 -- The spectator screen's camera director: cuts between cameras and cars like a race on
--- television. It goes to wrecks and fights for the lead as they happen, shows people more
--- often than bots, and waits at the line for the finish. Pure: no screen and no clock.
+-- television. Home is the chase camera, behind a car. It leaves for whatever is going on:
+-- wrecks, spins, close fights and changes of leader as they happen, and a short look from
+-- another camera when nothing is; then it comes back. People are shown more often than
+-- bots, and it waits at the line for the finish. Pure: no screen and no clock.
 --
 -- Shots:
 --  grid       from ahead of the grid, looking back at the cars
@@ -14163,18 +14165,23 @@ writeFile('pine500/tv.lua', [=[
 --  trackside  a fixed camera beside the road, panning and zooming as it goes by
 --  overhead   the whole track, with the cars drawn large
 --  battle     side-on, two cars fighting over a place
---  crash      circling a wreck      finish  at the line, for the winner
+--  crash      circling a wreck      spin    circling a car that has gone round
+--  finish     at the line, for the winner
 local scene=require('derby.scene')
 local world=require('pine500.world')
 local M={}
 local cos,sin,min,max,sqrt=math.cos,math.sin,math.min,math.max,math.sqrt
-M.hold=6        -- seconds a shot lasts when nothing happens
+M.chaseHold=10  -- seconds behind a car when nothing happens
+M.hold=5        -- seconds a look from another camera lasts
 M.crashHold=4   -- seconds on a wreck
 M.crashRest=5   -- seconds before a second wreck can take the picture (a person's always does)
+M.spinHold=3    -- seconds on a spin
+M.fightRest=14  -- seconds before the picture goes to another fight
 M.leadHold=15   -- ticks a new leader has to stay ahead to count as leading
 M.close=15      -- how near two cars have to be to call it a fight
+M.closest=9     -- how near before the picture goes to it
 M.finishFrom=75 -- how far from the end the leader is when the picture goes to the line
-M.order={'chase','trackside','battle','incar','heli','trackside','headon','overhead'}
+M.away={'trackside','incar','heli','trackside','headon','overhead'}
 local function human(kinds,i) local k=(kinds or ''):sub(i,i); return k=='H' or k=='R' end
 local function gap(a,b) return sqrt((a.x-b.x)^2+(a.z-b.z)^2) end
 -- The camera post a car is coming up to (scene.posts), or nil across the start line, where
@@ -14184,7 +14191,7 @@ function M.post(s)
  for n,post in ipairs(scene.posts) do if post[1]>=u then return n end end
 end
 function M.new()
- local d={step=0,turn=0,since=0,crashes={},skip=0}
+ local d={step=0,turn=0,since=0,crashes={},was={},skip=0}
  function d:cut(shot,car,other,now) self.shot,self.car,self.other,self.since,self.post=shot,car,other,now,nil end
  -- Whose turn it is: people every other time, and down the order in between.
  function d:nextCar(st,ranks,kinds)
@@ -14194,22 +14201,25 @@ function M.new()
   self.turn=self.turn+1
   local n=math.floor((self.turn-1)/2)
   if #people>0 and self.turn%2==1 then return people[n%#people+1] end
-  return all[(#people>0 and n or self.turn-1)%#all+1]
+  -- A bot's turn: the car hunting down the one ahead of it, if there is one.
+  local _,hunter=self:fight(st,ranks,40)
+  return hunter and self.turn%4==0 and hunter or all[(#people>0 and n or self.turn-1)%#all+1]
  end
- function d:nextShot(st,ranks,kinds,now)
-  self.step=self.step+1
-  local shot=M.order[(self.step-1)%#M.order+1]
-  local car,other=nil,nil
-  if shot=='battle' then
-   -- The closest two on the road, if anybody is close.
-   local best=M.close
-   for n=1,#ranks-1 do
-    local a,b=st.cars[ranks[n]],st.cars[ranks[n+1]]
-    if not a.fin and a.state=='drive' and b.state=='drive' and gap(a,b)<best then best,car,other=gap(a,b),ranks[n],ranks[n+1] end
-   end
-   if not car then shot='chase' end
+ -- The two closest cars fighting over a place, nearer than reach: the one ahead, the one behind.
+ function d:fight(st,ranks,reach)
+  local ahead,behind
+  for n=1,#ranks-1 do
+   local a,b=st.cars[ranks[n]],st.cars[ranks[n+1]]
+   if not a.fin and a.state=='drive' and b.state=='drive' and gap(a,b)<reach then reach,ahead,behind=gap(a,b),ranks[n],ranks[n+1] end
   end
-  self:cut(shot,car or self:nextCar(st,ranks,kinds),other,now)
+  return ahead,behind
+ end
+ -- Back to the chase camera, or away from it for a moment. A person asking for the next
+ -- camera (skip) goes straight from one to the next.
+ function d:nextShot(st,ranks,kinds,now,skipped)
+  local shot='chase'
+  if self.shot=='chase' or skipped and self.step%#M.away~=0 then self.step=self.step+1; shot=M.away[(self.step-1)%#M.away+1] end
+  self:cut(shot,self:nextCar(st,ranks,kinds),nil,now)
  end
  -- st: the race. cars: where the cars are at this moment. now: seconds. skip: how many
  -- times somebody has asked for the next camera. Returns the shot to draw.
@@ -14224,14 +14234,16 @@ function M.new()
     local was=self.lead; self.lead=first
     if was then
      self.ledAt=st.tick
-     if self.shot~='crash' and self.shot~='finish' and not leader.fin and ranks[2] and gap(leader,st.cars[ranks[2]])<M.close then self:cut('battle',first,ranks[2],now) end
+     if self.shot~='crash' and self.shot~='finish' and not leader.fin and ranks[2] and gap(leader,st.cars[ranks[2]])<M.close then self.foughtAt=now; self:cut('battle',first,ranks[2],now) end
     end
    end
   else self.maybe=nil end
-  local fresh
+  local fresh,round
   for i,p in ipairs(st.cars) do
    if self.crashes[i] and p.crashes>self.crashes[i] and p.state=='wreck' and (not fresh or human(kinds,i)) then fresh=i end
    self.crashes[i]=p.crashes
+   if p.state=='spin' and self.was[i]=='drive' and (not round or human(kinds,i)) then round=i end
+   self.was[i]=p.state
   end
   local atLine=not leader.fin and st.laps*scene.length-leader.dist<M.finishFrom and st.phase~='grid'
   if leader.fin and not self.wonAt then self.wonAt=now elseif not leader.fin then self.wonAt=nil end
@@ -14240,12 +14252,22 @@ function M.new()
   elseif atLine or self.wonAt and (home or now-self.wonAt<5) then
    if self.shot~='finish' then self:cut('finish',first,nil,now) end
    self.car=first
-  elseif fresh and (self.shot~='crash' or human(kinds,fresh)) and (human(kinds,fresh) or now-(self.crashAt or -99)>=M.crashRest) then
+  elseif fresh and (self.shot~='crash' or human(kinds,fresh)) and (human(kinds,fresh) or self.shot=='spin' and self.car==fresh or now-(self.crashAt or -99)>=M.crashRest) then
    self.crashAt=now; self:cut('crash',fresh,nil,now)
-  elseif not self.shot or self.shot=='grid' or self.shot=='finish' or skip and skip~=self.skip
-   or now-self.since>=(self.shot=='crash' and M.crashHold or M.hold)
-   or self.shot=='battle' and gap(st.cars[self.car],st.cars[self.other])>M.close*1.7
-   or self.shot~='crash' and st.cars[self.car].fin then self:nextShot(st,ranks,kinds,now) end
+  elseif round and self.shot~='crash' and self.shot~='spin' then self:cut('spin',round,nil,now)
+  else
+   local skipped=skip and skip~=self.skip
+   local hold=self.shot=='crash' and M.crashHold or self.shot=='spin' and M.spinHold or self.shot=='chase' and M.chaseHold or M.hold
+   local ahead,behind
+   -- A shot gets a moment on screen before a fight can take the picture.
+   if self.shot~='crash' and self.shot~='spin' and self.shot~='battle' and now-self.since>=2 and now-(self.foughtAt or -99)>=M.fightRest then
+    ahead,behind=self:fight(st,ranks,M.closest)
+   end
+   if skipped or not self.shot or self.shot=='grid' or self.shot=='finish' or now-self.since>=hold
+    or self.shot=='battle' and gap(st.cars[self.car],st.cars[self.other])>M.close*1.7
+    or self.shot~='crash' and st.cars[self.car].fin then self:nextShot(st,ranks,kinds,now,skipped)
+   elseif ahead then self.foughtAt=now; self:cut('battle',ahead,behind,now) end
+  end
   self.skip=skip or self.skip
   return self:camera(st,cars,now)
  end
@@ -14286,7 +14308,7 @@ function M.new()
    -- them, so the pass reads across the picture.
    local back=max(7,(p.off+q.off)/2+scene.half+(scene.apron or 0)+1.5)
    at(x+fz*back+fx*3,3.4,z-fx*back+fz*3,x,.4,z,max(62,min(100,math.deg(2*math.atan((gap(p,q)/2+3.5)/back)))))
-  elseif name=='crash' then -- from the infield side
+  elseif name=='crash' or name=='spin' then -- from the infield side
    local a=p.road+math.pi/2+t*.12-.25; at(p.x+cos(a)*9.5,4.2,p.z-sin(a)*9.5,p.x,.8,p.z,62)
   end
   if name=='overhead' then shot.overhead=true end
@@ -14506,6 +14528,7 @@ function M.tvShout(v)
  local lead=s.cars[first]
  if lead.fin and shot.name=='finish' then return name(v,first)..' WINS',C.black,C.yellow end
  if shot.name=='crash' then return 'CRASH',C.white,C.red end
+ if shot.name=='spin' then return 'SPIN',C.black,C.yellow end
  if s.tick<world.COUNT+12 then return 'GO',C.black,C.lime end
  if not lead.fin and lead.lap==s.laps and lead.dist%scene.length<110 then return 'LAST LAP',C.black,C.white end
  if shot.ledAt and s.tick-shot.ledAt<30 and not lead.fin and shot.name~='finish' then return name(v,shot.lead)..' LEADS',C.black,C.yellow end
@@ -14538,6 +14561,7 @@ local function broadcast(t,v,L)
   text=(M.ordinal[p.place] or '')..' '..clean(name(v,i))
   if shot.name=='battle' and shot.other then extra='VS '..clean(name(v,shot.other))
   elseif p.state=='wreck' then extra='CRASHED'
+  elseif p.state=='spin' then extra='SPUN'
   else extra=math.floor(math.abs(world.speed(p))*world.MPH+.5)..' MPH' end
  end
  band(t,1,y,w,L.caption,bg)

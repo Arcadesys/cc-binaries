@@ -187,7 +187,7 @@ A wreck stays on the road for everyone else to dodge, then you get a new car. **
 
 **Sound.** Attach a speaker for simple arcade noises: a buzz for the engine, a high squeal when the tyres slide, a lower chirp when you brake, a rumble on grass, and thumps for knocks and crashes.
 
-**Spectator screen.** Put a modem and a wall of Advanced Monitors on one more computer and install **MORE**, then **PINE 500 SCREEN** (or add `pine500tv` to the end of the install line). It finds the race by itself and shows it like television: it cuts from car to car, to crashes and to the finish, with everyone's place down the side. It never takes a car. Touch it for the next camera.
+**Spectator screen.** Put a modem and a wall of Advanced Monitors on one more computer and install **MORE**, then **PINE 500 SCREEN** (or add `pine500tv` to the end of the install line). It finds the race by itself and follows the cars with a chase camera. It cuts to crashes, spins, close fights, a new leader and the finish as they happen, with everyone's place down the side. It never takes a car. Touch it for the next camera.
 
 ![Pine 500 spectator screen: the red car from the driver's seat, the four places down the left side, and 1ST AUSTEN, 199 MPH in giant letters along the bottom](docs/img/game-500-screen.png)
 
