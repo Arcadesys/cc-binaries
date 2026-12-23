@@ -143,16 +143,19 @@ if want('pinebox') then
   {name='5-tap-tile',steps={{19,14}}},
  })
 end
-if want('pinebox') or want('pinebox-free') then
- -- The Arcade: free play for 1 to 4. Four players, two ones ending each turn.
- shoot('pinebox-free','pinebox.game',{free='PINE SHUT THE BOX',random=dice({4,5,1,1,1,1, 1,1,1,1, 1,1,1,1, 6,6,1,1,1,1})},{
+if want('pinebox-free') then
+ -- The Arcade: free play for 1 to 4. The whole four-player game is slow to draw, so it
+ -- plays only when asked for by name (tests/touch_buttons.lua draws every game).
+ local shots={
   {name='1-players',steps={}},
   {name='2-roll',steps={'four',1}},
   {name='3-take',steps={'two',6}},
   {name='4-turn-four',steps={'two',1,'two',6,'two',1,'two',9,'two',6,'two',1,'two',9,'two',6,'two',1,'two',9}},
   {name='5-winner',steps={'two',6,'two',1,'two',6,'two',1,'two',7}},
   {name='6-again',steps={5}},
- })
+ }
+ if not which then shots={shots[1],shots[2]} end
+ shoot('pinebox-free','pinebox.game',{free='PINE SHUT THE BOX',random=dice({4,5,1,1,1,1, 1,1,1,1, 1,1,1,1, 6,6,1,1,1,1})},shots)
 end
 if want('wordle') then
  -- Day one's word is STONE: one guess in, one being typed.
