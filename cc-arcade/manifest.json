@@ -47,7 +47,7 @@
     },
     {
      "path": "casino/wallet.lua",
-     "size": 8756
+     "size": 8931
     },
     {
      "path": "credits.lua",
@@ -202,7 +202,7 @@
     },
     {
      "path": "casino/wallet.lua",
-     "size": 8756
+     "size": 8931
     },
     {
      "path": "credits.lua",
@@ -357,7 +357,7 @@
     },
     {
      "path": "casino/wallet.lua",
-     "size": 8756
+     "size": 8931
     },
     {
      "path": "credits.lua",
@@ -512,7 +512,7 @@
     },
     {
      "path": "casino/wallet.lua",
-     "size": 8756
+     "size": 8931
     },
     {
      "path": "credits.lua",
@@ -576,7 +576,7 @@
     },
     {
      "path": "pinebox.lua",
-     "size": 237
+     "size": 232
     },
     {
      "path": "pinebox/app.lua",
@@ -592,11 +592,11 @@
     },
     {
      "path": "pinebox/game.lua",
-     "size": 20106
+     "size": 22928
     },
     {
      "path": "pinebox/render.lua",
-     "size": 8479
+     "size": 8496
     },
     {
      "path": "pinebox/rules.lua",
@@ -675,7 +675,7 @@
     },
     {
      "path": "casino/wallet.lua",
-     "size": 8756
+     "size": 8931
     },
     {
      "path": "credits.lua",
