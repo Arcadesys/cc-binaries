@@ -78,7 +78,7 @@ local hits=0
 for _=1,10 do world.step(r,{});for _,e in ipairs(r.events) do if e.kind=="hit" then hits=hits+1 end end end
 check(hits==1 and b.hp==W.HP-1 and W.shots(r,1)==0,"bullet hits the rival once")
 local tagged
-for _=1,2 do
+for shot=2,W.HP do
   for _=1,W.COOLDOWN do world.step(r,{}) end
   world.step(r,{W.FIRE})
   for _=1,10 do
@@ -86,8 +86,8 @@ for _=1,2 do
     for _,e in ipairs(r.events) do if e.kind=="tag" then tagged=r.tick end end
   end
 end
-check(tagged and not b.alive and a.score==1 and b.deaths==1,"third hit tags: score "..a.score)
-local wait=r.tick-tagged
+check(tagged and not b.alive and a.score==1 and b.deaths==1,"the last hit tags: score "..a.score)
+local wait=r.tick-tagged;check(wait<=W.RESPAWN,"still out")
 while not b.alive do world.step(r,{});wait=wait+1 end
 check(wait==W.RESPAWN and b.hp==W.HP and b.shield==W.SHIELD,"respawn after "..wait.." ticks with a shield")
 b.x,b.z=6,3
@@ -106,7 +106,7 @@ local long={"#########","#.......#","#.......#","#.......#","#########"}
 r=room(long);for i=3,4 do r.players[i].alive=false;r.players[i].respawn=9999;r.players[i].x=-50 end
 r.pickup={x=4,z=3,ready=true,back=0}
 a,b=r.players[1],r.players[2];a.x,a.z,a.yaw=2,3,0;b.x,b.z,b.yaw=8,2,180;b.shield=0
-check(W.HP==3,"everyone goes down after three hits")
+check(W.HP==5 and W.BOT_HP==2,"a person takes five hits, a bot two")
 local powered
 for _=1,10 do world.step(r,{W.FWD});for _,e in ipairs(r.events) do if e.kind=="power" then powered=e.seat end end end
 check(powered==1 and a.rapid>0 and not r.pickup.ready,"walking over the pickup grabs rapid fire")
@@ -154,6 +154,24 @@ for n=1,3 do
   check(world.arenas[n].rows[st.pickup.z]:sub(st.pickup.x,st.pickup.x)=="R",world.arenas[n].name.." places rapid fire")
   for _,h in ipairs(st.health) do check(world.tile(st,h.x,h.z)==".","health pack on the floor") end
 end
+-- Help for people, handicaps for bots.
+r=room(long);for i=3,4 do r.players[i].alive=false;r.players[i].respawn=9999;r.players[i].x=-50 end
+a,b=r.players[1],r.players[2];world.setBot(r,2,true)
+check(b.hp==W.BOT_HP,"a bot has fewer hits")
+a.x,a.z,a.yaw=2,3,0;b.x,b.z,b.yaw,b.shield=6,2,180,0
+check(world.aim(r,a)==b and bot.guide(r,1)=="fire","a rival a little off centre is lined up")
+b.shield=5;check(not world.aim(r,a),"a shielded rival is not");b.shield=0
+world.step(r,{W.FIRE});check(a.yaw>300 and a.yaw<360,"firing swings the view to the rival")
+for _=1,12 do world.step(r,{0,W.SLEFT}) end
+check(b.hp==W.BOT_HP-1,"a near miss still hits, even when the bot sidesteps")
+a.yaw=90;check(not world.aim(r,a) and bot.guide(r,1)=="left","turned away: the arrow says left")
+a.yaw=180;check(bot.guide(r,1)=="back","behind you")
+b.x,b.z,b.yaw=3,4,0;world.step(r,{0,W.FWD});check(math.abs(b.x-3-W.BOT_SPEED)<1e-9 and W.BOT_SPEED<W.SPEED,"bots are slower")
+world.setBot(r,2,false);check(b.hp==W.HP,"a person taking the seat starts with full health")
+r=room({"#######","#.....#","#####.#","#.....#","#######"})
+for i=3,4 do r.players[i].alive=false;r.players[i].x=-50 end
+a,b=r.players[1],r.players[2];a.x,a.z,a.yaw=2,2,0;b.x,b.z=2,4
+check(bot.guide(r,1)=="go","round a wall, the arrow follows the corridor")
 -- Winning.
 r=room(box);a,b=r.players[1],r.players[2]
 for i=3,4 do r.players[i].alive=false;r.players[i].respawn=9999;r.players[i].x=-50 end
@@ -173,7 +191,7 @@ check(owners[1] and owners[4] and copy.tiles and copy.width==s.width,"snapshot b
 check(copy.pickup and copy.pickup.ready and copy.pickup.x==s.pickup.x,"snapshot carries the pickup")
 s.players[2].rapid=33;s.pickup.ready=false;s.pickup.back=99
 local copy2=world.fromSnapshot(textutils.unserialize(textutils.serialize(world.snapshot(s))))
-check(copy2.players[2].rapid==33 and not copy2.pickup.ready and copy2.pickup.back==99,"snapshot carries rapid fire")
+check(not copy2.players[2].bot and copy2.players[2].rapid==33 and not copy2.pickup.ready and copy2.pickup.back==99,"snapshot carries rapid fire")
 s.health[2].ready=false;s.health[2].back=40
 local copyH=world.fromSnapshot(textutils.unserialize(textutils.serialize(world.snapshot(s))))
 check(copyH.health[1].ready and not copyH.health[2].ready and copyH.health[2].back==40,"snapshot carries health packs")
@@ -183,6 +201,7 @@ check(copy3.arena==3 and copy3.width==s3.width and copy3.height==s3.height,"snap
 -- Four bots play a full match from a fixed seed.
 local function botMatch(seed)
   local m=world.new(seed);local bots={}
+  for i=1,4 do world.setBot(m,i,true) end
   for i=1,4 do bots[i]=bot.new(seed*10+i) end
   local shots=0
   while m.phase=="play" and m.tick<6000 do
@@ -200,7 +219,7 @@ local m2=botMatch(42)
 check(m2.tick==m.tick and m2.winner==m.winner,"bot matches are deterministic")
 for n,a in ipairs(world.arenas) do
   local am=world.new(1,n);local ab={}
-  for i=1,4 do ab[i]=bot.new(10+i) end
+  for i=1,4 do ab[i]=bot.new(10+i);world.setBot(am,i,true) end
   while am.phase=="play" and am.tick<6000 do
     local inputs={};for i=1,4 do inputs[i]=ab[i]:input(am,i) end;world.step(am,inputs)
   end

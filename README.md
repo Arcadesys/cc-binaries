@@ -229,9 +229,9 @@ Ten frames, one to four players.
 
 ### Pine Face: maze tag
 
-Four Smileys tag each other in a maze. Bots fill empty seats.
+Four Smileys tag each other in a maze. Bots fill empty seats. A big yellow arrow points to the nearest rival, and the button says FIRE NOW! when you are lined up.
 
-![Pine Face: a blue maze corridor with a radar on the right and a FIRE button](docs/img/game-face.png)
+![Pine Face: a Smiley between big yellow brackets, a radar on the right and a red FIRE NOW! button](docs/img/game-face.png)
 
 ### Pine 500: driving
 
@@ -328,7 +328,7 @@ Each arcade game costs 1 credit. The cashier turns each credit into one iron ing
 | --- | --- |
 | Pine Lanes | Score 120: 1 iron. 160: 2. 200: 4. 250: 8. A perfect 300: 25 |
 | Pine Links | Par: 1 iron. Birdie: 3. Hole in one: 10 |
-| Pine Face | Win the match: 2 iron |
+| Pine Face | Win the match: 1 iron (your credit back) |
 | Pine 500 | Win the race on HARD: 2 iron |
 | Daily Wordle | 1 to 5 iron, once a day per player |
 

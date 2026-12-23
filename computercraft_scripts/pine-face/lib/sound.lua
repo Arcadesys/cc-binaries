@@ -9,6 +9,7 @@ local CUES = {
   fire = {{0, "bit", 0.9, 22}, {40, "bit", 0.7, 16}, {80, "bit", 0.5, 10}},
   fire_far = {{0, "bit", 0.25, 18}},
   hit = {{0, "snare", 1, 8}, {0, "bass", 1, 4}},
+  lock = {{0, "pling", 0.8, 14}, {60, "pling", 0.8, 21}},
   hitmark = {{0, "xylophone", 0.9, 24}},
   block = {{0, "iron_xylophone", 1, 20}, {0, "hat", 0.8, 24}},
   tag = {{0, "bell", 1, 19}, {80, "bell", 1, 24}, {160, "chime", 1, 24}},

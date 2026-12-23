@@ -135,7 +135,7 @@ end
 function Host:start()
   self.seed=self.seed+1
   self.state=world.new(self.seed,self.arena)
-  for i,s in ipairs(self.seats) do s.bot=nil;s.mask=0 end
+  for i,s in ipairs(self.seats) do s.bot=nil;s.mask=0;world.setBot(self.state,i,s.kind=="B") end
   self.phase="play";self.message=""
   self:announce({t="start"})
   self:broadcastSnap()
@@ -161,6 +161,7 @@ function Host:tick(localMask)
   end
   local inputs={}
   for i,s in ipairs(self.seats) do
+    world.setBot(self.state,i,s.kind=="B")
     if s.isLocal then inputs[i]=localMask or 0
     elseif s.kind=="R" then
       local m=s.mask or 0
