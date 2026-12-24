@@ -28,7 +28,7 @@ Some players may not use a Pine Arcade computer's own screen (`pinearcade/lockou
 
 and its keyboard, mouse and Ctrl+T do nothing. Monitors keep working for everyone else. When the player walks away, the game comes back as it was. Without a Player Detector the computer can't tell who is there, so nobody is blocked.
 
-- `set pinearcade.blocked mythricuir` sets the list (comma separated). The default is `mythricuir`.
+- `set pinearcade.blocked PlayerName` sets the list (comma separated). Nobody is blocked until you set it.
 - `set pinearcade.block_range 5` sets how close counts, in blocks.
 
 Tests: `python3 cc-arcade/tools/test_contracts.py --suite tests/lockout.lua`.

@@ -5,13 +5,13 @@
 -- Without a Player Detector the computer cannot tell who is there, so nothing changes.
 --
 -- Settings (set NAME VALUE at the computer):
---   pinearcade.blocked       players, comma separated (default: mythricuir)
+--   pinearcade.blocked       players, comma separated (default: nobody)
 --   pinearcade.block_range   how near counts as at the computer, in blocks (default 5)
 --
 -- lockout.run(main[, opts]) runs main() under the lockout and returns what it returns.
 local M={}
 M.MESSAGE='This is an AI-enhanced experience and has been disabled for your account.'
-M.PLAYERS={'mythricuir'}
+M.PLAYERS={}
 M.RANGE=5 -- a player opens a computer from about 4.5 blocks away
 M.EVERY=.5 -- seconds between looks
 -- Input from the computer itself (a monitor touch is monitor_touch, so it still reaches the game).

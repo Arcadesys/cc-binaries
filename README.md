@@ -1,6 +1,6 @@
 # cc-binaries
 
-ComputerCraft programs for All the Mods 10: a factory dashboard, turtle jobs, a free arcade, a casino that pays out in iron, a disco, and a movie theater.
+ComputerCraft (CC:Tweaked) programs for All the Mods 10: a factory dashboard, turtle jobs, a free arcade, a casino that pays out in iron, a disco, and a movie theater.
 
 One line installs any of them. Every computer then keeps itself up to date.
 
@@ -16,7 +16,7 @@ One line installs any of them. Every computer then keeps itself up to date.
 - [POCKET TO-DO: what to do next](#pocket-to-do)
 - [PINE FACE: a network of Smiley tag computers](#pine-face)
 - [PINE 500: a network of racing computers](#pine-500)
-- [ARCADE: every game, free to play](#arcade)
+- [ARCADE: games, free to play](#arcade)
 - [The games](#the-games)
 - [Attract mode: a cabinet that plays itself](#attract-mode)
 - [CASINO: games cost credits, pay out iron](#casino)
@@ -27,12 +27,13 @@ One line installs any of them. Every computer then keeps itself up to date.
 - [Controls](#controls)
 - [More programs](#more-programs)
 - [For developers](#for-developers)
+- [License and credits](#license-and-credits)
 
 ---
 
 ## Install
 
-On a CC:Tweaked computer with HTTP turned on, type this one line:
+Use an **Advanced Computer**, because most programs need colour. Turtle jobs need a turtle. HTTP must be on, which it is unless the server's owner turned it off. Type this one line:
 
 ```
 wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/install.lua
@@ -45,7 +46,7 @@ A big menu asks what the computer is for. Tap a choice, or type its number.
 | **FACTORY** | Factory dashboard and the storage genie |
 | **TURTLE** | TurtleOS jobs. Turtles only |
 | **AUTOCRAFTER** | Just the Autocrafter, started on boot. Paste a JSON pattern to set one up. Turtles only |
-| **ARCADE** | Every game, free to play. Small screens are fine |
+| **ARCADE** | Seven games, free to play. Small screens are fine |
 | **CASINO** | Every game costs credits and pays out in iron |
 | **DISCO** | 3D wallpapers on every colour monitor |
 | **THEATER** | Pine Tube: YouTube videos on a 3D cinema screen |
@@ -199,7 +200,9 @@ From the shell: `drive`. More in the [Pine 500 README](./cc-arcade/pine500/READM
 
 ## ARCADE
 
-Pine Arcade: every game on one computer, free to play. No card, no credits, no iron. Small screens are fine.
+Pine Arcade: Links, Lanes, Face, Pine 500, Wordle, Jack and Shut the Box on one computer, free to play. No card, no credits, no iron. Small screens are fine.
+
+Slots, Roulette and the Grand Prix are in the [CASINO](#casino), so the arcade fits on one computer's disk.
 
 ![Pine Arcade menu: Pine Shut the Box on the carousel, with BACK, PLAY and STARTUP buttons along the bottom](docs/img/arcade-menu.png)
 
@@ -213,7 +216,7 @@ When you install, the installer asks **WHAT DOES THIS CABINET PLAY?** Pick EVERY
 
 ## The games
 
-Every game is in the arcade. In the casino, every game costs credits.
+The arcade has every game except Slots, Roulette and the Grand Prix. A casino **GAME CABINET** has every game except Links, Lanes and Pine 500, and every game costs credits.
 
 ### Pine Links: mini golf
 
@@ -305,7 +308,7 @@ The casino is several computers on one wired network. The installer asks which o
 
 | Computer | What it does |
 | --- | --- |
-| **GAME CABINET** | Slots, Jack, Box, the race and the arcade games. Can be one game |
+| **GAME CABINET** | Slots, Jack, Box, Roulette, the race, Face and Wordle. Can be one game |
 | **RACE WALL** | The big race screen, 8 x 6 monitors |
 | **BETTING KIOSK** | Touch screen under the race wall |
 | **CASHIER** | Iron in, credits to a player, iron out |
@@ -313,10 +316,14 @@ The casino is several computers on one wired network. The installer asks which o
 
 Set-up steps:
 
-1. Install **HOUSE BANK** first. Type `id` on it and note the number. It asks for its chests and the other computers' IDs.
-2. Install the other computers. Each one finds its wired modem and asks once for the house bank's number.
-3. Type `id` on each of them and list that number on the house bank.
-4. The installer offers an admin PIN. It keeps players out of the admin menu.
+1. Join every casino computer with wired modems. Right-click each modem so it turns red.
+2. Install **HOUSE BANK** first. It only keeps the records, so it needs no chests.
+3. Install the other computers. Each one finds the house bank and joins it by itself.
+4. Put the iron in the **CASHIER**'s storage: an RS Bridge, a drawer or a chest. The cashier finds it by itself. Press **F** there to count it.
+5. Press **P** on the house bank to open the casino.
+6. The installer offers an admin PIN. It keeps players out of the admin menu.
+
+This casino is for friends on a private server. Nothing checks who is really at the screen.
 
 More in [the house guide](./cc-arcade/derby/README.md).
 
@@ -382,7 +389,9 @@ Pine Tube plays YouTube videos on a 3D cinema screen on your biggest colour moni
 
 ![Pine Tube: a sunset video on the screen of a red-curtained cinema](docs/img/theater.png)
 
-It needs the Pine Tube converter running on a real computer. The installer asks for the converter's address. The converter prints it when it starts.
+Videos are small `.tube` files. You make them on your real computer with `make_tube.py`, then drag them onto the THEATER computer's screen in Minecraft. Only convert videos you have the right to use.
+
+The installer asks for a live converter address. Most people press **Enter** to skip it.
 
 Set-up steps are in the [Pine Tube README](./pinetube/README.md).
 
@@ -390,7 +399,7 @@ Set-up steps are in the [Pine Tube README](./pinetube/README.md).
 
 ## Updates and the admin menu
 
-**Updates at every start.** Each computer checks GitHub when it starts. It waits at most 5 seconds. Offline, it starts anyway.
+**Updates at every start.** Each computer checks GitHub when it starts, and installs the newest version from the `main` branch. It waits at most 5 seconds. Offline, it starts anyway. To stay on the version you have, turn **UPDATES ARE ON** off in the admin menu.
 
 **Admin menu.** Type `install`, or press **A** on the STARTING screen.
 
@@ -469,3 +478,15 @@ An older turtle mining system. Pick it under MORE, or type `install cc-factory`.
 ## For developers
 
 How the installer, the game downloads and the tests work: [docs/DEVELOPERS.md](./docs/DEVELOPERS.md).
+
+---
+
+## License and credits
+
+The code here is under the [MIT License](./LICENSE). Parts made by other people are listed in [THIRD_PARTY.md](./THIRD_PARTY.md), with their own terms.
+
+- 3D graphics: [Pine3D](https://github.com/Xella37/Pine3D) by Xella (MIT).
+- Voices: made with ElevenLabs (elevenlabs.io).
+- Much of the code was written with Claude, an AI model.
+
+This is a fan project. It is not made or approved by Mojang, Microsoft, the All the Mods team, or the owners of any game or place it is inspired by.
