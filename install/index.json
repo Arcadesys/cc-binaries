@@ -103,9 +103,9 @@
   "arcade/attract": [
    {
     "dest": "/arcade/attract.lua",
-    "size": 1036,
+    "size": 791,
     "src": "cc-arcade/attract.lua",
-    "sum": 4261372913
+    "sum": 61869791
    },
    {
     "dest": "/arcade/attract/app.lua",
@@ -226,12 +226,6 @@
     "size": 9938,
     "src": "cc-arcade/pinearcade/exit.lua",
     "sum": 3893626196
-   },
-   {
-    "dest": "/arcade/pinearcade/lockout.lua",
-    "size": 5951,
-    "src": "cc-arcade/pinearcade/lockout.lua",
-    "sum": 1962666840
    }
   ],
   "arcade/config": [
@@ -681,9 +675,9 @@
    },
    {
     "dest": "/arcade/pine500.lua",
-    "size": 1725,
+    "size": 1675,
     "src": "cc-arcade/pine500.lua",
-    "sum": 2180923870
+    "sum": 454111237
    },
    {
     "dest": "/arcade/pine500/app.lua",
@@ -738,12 +732,6 @@
     "size": 18440,
     "src": "cc-arcade/pine500/world.lua",
     "sum": 2568421430
-   },
-   {
-    "dest": "/arcade/pinearcade/lockout.lua",
-    "size": 5951,
-    "src": "cc-arcade/pinearcade/lockout.lua",
-    "sum": 1962666840
    }
   ],
   "arcade/pinearcade": [
@@ -905,9 +893,9 @@
    },
    {
     "dest": "/arcade/pinearcade.lua",
-    "size": 475,
+    "size": 320,
     "src": "cc-arcade/pinearcade.lua",
-    "sum": 545301977
+    "sum": 1796894436
    },
    {
     "dest": "/arcade/pinearcade/app.lua",
@@ -938,12 +926,6 @@
     "size": 6637,
     "src": "cc-arcade/pinearcade/grid.lua",
     "sum": 2738255368
-   },
-   {
-    "dest": "/arcade/pinearcade/lockout.lua",
-    "size": 5951,
-    "src": "cc-arcade/pinearcade/lockout.lua",
-    "sum": 1962666840
    },
    {
     "dest": "/arcade/pinearcade/render.lua",
@@ -1329,9 +1311,9 @@
    },
    {
     "dest": "/arcade/pine-face/face.lua",
-    "size": 2809,
+    "size": 2453,
     "src": "computercraft_scripts/pine-face/face.lua",
-    "sum": 4010917901
+    "sum": 1004945272
    },
    {
     "dest": "/arcade/pine-face/lib/app.lua",
@@ -1380,12 +1362,6 @@
     "size": 18801,
     "src": "computercraft_scripts/pine-face/lib/world.lua",
     "sum": 275516336
-   },
-   {
-    "dest": "/arcade/pinearcade/lockout.lua",
-    "size": 5951,
-    "src": "cc-arcade/pinearcade/lockout.lua",
-    "sum": 1962666840
    }
   ],
   "arcade/pinejack": [
@@ -1834,12 +1810,6 @@
     "size": 12539,
     "src": "computercraft_scripts/pine-lanes/lib/ui.lua",
     "sum": 641638927
-   },
-   {
-    "dest": "/arcade/pinearcade/lockout.lua",
-    "size": 5951,
-    "src": "cc-arcade/pinearcade/lockout.lua",
-    "sum": 1962666840
    }
   ],
   "arcade/pinelinks": [
@@ -2052,12 +2022,6 @@
     "size": 8080,
     "src": "computercraft_scripts/pine-links/lib/ui.lua",
     "sum": 3701500704
-   },
-   {
-    "dest": "/arcade/pinearcade/lockout.lua",
-    "size": 5951,
-    "src": "cc-arcade/pinearcade/lockout.lua",
-    "sum": 1962666840
    }
   ],
   "arcade/pineroulette": [
@@ -3872,5 +3836,5 @@
    "title": "ONE WALLPAPER"
   }
  },
- "version": "bf6e261d15ba"
+ "version": "db29d63f9e3e"
 }

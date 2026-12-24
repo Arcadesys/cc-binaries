@@ -111,7 +111,7 @@
     },
     {
      "path": "pinearcade.lua",
-     "size": 475
+     "size": 320
     },
     {
      "path": "pinearcade/app.lua",
@@ -132,10 +132,6 @@
     {
      "path": "pinearcade/grid.lua",
      "size": 6637
-    },
-    {
-     "path": "pinearcade/lockout.lua",
-     "size": 5951
     },
     {
      "path": "pinearcade/render.lua",
@@ -1074,7 +1070,7 @@
     },
     {
      "path": "pine500.lua",
-     "size": 1725
+     "size": 1675
     },
     {
      "path": "pine500/app.lua",
@@ -1111,10 +1107,6 @@
     {
      "path": "pine500/world.lua",
      "size": 18440
-    },
-    {
-     "path": "pinearcade/lockout.lua",
-     "size": 5951
     }
    ]
   },
@@ -1469,7 +1461,7 @@
    "files": [
     {
      "path": "attract.lua",
-     "size": 1036
+     "size": 791
     },
     {
      "path": "attract/app.lua",
@@ -1550,10 +1542,6 @@
     {
      "path": "pinearcade/exit.lua",
      "size": 9938
-    },
-    {
-     "path": "pinearcade/lockout.lua",
-     "size": 5951
     }
    ]
   },
@@ -1713,10 +1701,6 @@
      "path": "pine-links/lib/ui.lua",
      "size": 8080,
      "src": "computercraft_scripts/pine-links/lib/ui.lua"
-    },
-    {
-     "path": "pinearcade/lockout.lua",
-     "size": 5951
     }
    ]
   },
@@ -1886,10 +1870,6 @@
      "path": "pine-lanes/lib/ui.lua",
      "size": 12539,
      "src": "computercraft_scripts/pine-lanes/lib/ui.lua"
-    },
-    {
-     "path": "pinearcade/lockout.lua",
-     "size": 5951
     }
    ]
   },
@@ -1992,7 +1972,7 @@
     },
     {
      "path": "pine-face/face.lua",
-     "size": 2809,
+     "size": 2453,
      "src": "computercraft_scripts/pine-face/face.lua"
     },
     {
@@ -2034,10 +2014,6 @@
      "path": "pine-face/lib/world.lua",
      "size": 18801,
      "src": "computercraft_scripts/pine-face/lib/world.lua"
-    },
-    {
-     "path": "pinearcade/lockout.lua",
-     "size": 5951
     }
    ]
   },
