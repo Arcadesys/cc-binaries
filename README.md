@@ -200,7 +200,7 @@ From the shell: `drive`. More in the [Pine 500 README](./cc-arcade/pine500/READM
 
 ## ARCADE
 
-Pine Arcade: Links, Lanes, Face, Pine 500, Wordle, Jack and Shut the Box on one computer, free to play. No card, no credits, no iron. Small screens are fine.
+Pine Arcade: Links, Lanes, Face, Pine 500, Pine Words, Jack and Shut the Box on one computer, free to play. No card, no credits, no iron. Small screens are fine.
 
 Slots, Roulette and the Grand Prix are in the [CASINO](#casino), so the arcade fits on one computer's disk.
 
@@ -240,11 +240,11 @@ Four Smileys tag each other in a maze. Bots fill empty seats. A big yellow arrow
 
 Race three bots, or your friends. Try not to hit the wall. See [PINE 500](#pine-500).
 
-### Daily Wordle
+### Pine Words
 
 Guess the day's Minecraft word in six tries.
 
-![Daily Wordle: CRANE guessed, a grid of empty rows, a big on-screen keyboard](docs/img/game-wordle.png)
+![Pine Words: CRANE guessed, a grid of empty rows, a big on-screen keyboard](docs/img/game-words.png)
 
 ### Pine Slots
 
@@ -308,7 +308,7 @@ The casino is several computers on one wired network. The installer asks which o
 
 | Computer | What it does |
 | --- | --- |
-| **GAME CABINET** | Slots, Jack, Box, Roulette, the race, Face and Wordle. Can be one game |
+| **GAME CABINET** | Slots, Jack, Box, Roulette, the race, Face and Pine Words. Can be one game |
 | **RACE WALL** | The big race screen, 8 x 6 monitors |
 | **BETTING KIOSK** | Touch screen under the race wall |
 | **CASHIER** | Iron in, credits to a player, iron out |
@@ -337,11 +337,11 @@ Each arcade game costs 1 credit. The cashier turns each credit into one iron ing
 | Pine Links | Par: 1 iron. Birdie: 3. Hole in one: 10 |
 | Pine Face | Win the match: 1 iron (your credit back) |
 | Pine 500 | Win the race on HARD: 2 iron |
-| Daily Wordle | 1 to 5 iron, once a day per player |
+| Pine Words | 1 to 5 iron, once a day per player |
 
 To change them, edit `/casino-prizes.json` on a game computer. The defaults are in [`cc-arcade/casino/prizes.lua`](./cc-arcade/casino/prizes.lua).
 
-**Who are you?** There are no cards. Each player picks a five-letter word, like Wordle, and a mascot. Every casino screen lists the players A to Z in big tiles. Tap your name, then PLAY. NEW PLAYER makes a new one. Your mascot and name show in every game. You are signed out after 3 minutes without play, or when you tap SIGN OUT.
+**Who are you?** There are no cards. Each player picks a five-letter word and a mascot. Every casino screen lists the players A to Z in big tiles. Tap your name, then PLAY. NEW PLAYER makes a new one. Your mascot and name show in every game. You are signed out after 3 minutes without play, or when you tap SIGN OUT.
 
 ![WHO ARE YOU? screen: big name tiles with a mascot each, and EXIT, NEW PLAYER and MORE buttons](docs/img/casino-who-are-you.png)
 
@@ -459,7 +459,7 @@ Install one game. `--startup` makes the computer start straight into it.
 wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/cc-arcade/get.lua pineslots --startup
 ```
 
-The game names are `pinelinks`, `pinelanes`, `pineface`, `wordle`, `pineslots`, `pinejack`, `pinebox`, `pineroulette`, `pine500` and `race`. Use `all` for every game.
+The game names are `pinelinks`, `pinelanes`, `pineface`, `pinewords`, `pineslots`, `pinejack`, `pinebox`, `pineroulette`, `pine500` and `race`. Use `all` for every game.
 
 ### Pine Software: games on floppy disks
 

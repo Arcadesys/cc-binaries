@@ -178,7 +178,7 @@ function E.pine500()
  for r=0,2 do for k=0,3 do box(m,.3,1.65+r*.22,-.05+k*.22,.05,.22,.22,(r+k)%2==0 and colors.white or colors.black) end end
  return m
 end
-function E.wordle()
+function E.pinewords()
  local m={}
  -- Three guesses' worth of letter blocks, the last row solved, on a wooden board.
  local c={gray=colors.gray,near=colors.yellow,hit=colors.lime}

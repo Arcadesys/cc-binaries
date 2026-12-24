@@ -64,7 +64,7 @@ end
 -- ends, with the number casino/prizes.lua measures for that game. It pays the prize
 -- in credits to the signed-in player (the cashier turns each credit into an iron
 -- ingot) and returns iron, message. Free-play computers pay nothing and say nothing.
--- Wordle's prize is once a day per player on each computer (the word repeats all day).
+-- Pine Words's prize is once a day per player on each computer (the word repeats all day).
 M.paidPath='/casino-prizes-paid.json'
 local function readPaid()
  local ok,v=pcall(function()
@@ -95,7 +95,8 @@ function M.prizer(game,opts)
   if not (card and card.account) then return 0,'SIGN IN TO COLLECT '..iron..' IRON' end
   local paid=readPaid()
   if prizes.daily(game) then
-   paid[game]=paid[game] or {}
+   local g=prizes.games and prizes.games[game]
+   paid[game]=paid[game] or g and g.was and paid[g.was] or {}
    if paid[game][card.account]==today() then return 0,'TODAY\'S PRIZE IS ALREADY PAID. COME BACK TOMORROW' end
   end
   return M.keepEvents(function()

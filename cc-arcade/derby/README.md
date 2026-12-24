@@ -104,8 +104,8 @@ computer's startup file, using the installed absolute `house.lua` path.
 
 ## Players (WHO ARE YOU?)
 
-There are no house cards. Each player picks a **five-letter word**, Wordle
-style, such as `CRANE`. The word is both their name and their account. It is
+There are no house cards. Each player picks a **five-letter word**,
+such as `CRANE`. The word is both their name and their account. It is
 not a secret: this is a private server.
 
 - Every casino screen (cashier, Pine Jack, Pine Slots, Pine Box, Pine
@@ -181,7 +181,7 @@ starts on it right away. An existing bank keeps its saved currency until the
 operator applies a new policy with host **M** (see [CURRENCY.md](CURRENCY.md)).
 The iron stays in the bank chest and backs every credit in play.
 
-Arcade games (Pine Ball, Links, Lanes, Dungeon, Face and Wordle) charge 1
+Arcade games (Links, Lanes, Face and Pine Words) charge 1
 credit from the signed-in player each time a new game starts, through
 `casino/coin.lua`. The house keeps the credit. Set up each arcade computer as a
 house station (`house setup station`); it joins the bank by itself

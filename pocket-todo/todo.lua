@@ -392,7 +392,7 @@ local KNOWN = {
     { name = "Factory", path = "/factory-manager/fm.lua" },
     { name = "Storage vault", path = "/storage-vault/vault.lua" },
     { name = "Pine Arcade", path = "/arcade/pinearcade.lua", dir = "/arcade" },
-    { name = "Wordle", path = "/arcade/wordle.lua", dir = "/arcade" },
+    { name = "Pine Words", path = "/arcade/pinewords.lua", dir = "/arcade" },
 }
 
 local function appList()

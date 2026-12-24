@@ -115,7 +115,7 @@
     },
     {
      "path": "pinearcade/app.lua",
-     "size": 15922
+     "size": 15992
     },
     {
      "path": "pinearcade/clips.lua",
@@ -123,7 +123,7 @@
     },
     {
      "path": "pinearcade/emblems.lua",
-     "size": 10041
+     "size": 10044
     },
     {
      "path": "pinearcade/exit.lua",
@@ -198,7 +198,7 @@
     },
     {
      "path": "casino/voicetakes.lua",
-     "size": 1212
+     "size": 1227
     },
     {
      "path": "casino/wallet.lua",
@@ -353,7 +353,7 @@
     },
     {
      "path": "casino/voicetakes.lua",
-     "size": 1212
+     "size": 1227
     },
     {
      "path": "casino/wallet.lua",
@@ -508,7 +508,7 @@
     },
     {
      "path": "casino/voicetakes.lua",
-     "size": 1212
+     "size": 1227
     },
     {
      "path": "casino/wallet.lua",
@@ -671,7 +671,7 @@
     },
     {
      "path": "casino/voicetakes.lua",
-     "size": 1212
+     "size": 1227
     },
     {
      "path": "casino/wallet.lua",
@@ -814,7 +814,7 @@
     },
     {
      "path": "casino/voicetakes.lua",
-     "size": 1212
+     "size": 1227
     },
     {
      "path": "derby/announcer.lua",
@@ -986,7 +986,7 @@
     },
     {
      "path": "casino/coin.lua",
-     "size": 6749
+     "size": 6831
     },
     {
      "path": "casino/font.lua",
@@ -1002,7 +1002,7 @@
     },
     {
      "path": "casino/prizes.lua",
-     "size": 2836
+     "size": 2969
     },
     {
      "path": "casino/signin.lua",
@@ -1118,18 +1118,18 @@
     }
    ]
   },
-  "wordle": {
-   "title": "Daily Wordle",
-   "entry": "wordle.lua",
+  "pinewords": {
+   "title": "Pine Words",
+   "entry": "pinewords.lua",
    "description": "The server's Minecraft word of the day in six guesses",
    "files": [
     {
-     "path": "attract/clips/wordle.txt",
+     "path": "attract/clips/pinewords.txt",
      "size": 1200
     },
     {
-     "path": "attract/demos/wordle.lua",
-     "size": 1918
+     "path": "attract/demos/pinewords.lua",
+     "size": 1925
     },
     {
      "path": "casino/bigtext.lua",
@@ -1141,7 +1141,7 @@
     },
     {
      "path": "casino/coin.lua",
-     "size": 6749
+     "size": 6831
     },
     {
      "path": "casino/mascots.lua",
@@ -1149,7 +1149,7 @@
     },
     {
      "path": "casino/prizes.lua",
-     "size": 2836
+     "size": 2969
     },
     {
      "path": "casino/signin.lua",
@@ -1169,7 +1169,7 @@
     },
     {
      "path": "casino/voicetakes.lua",
-     "size": 1212
+     "size": 1227
     },
     {
      "path": "credits.lua",
@@ -1220,28 +1220,28 @@
      "size": 3606
     },
     {
-     "path": "wordle.lua",
-     "size": 885
+     "path": "pinewords.lua",
+     "size": 895
     },
     {
-     "path": "wordle/app.lua",
-     "size": 11936
+     "path": "pinewords/app.lua",
+     "size": 11961
     },
     {
-     "path": "wordle/guesses.lua",
-     "size": 24923
+     "path": "pinewords/guesses.lua",
+     "size": 24926
     },
     {
-     "path": "wordle/render.lua",
-     "size": 8215
+     "path": "pinewords/render.lua",
+     "size": 8251
     },
     {
-     "path": "wordle/rules.lua",
-     "size": 2279
+     "path": "pinewords/rules.lua",
+     "size": 2283
     },
     {
-     "path": "wordle/words.lua",
-     "size": 2529
+     "path": "pinewords/words.lua",
+     "size": 2527
     }
    ]
   },
@@ -1307,7 +1307,7 @@
     },
     {
      "path": "casino/voicetakes.lua",
-     "size": 1212
+     "size": 1227
     },
     {
      "path": "derby/announcer.lua",
@@ -1473,7 +1473,7 @@
     },
     {
      "path": "attract/app.lua",
-     "size": 5675
+     "size": 5757
     },
     {
      "path": "attract/harness.lua",
@@ -1545,7 +1545,7 @@
     },
     {
      "path": "pinearcade/emblems.lua",
-     "size": 10041
+     "size": 10044
     },
     {
      "path": "pinearcade/exit.lua",
@@ -1580,7 +1580,7 @@
     },
     {
      "path": "casino/coin.lua",
-     "size": 6749
+     "size": 6831
     },
     {
      "path": "casino/mascots.lua",
@@ -1588,7 +1588,7 @@
     },
     {
      "path": "casino/prizes.lua",
-     "size": 2836
+     "size": 2969
     },
     {
      "path": "casino/signin.lua",
@@ -1743,7 +1743,7 @@
     },
     {
      "path": "casino/coin.lua",
-     "size": 6749
+     "size": 6831
     },
     {
      "path": "casino/mascots.lua",
@@ -1751,7 +1751,7 @@
     },
     {
      "path": "casino/prizes.lua",
-     "size": 2836
+     "size": 2969
     },
     {
      "path": "casino/signin.lua",
@@ -1916,7 +1916,7 @@
     },
     {
      "path": "casino/coin.lua",
-     "size": 6749
+     "size": 6831
     },
     {
      "path": "casino/mascots.lua",
@@ -1924,7 +1924,7 @@
     },
     {
      "path": "casino/prizes.lua",
-     "size": 2836
+     "size": 2969
     },
     {
      "path": "casino/signin.lua",
@@ -2040,6 +2040,133 @@
      "size": 5951
     }
    ]
+  },
+  "wordle": {
+   "title": "Pine Words",
+   "entry": "pinewords.lua",
+   "description": "The server's Minecraft word of the day in six guesses",
+   "files": [
+    {
+     "path": "attract/clips/pinewords.txt",
+     "size": 1200
+    },
+    {
+     "path": "attract/demos/pinewords.lua",
+     "size": 1925
+    },
+    {
+     "path": "casino/bigtext.lua",
+     "size": 3869
+    },
+    {
+     "path": "casino/buttons.lua",
+     "size": 11203
+    },
+    {
+     "path": "casino/coin.lua",
+     "size": 6831
+    },
+    {
+     "path": "casino/mascots.lua",
+     "size": 5226
+    },
+    {
+     "path": "casino/prizes.lua",
+     "size": 2969
+    },
+    {
+     "path": "casino/signin.lua",
+     "size": 13202
+    },
+    {
+     "path": "casino/sound.lua",
+     "size": 564
+    },
+    {
+     "path": "casino/testmode.lua",
+     "size": 2611
+    },
+    {
+     "path": "casino/voice.lua",
+     "size": 7666
+    },
+    {
+     "path": "casino/voicetakes.lua",
+     "size": 1227
+    },
+    {
+     "path": "credits.lua",
+     "size": 8380
+    },
+    {
+     "path": "derby/client.lua",
+     "size": 4748
+    },
+    {
+     "path": "derby/config.lua",
+     "size": 5292
+    },
+    {
+     "path": "derby/currency.lua",
+     "size": 9615
+    },
+    {
+     "path": "derby/palette.lua",
+     "size": 432
+    },
+    {
+     "path": "derby/players.lua",
+     "size": 3156
+    },
+    {
+     "path": "derby/sha256.lua",
+     "size": 3708
+    },
+    {
+     "path": "derby/sign.lua",
+     "size": 5477
+    },
+    {
+     "path": "derby/store.lua",
+     "size": 4531
+    },
+    {
+     "path": "derby/ui.lua",
+     "size": 1530
+    },
+    {
+     "path": "derby/vendor/betterblittle.lua",
+     "size": 6135
+    },
+    {
+     "path": "input.lua",
+     "size": 3606
+    },
+    {
+     "path": "pinewords.lua",
+     "size": 895
+    },
+    {
+     "path": "pinewords/app.lua",
+     "size": 11961
+    },
+    {
+     "path": "pinewords/guesses.lua",
+     "size": 24926
+    },
+    {
+     "path": "pinewords/render.lua",
+     "size": 8251
+    },
+    {
+     "path": "pinewords/rules.lua",
+     "size": 2283
+    },
+    {
+     "path": "pinewords/words.lua",
+     "size": 2527
+    }
+   ]
   }
  },
  "tools": [
@@ -2062,10 +2189,13 @@
   "pinelinks",
   "pinelanes",
   "pineface",
-  "wordle",
+  "pinewords",
   "softstore",
   "house",
   "config",
   "attract"
- ]
+ ],
+ "renamed": {
+  "wordle": "pinewords"
+ }
 }

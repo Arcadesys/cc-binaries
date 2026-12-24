@@ -22,6 +22,7 @@ function M.items(state)
  local list={}
  for _,n in ipairs(state.programs or {}) do
   local p=state.catalog[n]
+  if n=='wordle' then n='pinewords' end -- its name before 2026-12-24
   if p and p.kind=='game' then list[#list+1]={name=n,title=p.title,entry=p.entry,description=p.description,monitor=p.monitor} end
  end
  list[#list+1]={name='boot',title='Startup',description='Choose what this computer runs when it turns on'}

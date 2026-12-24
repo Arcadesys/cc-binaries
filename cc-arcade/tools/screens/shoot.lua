@@ -157,9 +157,9 @@ if want('pinebox-free') then
  if not which then shots={shots[1],shots[2]} end
  shoot('pinebox-free','pinebox.game',{free='PINE SHUT THE BOX',random=dice({4,5,1,1,1,1, 1,1,1,1, 1,1,1,1, 6,6,1,1,1,1})},shots)
 end
-if want('wordle') then
+if want('pinewords') then
  -- Day one's word is STONE: one guess in, one being typed.
- shoot('wordle','wordle.app',{now=function() return 1791504000000 end,args={'--monitor','top'}},{
+ shoot('pinewords','pinewords.app',{now=function() return 1791504000000 end,args={'--monitor','top'}},{
   {name='1-guessing',steps={'c','r','a','n','e','enter',3,'s','t'}},
  })
 end

@@ -1,5 +1,5 @@
--- Daily Wordle screen, drawn in teletext subpixels (2 x 3 per character): bevelled
--- block tiles with 5x7 letters on a stone backdrop, a blocky WORDLE title, and the
+-- Pine Words screen, drawn in teletext subpixels (2 x 3 per character): bevelled
+-- block tiles with 5x7 letters on a stone backdrop, a blocky PINE WORDS title, and the
 -- animations (tiles flipping, a refused row shaking, a solved row bouncing, confetti).
 -- Small screens fall back to flat tiles with text letters. The message line and the
 -- button bar are always plain text.
@@ -81,7 +81,7 @@ function M.new(t)
    end
   end
  end
- -- s: everything the app knows; see wordle.app.
+ -- s: everything the app knows; see pinewords.app.
  function view:draw(s)
   local tw,th=t.getSize()
   if tw~=w or th~=h then resize() end
@@ -93,17 +93,17 @@ function M.new(t)
   -- Title band.
   rect(1,1,W,L.tt*3,C.bg)
   if L.tt==3 then
-   local word,cols='WORDLE',{C.hit,C.near,C.key,C.hit,C.near,C.hit}
+   local word,cols='PINE WORDS',{C.hit,C.near,C.key}
    local x=math.floor((W-(#word*6-1))/2)+1
    for k=1,#word do
-    local g=G[word:sub(k,k)]
-    glyph(g,x+1,2+1,C.shadow); glyph(g,x,2,cols[k])
+    local g=G[word:sub(k,k)] -- none for the space
+    if g then glyph(g,x+1,2+1,C.shadow); glyph(g,x,2,cols[(k-1)%#cols+1]) end
     x=x+6
    end
    text(2,2,'DAILY #'..s.puzzle.number,C.key,C.bg)
    if w>=#s.puzzle.date+40 then text(w-#s.puzzle.date,2,s.puzzle.date,C.key,C.bg) end
   else
-   local title=('DAILY WORDLE #%d'):format(s.puzzle.number)
+   local title=('PINE WORDS #%d'):format(s.puzzle.number)
    text(math.max(1,math.floor((w-#title)/2)+1),1,title,C.text,C.bg)
    if w>=#title+2*#s.puzzle.date+4 then text(w-#s.puzzle.date,1,s.puzzle.date,C.key,C.bg) end
   end
