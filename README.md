@@ -36,7 +36,7 @@ One line installs any of them. Every computer then keeps itself up to date.
 Use an **Advanced Computer**, because most programs need colour. Turtle jobs need a turtle. HTTP must be on, which it is unless the server's owner turned it off. Type this one line:
 
 ```
-wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/install.lua
+wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/release/install.lua
 ```
 
 A big menu asks what the computer is for. Tap a choice, or type its number.
@@ -55,7 +55,7 @@ A big menu asks what the computer is for. Tap a choice, or type its number.
 To skip the menu, add the choice to the end of the line. For example, an arcade:
 
 ```
-wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/install.lua arcade
+wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/release/install.lua arcade
 ```
 
 The other words are `factory`, `turtle`, `processing`, `reactor`, `pocket`, `faceball`, `pine500`, `casino`, `disco` and `theater`.
@@ -399,7 +399,9 @@ Set-up steps are in the [Pine Tube README](./pinetube/README.md).
 
 ## Updates and the admin menu
 
-**Updates at every start.** Each computer checks GitHub when it starts, and installs the newest version from the `main` branch. It waits at most 5 seconds. Offline, it starts anyway. To stay on the version you have, turn **UPDATES ARE ON** off in the admin menu.
+**Updates at every start.** Each computer checks GitHub when it starts, and installs the newest release. It waits at most 5 seconds. Offline, it starts anyway. To stay on the version you have, tap **UPDATES ARE ON** in the admin menu, so it says **UPDATES ARE OFF**.
+
+**New changes early.** Most computers wait for a release. To get every change as soon as it is made, bugs and all, tap the **UPDATES** button in the admin menu until it says **UPDATES: EVERY CHANGE**.
 
 **Admin menu.** Type `install`, or press **A** on the STARTING screen.
 
@@ -414,7 +416,7 @@ install
 | UPDATE NOW | Gets the newest version |
 | CHANGE WHAT IT IS | Picks another role |
 | CHANGE CASINO JOB | Casino computers only |
-| UPDATES ARE ON / OFF | Turns the start-up check on or off |
+| UPDATES | Each tap changes it: ON (finished versions), OFF, or EVERY CHANGE |
 | GO BACK TO LAST VERSION | Puts back the files from before the last update |
 | SET ADMIN PIN | Keeps players out of this menu |
 | INFO | Version, disk space, computer ID |
@@ -446,7 +448,7 @@ A 3D show of your Refined Storage network: the disk drive, a tower for each of y
 ![Storage Vault: a glowing disk drive in the middle of a blue grid, surrounded by towers of items, 50% FULL](docs/img/storage-vault.png)
 
 ```
-wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/storage-vault/install.lua
+wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/release/storage-vault/install.lua
 ```
 
 Add `demo` to the end to try it without a network.
@@ -456,7 +458,7 @@ Add `demo` to the end to try it without a network.
 Install one game. `--startup` makes the computer start straight into it.
 
 ```
-wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/cc-arcade/get.lua pineslots --startup
+wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/release/cc-arcade/get.lua pineslots --startup
 ```
 
 The game names are `pinelinks`, `pinelanes`, `pineface`, `pinewords`, `pineslots`, `pinejack`, `pinebox`, `pineroulette`, `pine500` and `race`. Use `all` for every game.
@@ -466,7 +468,7 @@ The game names are `pinelinks`, `pinelanes`, `pineface`, `pinewords`, `pineslots
 A casino kiosk that sells games on floppy disks for Eyes of Ender. At home, put the disk in a drive and restart the computer to install the game.
 
 ```
-wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/cc-arcade/get.lua softstore --startup
+wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/release/cc-arcade/get.lua softstore --startup
 ```
 
 ### cc-factory

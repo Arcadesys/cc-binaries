@@ -1,5 +1,5 @@
 -- Pine Wallpapers installer
---   wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/wallpapers/install.lua
+--   wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/release/wallpapers/install.lua
 --
 -- Downloads Pine Wallpapers into /wallpapers and makes the computer start it at boot.
 -- Pine3D and the big font are shared with Storage Vault, so they come from storage-vault/.
@@ -8,7 +8,7 @@
 --   SCENE          start on one scene only (for example: city)
 --   --no-startup   don't start it at boot
 --   --base URL     download from another raw base (a fork or branch)
-local BASE="https://raw.githubusercontent.com/Arcadesys/cc-binaries/main"
+local BASE="https://raw.githubusercontent.com/Arcadesys/cc-binaries/release"
 local DIR="/wallpapers"
 local FILES={
  {"wallpapers/wallpaper.lua","wallpaper.lua"},{"wallpapers/scenes.lua","scenes.lua"},{"wallpapers/disco.lua","disco.lua"},

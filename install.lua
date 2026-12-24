@@ -1,6 +1,6 @@
 -- cc-binaries installer. Pick what this computer is for:
 --
---   wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/install.lua
+--   wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/release/install.lua
 --
 -- or name it straight away:   ... install.lua factory | turtle | arcade | casino | disco | theater
 --
@@ -13,6 +13,7 @@
 --   install <role> [job]  for example: install casino cashier
 --   install arcade <program ...> [options]   one cabinet game (cc-arcade/get.lua)
 --   --base URL            install from a fork or branch (and keep updating from it)
+--   --early               follow main: every new change as soon as it is merged
 --   --no-run              don't start the program after installing (and don't ask
 --                         what an arcade cabinet plays: it keeps the menu)
 --   --game NAME|menu      an arcade or casino cabinet plays only this game, in attract
@@ -26,7 +27,9 @@ local MARKER = "-- cc-binaries installer."
 local STARTUP_MARK = "-- Written by the cc-binaries installer."
 local REPO = "Arcadesys/cc-binaries"
 local RAW = "https://raw.githubusercontent.com/" .. REPO
-local MAIN = RAW .. "/main"
+-- Two channels. "release" is for everyone and moves only when a version is published.
+-- "main" gets every change as soon as it is merged: `--early`, or the admin menu.
+local function branchURL(channel) return RAW .. "/" .. (channel == "main" and "main" or "release") end
 local STATE = "/.install.json"
 local HOME = "/cc/install.lua"
 local ARCADE = "/arcade"
@@ -46,6 +49,7 @@ do
             i = i + 1
             if not args[i] or args[i]:sub(1, 2) == "--" then error("--base needs a URL", 0) end
             opts.base = args[i]:gsub("/+$", "")
+        elseif a == "--early" then opts.early = true
         elseif a == "--no-run" then opts.noRun = true
         elseif a == "--game" then
             i = i + 1
@@ -180,16 +184,19 @@ local function fetch(url, timeout, headers)
 end
 
 -- Where files come from. With a chosen --base, exactly that. Otherwise the
--- newest commit on main, pinned so every file is the same version; when GitHub's
--- API won't say (it allows 60 asks an hour per server), main with a cache-buster.
+-- newest commit on the computer's channel, pinned so every file is the same version;
+-- when GitHub's API won't say (it allows 60 asks an hour per server), the branch
+-- itself with a cache-buster.
+local function channelOf(state) return opts.early and "main" or state and state.channel or "release" end
+local function home(state) return branchURL(channelOf(state)) end
 local function source(state, quick)
     local custom = opts.base or (state and state.base)
     if custom then return { base = custom, custom = true } end
-    local sha = fetch("https://api.github.com/repos/" .. REPO .. "/commits/main", quick and 4 or 8,
+    local sha = fetch("https://api.github.com/repos/" .. REPO .. "/commits/" .. channelOf(state), quick and 4 or 8,
         { Accept = "application/vnd.github.sha" })
     sha = sha and sha:match("^%s*(%x+)%s*$")
-    if sha and #sha == 40 then return { base = RAW .. "/" .. sha, sha = sha } end
-    return { base = MAIN, bust = true }
+    if sha and #sha == 40 then return { base = RAW .. "/" .. sha, sha = sha, home = home(state) } end
+    return { base = home(state), bust = true, home = home(state) }
 end
 
 local function stamp() return tostring(os.epoch and os.epoch("utc") or os.clock()) end
@@ -387,7 +394,7 @@ local function arcadeState(index, holder, src)
     local boot = old.boot and catalog[old.boot] and old.boot or nil
     if boot and catalog[boot].now then boot = catalog[boot].now end -- the game was renamed
     writeJSON(ARCADE .. "/.get.json", {
-        base = src.custom and src.base or MAIN, programs = programs, boot = boot,
+        base = src.custom and src.base or src.home, programs = programs, boot = boot,
         startup = boot ~= nil, monitor = old.monitor, catalog = catalog,
     })
 end
@@ -575,6 +582,8 @@ local function loadState()
         local map = { genie = "factory", arcade = "arcade", disco = "disco", casino = "casino" }
         state = { role_key = map[state.profile], job = state.role, host = state.host, base = state.base, auto = true }
     end
+    -- Computers from before there was a release branch followed main, and still do.
+    if state and not state.channel then state.channel = "main" end
     return state
 end
 local function saveState(state) writeJSON(STATE, state) end
@@ -616,9 +625,10 @@ end
 ---------------------------------------------------------------- commands
 local function external(role, extra)
     local e = role.external
-    local list = { "run", (opts.base or MAIN) .. "/" .. e.run }
+    local from = opts.base or home(loadState())
+    local list = { "run", from .. "/" .. e.run }
     for _, a in ipairs(extra or {}) do list[#list + 1] = a end
-    if not e.dir then list[#list + 1] = "--base"; list[#list + 1] = (opts.base or MAIN) .. (e.base or "") end
+    if not e.dir then list[#list + 1] = "--base"; list[#list + 1] = from .. (e.base or "") end
     local old = shell.dir()
     if e.dir then fs.makeDir(e.dir); shell.setDir(e.dir) end
     local ok, result = pcall(shell.run, "wget", table.unpack(list))
@@ -714,6 +724,7 @@ local function installRole(index, src, roleKey, jobKey, saved)
     state.start, state.aliases, state.hold = holder.start, role.aliases, role.holdUpdatesWhile
     state.ask = role.ask
     state.base = src.custom and src.base or nil
+    state.channel = channelOf(saved)
     saveState(state)
     writeStartup()
     aliases(state)
@@ -735,7 +746,7 @@ end
 local function update(state, quick)
     -- First a 12-byte check, so an up-to-date computer starts at once.
     if not (opts.base or state.base) then
-        local v = fetch(MAIN .. "/install/version.txt?t=" .. stamp(), quick and 5 or 20)
+        local v = fetch(home(state) .. "/install/version.txt?t=" .. stamp(), quick and 5 or 20)
         v = v and v:match("^%s*(%x+)%s*$")
         if not v then return "Offline. Starting anyway." end
         if v == state.version then return "Up to date (version " .. v .. ")." end
@@ -744,7 +755,7 @@ local function update(state, quick)
     local src = source(state, quick)
     local index, err = getIndex(src, quick and 5 or 20)
     if not index and src.sha then
-        src = { base = MAIN, bust = true }
+        src = { base = home(state), bust = true, home = home(state) }
         index, err = getIndex(src, quick and 5 or 20)
     end
     if not index then return "Offline (" .. tostring(err) .. "). Starting anyway." end
@@ -779,7 +790,7 @@ local function readIndex(saved)
     local src = source(saved, false)
     local index, err = getIndex(src, 20)
     if not index and src.sha then
-        src = { base = MAIN, bust = true }
+        src = { base = home(saved), bust = true, home = home(saved) }
         index, err = getIndex(src, 20)
     end
     if not index then error("Could not read the list of programs: " .. tostring(err), 0) end
@@ -809,7 +820,7 @@ local function info(state)
     title("ABOUT THIS COMPUTER", colors.lightBlue)
     say("Is a:       " .. (state.title or state.role_key))
     say("Version:    " .. tostring(state.version or "older installer"))
-    say("From:       " .. (state.base or "GitHub, main"))
+    say("From:       " .. (state.base or "GitHub, " .. channelOf(state)))
     say("Updates:    " .. (state.auto == false and "OFF" or "ON, at every start"))
     say("Go back to: " .. (canGoBack() and tostring((readJSON(PREV .. "/state.json") or {}).version) or "nothing saved"))
     say("Admin PIN:  " .. (state.pin and "set" or "none"))
@@ -835,7 +846,7 @@ local function removeAll(state)
     title("REMOVED", colors.lime)
     say("Settings files (like /house-config.json) are kept.")
     say("To install again:", colors.yellow)
-    say("wget run " .. MAIN .. "/install.lua")
+    say("wget run " .. home(state) .. "/install.lua")
     return true
 end
 
@@ -856,8 +867,12 @@ local function admin(state, fromBoot)
             list[#list + 1] = { key = "ask" .. n, title = "SET " .. (q.title or q.setting),
                 line = "Now: " .. (now ~= nil and tostring(now) or "not set"), color = "cyan" }
         end
-        list[#list + 1] = { key = "auto", title = state.auto == false and "UPDATES ARE OFF" or "UPDATES ARE ON",
-            line = state.auto == false and "Turn on: check at every start" or "Turn off: never check", color = "white" }
+        -- One button, three settings: on (releases), off, every change (main).
+        local early = not state.base and channelOf(state) == "main"
+        list[#list + 1] = { key = "auto",
+            title = state.auto == false and "UPDATES ARE OFF" or early and "UPDATES: EVERY CHANGE" or "UPDATES ARE ON",
+            line = state.auto == false and "Never checks. Tap to change" or early and "Newest first, may have bugs. Tap to change"
+                or "Finished versions, at every start. Tap to change", color = "white" }
         if canGoBack() then
             list[#list + 1] = { key = "back", title = "GO BACK TO LAST VERSION",
                 line = "Version " .. tostring((readJSON(PREV .. "/state.json") or {}).version), color = "orange" }
@@ -886,7 +901,14 @@ local function admin(state, fromBoot)
             askSetting(q, true)
             anyKey()
         elseif pick == "auto" then
-            state.auto = state.auto == false
+            if state.auto ~= false and not state.base and channelOf(state) == "main" then
+                state.channel, state.skip = "release", nil
+            elseif state.auto ~= false then state.auto = false
+            else
+                state.auto = true
+                if not state.base then state.channel, state.skip = "main", nil end
+            end
+            opts.early = nil
             saveState(state)
         elseif pick == "back" then
             title("GOING BACK", colors.orange)
@@ -977,6 +999,7 @@ if command == "help" or command == "list" or command == "--help" then
     say("  install pocket     to-do list for a pocket computer")
     say("  install update     update now")
     say("More: vault, wallpaper, game, cc-factory, screensaver", colors.lightGray)
+    say("Use --early for every new change right away.", colors.lightGray)
     say("Use --base URL for a fork or branch.", colors.lightGray)
     return
 end

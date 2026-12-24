@@ -9,7 +9,7 @@
 -- Usage: softstore [--monitor NAME] [--base URL]
 --        softstore setup       choose the payment and vault chests
 --        softstore price N     Eyes of Ender per title (default 1)
-local DEFAULT_BASE='https://raw.githubusercontent.com/Arcadesys/cc-binaries/main'
+local DEFAULT_BASE='https://raw.githubusercontent.com/Arcadesys/cc-binaries/release'
 local EYE='minecraft:ender_eye'
 local here=fs.getDir(shell.getRunningProgram())
 local args={...}

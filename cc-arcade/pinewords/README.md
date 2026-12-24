@@ -9,7 +9,7 @@ The screen is drawn in teletext subpixels. Bevelled letter blocks sit on a stone
 Run `pinewords` on an Advanced Computer or Advanced Monitor (39×19 minimum; bigger screens get bigger tiles). `--terminal` or `--monitor NAME` picks the display. It is also in the Pine Arcade menu (`get all`), or install it on its own:
 
 ```
-wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/cc-arcade/get.lua pinewords --startup
+wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/release/cc-arcade/get.lua pinewords --startup
 ```
 
 ## Controls

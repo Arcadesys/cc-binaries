@@ -1,12 +1,12 @@
 -- Storage Vault installer
---   wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/storage-vault/install.lua
+--   wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/release/storage-vault/install.lua
 --
 -- Downloads Storage Vault into /storage-vault and makes the computer start it at boot.
 -- Options:
 --   demo           start the pretend-storage demo instead of reading an RS Bridge
 --   --no-startup   don't start it at boot
 --   --base URL     download from another raw base (a fork or branch)
-local BASE="https://raw.githubusercontent.com/Arcadesys/cc-binaries/main"
+local BASE="https://raw.githubusercontent.com/Arcadesys/cc-binaries/release"
 local DIR="/storage-vault"
 local FILES={"vault.lua","scene.lua","bigtext.lua","vendor/Pine3D.lua","vendor/betterblittle.lua","vendor/LICENSE"}
 local args={...}

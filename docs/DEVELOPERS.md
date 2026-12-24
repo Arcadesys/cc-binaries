@@ -7,7 +7,7 @@ Back to the [main README](../README.md). This page keeps the full details: insta
 On a CC:Tweaked computer with HTTP enabled, type:
 
 ```
-wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/install.lua
+wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/release/install.lua
 ```
 
 A big menu asks what the computer is for. Tap a choice or type its number:
@@ -25,22 +25,36 @@ A big menu asks what the computer is for. Tap a choice or type its number:
 Or skip the menu with one line per computer:
 
 ```
-wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/install.lua factory
-wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/install.lua turtle
-wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/install.lua arcade
-wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/install.lua casino
-wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/install.lua disco
-wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/install.lua theater
+wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/release/install.lua factory
+wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/release/install.lua turtle
+wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/release/install.lua arcade
+wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/release/install.lua casino
+wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/release/install.lua disco
+wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/release/install.lua theater
 ```
 
 **Updates at every start.** The installer keeps itself at `/cc/install.lua` and `startup.lua` runs it first. It checks one small file on GitHub (`install/version.txt`), waits at most 5 seconds, and downloads only the files that changed. Offline, it starts anyway. A turtle in the middle of a saved job is not updated. Files of the old role are removed when you pick a new one; settings files are kept.
+
+**Releases.** There are two branches:
+
+- `main` gets every merged change. Computers on it say **UPDATES: EVERY CHANGE**.
+- `release` is what everyone installs. It moves only when a version is published.
+
+To publish, move `release` up to a commit on `main` whose checks passed. Never commit to `release` directly:
+
+```
+git fetch origin
+git push origin origin/main:release
+```
+
+Computers installed before the release branch existed keep following `main`. `--early` on the install line follows `main` from the start. The channel is saved as `channel` in `/.install.json`.
 
 **Admin menu.** Type `install`, or press **A** on the STARTING screen. It offers:
 
 - **UPDATE NOW**
 - **CHANGE WHAT IT IS** (another role)
 - **CHANGE CASINO JOB** (casino computers): joins the house again in the new job with the same house bank
-- **UPDATES ARE ON / OFF**
+- **UPDATES**: ON (follows `release`), OFF, or EVERY CHANGE (follows `main`)
 - **GO BACK TO LAST VERSION**, after an update: puts the replaced files back, and later updates skip that version
 - **SET ADMIN PIN**: casino setup offers one too. It keeps players out of this menu; it is not a lock on the computer
 - **INFO**: version, source, disk space, computer ID
@@ -69,7 +83,7 @@ Change them on a game computer with `/casino-prizes.json`, for example `{"pinela
 The older ids still work: `install genie`, `install fm`, `install turtleos`, `install wallpapers`, and `install arcade <program> [--startup]` for one cabinet game, for example:
 
 ```
-wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/install.lua arcade pineslots --startup
+wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/release/install.lua arcade pineslots --startup
 ```
 
 cc-factory (under MORE, or `install cc-factory`) installs into `/cc-factory`; after installation, run `cd /cc-factory` and then `turtle_os`. See the [safe mining pilot guide](../cc-factory/SAFE_MINING.md) before mining.
@@ -81,7 +95,7 @@ Use `--base https://raw.githubusercontent.com/<owner>/cc-binaries/<branch>` to i
 For a computer that runs a single game, install just that game and the files it needs. `--startup` makes the computer boot straight into it:
 
 ```
-wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/cc-arcade/get.lua pineslots --startup
+wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/release/cc-arcade/get.lua pineslots --startup
 ```
 
 | Program | Game |
@@ -100,7 +114,7 @@ wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/cc-arcade/
 To put every Pine game on one computer and choose between them, install `all`:
 
 ```
-wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/cc-arcade/get.lua all --startup
+wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/release/cc-arcade/get.lua all --startup
 ```
 
 That boots into [Pine Arcade](../cc-arcade/pinearcade/README.md), a Pine3D carousel of the installed games (about 950 KiB in all; the games share one copy of Pine3D). Pick a game to play it, or to make it what the computer starts into; the STARTUP tile switches back to the menu or turns autostart off.
@@ -120,7 +134,7 @@ The download list is [`cc-arcade/manifest.json`](../cc-arcade/manifest.json). It
 `softstore` is a casino kiosk. A customer picks a title, puts a floppy in the kiosk's disk drive and Eyes of Ender in the payment chest, and presses BUY. The kiosk moves the price into the vault chest, writes the disk, labels it with the title and ejects it. At home, the customer puts the disk in a drive next to their computer and restarts it; the disk offers to install the title (or run `disk/install`), then starts the computer as usual.
 
 ```
-wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/cc-arcade/get.lua softstore --startup
+wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/release/cc-arcade/get.lua softstore --startup
 ```
 
 The kiosk needs a disk drive and two chests joined to the computer by wired modems: customers put Eyes of Ender in the payment chest, and the takings go to the vault. The first run asks which chest is which (`softstore setup` asks again). A title costs 1 Eye of Ender; `softstore price N` changes it. Add `--monitor NAME` for a touch screen.

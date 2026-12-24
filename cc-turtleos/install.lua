@@ -1,8 +1,8 @@
 -- TurtleOS installer. On a turtle:
---   wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/cc-turtleos/install.lua
+--   wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/release/cc-turtleos/install.lua
 -- Run it again to update. Options: --base URL (a fork or branch's raw
 -- cc-binaries URL), --no-reboot.
-local base = "https://raw.githubusercontent.com/Arcadesys/cc-binaries/main"
+local base = "https://raw.githubusercontent.com/Arcadesys/cc-binaries/release"
 local reboot = true
 local args = { ... }
 local i = 1

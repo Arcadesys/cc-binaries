@@ -245,9 +245,9 @@
   "arcade/get": [
    {
     "dest": "/arcade/get.lua",
-    "size": 12027,
+    "size": 12036,
     "src": "cc-arcade/get.lua",
-    "sum": 2639918216
+    "sum": 218757180
    }
   ],
   "arcade/house": [
@@ -301,9 +301,9 @@
    },
    {
     "dest": "/arcade/casino/voice.lua",
-    "size": 7666,
+    "size": 8060,
     "src": "cc-arcade/casino/voice.lua",
-    "sum": 330104604
+    "sum": 3130950875
    },
    {
     "dest": "/arcade/casino/voicetakes.lua",
@@ -1033,9 +1033,9 @@
    },
    {
     "dest": "/arcade/casino/voice.lua",
-    "size": 7666,
+    "size": 8060,
     "src": "cc-arcade/casino/voice.lua",
-    "sum": 330104604
+    "sum": 3130950875
    },
    {
     "dest": "/arcade/casino/voicetakes.lua",
@@ -1469,9 +1469,9 @@
    },
    {
     "dest": "/arcade/casino/voice.lua",
-    "size": 7666,
+    "size": 8060,
     "src": "cc-arcade/casino/voice.lua",
-    "sum": 330104604
+    "sum": 3130950875
    },
    {
     "dest": "/arcade/casino/voicetakes.lua",
@@ -2141,9 +2141,9 @@
    },
    {
     "dest": "/arcade/casino/voice.lua",
-    "size": 7666,
+    "size": 8060,
     "src": "cc-arcade/casino/voice.lua",
-    "sum": 330104604
+    "sum": 3130950875
    },
    {
     "dest": "/arcade/casino/voicetakes.lua",
@@ -2353,9 +2353,9 @@
    },
    {
     "dest": "/arcade/casino/voice.lua",
-    "size": 7666,
+    "size": 8060,
     "src": "cc-arcade/casino/voice.lua",
-    "sum": 330104604
+    "sum": 3130950875
    },
    {
     "dest": "/arcade/casino/voicetakes.lua",
@@ -2559,9 +2559,9 @@
    },
    {
     "dest": "/arcade/casino/voice.lua",
-    "size": 7666,
+    "size": 8060,
     "src": "cc-arcade/casino/voice.lua",
-    "sum": 330104604
+    "sum": 3130950875
    },
    {
     "dest": "/arcade/casino/voicetakes.lua",
@@ -2741,9 +2741,9 @@
    },
    {
     "dest": "/arcade/casino/voice.lua",
-    "size": 7666,
+    "size": 8060,
     "src": "cc-arcade/casino/voice.lua",
-    "sum": 330104604
+    "sum": 3130950875
    },
    {
     "dest": "/arcade/casino/voicetakes.lua",
@@ -2986,9 +2986,9 @@
   "core": [
    {
     "dest": "/cc/install.lua",
-    "size": 47717,
+    "size": 49378,
     "src": "install.lua",
-    "sum": 1262690384
+    "sum": 3367122292
    }
   ],
   "factory": [
@@ -3054,9 +3054,9 @@
    },
    {
     "dest": "/factory-manager/vendor/voice.lua",
-    "size": 7666,
+    "size": 8060,
     "src": "cc-arcade/casino/voice.lua",
-    "sum": 330104604
+    "sum": 3130950875
    },
    {
     "dest": "/factory-manager/view.lua",
@@ -3244,9 +3244,9 @@
    },
    {
     "dest": "/turtleos/strategies/builder/arcade_console.lua",
-    "size": 9289,
+    "size": 9292,
     "src": "cc-turtleos/turtleos/strategies/builder/arcade_console.lua",
-    "sum": 2135539805
+    "sum": 1608696217
    },
    {
     "dest": "/turtleos/strategies/crafter/autocraft.lua",
@@ -3872,5 +3872,5 @@
    "title": "ONE WALLPAPER"
   }
  },
- "version": "54a51c342854"
+ "version": "762ee34a3b7f"
 }

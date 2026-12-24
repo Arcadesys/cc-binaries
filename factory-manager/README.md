@@ -14,7 +14,7 @@ Shows your factory on a monitor: power, item storage, machines, and alerts.
 On the computer, type:
 
 ```
-wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/factory-manager/install.lua
+wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/release/factory-manager/install.lua
 ```
 
 It downloads 13 files (about 175K) into `/factory-manager` and starts right away. It also starts whenever the computer turns on. No reboot needed.

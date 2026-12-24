@@ -33,7 +33,7 @@ the screen.
 On the computer next to the monitor, type:
 
 ```
-wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/wallpapers/install.lua
+wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/release/wallpapers/install.lua
 ```
 
 It starts right away and again whenever the computer turns on. Add a scene name to the

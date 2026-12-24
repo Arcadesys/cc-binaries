@@ -1,6 +1,6 @@
 -- Arcade cabinet installer: one game and exactly the files it needs, straight from GitHub.
---   wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/cc-arcade/get.lua pineslots --startup
---   wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/cc-arcade/get.lua all --startup
+--   wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/release/cc-arcade/get.lua pineslots --startup
+--   wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/release/cc-arcade/get.lua all --startup
 -- Usage: get [program ...] [options]      (no program: pick from a menu)
 --        get all                           every game, with the Pine Arcade menu first
 --        get update                        re-download what this computer has installed
@@ -13,7 +13,7 @@
 --                     https://raw.githubusercontent.com/Arcadesys/cc-binaries/my-branch
 --   --local DIR       copy from a cc-arcade checkout on this computer instead of downloading
 --   --dir DIR         install location (default /arcade)
-local DEFAULT_BASE='https://raw.githubusercontent.com/Arcadesys/cc-binaries/main'
+local DEFAULT_BASE='https://raw.githubusercontent.com/Arcadesys/cc-binaries/release'
 local STATE='.get.json'
 local MARKER='-- Written by the arcade installer (get.lua).'
 local args={...}

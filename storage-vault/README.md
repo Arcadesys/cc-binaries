@@ -27,7 +27,7 @@ Tap the monitor for the next shot. Press `Q` on the computer to stop.
 On the computer, type:
 
 ```
-wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/storage-vault/install.lua
+wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/release/storage-vault/install.lua
 ```
 
 To try it without a network, add `demo` to the end of that line. It starts on its own
