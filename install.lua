@@ -871,8 +871,8 @@ local function admin(state, fromBoot)
         local early = not state.base and channelOf(state) == "main"
         list[#list + 1] = { key = "auto",
             title = state.auto == false and "UPDATES ARE OFF" or early and "UPDATES: EVERY CHANGE" or "UPDATES ARE ON",
-            line = state.auto == false and "Never checks. Tap to change" or early and "Newest first, may have bugs. Tap to change"
-                or "Finished versions, at every start. Tap to change", color = "white" }
+            line = state.auto == false and "Never checks. Tap to change" or early and "May have bugs. Tap to change"
+                or "Finished versions only. Tap to change", color = "white" }
         if canGoBack() then
             list[#list + 1] = { key = "back", title = "GO BACK TO LAST VERSION",
                 line = "Version " .. tostring((readJSON(PREV .. "/state.json") or {}).version), color = "orange" }
