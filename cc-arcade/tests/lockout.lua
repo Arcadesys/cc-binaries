@@ -43,7 +43,7 @@ local function world(events,near)
  local native=screen(51,19)
  local current=native
  local timers=0
- local env={native=native,players={'mythricuir'},range=5}
+ local env={native=native,players={'examplename'},range=5}
  env.detector={getPlayersInRange=function(r) env.asked=r; return near() end}
  env.window=window
  env.current=function() return current end
@@ -69,28 +69,28 @@ for _,l in ipairs(lines) do check(#l<=24,'Wrapped line fits: '..l) end
 eq(table.concat(lines,' '),lockout.MESSAGE,'Wrapping keeps every word')
 
 -- 2. Names match whatever the case, as plain names or tables; other players do not count.
-local det={getPlayersInRange=function() return {'Austen','MythRicuir'} end}
-eq(lockout.nearby(det,{'mythricuir'},5),'MythRicuir','Case does not matter')
-det.getPlayersInRange=function() return {{name='mythricuir'}} end
-eq(lockout.nearby(det,{'mythricuir'},5),'mythricuir','Table entries')
+local det={getPlayersInRange=function() return {'Austen','ExampleName'} end}
+eq(lockout.nearby(det,{'examplename'},5),'ExampleName','Case does not matter')
+det.getPlayersInRange=function() return {{name='examplename'}} end
+eq(lockout.nearby(det,{'examplename'},5),'examplename','Table entries')
 det.getPlayersInRange=function() return {'Austen'} end
-eq(lockout.nearby(det,{'mythricuir'},5),nil,'Someone else is not blocked')
+eq(lockout.nearby(det,{'examplename'},5),nil,'Someone else is not blocked')
 det.getPlayersInRange=function() error('detector broke') end
-eq(lockout.nearby(det,{'mythricuir'},5),nil,'A broken detector blocks nobody')
+eq(lockout.nearby(det,{'examplename'},5),nil,'A broken detector blocks nobody')
 
 -- 3. The game runs, the blocked player walks up: message, no keys; walks away: game back.
 local near=false
 local got={}
 local env=world({
  {'char','a'},                 -- 1 nobody there: reaches the game
- 'tick',                       -- 2 mythricuir arrives
+ 'tick',                       -- 2 examplename arrives
  {'char','b'},                 -- 3 swallowed
  {'mouse_click',1,5,5},        -- 4 swallowed
  {'terminate'},                -- 5 swallowed: Ctrl+T does not drop to the shell
  {'monitor_touch','top',3,3},  -- 6 a monitor still plays
- 'tick',                       -- 7 mythricuir leaves
+ 'tick',                       -- 7 examplename leaves
  {'char','q'},                 -- 8 reaches the game, which ends
-},function() return near and {'mythricuir'} or {} end)
+},function() return near and {'examplename'} or {} end)
 local steps=0
 local result=lockout.run(function()
  local t=env.term()
@@ -113,7 +113,7 @@ check(_G.pineArcadeLockout==nil,'Lockout flag cleared')
 -- 4. While blocked the computer's screen shows the message and not the game.
 near=true
 local shown
-env=world({ {'char','x'}, {'char','q'} },function() return near and {'mythricuir'} or {} end)
+env=world({ {'char','x'}, {'char','q'} },function() return near and {'examplename'} or {} end)
 lockout.run(function()
  local t=env.term()
  t.setCursorPos(1,1); t.write('GAME SCREEN')
@@ -133,12 +133,12 @@ check(shown:find('AI%-enhanced experience'),'Message on screen while blocked')
 check(not shown:find('GAME SCREEN'),'Game hidden while blocked')
 
 -- 5. No detector, or nobody on the list: the program just runs.
-eq(lockout.run(function() return 7 end,{detector=false,players={'mythricuir'}}),7,'No detector: plain run')
+eq(lockout.run(function() return 7 end,{detector=false,players={'examplename'}}),7,'No detector: plain run')
 eq(lockout.run(function() return 8 end,{detector=det,players={}}),8,'Empty list: plain run')
 
 -- 6. A lockout already running (the menu) leaves a game it opens alone.
 _G.pineArcadeLockout=true
-eq(lockout.run(function() return 9 end,{detector=det,players={'mythricuir'}}),9,'Nested: plain run')
+eq(lockout.run(function() return 9 end,{detector=det,players={'examplename'}}),9,'Nested: plain run')
 _G.pineArcadeLockout=nil
 
 print('lockout: '..checks..' checks passed')

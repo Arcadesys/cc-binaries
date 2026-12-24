@@ -1,6 +1,6 @@
 # Pine Links — Rogers Bark Municipal Golf
 
-A Pine3D golf game for CC:Tweaked: the Marovitz-inspired Hole 3 from [furball-simulator](https://github.com/Arcadesys/furball-simulator), a par 3 of 162.8 m (178 yd) from the blue tee. It is an original stylized mechanics study, not a survey of the real course: fairway, bunkers, tree lines, out-of-bounds stakes, park path and skyline are fictional dressing.
+A Pine3D golf game for CC:Tweaked: the Marovitz-inspired Hole 3 from furball-simulator (a private repository), a par 3 of 162.8 m (178 yd) from the blue tee. It is an original stylized mechanics study, not a survey of the real course: fairway, bunkers, tree lines, out-of-bounds stakes, park path and skyline are fictional dressing.
 
 The shot engine is a line-for-line Lua port of furball's `golf-core.ts` and `course.ts`: the same clubs, launch speeds, lies, tree deflection, bounce, rollout, cup capture and out-of-bounds rule, verified against fixtures generated from the TypeScript. The scene is furball's hole converted to Pine3D meshes.
 

@@ -16,10 +16,10 @@ A big menu asks what the computer is for. Tap a choice or type its number:
 | --- | --- | --- |
 | 1 | **FACTORY** | Factory Manager: the *Hackers*-style Refined Storage vault, the FIND search, and the genie, which hands any item out of storage into a chest. |
 | 2 | **TURTLE** | TurtleOS farming, mining and crafting jobs. Turtles only. |
-| 3 | **ARCADE** | Pine Arcade and its games (Links, Lanes, Face, Wordle). Free to play, no sign-in. |
+| 3 | **ARCADE** | Pine Arcade and seven games (Links, Lanes, Face, Pine 500, Wordle, Jack, Shut the Box). Free to play, no sign-in. |
 | 4 | **CASINO** | Asks which casino computer this is: game cabinet, race wall, betting kiosk, cashier or house bank. Every game costs credits; every game pays out in iron. |
 | 5 | **DISCO** | Pine Wallpapers in disco mode: one computer drives every colour monitor attached to it. |
-| 6 | **THEATER** | Pine Tube: YouTube videos redrawn as a 3D cinema on the biggest colour monitor, sound on every speaker. Needs the converter running on a real computer; the installer asks for its address. See [pinetube/README.md](../pinetube/README.md). |
+| 6 | **THEATER** | Pine Tube: YouTube videos redrawn as a 3D cinema on the biggest colour monitor, sound on every speaker. Plays `.tube` files made at home with `pinetube/tools/make_tube.py`; a live converter is optional. See [pinetube/README.md](../pinetube/README.md). |
 | 7 | MORE | Single programs: Storage Vault, one wallpaper, one arcade game, cc-factory, the screensaver. |
 
 Or skip the menu with one line per computer:
@@ -39,7 +39,7 @@ wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/install.lu
 
 - **UPDATE NOW**
 - **CHANGE WHAT IT IS** (another role)
-- **CHANGE CASINO JOB** (casino computers): joins the house again in the new job with the same house bank, and says which computer ID to list on the bank
+- **CHANGE CASINO JOB** (casino computers): joins the house again in the new job with the same house bank
 - **UPDATES ARE ON / OFF**
 - **GO BACK TO LAST VERSION**, after an update: puts the replaced files back, and later updates skip that version
 - **SET ADMIN PIN**: casino setup offers one too. It keeps players out of this menu; it is not a lock on the computer
@@ -52,7 +52,7 @@ wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/install.lu
 
 **Adding a role.** Each choice is a small file in [`install/roles/`](../install/roles), for example `theater.json` with a title, a line of text, the packages from [`install/packages.json`](../install/packages.json) or `arcade` programs, and what to start. Then run `python3 install/build.py` and commit `install/index.json` and `install/version.txt` (CI checks they are up to date).
 
-**Casino set-up.** A game cabinet, race wall, kiosk or cashier joins the house through its wired modem; the installer finds the modem and asks once for the house bank's computer ID (type `id` on the bank computer to see it). The house bank asks for its chests and the IDs of the other computers. See [the house guide](../cc-arcade/derby/README.md).
+**Casino set-up.** The house bank keeps data only and advertises itself on the wired network as `house-bank`. A game cabinet, race wall, kiosk or cashier finds it through its wired modem and joins by itself, so nobody types a computer ID. The cashier finds its own storage. See [the house guide](../cc-arcade/derby/README.md).
 
 **Arcade prizes in the casino.** On a house station each arcade game costs 1 credit, and a good game pays iron back as credits to the signed-in player (the cashier turns each credit into an iron ingot):
 
@@ -125,7 +125,7 @@ wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/cc-arcade/
 
 The kiosk needs a disk drive and two chests joined to the computer by wired modems: customers put Eyes of Ender in the payment chest, and the takings go to the vault. The first run asks which chest is which (`softstore setup` asks again). A title costs 1 Eye of Ender; `softstore price N` changes it. Add `--monitor NAME` for a touch screen.
 
-The shelf is every Pine game, Pine Arcade Complete (all of them), ArcadeOS and TurtleOS. Disks hold an installer, not the game, so they stay small and always install the latest version from GitHub; the home computer needs HTTP. Game disks add to the games already installed, and the Pine Arcade menu shows them all. The kiosk only writes on a blank floppy or a Pine Software disk.
+The shelf is every Pine game, Pine Arcade Complete (all of them) and TurtleOS. Disks hold an installer, not the game, so they stay small and always install the latest version from GitHub; the home computer needs HTTP. Game disks add to the games already installed, and the Pine Arcade menu shows them all. The kiosk only writes on a blank floppy or a Pine Software disk.
 
 ## Testing Pine arcade contracts without Minecraft
 
@@ -150,7 +150,7 @@ The standalone Pine3D games are in [`computercraft_scripts`](../computercraft_sc
 | [Pine Lanes](../computercraft_scripts/pine-lanes/README.md) | `/pine-lanes/bowl.lua` | Furball ten-frame bowling for 1–4 players |
 | [Pine Face](../computercraft_scripts/pine-face/README.md) | `/pine-face/face.lua` | Faceball 2000–style maze tag: four Smileys over rednet, bots in empty seats |
 
-Pine Links and Pine Lanes run Lua ports of the [furball-simulator](https://github.com/Arcadesys/furball-simulator) sport engines, checked against fixtures generated from the TypeScript. After tuning furball, run `computercraft_scripts/tools/furball-fixtures/update.sh` and then each game's `tools/test_craftos.sh`.
+Pine Links and Pine Lanes run Lua ports of the furball-simulator (a private repository) sport engines, checked against fixtures generated from the TypeScript. After tuning furball, run `computercraft_scripts/tools/furball-fixtures/update.sh` and then each game's `tools/test_craftos.sh`.
 
 ## Programs and source repositories
 
@@ -168,8 +168,6 @@ For turtle branch mining, start with the [safe mining pilot guide](../cc-factory
 Playing ATM10 from an underground starter base? Follow the [first private mining turtle checklist](../cc-factory/ATM10_FIRST_TURTLE.md), using the cc-factory installer and its down-output/up-supply bay. This is a different implementation from the cc-turtleos miner above; keep the first run supervised.
 
 The [mining fleet guide](../cc-factory/FLEET_MINING.md) adds automatic assignment of pre-approved jobs, durable area reservations, and shared-world turtle-tester scenarios. A lost turtle's area remains quarantined until manually reconciled.
-
-Note: [Arcadesys/computercraft](https://github.com/Arcadesys/computercraft) was skipped — it's an empty repository on GitHub (no commits).
 
 ## Screenshots in the README
 

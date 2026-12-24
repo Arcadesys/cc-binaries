@@ -2,7 +2,7 @@
 
 A standalone arcade bowling game for CC:Tweaked, using the bundled Pine3D renderer. One lane, 1–4 local players, a full ten-frame match, and adjustable position, aim, power, and hook.
 
-The bowling engine is a line-for-line Lua port of the tuned [furball-simulator](https://github.com/Arcadesys/furball-simulator) kernel (`src/sports/bowling/sim`): the same ball path, gutter lockout and collision-driven pin deck, verified against fixtures generated from the TypeScript. The scene is furball's Rogers Bark Bowling Club converted to Pine3D meshes: lathe pins with red neck stripes, home lane 8 between two dressed neighbours, half-round gutters, kickbacks, masking unit, pit, benches, ball return and score monitors.
+The bowling engine is a line-for-line Lua port of the tuned furball-simulator (a private repository) kernel (`src/sports/bowling/sim`): the same ball path, gutter lockout and collision-driven pin deck, verified against fixtures generated from the TypeScript. The scene is furball's Rogers Bark Bowling Club converted to Pine3D meshes: lathe pins with red neck stripes, home lane 8 between two dressed neighbours, half-round gutters, kickbacks, masking unit, pit, benches, ball return and score monitors.
 
 Copy the complete `pine-lanes` folder to an Advanced Computer. Launch `/pine-lanes/bowl.lua`; use `--terminal` to select the computer or `--monitor left` to select a named Advanced Monitor. By default the first attached color monitor is used. No downloads are required at runtime. Existing startup programs are untouched.
 
