@@ -1,8 +1,8 @@
--- Daily Wordle checks: the dated word list, scoring, the guess list, the layout at every
+-- Pine Words checks: the dated word list, scoring, the guess list, the layout at every
 -- supported size, and a game played through the real event loop with a fake clock.
--- python3 derby/tools/run.py wordle.tests.run
-local rules=require('wordle.rules')
-local app=require('wordle.app')
+-- python3 derby/tools/run.py pinewords.tests.run
+local rules=require('pinewords.rules')
+local app=require('pinewords.app')
 local passed=0
 local function check(v,msg) assert(v,msg); passed=passed+1 end
 local function eq(a,b,msg) check(a==b,(msg or '')..' expected '..tostring(b)..', got '..tostring(a)) end
@@ -76,7 +76,7 @@ local L=app.layout(51,19)
 local function tile(r) return (line(L.gridY+(r-1)*(L.th+L.rg)):gsub('[^%u]','')) end
 local ok,err=pcall(function()
  send(); run(.2)
- check(has(1,'DAILY WORDLE #1'),'Title and number')
+ check(has(1,'PINE WORDS #1'),'Title and number')
  check(has(19,'DELETE') and has(19,'ENTER'),'Bar offers big DELETE and ENTER')
  -- Too short, then not a word: refused, the row stays.
  word('sto'); key(keys.enter); run(.1)
@@ -108,13 +108,13 @@ local ok,err=pcall(function()
  -- Typing after the win does nothing; NEXT PLAYER clears the board for the same word.
  word('abc'); eq(tile(3),'','No typing once solved')
  key(keys.up); run(.1)
- eq(tile(1),'','Board cleared'); check(has(1,'DAILY WORDLE #1'),'Same puzzle')
+ eq(tile(1),'','Board cleared'); check(has(1,'PINE WORDS #1'),'Same puzzle')
  -- Six misses lose and show the word.
  for _=1,6 do word('crane'); key(keys.enter); run(2) end
  check(has(18,'THE WORD WAS STONE'),'Loss shows the word'); check(sounded('didgeridoo:4'),'Loss sound')
  -- The next player after midnight gets the next day's word.
  ms=at('2026-10-09',0.5); key(keys.up); run(.1)
- check(has(1,'DAILY WORDLE #2'),'Next day')
+ check(has(1,'PINE WORDS #2'),'Next day')
  for _=1,6 do word('crane'); key(keys.enter); run(2) end
  check(has(18,'THE WORD WAS BLAZE'),'Day two is BLAZE')
  key(keys.left)
@@ -122,4 +122,4 @@ local ok,err=pcall(function()
 end)
 os.pullEventRaw,os.startTimer=oldPull,oldTimer
 if not ok then error(err,0) end
-print(('wordle: %d checks passed'):format(passed))
+print(('pinewords: %d checks passed'):format(passed))

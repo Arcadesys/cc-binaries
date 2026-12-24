@@ -1,15 +1,15 @@
-# Daily Wordle
+# Pine Words
 
 Guess the day's five-letter Minecraft word in six tries. Every computer on the server gets the same word on the same day, so players can compare boards. The day turns over at midnight UTC.
 
 After each guess the tiles turn over one at a time: green for the right letter in the right place, gold for a letter that is in the word somewhere else, dark grey for a letter that isn't in it. A letter guessed twice is only marked as often as the word holds it. The on-screen keyboard keeps the best colour each letter has earned.
 
-The screen is drawn in teletext subpixels. Bevelled letter blocks sit on a stone backdrop under a blocky WORDLE title. Tiles flip over one at a time, a refused guess shakes red, and a solved row hops in turn while confetti falls. Screens under 31 rows get flat tiles with text letters, and under 33 rows the title is one line of text. In the Pine Arcade carousel, Daily Wordle stands on its pedestal as a wooden board of grey, gold and green blocks.
+The screen is drawn in teletext subpixels. Bevelled letter blocks sit on a stone backdrop under a blocky PINE WORDS title. Tiles flip over one at a time, a refused guess shakes red, and a solved row hops in turn while confetti falls. Screens under 31 rows get flat tiles with text letters, and under 33 rows the title is one line of text. In the Pine Arcade carousel, Pine Words stands on its pedestal as a wooden board of grey, gold and green blocks.
 
-Run `wordle` on an Advanced Computer or Advanced Monitor (39×19 minimum; bigger screens get bigger tiles). `--terminal` or `--monitor NAME` picks the display. It is also in the Pine Arcade menu (`get all`), or install it on its own:
+Run `pinewords` on an Advanced Computer or Advanced Monitor (39×19 minimum; bigger screens get bigger tiles). `--terminal` or `--monitor NAME` picks the display. It is also in the Pine Arcade menu (`get all`), or install it on its own:
 
 ```
-wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/cc-arcade/get.lua wordle --startup
+wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/cc-arcade/get.lua pinewords --startup
 ```
 
 ## Controls
@@ -22,7 +22,7 @@ Guesses must be words: Webster's Second (five-letter words and plurals of four-l
 
 ## The words
 
-The 90 answers live in [`words.lua`](words.lua), one per date from 2026-10-08 to 2027-01-05. Past the last date the list starts again from the top, and the puzzle number keeps counting. Halloween is WITCH, Christmas is CHEST and New Year's Day is SPAWN. To add or change days, edit `words.lua` with consecutive dates, run `python3 cc-arcade/wordle/tools/guesses.py` (every answer must also be a valid guess), then `python3 cc-arcade/tools/manifest.py`.
+The 90 answers live in [`words.lua`](words.lua), one per date from 2026-10-08 to 2027-01-05. Past the last date the list starts again from the top, and the puzzle number keeps counting. Halloween is WITCH, Christmas is CHEST and New Year's Day is SPAWN. To add or change days, edit `words.lua` with consecutive dates, run `python3 cc-arcade/pinewords/tools/guesses.py` (every answer must also be a valid guess), then `python3 cc-arcade/tools/manifest.py`.
 
 The answers are plain text on every cabinet, so a player who reads the file can see them.
 
@@ -121,4 +121,4 @@ The answers are plain text on every cabinet, so a player who reads the file can 
 
 ## Tests
 
-`python3 cc-arcade/derby/tools/run.py wordle.tests.run` checks the word list and dates, scoring with repeated letters, the layout at every screen size, and a full game through the event loop.
+`python3 cc-arcade/derby/tools/run.py pinewords.tests.run` checks the word list and dates, scoring with repeated letters, the layout at every screen size, and a full game through the event loop.

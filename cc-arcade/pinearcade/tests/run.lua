@@ -85,7 +85,7 @@ key(keys.enter); eq(state_().boot,'pinearcade','MENU AT BOOT'); check(read('/sta
 key(keys.backspace); check(text(19):find('PLAY ',1,true),'Backspace leaves the card')
 check(sounded('hat:8'),'Leaving a card sounds'); check(ticks>20,'The frame loop drains the sound queue')
 -- Touch: PLAY plays the game in front at once; a game that errors is reported.
-key(keys.left); check(text(15):find('DAILY WORDLE',1,true),'Daily Wordle is the last game')
+key(keys.left); check(text(15):find('PINE WORDS',1,true),'Pine Words is the last game')
 key(keys.left); check(text(15):find('PINE FACE',1,true),'Previous game')
 send('mouse_click',1,10,19); run(.6)
 eq(launched[2],'pineface','Clicked PLAY'); check(text(17):find('STOPPED',1,true),'Stop reported'); eq(paused,1,'Output held after a failed run')

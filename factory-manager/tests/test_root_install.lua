@@ -117,7 +117,7 @@ return {
         local ran = shell.run(ROOT, "arcade", "--no-run")
         T.ok(ran, "installer ran:\n" .. __screen.text() .. "\nFREE " .. fs.getFreeSpace("/"))
         T.ok(fs.exists("/arcade/pinearcade.lua"), "Pine Arcade menu")
-        for _, f in ipairs({ "pine-lanes/bowl.lua", "pine-links/golf.lua", "pine-face/face.lua", "wordle.lua", "get.lua", "pine500.lua",
+        for _, f in ipairs({ "pine-lanes/bowl.lua", "pine-links/golf.lua", "pine-face/face.lua", "pinewords.lua", "get.lua", "pine500.lua",
                 "pinejack.lua", "pinebox.lua", "casino/voice.lua", "attract.lua", "attract/clips/pinelanes.txt" }) do
             T.ok(fs.exists("/arcade/" .. f), "installed " .. f)
         end
@@ -147,7 +147,7 @@ return {
         T.eq(state.version, read("/src/install/version.txt"):match("%x+"), "version saved")
         T.ok(state.files["/arcade/pinearcade.lua"], "files tracked")
         local get = readJSON("/arcade/.get.json")
-        T.ok(get.catalog.pinearcade and get.catalog.wordle and not get.catalog.pineslots and not get.catalog.race,
+        T.ok(get.catalog.pinearcade and get.catalog.pinewords and not get.catalog.pineslots and not get.catalog.race,
             "Pine Arcade sees the free play games only")
         T.ok(screenHas("It checks for updates each time it starts."), __screen.text())
         shot("4-arcade-done")
@@ -334,7 +334,7 @@ return {
         computer()
         _G.__answers = { "" }
         T.ok(shell.run(ROOT, "casino", "cabinet", "--no-run"), "installer ran:\n" .. __screen.text() .. "\nFREE " .. fs.getFreeSpace("/"))
-        for _, f in ipairs({ "pineslots.lua", "pinejack.lua", "pinebox.lua", "race.lua", "house.lua", "pine-face/face.lua", "wordle.lua" }) do
+        for _, f in ipairs({ "pineslots.lua", "pinejack.lua", "pinebox.lua", "race.lua", "house.lua", "pine-face/face.lua", "pinewords.lua" }) do
             T.ok(fs.exists("/arcade/" .. f), "installed " .. f)
         end
         -- Austen: the cabinet leaves out bowling and golf (they are on Arcade computers).
@@ -473,10 +473,29 @@ return {
         T.ok(shell.run(ROOT, "arcade", "--no-run"), "installed")
         local before = read("/startup.lua")
         shell.setDir("/arcade")
-        T.ok(shell.run("/arcade/get.lua", "boot", "wordle"), "get boot")
+        T.ok(shell.run("/arcade/get.lua", "boot", "pinewords"), "get boot")
         shell.setDir("")
         T.eq(read("/startup.lua"), before, "startup kept")
-        T.eq(readJSON("/arcade/.get.json").boot, "wordle", "choice saved for the next start")
+        T.eq(readJSON("/arcade/.get.json").boot, "pinewords", "choice saved for the next start")
+    end },
+
+    { "a cabinet that played only Wordle still starts it after the rename", function(T)
+        computer()
+        T.ok(shell.run(ROOT, "arcade", "--no-run"), "installed")
+        local function put(path, v) local f = fs.open(path, "w"); f.write(textutils.serializeJSON(v)); f.close() end
+        local g = readJSON("/arcade/.get.json")
+        g.boot, g.startup = "wordle", true
+        put("/arcade/.get.json", g)
+        local s = readJSON("/.install.json")
+        s.version = "older"
+        put("/.install.json", s)
+        T.ok(shell.run("/cc/install.lua", "update"), "updated")
+        g = readJSON("/arcade/.get.json")
+        T.eq(g.boot, "pinewords", "the same game under its new name")
+        T.eq(g.catalog.pinewords.title, "Pine Words", "new title")
+        for _, n in ipairs(g.programs) do T.ok(n ~= "wordle", "the old name is not in the menu") end
+        T.ok(shell.run("/arcade/get.lua", "boot", "wordle"), "the old word still works")
+        T.eq(readJSON("/arcade/.get.json").boot, "pinewords", "and means Pine Words")
     end },
 
     { "a branch install stays on that branch for updates", function(T)

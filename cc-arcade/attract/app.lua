@@ -24,7 +24,7 @@ M.games={
  pineroulette={title='Pine Roulette',entry='pineroulette.lua',description='Spin the wheel: bet on 0 to 15'},
  pine500={title='Pine 500',entry='pine500.lua',description='Drive! Four racers, walls and wrecks'},
  race={title='Pine Grand Prix',entry='race.lua',description='Four cars, one winner',monitor=false},
- wordle={title='Daily Wordle',entry='wordle.lua',description="Guess the day's Minecraft word in six tries"},
+ pinewords={title='Pine Words',entry='pinewords.lua',description="Guess the day's Minecraft word in six tries"},
 }
 -- Furball games need this much screen for their demo; smaller cabinets show the title card.
 M.minimum=reel.minimum
@@ -34,6 +34,7 @@ local function readJSON(path)
 end
 -- The game named name as installed in dir: {name, title, entry, description, monitor}.
 function M.item(dir,name)
+ if name=='wordle' then name='pinewords' end -- its name before 2026-12-24
  local state=readJSON(fs.combine(dir,STATE))
  local p=state and state.catalog and state.catalog[name] or M.games[name]
  if not p then return nil end
@@ -50,7 +51,7 @@ function M.run(opts)
  local name=opts.game
  if not name or name=='' then
   print('Usage: attract <game> [--terminal | --monitor NAME]')
-  print('Games: pinelinks pinelanes pineface pineslots pinejack pinebox pineroulette race pine500 wordle')
+  print('Games: pinelinks pinelanes pineface pineslots pinejack pinebox pineroulette race pine500 pinewords')
   return
  end
  local item=assert(M.item(dir,name),'No game called '..name..' here. Install it first (get '..name..').')

@@ -1,10 +1,10 @@
--- Daily Wordle: guess the day's five-letter Minecraft word in six tries. Every computer
+-- Pine Words: guess the day's five-letter Minecraft word in six tries. Every computer
 -- on the server gets the same word on the same (UTC) day.
 -- Touch the on-screen keys (and the big DELETE / ENTER buttons under them), type on the
 -- keyboard, or use the cabinet buttons: LEFT and RIGHT move along the on-screen keys and
 -- CENTER presses the one lit up.
-local rules=require('wordle.rules')
-local render=require('wordle.render')
+local rules=require('pinewords.rules')
+local render=require('pinewords.render')
 local M={}
 local C=render.C
 M.palette=render.palette
@@ -112,7 +112,7 @@ function M.run(opts)
   puzzle=rules.daily(now())
   rows={}; typed=''; done=nil; flash=nil; shakeUntil=0; reveal=nil; popAt=-1; wonAt=nil; confetti={}
   cursor=cursor or 1
-  host:say('wordle/start')
+  host:say('pinewords/start')
  end
  newGame()
  local function say(text,secs) flash=text; flashUntil=clock()+(secs or 2) end
@@ -190,22 +190,22 @@ function M.run(opts)
   local last=rows[#rows]
   if last.word==puzzle.word then
    done='win'; wonAt=clock(); cue('win')
-   host:say(#rows==1 and 'wordle/first' or #rows>=rules.TRIES and 'wordle/close' or 'wordle/win',{now=true})
-   -- Iron prize for guesses to spare (opts.prize from wordle.lua).
+   host:say(#rows==1 and 'pinewords/first' or #rows>=rules.TRIES and 'pinewords/close' or 'pinewords/win',{now=true})
+   -- Iron prize for guesses to spare (opts.prize from pinewords.lua).
    if opts.prize then local ok,_,why=pcall(opts.prize,rules.TRIES-#rows); if ok and why then say(why,8) end end
    local w,h=t.getSize()
    local shades={C.hit,C.hitLight,C.near,C.nearLight,C.grass,C.cursorLight,C.text}
    for _=1,math.floor(w*1.2) do
     confetti[#confetti+1]={x=random(1,w*2),y=-random(0,h*2),vx=(random()-.5)*12,vy=random()*20,c=shades[random(1,#shades)]}
    end
-  elseif #rows>=rules.TRIES then done='lose'; cue('lose'); host:say('wordle/lose',{now=true}) end
+  elseif #rows>=rules.TRIES then done='lose'; cue('lose'); host:say('pinewords/lose',{now=true}) end
  end
  -- One action: a letter, ENTER, DEL, or a cabinet button. Returns true to quit.
  local function act(v)
   if reveal then return end
   if done then
    if v=='CENTER' then
-    -- One credit per game on a house station (opts.coin from wordle.lua).
+    -- One credit per game on a house station (opts.coin from pinewords.lua).
     local paid,why=true
     if opts.coin then paid,why=opts.coin() end
     if paid then newGame() else say(why,4) end

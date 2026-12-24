@@ -39,7 +39,7 @@ s:choose(1); eq(s.screen,'list','NOT ME goes back to the list')
 s:touch(grid[1].x1+3,grid[1].y1+2); s:draw(); s:choose(3)
 check(s.done,'PLAY finishes'); eq(s.player.account,'alpha','ALPHA plays'); eq(seat.card().account,'alpha','The kiosk sees ALPHA signed in')
 
--- 2. NEW PLAYER: type a word (Wordle style), pick a mascot, and you are in.
+-- 2. NEW PLAYER: type a five-letter word, pick a mascot, and you are in.
 s=signin.new(t,dir,{mode='list'})
 s:choose(2); eq(s.screen,'new','NEW PLAYER asks for a word')
 for ch in ('zebras'):gmatch('.') do s:char(ch) end

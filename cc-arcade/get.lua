@@ -41,6 +41,22 @@ local function writeJSON(path,v) local f=fs.open(path,'w'); f.write(textutils.se
 local saved=readJSON(fs.combine(o.dir,STATE))
 -- Installs from before `boot` existed recorded startup=true and booted the first program.
 if saved and saved.boot==nil and saved.startup then saved.boot=saved.programs[1] end
+-- Programs that changed their name: old installs, commands and disks still say the old one.
+local RENAMED={wordle='pinewords'}
+local function renamed(list)
+ local out,seen={},{}
+ for _,n in ipairs(list or {}) do n=RENAMED[n] or n; if not seen[n] then seen[n]=true; out[#out+1]=n end end
+ return out
+end
+o.programs=renamed(o.programs)
+if saved then
+ saved.programs=renamed(saved.programs)
+ saved.boot=RENAMED[saved.boot] or saved.boot
+ for old,new in pairs(RENAMED) do
+  local c=saved.catalog
+  if c and c[old] then c[new]=c[new] or c[old]; c[old]=nil end
+ end
+end
 -- /startup.lua runs state.boot, or is removed when nothing should start. A startup.lua
 -- this installer did not write is kept as /startup.lua.bak.
 local function ours()
@@ -193,6 +209,12 @@ writeJSON(fs.combine(o.dir,STATE),state)
 if o.startup or (saved and saved.boot) then
  writeStartup(state)
  if boot then say('Boots into '..catalog[boot].title..'.',colors.lime) end
+end
+-- A renamed game's files under its old name are no use any more.
+if fs.exists(fs.combine(o.dir,'pinewords.lua')) and not o.localDir and not fs.exists('/cc/install.lua') then
+ for _,f in ipairs({'wordle.lua','wordle','attract/demos/wordle.lua','attract/clips/wordle.txt'}) do
+  f=fs.combine(o.dir,f); if fs.exists(f) then fs.delete(f) end
+ end
 end
 say('Done.',colors.lime)
 say(('Play:   cd %s  then  %s'):format(o.dir,o.programs[1]))

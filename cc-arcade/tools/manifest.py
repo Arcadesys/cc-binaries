@@ -14,7 +14,7 @@ PROGRAMS = {
     'pineroulette': ('Pine Roulette', 'pineroulette.lua', [], 'Pine3D roulette wheel, 0 to 15, bet by touch'),
     'race': ('Pine Grand Prix', 'race.lua', ['derby/odds.json'], 'House-run 3D four-car race: display, betting station or exhibition'),
     'pine500': ('Pine 500', 'pine500.lua', [], 'Drive the Grand Prix cars: four racers over rednet, walls, wrecks and all'),
-    'wordle': ('Daily Wordle', 'wordle.lua', [], "The server's Minecraft word of the day in six guesses"),
+    'pinewords': ('Pine Words', 'pinewords.lua', [], "The server's Minecraft word of the day in six guesses"),
     # Kiosks: installed by name only, never by `get all` or shown as games.
     'softstore': ('Pine Software', 'softstore.lua', ['softstore/disk/install.lua', 'softstore/disk/startup.lua'],
         'Kiosk that sells games on floppy disks for Eyes of Ender'),
@@ -35,12 +35,15 @@ FURBALL = {
     'pinelanes': ('Pine Lanes', 'pine-lanes', 'bowl.lua', 'Ten-frame bowling for one to four players'),
     'pineface': ('Pine Face', 'pine-face', 'face.lua', 'Faceball-style Smiley tag for four players over rednet'),
 }
+# Old name: new name. Computers installed under the old name keep updating: the manifest
+# lists the old name too, but ORDER (what menus show) does not.
+RENAMED = {'wordle': 'pinewords'}
 TOOLS = ['house', 'config', 'attract']
 KIOSKS = ['softstore']
 LAUNCHER = 'pinearcade'
 # Games whose entry does not take --monitor NAME.
 NO_MONITOR = {'race'}
-ORDER = [LAUNCHER, 'pineslots', 'pinejack', 'pinebox', 'pineroulette', 'race', 'pine500', *FURBALL, 'wordle', *KIOSKS, *TOOLS]
+ORDER = [LAUNCHER, 'pineslots', 'pinejack', 'pinebox', 'pineroulette', 'race', 'pine500', *FURBALL, 'pinewords', *KIOSKS, *TOOLS]
 REQ = re.compile(r"""require\s*\(?\s*['"]([\w.\-]+)['"]""")
 PINE = ['derby/vendor/Pine3D.lua', 'derby/vendor/betterblittle.lua', 'derby/vendor/LICENSE', 'derby/vendor/REVISION.txt']
 SHARED = ['lib/big.lua', 'lib/mascots.lua']
@@ -92,6 +95,8 @@ for name, prog in out['programs'].items():
     prog['files'].sort(key=lambda f: f['path'])
 for name in NO_MONITOR: out['programs'][name]['monitor'] = False
 assert sorted(ORDER) == sorted(out['programs'])
+for old, new in RENAMED.items(): out['programs'][old] = out['programs'][new]
+out['renamed'] = RENAMED
 (root / 'manifest.json').write_text(json.dumps(out, indent=1) + '\n')
 for name in ORDER:
     p = out['programs'][name]

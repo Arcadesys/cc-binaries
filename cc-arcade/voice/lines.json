@@ -52,9 +52,9 @@
   "slots/start": "[excited] Step right up! Pull that lever, champ!",
   "jack/start": "[excited] The table is OPEN! Cards are hot! Let's deal!",
   "ball/playball": "[shouting] Batter up! PLAY BALL!",
-  "wordle/start": "[excited] Five letters, six guesses! Let's get WORDY!",
-  "wordle/win": "[shouting] You GOT it! Word WIZARD!",
-  "wordle/first": "[shouting] FIRST TRY?! Are you KIDDING me?!",
-  "wordle/close": "[excited] Whew! Last guess, and you NAILED it!",
-  "wordle/lose": "[laughs] Ooh, stumped! New word tomorrow, champ!"
+  "pinewords/start": "[excited] Five letters, six guesses! Let's get WORDY!",
+  "pinewords/win": "[shouting] You GOT it! Word WIZARD!",
+  "pinewords/first": "[shouting] FIRST TRY?! Are you KIDDING me?!",
+  "pinewords/close": "[excited] Whew! Last guess, and you NAILED it!",
+  "pinewords/lose": "[laughs] Ooh, stumped! New word tomorrow, champ!"
 }

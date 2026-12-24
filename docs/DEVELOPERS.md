@@ -16,7 +16,7 @@ A big menu asks what the computer is for. Tap a choice or type its number:
 | --- | --- | --- |
 | 1 | **FACTORY** | Factory Manager: the *Hackers*-style Refined Storage vault, the FIND search, and the genie, which hands any item out of storage into a chest. |
 | 2 | **TURTLE** | TurtleOS farming, mining and crafting jobs. Turtles only. |
-| 3 | **ARCADE** | Pine Arcade and seven games (Links, Lanes, Face, Pine 500, Wordle, Jack, Shut the Box). Free to play, no sign-in. |
+| 3 | **ARCADE** | Pine Arcade and seven games (Links, Lanes, Face, Pine 500, Pine Words, Jack, Shut the Box). Free to play, no sign-in. |
 | 4 | **CASINO** | Asks which casino computer this is: game cabinet, race wall, betting kiosk, cashier or house bank. Every game costs credits; every game pays out in iron. |
 | 5 | **DISCO** | Pine Wallpapers in disco mode: one computer drives every colour monitor attached to it. |
 | 6 | **THEATER** | Pine Tube: YouTube videos redrawn as a 3D cinema on the biggest colour monitor, sound on every speaker. Plays `.tube` files made at home with `pinetube/tools/make_tube.py`; a live converter is optional. See [pinetube/README.md](../pinetube/README.md). |
@@ -62,7 +62,7 @@ wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/install.lu
 | Pine Links | par: 1 iron (your credit back), birdie: 3, hole in one: 10 |
 | Pine Face | win the match: 1 iron (your credit back) |
 | Pine 500 | win the race: 2 iron |
-| Daily Wordle | solved with guesses to spare: 1 to 5 iron, once a day per player on each computer |
+| Pine Words | solved with guesses to spare: 1 to 5 iron, once a day per player on each computer |
 
 Change them on a game computer with `/casino-prizes.json`, for example `{"pinelanes": [[150,2],[220,6]]}` (each step is `[score, iron]`; `[]` turns a game's prizes off). The table lives in [`cc-arcade/casino/prizes.lua`](../cc-arcade/casino/prizes.lua).
 
@@ -95,7 +95,7 @@ wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/cc-arcade/
 | `pinelinks` | [Pine Links](../computercraft_scripts/pine-links/README.md): mini golf |
 | `pinelanes` | [Pine Lanes](../computercraft_scripts/pine-lanes/README.md): bowling |
 | `pineface` | [Pine Face](../computercraft_scripts/pine-face/README.md): Faceball-style Smiley tag for up to four networked players, bots filling empty seats |
-| `wordle` | [Daily Wordle](../cc-arcade/wordle/README.md): the server's Minecraft word of the day in six guesses |
+| `pinewords` | [Pine Words](../cc-arcade/pinewords/README.md): the server's Minecraft word of the day in six guesses |
 
 To put every Pine game on one computer and choose between them, install `all`:
 
@@ -175,7 +175,7 @@ The pictures in [`docs/img/`](./img) come from the repository's own screen tools
 
 ```
 cd cc-arcade
-lua5.4 tools/screens/shoot.lua /tmp/shots        # Slots, Jack, Box, Roulette, race wall, kiosk, Wordle
+lua5.4 tools/screens/shoot.lua /tmp/shots        # Slots, Jack, Box, Roulette, race wall, kiosk, Pine Words
 lua5.4 tools/screens/pinegames.lua /tmp/shots    # Pine Arcade, Links, Lanes, Face
 lua5.4 tools/screens/attract.lua /tmp/shots      # attract mode title cards and demos
 python3 tools/screens/png.py /tmp/shots

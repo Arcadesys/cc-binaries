@@ -46,7 +46,7 @@ M.games={
  pineroulette={title='Pine Roulette',entry='pineroulette.lua',description='Spin the wheel: bet on 0 to 15'},
  pine500={title='Pine 500',entry='pine500.lua',description='Drive! Four racers, walls and wrecks'},
  race={title='Pine Grand Prix',entry='race.lua',description='Four cars, one winner',monitor=false},
- wordle={title='Daily Wordle',entry='wordle.lua',description="Guess the day's Minecraft word in six tries"},
+ pinewords={title='Pine Words',entry='pinewords.lua',description="Guess the day's Minecraft word in six tries"},
 }
 -- Furball games need this much screen for their demo; smaller cabinets show the title card.
 M.minimum=reel.minimum
@@ -56,6 +56,7 @@ local function readJSON(path)
 end
 -- The game named name as installed in dir: {name, title, entry, description, monitor}.
 function M.item(dir,name)
+ if name=='wordle' then name='pinewords' end -- its name before 2026-12-24
  local state=readJSON(fs.combine(dir,STATE))
  local p=state and state.catalog and state.catalog[name] or M.games[name]
  if not p then return nil end
@@ -72,7 +73,7 @@ function M.run(opts)
  local name=opts.game
  if not name or name=='' then
   print('Usage: attract <game> [--terminal | --monitor NAME]')
-  print('Games: pinelinks pinelanes pineface pineslots pinejack pinebox pineroulette race pine500 wordle')
+  print('Games: pinelinks pinelanes pineface pineslots pinejack pinebox pineroulette race pine500 pinewords')
   return
  end
  local item=assert(M.item(dir,name),'No game called '..name..' here. Install it first (get '..name..').')
@@ -321,25 +322,15 @@ end
 return M
 ]])
 
-writeFile('attract/demos/race.lua', [[
--- Pine Grand Prix attract demo: the practice races the race wall runs with no house, on
--- this screen, with the cars' engines and the announcer kept quiet.
-local M={}
-function M.run(ctx)
- require('derby.app').display(nil,ctx.target,true)
-end
-return M
-]])
-
-writeFile('attract/demos/wordle.lua', [[
--- Daily Wordle attract demo: never today's word. The demo plays an earlier day's puzzle and
+writeFile('attract/demos/pinewords.lua', [[
+-- Pine Words attract demo: never today's word. The demo plays an earlier day's puzzle and
 -- solves it in four or five guesses, so passers-by see the tiles flip without a spoiler.
 local M={}
 local DAY=86400000
 -- An earlier day's puzzle (never today's or a coming day's word): its date in UTC
 -- milliseconds, its word, the list and today's word.
 local function playDay()
- local rules=require('wordle.rules')
+ local rules=require('pinewords.rules')
  local list=rules.words
  local todayPuzzle=rules.daily(os.epoch('utc'))
  local today=todayPuzzle.word
@@ -355,7 +346,7 @@ end
 function M.run(ctx)
  local ms,word,list,today=playDay()
  local guesses={}
- local pool=require('wordle.guesses'):gsub('[^%u]','')
+ local pool=require('pinewords.guesses'):gsub('[^%u]','')
  local count=math.random(3,4)
  while #guesses<count do
   -- Wrong guesses come from the accepted-guess list, not from the answers.
@@ -365,7 +356,7 @@ function M.run(ctx)
  end
  guesses[#guesses+1]=word
  ctx.typing=table.concat(guesses,'\n')..'\n'
- require('wordle.app').run({target=ctx.target,args={},now=function() return ms end,
+ require('pinewords.app').run({target=ctx.target,args={},now=function() return ms end,
   sound=ctx.silent,voice=ctx.quiet,button=function() end})
 end
 -- One letter every .3 seconds, ENTER after each word, then a pause while it flips.
@@ -379,6 +370,16 @@ function M.bot(ctx,now)
  if c=='\n' then ctx.next=now+3; return {{'key',keys.enter,false}} end
  ctx.next=now+.3
  return {{'char',c:lower()}}
+end
+return M
+]])
+
+writeFile('attract/demos/race.lua', [[
+-- Pine Grand Prix attract demo: the practice races the race wall runs with no house, on
+-- this screen, with the cars' engines and the announcer kept quiet.
+local M={}
+function M.run(ctx)
+ require('derby.app').display(nil,ctx.target,true)
 end
 return M
 ]])
@@ -2866,7 +2867,7 @@ end
 -- ends, with the number casino/prizes.lua measures for that game. It pays the prize
 -- in credits to the signed-in player (the cashier turns each credit into an iron
 -- ingot) and returns iron, message. Free-play computers pay nothing and say nothing.
--- Wordle's prize is once a day per player on each computer (the word repeats all day).
+-- Pine Words's prize is once a day per player on each computer (the word repeats all day).
 M.paidPath='/casino-prizes-paid.json'
 local function readPaid()
  local ok,v=pcall(function()
@@ -2897,7 +2898,8 @@ function M.prizer(game,opts)
   if not (card and card.account) then return 0,'SIGN IN TO COLLECT '..iron..' IRON' end
   local paid=readPaid()
   if prizes.daily(game) then
-   paid[game]=paid[game] or {}
+   local g=prizes.games and prizes.games[game]
+   paid[game]=paid[game] or g and g.was and paid[g.was] or {}
    if paid[game][card.account]==today() then return 0,'TODAY\'S PRIZE IS ALREADY PAID. COME BACK TOMORROW' end
   end
   return M.keepEvents(function()
@@ -3224,7 +3226,7 @@ writeFile('casino/prizes.lua', [=[
 -- Each game reports one number when it ends (its "value"). The prize is the
 -- biggest step that number reaches. Change any game's steps on a game computer
 -- with /casino-prizes.json, for example:
---   {"pinelanes": [[120,1],[180,3],[250,10]], "wordle": []}
+--   {"pinelanes": [[120,1],[180,3],[250,10]], "pinewords": []}
 -- Each step is [value, iron]. An empty list turns that game's prizes off.
 local M={path='/casino-prizes.json'}
 
@@ -3238,7 +3240,7 @@ M.games={
  pineface={what='won',steps={{1,1}}},
  pine500={what='won',steps={{1,2}}},
  -- Guesses left over (solved in 2 = 4 left). Once a day per card on each computer.
- wordle={what='guesses to spare',steps={{1,1},{2,2},{3,3},{4,5}},daily=true},
+ pinewords={what='guesses to spare',steps={{1,1},{2,2},{3,3},{4,5}},daily=true,was='wordle'},
 }
 
 local function whole(n) return type(n)=='number' and n==n and n>=0 and n%1==0 and n<=100000 end
@@ -3259,7 +3261,11 @@ function M.steps(game)
   local f=fs.open(M.path,'r'); local text=f.readAll(); f.close()
   return textutils.unserializeJSON(text)
  end)
- if ok and type(v)=='table' and valid(v[game]) then steps=v[game] end
+ if ok and type(v)=='table' then
+  local own=v[game]
+  if own==nil and g and g.was then own=v[g.was] end -- the file may still use the old name
+  if valid(own) then steps=own end
+ end
  return steps
 end
 
@@ -3912,6 +3918,11 @@ return {
  ['links/finish']=4,
  ['links/ob']=4,
  ['links/start']=4,
+ ['pinewords/close']=3,
+ ['pinewords/first']=2,
+ ['pinewords/lose']=3,
+ ['pinewords/start']=2,
+ ['pinewords/win']=2,
  ['race/closed']=5,
  ['race/final']=5,
  ['race/go']=5,
@@ -3926,11 +3937,6 @@ return {
  ['race/win3']=5,
  ['race/win4']=5,
  ['slots/start']=1,
- ['wordle/close']=3,
- ['wordle/first']=2,
- ['wordle/lose']=3,
- ['wordle/start']=2,
- ['wordle/win']=2,
 }
 ]])
 
@@ -14660,6 +14666,7 @@ function M.items(state)
  local list={}
  for _,n in ipairs(state.programs or {}) do
   local p=state.catalog[n]
+  if n=='wordle' then n='pinewords' end -- its name before 2026-12-24
   if p and p.kind=='game' then list[#list+1]={name=n,title=p.title,entry=p.entry,description=p.description,monitor=p.monitor} end
  end
  list[#list+1]={name='boot',title='Startup',description='Choose what this computer runs when it turns on'}
@@ -15289,7 +15296,7 @@ function E.pine500()
  for r=0,2 do for k=0,3 do box(m,.3,1.65+r*.22,-.05+k*.22,.05,.22,.22,(r+k)%2==0 and colors.white or colors.black) end end
  return m
 end
-function E.wordle()
+function E.pinewords()
  local m={}
  -- Three guesses' worth of letter blocks, the last row solved, on a wooden board.
  local c={gray=colors.gray,near=colors.yellow,hit=colors.lime}
@@ -18854,6 +18861,784 @@ writeFile('pineslots.lua', [[
 require('pineslots.app').run({...})
 ]])
 
+writeFile('pinewords/app.lua', [[
+-- Pine Words: guess the day's five-letter Minecraft word in six tries. Every computer
+-- on the server gets the same word on the same (UTC) day.
+-- Touch the on-screen keys (and the big DELETE / ENTER buttons under them), type on the
+-- keyboard, or use the cabinet buttons: LEFT and RIGHT move along the on-screen keys and
+-- CENTER presses the one lit up.
+local rules=require('pinewords.rules')
+local render=require('pinewords.render')
+local M={}
+local C=render.C
+M.palette=render.palette
+-- On-screen keys in reading order; the buttons walk this list.
+local ROWS={'QWERTYUIOP','ASDFGHJKL','>ZXCVBNM<'}
+local KEYS={}
+for r,row in ipairs(ROWS) do for c in row:gmatch('.') do KEYS[#KEYS+1]={row=r,value=c=='>' and 'ENTER' or c=='<' and 'DEL' or c} end end
+M.keys=KEYS
+local PRAISE={'GENIUS','MAGNIFICENT','IMPRESSIVE','SPLENDID','GREAT','PHEW'}
+-- {seconds after the cue, instrument, volume, pitch}
+local CUES={
+ type={{0,'hat',.4,16}},
+ erase={{0,'hat',.4,10}},
+ move={{0,'hat',.3,20}},
+ bad={{0,'bass',1,6},{.1,'bass',1,4}},
+ hit={{0,'bell',.8,18}},
+ near={{0,'pling',.8,14}},
+ miss={{0,'snare',.4,8}},
+ win={{0,'chime',1,12},{.15,'chime',1,16},{.3,'chime',1,19},{.45,'chime',1,24}},
+ lose={{0,'didgeridoo',1,8},{.3,'didgeridoo',1,4}},
+}
+M.cues=CUES
+-- Animation timings, in seconds.
+local FLIP=.25    -- between one tile starting to turn and the next
+local TURN=.35    -- one tile turning over
+local SHAKE=.5    -- a refused row shaking
+local POP=.12     -- a typed tile's outline flashing
+local HOP=.12     -- between solved tiles hopping
+local HOPTIME=.36 -- one hop
+-- Sizes, largest first: title rows tt, tiles tw x th with rg rows between them, keys
+-- kw x kh with kg rows between the keyboard rows. A three-row title is the blocky one.
+local SIZES={{3,7,3,1,5,3,1},{3,7,3,1,5,3,0},{3,7,3,1,5,1,0},{3,5,3,1,5,1,0},{1,5,3,1,5,1,0},{1,5,3,1,3,1,0},{1,3,1,1,3,1,0},{1,3,1,0,3,1,0}}
+function M.layout(w,h)
+ for _,s in ipairs(SIZES) do
+  local tt,tw,th,rg,kw,kh,kg=table.unpack(s)
+  local gridH=rules.TRIES*th+(rules.TRIES-1)*rg
+  local kbH=3*kh+2*kg
+  local gridW=rules.LENGTH*tw+rules.LENGTH-1
+  local kbW=10*kw+9
+  local used=tt+1+gridH+1+kbH+1+1
+  if used<=h and gridW<=w and kbW<=w then
+   local L={tt=tt,tw=tw,th=th,rg=rg,kw=kw,kh=kh,kg=kg,sw=(3*kw+1)/2}
+   -- Centre the board and keyboard in the rows between the title and the message line.
+   local spare=h-used
+   L.gridY=tt+2+math.floor(spare/3)
+   L.gridX=math.floor((w-gridW)/2)+1
+   L.kbY=L.gridY+gridH+1+math.floor(spare/3)
+   L.kbX=math.floor((w-kbW)/2)+1
+   -- Where each on-screen key sits, in characters.
+   L.keys={}
+   local x,y,row=L.kbX,L.kbY,1
+   for n,k in ipairs(KEYS) do
+    if k.row~=row then row=k.row; y=y+kh+kg; x=L.kbX+(row==2 and math.floor((kw+1)/2) or 0) end
+    local wd=(k.value=='ENTER' or k.value=='DEL') and L.sw or kw
+    L.keys[n]={x=x,y=y,w=wd,value=k.value}
+    x=x+wd+1
+   end
+   return L
+  end
+ end
+end
+local function centre(t,y,text,fg,bg)
+ local w=t.getSize()
+ t.setBackgroundColor(bg or C.bg); t.setCursorPos(1,y); t.clearLine()
+ t.setTextColor(fg or C.text); t.setCursorPos(math.max(1,math.floor((w-#text)/2)+1),y); t.write(text)
+end
+-- The bottom row: two big touch buttons, DELETE and ENTER while guessing, QUIT and NEXT
+-- PLAYER when the game is over. (The cabinet's three buttons still walk the keyboard.)
+local function slots(w)
+ local a=math.floor(w/2)
+ return {{x1=1,x2=a},{x1=a+2,x2=w}}
+end
+M.slots=slots
+local function bar(done)
+ if done then return {{label='QUIT',value='LEFT',fg=colors.white,bg=colors.red},{label='NEXT PLAYER',value='CENTER',fg=colors.black,bg=colors.lime}} end
+ return {{label='DELETE',value='DEL',fg=colors.black,bg=colors.white},{label='ENTER',value='ENTER',fg=colors.black,bg=colors.lime}}
+end
+M.bar=bar
+-- opts: target, args, clock() (seconds, for animation), now() (UTC milliseconds, for the
+-- day's word), button(event,p1), sound (casino.sound's play(at,instrument,volume,pitch) and
+-- tick(now)), random(a,b) for the confetti
+function M.run(opts)
+ local t=opts.target
+ local args=opts.args or {}
+ local clock=opts.clock or function() return os.epoch('utc')/1000 end
+ local now=opts.now or function() return os.epoch('utc') end
+ local button=opts.button or require('input').getButton
+ local sound=opts.sound or require('casino.sound')()
+ local random=opts.random or math.random
+ local host=opts.voice or require('casino.voice').host()
+ local monitorName
+ for i,a in ipairs(args) do if a=='--monitor' then monitorName=args[i+1] end end
+ if not monitorName and peripheral.getName then local ok,name=pcall(peripheral.getName,t); if ok then monitorName=name end end
+ local view=render.new(t)
+ local function cue(name)
+  local at=clock()
+  for _,n in ipairs(CUES[name]) do sound:play(at+n[1],n[2],n[3],n[4]) end
+  sound:tick(at)
+ end
+ -- walked: the cabinet buttons have been used, so the lit key is shown; touch players
+ -- never see a key lit that they didn't press.
+ local walked=false
+ local puzzle,rows,typed,cursor,done,flash,flashUntil,shakeUntil,reveal,popAt,wonAt,confetti
+ local function newGame()
+  puzzle=rules.daily(now())
+  rows={}; typed=''; done=nil; flash=nil; shakeUntil=0; reveal=nil; popAt=-1; wonAt=nil; confetti={}
+  cursor=cursor or 1
+  host:say('pinewords/start')
+ end
+ newGame()
+ local function say(text,secs) flash=text; flashUntil=clock()+(secs or 2) end
+ local function message(w)
+  if flash and clock()<flashUntil then return flash,C.text end
+  if reveal then return '',C.text end
+  if done then
+   local left=86400000-now()%86400000
+   local nextIn=('NEXT WORD IN %dH %02dM'):format(math.floor(left/3600000),math.floor(left%3600000/60000))
+   local text=done=='win' and ('%s! SOLVED %d/%d'):format(PRAISE[#rows],#rows,rules.TRIES) or 'THE WORD WAS '..puzzle.word
+   if #text+#nextIn+3<=w then text=text..' - '..nextIn end
+   return text,done=='win' and C.grass or C.near
+  end
+  return ('GUESS %d OF %d'):format(#rows+1,rules.TRIES),C.key
+ end
+ -- How far tile i of row r has turned over, 0..1.
+ local function flip(r,i)
+  if not reveal or r<#rows then return 1 end
+  return math.max(0,math.min(1,(clock()-reveal.start-(i-1)*FLIP)/TURN))
+ end
+ -- How many pixels tile i of the solved row is lifted.
+ local function bounce(r,i)
+  if not wonAt or r~=#rows then return 0 end
+  local p=(clock()-wonAt-(i-1)*HOP)/HOPTIME
+  if p<=0 or p>=1 then return 0 end
+  return math.floor(3*math.sin(math.pi*p)+.5)
+ end
+ local function animating()
+  local at=clock()
+  return reveal or (flash and at<flashUntil+.1) or at<shakeUntil or at<popAt+POP or (wonAt and at<wonAt+HOP*rules.LENGTH+HOPTIME) or #confetti>0
+ end
+ local L
+ local function draw()
+  local w,h=t.getSize()
+  L=M.layout(w,h)
+  if not L then
+   t.setBackgroundColor(C.bg); t.clear(); centre(t,1,'SCREEN TOO SMALL',C.bad); return
+  end
+  local at=clock()
+  local seen=rules.keyboard(reveal and {table.unpack(rows,1,#rows-1)} or rows)
+  local keys={}
+  for n,k in ipairs(L.keys) do
+   keys[n]={x=k.x,y=k.y,w=k.w,value=k.value,mark=seen[k.value],cursor=n==cursor and walked and not done}
+  end
+  local shake=0
+  if at<shakeUntil then shake=math.floor(2*math.sin((shakeUntil-at)*50)+.5) end
+  view:draw({layout=L,puzzle=puzzle,rows=rows,typed=typed,done=done,tries=rules.TRIES,length=rules.LENGTH,
+   keys=keys,flip=flip,bounce=bounce,shake=shake,pop=at<popAt+POP and #typed or nil,confetti=confetti})
+  local text,fg=message(w)
+  centre(t,h-1,text,fg)
+  local items=bar(done)
+  t.setBackgroundColor(C.bg); t.setCursorPos(1,h); t.clearLine()
+  for i,s in ipairs(slots(w)) do
+   local wd=s.x2-s.x1+1
+   t.setBackgroundColor(items[i].bg); t.setTextColor(items[i].fg)
+   t.setCursorPos(s.x1,h); t.write((' '):rep(wd))
+   t.setCursorPos(s.x1+math.floor((wd-#items[i].label)/2),h); t.write(items[i].label)
+  end
+ end
+ local function hitWhat(x,y)
+  if not L then return end
+  local w,h=t.getSize()
+  if y==h then for i,s in ipairs(slots(w)) do if x>=s.x1-1 and x<=s.x2 then return bar(done)[i].value end end end
+  for _,k in ipairs(L.keys) do if x>=k.x and x<k.x+k.w and y>=k.y and y<k.y+L.kh then return k.value end end
+ end
+ local function refuse(text) say(text); shakeUntil=clock()+SHAKE; cue('bad') end
+ local function submit()
+  if #typed<rules.LENGTH then return refuse('NOT ENOUGH LETTERS') end
+  if not rules.valid(typed) then return refuse('NOT IN WORD LIST') end
+  rows[#rows+1]={word=typed,marks=rules.score(typed,puzzle.word)}
+  typed=''
+  reveal={start=clock(),cued=0}
+ end
+ local function finish()
+  local last=rows[#rows]
+  if last.word==puzzle.word then
+   done='win'; wonAt=clock(); cue('win')
+   host:say(#rows==1 and 'pinewords/first' or #rows>=rules.TRIES and 'pinewords/close' or 'pinewords/win',{now=true})
+   -- Iron prize for guesses to spare (opts.prize from pinewords.lua).
+   if opts.prize then local ok,_,why=pcall(opts.prize,rules.TRIES-#rows); if ok and why then say(why,8) end end
+   local w,h=t.getSize()
+   local shades={C.hit,C.hitLight,C.near,C.nearLight,C.grass,C.cursorLight,C.text}
+   for _=1,math.floor(w*1.2) do
+    confetti[#confetti+1]={x=random(1,w*2),y=-random(0,h*2),vx=(random()-.5)*12,vy=random()*20,c=shades[random(1,#shades)]}
+   end
+  elseif #rows>=rules.TRIES then done='lose'; cue('lose'); host:say('pinewords/lose',{now=true}) end
+ end
+ -- One action: a letter, ENTER, DEL, or a cabinet button. Returns true to quit.
+ local function act(v)
+  if reveal then return end
+  if done then
+   if v=='CENTER' then
+    -- One credit per game on a house station (opts.coin from pinewords.lua).
+    local paid,why=true
+    if opts.coin then paid,why=opts.coin() end
+    if paid then newGame() else say(why,4) end
+   elseif v=='LEFT' or v=='RIGHT' then return true end
+   return
+  end
+  if v=='LEFT' then walked=true; cursor=(cursor-2)%#KEYS+1; cue('move'); return end
+  if v=='RIGHT' then walked=true; cursor=cursor%#KEYS+1; cue('move'); return end
+  if v=='CENTER' then walked=true end
+  if v=='CENTER' then v=KEYS[cursor].value end
+  if v=='ENTER' then submit()
+  elseif v=='DEL' then if #typed>0 then typed=typed:sub(1,-2); cue('erase') end
+  elseif #typed<rules.LENGTH then typed=typed..v; popAt=clock(); cue('type') end
+ end
+ local timer=os.startTimer(.05)
+ local last=clock()
+ local lastSecond=-1
+ draw()
+ while true do
+  local e,p1,p2,p3=os.pullEventRaw()
+  if e=='terminate' then return end
+  host:event(e,p1,p2,p3)
+  local v
+  if e=='timer' and p1==timer then
+   local at=clock()
+   local dt=math.min(.2,at-last); last=at
+   local changed=false
+   if reveal then
+    -- Each tile sounds its mark as it shows its new face, halfway over.
+    while reveal.cued<rules.LENGTH and at>=reveal.start+reveal.cued*FLIP+TURN/2 do
+     reveal.cued=reveal.cued+1; cue(rows[#rows].marks[reveal.cued])
+    end
+    if at>=reveal.start+(rules.LENGTH-1)*FLIP+TURN then reveal=nil; finish(); changed=true end
+   end
+   if #confetti>0 then
+    local _,h=t.getSize()
+    for n=#confetti,1,-1 do
+     local p=confetti[n]
+     p.vy=p.vy+40*dt; p.x=p.x+p.vx*dt; p.y=p.y+p.vy*dt
+     if p.y>h*3 then table.remove(confetti,n) end
+    end
+   end
+   sound:tick(at); host:tick()
+   -- Redraw while something moves, and once a second for the countdown and messages.
+   local second=math.floor(at)
+   if changed or animating() or second~=lastSecond then draw(); lastSecond=second end
+   timer=os.startTimer(.05)
+  elseif e=='char' and p1:match('^%a$') then v=p1:upper()
+  elseif e=='char' then v=button(e,p1)
+  elseif e=='key' and p1==keys.enter then v='ENTER'
+  elseif e=='key' and p1==keys.backspace then v='DEL'
+  elseif e=='key' then
+   -- Letter keys arrive again as char events; anything else may be a cabinet button.
+   local name=keys.getName(p1) or ''
+   if not name:match('^%a$') then v=button(e,p1) end
+  elseif e=='redstone' then v=button(e,p1)
+  elseif e=='mouse_click' and not monitorName then v=hitWhat(p2,p3)
+  elseif e=='monitor_touch' and p1==monitorName then v=hitWhat(p2,p3)
+  elseif e=='term_resize' or e=='monitor_resize' then draw() end
+  if v then
+   if act(v) then return end
+   draw()
+  end
+ end
+end
+return M
+]])
+
+writeFile('pinewords/guesses.lua', [[
+-- Generated by pinewords/tools/guesses.py. Accepted guesses, five letters each, run together.
+-- Stored sorted, each word as only the end that differs from the word before, starting
+-- with a small letter, which keeps the arcade install inside a 1 MB computer; it is
+-- unpacked here, so this still returns the words run together.
+local packed='aALIIbACAksfFtsEhktEvEzEbASeYoTdALteAMrdSlEtSyShORiDEilOrSkARlERsoWySmHOnEToDEyhMiLmAoNrDtuTvExSrETiMnsITuNArAsEtSzZwABySMscANApUrAitEcASoYeDYrBhAReRsoRySiDSeRkERylESySmESiCnESoCKiNlDmAnErNsrEDsiDoNyLtASiNoNruSuTEyLSdADSgEpTtIswEnsySdASxeDrlEeADeMppTtSfIXiEUoNtSjAGlAYeTmANiNstxnEXoBEpTrEnwNxYzEpAOrIPoPuEySuLTnCsKtyTAzERseGISoNSrICeoSySvIAfACErAseARfASiXySiRElAToWoAMoTrEuLrETtERgAINlSmAiypErSsPtEyzEeDSeSnStrSgERrYuRhASiLEnGoSsTtAlASeTyoWnELuSoGEshOnEsyrArAHleEsiAnoMsAMuASeSysHthEADpmSySiNDtoNGySsANuLLmSnTrAsHwALiDERseLSlESlTmERnOItSoNSrANeRstSySsLEtCHwANzLEjAJArIsvAhARoGSkALAsAeBIeSkIySiASnSnEEoVSpEKrASuLEnDlACKdAlAmOnDisrMsytEbANseEsuMscOSdERiMoLeAKcSeSfStmSnSpHrTfASeTgAElsiCdnoRuMiASbIeNfSgNkEmAnSsHopttEsvEkYDlslANyeRyoTwyyLsmASeSoNuDgoDSyeDsfTgYiDnmAnEgoFpSsEuDwEspHAsOStAReRhOiNoSuNuLAmSrEtAvARuSwAYmAASgAhSiNlAnGipArSsSzEbANrsyeRiTlEoNsrYeEDnlUnDesthARiCEsdEoslSnEiosrSsStYlASiSmANseRoSuSnIAcoKEslEnGrStuRvEpERlEyuLyXrASsELuCKlAsEzEvISyLOsnABOlSmAsnAsySbAScONdASeARlEnDtwSgELrlEoRsrYsTiGHlEsmAeioNsEjANkEErhSlEuSnALsteTxoYuLoASdEiLlEimYnSsARsuStALseSiCsrAeuSuRYvILoRTApACEiDrSteAKrStyxShIDiANiNsnGoSsHmnEAoDSoPrTuTpAYeTlEyrONsESiStLYqUASoSrABAcAdOsiNkErAstIbASoRcAShEsydEBoRrIuSeADlrsdSeKlnAdgttEgALeLiLoLnstuEhARtiASdSeLlSoTsEttEjUNlESmEDrtiLoRySnASeEiSuToARcKiDmAoNsEwSpENrAHsuyiEsoWsESiSlEoNyLtALreLhAySuISkEpAsAvALeLyLSzANuNsAKSlEnAcANiIsoNtrYuSdICeMShENstuRySiDEkAReRwiPoSlOPoAKkAspSrSpENriCsAIyeStiStASyeRiRoRwAYiMyLAtAPSvIxYeFSlOhARiLTpSlASeEsmANsiDoSoKElLmSynEypSyuRrIApyStARseRiCduLEnEwINoSyPYuBEScASdIOtgENrshStuRlAEsdSiCoIsuSmILnEStSrAElrsiCnruMyLsUStEMsoSxINvAHIiLlSsTeNSrAstiANcKdSnEsOoIDwSwABIfTgSiTkElDtnErDesHtSvEySbEReEKlssTtOfULshETiRiDEnGkswInEDrySoKErKrYSxALSeDSiALlEsnEoMntElEDsmANoIDnSyAHSeLPiNSlETlUoNDtuSzIDEnEoCHfYiClEnStEhxSyuREyyMEbAALSrSbAIsbYeSoOuLsyScAOcAhEskSoNdANeSgElYfFSytAsgASeLgYoSrEhANryoEostSuRtiLSnSoCrNtHszEjANrAikALseDnrsiElIuSlAIosdSyeIrsiSkSylIsymSyoOwsAuStzAnAKltcAosdAeiosyeSgAesiGsjOkSynStSyyArADsbEsdOsyeRsfFgEhiAcdestkSymSynSyoInrAysEtHuSyEsALeDshSiClnskSoNssOtAeostADcHeAdlrshEsiKoNtAsyzSuCHdSlSnOstAvINwDSlSnSyALseDoKuzESoOeACHdSykSylAsmSynOstyrDmssTtAhsuStxbARtyeDoGpcAPkSrYuTdADyeLnwiMnpoGtuBryEeCHfSykSnSrSysTtHsyvEfANiToGpgADrtyeMtiNoBsuMnthAPeNnSiCEgEnGrAsAjANeLiGkAHkOlAHmrsycHdSeEgAiElEsyoWtSvEySmADnrstiXuDnABscHdAsyeStgSiSjSynEsyoSsHtSyzOoDEpATweNuNrATyeStgSymSnErIytHyLsANseEtiNtoMtpYrAtStAGseLhSiSsOtYvELruEySwETiGzELzIohALUnGrAtSvAoYSuTSiABObBSiScEShYkSdARdYeRstrIeLDnSrSfERfSiDgASgShAtoTjASoUkEShSlBOycHeSgEyiCokSlAsyoSsHnALdSeSgEosyhSkSnAoStSoDSmEnSsEtApEDoDrCHdSyiSkSlEsmAnSyrSsEytHsONtItCHeRsiSoStSyuNEwASxINzETzSlABScKdEsyeSfFhSiNrkEmEnCdksrEtsEhttEswSySzEyeAKrtbScKdSeDsnDtoSsSttSiBEcKmPynDkpSsStEzzZoATbScKskEoDmprEtSuTwNsyuBSeRstyfFnKtpSrBstsHyPEoARDssTtSbACsbYoScALcAeeSkSoYdENrsgEhIlEySgANseYgYiElEoSuEmsyShEAoRsiDSlSysTjOSkESoMlARsdOseDsiSkSlSyoStIsuSmASbOsnCEdSeDrsgOskSnYuSySzEoBSydSyfSkSylSymSynKsrStsEtytHsyzEyrAKlsxdSeErsgHshSiCnEsoNstSyzyLsCHeRshSkSynSoMsYuNtAScHeShSytSuDSgEhkSlEnDsrDgnsEytOswSvIDwEDlrtiEkSlAsyxENrtYySyAReRlAzALsoSzErABScAehktdSeSgSiDlnkEynDkstsHstSvEowLnsxYySzAeeADkmbAcKdEiseDksiSmEnTtHstvAewSySiARbEcKdEeFrgSlLmSnEgksysKstHszZoADbScHkdSgSiLkElLmAenCkoDklmnssEytHswNsuGHiNtkEmEnTsHtEszZuALSzEbALsbYoScCAhUkOsydASdYgEfFSyoSgANgYlErEhLSrSiLDtsTkHSlAKbSygEykSylAsysEtSmBOpSynAScEhdSygOsykOsnYtSyyAoYSrANodSeLstgHsiNskAelSynStyoSpSrOsysAettSySsBYhIsykSysUtSyStCHiCtEsyyLrxOMyERzZSyyEESgOSlAWoNSuSrESsENtHSwAYcAAMAsbALnsbYdAeRiNolEoBtcAMohEkStIuRdDYeRstwgEyiSoSrEuAseCAfFAhSiZgEDrsygYiThIZoTwiDSnSrDnjUNkERsyySlFSiDxkSlIosmSyoRpSvExSyXmANbSeLospOsuSnALcHdSyeLrsiDkSnAyoEnsOtOsyuNySoBApAXeDlrshSoNtpYsArATbOdOseRstgAoiDkSlSoAblmpSrSysEtEsyuAvEyLsALcOeDrshAskSsEtEstANcHeRstYuCHdAkSlDsmAspOssEvAElseLsiEluSySwKSyxONzASeASEbIDluRdAReRsrEyiBOlEslLAostSnSEtOsoRLpASeSqUIrALscIeDrsiAcnnSoStYyLsTStICnsyLhAASbScKdSfEftiNrsjAkAlKsmPsnGktoSpEstrDekmrstysEmtIsuKswKlsyAseAPtcKeKprstfSiRkEilApnAgrTsSttHvEywSyiAScKosdEseFnhSlDeilsmEnAegkostpSrKmoprtSvElORoBScAkeLgAiLrkEylAdismPoPpAsrDetsEtTuPswKsyArIAuBScKfAfgSmPsnKsrLmnrtEsyAKlEmEiBOLcADeRdERgARuAlIAmEXnCHteLsoNSpOSrCArIsCOeStAstEErsuAySvEStiClvYlACKdSgSiMmBepsnGkspStrKotysHpstSuTvAeywKsySeADmnrtcKdSeKsfStgSmSpSrKvEwSiCKfFtmAbenEgktpSttEsvEoAKmcKdSfFgSiTmBnEoFptpSsEhtEhsuDrtvEwNsySuBScKeSfFmPnGkyERpEnIDAoACHtiDkSlSypTrBsTtIsxSybBYiAlErAcAScIokSyoAsdASeRsxoLnseDSfFStSgONuEhOLsiFSgNlSnSyrSkERsySlASdSeSiCnskSlSyoNrpStSySzAmALsbSyeRstfYiCmApOnALcHdSeDrsgAiCnkSynStEouSySoBAeErfSjAkSylSymBsynSypSsTtSpALseInrsiSpYrAssEyuSySqUErAHlmsdSyeDrsfSgEikEsymSnSuyoAlpSsEtAyLsECthSsEtAsyStCHeShEsyoStAeyuACcHdEeSgHlDsmAnTpEsrBttHvEDrstyiDnwALeRlEsySxALsySyANlYoLspUzENsySrABScKfTgSiNkEmPsnEkspEsyrEsHstEvEowLmszEyeAKmsteDklmnpsnApEtysSttAwSiBOscKseDrygSlEmEpnEkssPstHoAKcIksfTmEnEkyoDklnpSrEsAsuPtwDlnsySzEuCEkdEeLtmBpsnKtoRsEhttHxSyPTtENEuBBYeBrsiCstcKSdDYeCAfFSyiRSkESlETlAsymSypAtSmALybUiCnoLpSyLnYEpAYeLpYrBSycHdSyeRsiEnolSynSrSysEttSuAvEysEChSyiEkSpSsOtCHeSiEnstYuPvYSyASyANStHcADlEkESlIXmARsbAeSnICpRErUSsTStONzARSdABBAsycESdAPsdYeSoSeRSfFSytSgGAyiLYnSrAiysYvAkERiRlAReRsiSkSlEytSmANseSiEmEnSpSynCEdAsygSiOkSlItArACftbYeRsgSiCskSynSoOrSsTtSsHSyiSnTsYtAScHeRsiLuMuBEsydSnTtSwSvENriTySwDYnSyuTyALzEDsySeADSfSiRlStnSrSysHtHvEbARbYeNiTtSuStcADlnpyiLkEsoYrYuSyLdOSeDSymSpSrSfATeRoGtSySgASuMsiCEfYgNnKsMttYkKOlElAYeSfStlStAvEmALeSiStoBnsySnATdAeSiMsEtSyySoTApASoHttHrAHtybYeSiCmAsnSrYsEXiSkSmAsAyLtARxeRiNuRuCElSvASiLoWwANxeRyShABBiSkSnSvAwSeRIoBIlEnIoNtIuLwSyALiACTlSmBnSrYcERshSkSyoTtAdDYiElEnAtsTyMeBSmSnErStSgHTiTkASeRslDOlIsyoSmERsiTlYpSnAReRsgEosyiCkSytSuSoDElSsEtAxYrDSeSgEkSlStSysCShSkSmEnAtALscHeRstOyvANseLrsoTuSvYxIEtySzENzYjAVEoABStSbBYeSlArAyScKSdDSygEyoSeRSsTfFSgALeSgOyiElYmAySiGTlYnAgtSkESlASeSiAslSyoRtSmALbAeRsiCnSpTySnAXeEsygAsnAoRtSuMoBSjAkSlIsymSnSrSpASeRsyrABdeEiAjEmSynSpStSyySsASeRsiStALeDrstYySuARbTcEsgHmSpSrSsEtSvERswDSyeDlrfSiElSnSypSrYsExASySzEDnrsySrABSfFtgOsiLnkEmAmsnGktpEtEswKlnsySeADmrePsgSnGsStwSiASbSeDrfTlLnKnpSsKvEoGHiTlLmEnAeyoLppStsSuDkvEywNsuBSgSiDmSnGkpEsEyxYyADslYtHuADSlIsbBAsycALteShYkStSdESeLSrStSfFSgALhATiMStSjANkEShNlERiAlSysEtSySmASbAsmYpSynALcEheSgSykSnEysTtSySoLEpERslAepYrALsxeSnSoSrAysTyLsHSiOkSytSytCHrAySvETwALEmnGrFeLLtiNEyADScESeRSiNGkERsnESeACHSgERlErErEDlSynStHsELrstSyStENrvEDrsbOESnSycADShEAsoSiZElAToIDlErUStADldDERoSySeASmAgEDrsySiCTfYtSuCEteLERySrIEgADSeSTgERySmASoLSrEThEUSiDERgHTnEmERjECToOSkAHAeRSiNGkASlAINnDtEbOWdERiNeCTgYmIfICniDEtElESmYSoDSgEpEssESiNuDEtEvANeRstmAILbARyeDroGwxuScEEeERnDrYiRStSmASeRtoJItEpTSyyDSnACTgEmSpTrMtEcUPdEDrwoWuEeMAygEMhATiACjOYnUIoILlSrMwSrAYiBoLuTsESkYuEtADleRiArYuREvOYySzYMoANSsINpACTeEShAHsoDriCSoCHdEpTuLOqUALiDprADElSsEbIAeCTpTgALoNtiAScSkAzOnESoDEsErORtHSuCAstpTsCASeREhINkERnESpYSsAYeDtERoCprEuStCHShALeLriCdoSyLnAStLEuASdEiSyMSuGESpADsOLvADEsEeNStrStyiCTlSoESkEwDEReRSyrYSxACTlTmScELdIEeATrTiLEsTtEslEXoDEynSpELtERoLrAuDElTyAHSeDSnSrSySiNGnESoTSyrASeSiErzBASfABESlEcEDrstiAkStSyySdDYeDnrsgEySeRYfFSygERsoThAMiLSnStrMsytHkERsiRySlLSysExSmESnALmscYdSgSyoNtSoNSrADcEydEhoeRslSmSyoSsEsHStStALeDsiLlYtYwAuGHlDtnSsEtvEvNSoRuSwNSyzESeAKSlSrSsTtSyzEcALeSkSeDSylSrEszEiFSgNlSnTsTlIDlSyoNtSymESiCuRnCEdSykSnYtSoDSfFrALiAekSlYmEnSyrIyuSsTStALcHiDoRuSuARdSeDvERzZYiARDstSbERrYcEShEuoSdESgEeLDnDtrYfERsiEoStHygGYhTkESiElAOrcHeRstlSymSyoStHnALcHdSeRsiSkSnYoRDqUErCAeDrskSmSnSrYsTtHsCSeShSytSytCHlYtYvERsxEDrzZSyjELDlACKfFgSiLrkEsymBesynEkspSrEysHktSvOwNsyxSyySeAMsycKdSeRstsHtSwSxSySiCKeRmPnGtpEsrTsKtEsxSoATbScKseSygSnGoDrpSrAysHstAsuRtwNsuBSeDrsyfFiDkEymEpnGkoRrNrsHktEyxSyERpEoALSymSycALiSuSdDAeRgEeHNgEYgYlEoNsuuSyShATiLSsTlDSyeSiAeokSylYmESnDSulYoStSoDSylStSypPYrASybSycEdOsyeLsgEokSymEsytEhsyuMsHSiEsAetCHuIuDSlSnDstrStEhvEAwKSlSxERySyERzYSrABScKeSiDklmEnCkpSsEstSuDwNyNszEeAKmcKeDrstiRtmDsHtStiARbSeDrgSkElLmSsKttHstzEszoCKeSgSmSnDtoMrEysHttHswLnsyzEuITmPsHyERuBBYsYcISuSdERgEyeLSfFSygALgYlEuEsjISlKSlSytHwAmERstySnDIsgIoiSkSynYtSrALncAiLlSoRrYyLszEysCSeDeshTiLsYtSytESwAyESzESzSyyKESrDSgABBYiSlEySdDIeSgEiDeNStSfFEsgEErsoRiLYnEsrStSzElAHseAestyiSlAsyoPpStSmBAseRsiCnmAypSuTySnAMcHeFsgAesjAsYtAszAoLSpASeRsoSpYySrADsbScEdYeHslEnSoOsEtHuMsHSypSysYtStAScHeDrsoRuBSydSygElTmSynStpSrSsStSzEyvELswBYkSymSnSyALzEElrsiSoNySeALSnSrSsEtSbURcKOseKSsEttSgGSiNSrAlDSiDlSytSmELmAyoTuLnALsePstiCeinpoMsrEotSyuAsySoDEiDtYrAHbEsiMpmSysSOtEstAHsuPuMSyANhASTtSzIeESoOMsTuLiANTbBYeLrsuSdDYeDSnSfTSgOTlDSiAmlSyoSpYsEtSmELpSnGSkSnYpONrBAdSlSynSyoSrSsEhtHssHSlAtStHSvENrsyzZSlACEkdEsygAiKrkYmSnDsrEsysSuMrzEyeAMnbAedEyeDkstgSnStiALsbSdEfFmEnKtsKoAMtbEyeAmEsoMpSrEsysStuTvEwSySzEuBScKeDrsygSmAepstSyPHnARLssHtSwNsoMEoADSfSlStSyvEbANbEyiSoSySdEStlYeLSrStYfFSgGAoSiNGlASdSyeEmfSiSlYoEpEmERnADleRsgSiAdnEySoDSyfSykSlSmAnSsEyrALnsbScEeRsgEiCrAysEyySsHSsYtCHeSrAuGEmIpSrDtSyvESwANfSkSlSnSyIMnlErABScEdEsfFtiLnpmAepsnDekotpEhysPstEsvEyySzEeATbEcEeDnstgEoiNwSySiCEdEseFfFtgSkElLmEpsynDspEsysTtHsoANtfFgSiNoMptpEsSztSuFptvEywLnsuBSeLsfFmEpsnStsHsyDEuABAcOkAmAnAosoSrAdssAvAzAbBOcKIdESgEoKeSStfASfSygALuShRSiBAsdEgEjOlDetysElAErscHeSfSyiXlSypSymBOylYmAypSnASdIygEjSkSlSnEypPYrGEkSlSyrSytSuSsHSylAetOsytTAeisyyERzESwAGSeEDlYiNEyLESmELnESiCpESsYrALeSiCsoNsuStESvEShAABSfSbITuScHEkSydDOeSjIseCSmStSfFSiZtSgGYiAsiKSlSynEsrEsyjESiBkAMeSiMoSuSlALscHeRsfSlSmAoSsEtSvEmALeLsiSmYsAuSzAnCEhdSygEiFkSynAsAetSoLEmArIpLYpYuSrBIdSyeMskAslSmSnSpSrSysHtSsANhSykSypStAeytCHeRshIstSyuGHlDmsnTsEvELnrsoCwERkSymSoKsEyASeYzSzELnrslEySeADSyfSlDspSyrSttHsvEycHSkStEdERgEyeDSylSrSzEyfTSyiAUgHiSrSlESiOxlOsymSoEpSvEmADleNsiCnlSoLpSynADcEdSnAyrYtSpARrBSydSeMslSmAnEsoNssEtZsTSuAUgHvISwELrnStSxADseRiSyLiANTtEcKSdEDrseLDgHStkERslCHlSysAtSuMsmPSnAUcHdSgEsnYtSpERspOyrEDrsoSsEsHSnStStCHhEvERszZSoARDsysTxSbBYoScCOkSyuSdDYeRSgANsgYiCKnSsEttSjUSkEYuMlDSeRsyiAlAosymStSySmERsyoSySnDAoeSygSkSoRoCHdSeYfSykSylYnSpSsEhtSvEpEDrsiSpYrALsdEmEnSysEtyySsEDlstStCHeLiSlYuGHnDrIssEyvELnrswDYeLsfFkSlSsOyLEuACAobBAsycHOkSeDSrSfFSygESiASkESlASkSylSuSmANbOeTiCdnoRpHsyuSnCHdIgShSkSytSrASdSeSlSyoNrSysTtSysEShOskSyoSsYtCHiAzZAsyDROeNAiNGkESlEGsiCmENnSnDEeSoIDpERhAooSrAXsONiAMBIsbEXSiDSoTAcACOeDShORsuSiCAlYnGoNStICuSdANTdATeALsgAHiCSoMttElERsySoLAssErYLyLSfFYSgLOOhRAMiWISjMASkATSeYSoNArASlEACoNuMsxSiAClsumAuMkASlTHySoTSmAGEomSbANteDrsuEiDEnEomEWiStxpAReLniSlYoTySsHInAJAnEpTrMbESyScHSoGuRstdANeSxiCrIuEyLsePTrMtfERiTxrAgLEoTiALoNkENrtlEySlAWyeTySnERtoMAnErBpUTrOSuBnsEAettERiLoSuEuLArEnwIToDICoLsnICtASpIDSlSrADEtEeNEiANdSoKOsnEsysBASlAYeStoTmALySsEIuEtLEtCHSyzEeMSyrShERmOSvIEDnSoRYzARDslESoTEtLEjABIAoTuLcALkOsuSdEDsySgATeRgYiRlAuAiLSkESoSlAPmANsbOsiSmYnESkSnStUuAoBSpANeRsrASgSlSrAysEYtHAiSoSuKSnStpSvERwABeDySzZSyeANSeLSpSrSyfFShUPslABlSymMYnNAyrEZiBkSylSmSrYtSsTStEStYwELhEELoOLwSiBBYeSiSoAfFSygGYhADlTSmMYpSnASgOsjAkSnIsyxSqUIrGAtISrOvASeSxIEoBOScHSkOsuMsdELeYSiNStsTkERsuLySlLSytSyoLAmSrEEuMsHIsiEtAStYuGHskSlErSsTwAReLrlSypYuBASbEeScKSdEXgEoSfTIgALeRuMiCEyjUSkESlEPiDomBAoymApSynESkStAospESoNrALteLsoRySsTOstESkAtYvIAyNXSkABELdOSfIRztAgOSuShARsuuSiDSkSlSwIkARsiSkElASeSiSoNsmAOseSiKnAEpstdEeHgAspAIsoKpAesuRtrBIcHmAoSurIsTsAShImSsUtARhAsuNuRIvASyAKoSzISoOeACHwEbABcKSydGEeCHkSlSnAspSsTtSvEfIRiTAlDSeHkpskSlAsypSytSymBSpStynAFcHdSnOoStSpIStSrATeLfSnSrYtALscHeNoLstEyyLuPSvELxYSyEDhADIiRjAkInSrSsStSeTSiRSoJAkAtSuLAvATiACKkInGbEIsyScKSdDYeLSrSyEkAReSiSuSlAHneHyiMlSynSoSpStSnAHscHdSgSkSyoSoEAsKpESpYrISkSnSvEsHSyrAsYtSwAtABreShEstYvASeRuSwISyASiSlAMSiPSoMSpSsHmETSnABScKgSpEsrKsvEeADeDlslLttSwSzIsiAZcKfEtSoBScKlLpSsPtSuTwEnsuBSrLstSyAZoAESlAibANiSuSdAKsrOeLSfFStShLSuAiLAsnEkAMniLooSrAuMslASeAoSmBUnAKsgUoKApHSiSpArASeCsiNssINtALoSuZAvILyANzOSrAALfTiTlSmAnSuTeISmSnGiNAoMEnAeoNsAuANSbASbAdOSuSzUeISgELskRIuIslAHksmSmBInAIgSkSrUSsAMshAtIuMvASSiNTwANSyACKhSrStSlESiXtESlAANGbBAeLiAsoRrAcCAeDrsthEiSkStOySdENrslEySeTIsgANeNrnAiCHsdSgHnEsrDsytYkERsiEySlLSoSmASbAsyeLsiAnmYpSnASzcEdSeSygIkSytSuMxSpELiSoNsEirCHdSygEoiDnskSyrYvAesASeRhSkSsOtSytAHscHeDnrsxhEsyrOuSuANdSgHiAnDsrAsvASeRsiCwKSnSyzYxLYyERnEzAReSySeACHdSyfSykSylSmSnStpStrNssEhttHsvEybANcHSkSdENsgEyoLeCHdSkSypSrSytSfTSgALeRsgYiToAuAhRSuAkHAmANeLmAoNuRnADcHdSeSiSoStHospASeRrArOTpSsIYsNtStCHeSuPuCHodSkSmAvEElriNroSySwDSiStHxIAiANAgrDsbELrrAcCAeShIsiTkSdOSeDSfSgEnSrSsHuEsvEfERsyoStSgAShTnEiNSjASkENrsiNlACeSlStSySmANbOsyeNrsyiTmAunSoSpSysYuSySnAScHdOeAdnrsgAeosyhAiEnjAekSynSoNstSyySoNSpASiNpYrASeSsHSkSlEpStStAScHeRshEiosyrAuSzSvEDnrsiDoRrEwANlAMAnOyNSoACHdSfSmSynStHvEbALrbYeDsoScALshSyiSkSyoSuMsdESgEeSSfTSygESiAcenoIsyShANiNSrSkAOseStlLSymASnESgAesoBYdSfSkSmSnSypSysEtSpERspYrALnsdSyeDsiCsnSoSrYuMySsELrshStStASeSiCtOuSuCHdSeYgHkSlUpEsrSsEytSyvERswANseRlYnStHySxIAcyALuBESrAcEStiDkSyrEySdOSfFSgERskESlABlSuSmENmYpSynARscHeSgEisynStSpESiSuSrALscHeRsgSiDkSyrYsHSykSytSytEOrsxESuSyAMSrDcIDeRYiNGmPHnCHxSrASeSiCsESiNssAtICtAmAAMSbIScANowcOeRshIkSlEoSrOdAMeSiDlYoSfICoOgASeSiCsmAoThARsoEuAiDSyiDlSmSnStrEzEjORskERsiSoSuKlARsxeOsiCkslSmSyoStSymBAomAyoSnALsdSeDisygAeiosyiAcdsukSlYnAyoCrssEotAosuLsySpAUlEoSpYqUIrAElcHosdYeSgEiAdskAslIsymSoKsrYsHtSuSySsAShAsykSoNsAeytSyuStAIxcHeRsyhSiNkArAsUtAeiySzOuDSgHlSnDsvExSvISwKSypSxIMyASbEnToRzASeDrsiCuTySbORIeADSkSlSynStsEtSycONdALiAcoeCEdSkSsEtSiLEnSoStHlAMscHdSeEsiClSoEnstSmOSnDSgSsAekuSySrCHyeLsgEhiLtkSlEsoPsrYsEsADlseMshSyiCnEoNssEytADlseLrsiCsrAzEuSEtEwERlSzZOiANSoWsMuLcASeShEtkSoSrOdDYeSgEysTeNSfFSygHTjLSkESiElAScHdSeRshAkSylAesoSpAtSymASeOrsiClYpSnARscEdSeDrsgEsyiMkSnYoRsttSyuSxSySqRArDSeSiDkSoStHySzAsDOeRsgOkYsYtSytERsiSrAetSyySxEDnrySzZYnEMEoANStSbBYeDlEcHAkSdALeLmsfFSgGYoShARseLoSrSuRiLSoSrEsEttSyjOSkESiSoSuMySlALrsdSyeRskAlEsypEtSySmESmEyoSnADlseLrsygSkSnYoStEhoCHdSylSnSypSrNsysAettHspERshSlApYsYuSrALstyeLsgAsiCnmOnEsoCnspHsEtHssEYsYtEstEDlrstyhSyiFoRtEosuDSylDesynDtpSrNsEytHsvERsiEwCHeRhAiEnSrAsEtHsxASyENlEoSpRETuANGcHSiCdnkSyoRrOuSdARdEsyeEiRrAfFSytIygASgSyiDSrSsTkTIlCHteSygAkSlAssEtSmMYpSnCHdSgAeosyjStSrALseSxgAiDkSylYrAevAzAsALreDrshAsyiCekSysYtSytAScHeShSiCtSzZSyyALLsnASoIDmApEsyrONrHsELiDtStHSxASoSnAAMSbAKkSlAeoBcEShSrEydIReLSgASgYhToRiADdSfSgSkSlSynSoSrYsHvEkEDrsoOsmAZdAeRsnAScYdIueSgAnYtSpALseSoOpEyuSrDSeSiCkSyrAsySsABlcHhSiStSyuStALcHeShErStYuMKnTtSvALreLstwvYySwABtSzESiMreALSpSrStHsbBYeLcKSdDYeDSylDemSpSrSsEtSzEfFYgERrOuSiFSgHsTmASnTAoNSzApERrFSvEysEShStSytERshSiSoPtYuMAevELrsoSyuSwELlYsYtSxALtSuMsgAIOspIiATAbBYcEShEkSydALeSgEiSoRuSeCEpAvEfESiClEtYgHStrEuAkAUmBIsnESnYoNtHuuToGStApASpYsEIsEuStCHeRiDoNsrOtYvALxIEzAMySjAVEoBBYlEycKSdALdYeDsiSuSeLSgALhOWiLSynTrSsEykTAlLEsoSmADseSiCoSnCEdAoeStiClYyAloBSkSynSpSsEpALeSrIAesmAstHsEDrsyhSyStALncHeDrsuMuNSpSvASeLmwAYeDltSySxALsyAUuBBYiAcALhAiNdESgEkESlLOsmBSdAeNmIuDnCHkYnIqUErLYsEytTYyLONmILpHxISoADALkENuMySrEDiCySsALeSiStStENhSySbANSeAHsExSySiTSlEYoESlEscCUReANhERrOtSoTEqUErEAtADneTiCyLuBYdALSdLYeLSoNuMiCSsTuMoOMrSsOSuMSyLSeCUSnINfFALeRtENrlYgAMSeEDshAMiVElERsmICrESuMShELOiASmICoYSiLEDrySmESnTSsINkAPIeEStSiASrASuGlAMSdENriEeICnnAtoSiDSoSvAelASoGYnApESmAOSbEReGAnSrSiNAtSlAHnCASeSiAndYSeRSyiONuMkOSlAYySsETtALoSyMSyxSzASoFYSiDSlAKlYnTSpAKoDrDStIDzESySpAHSlSeNSrAhICiNEuMsYStICrACHdSgElSnGtrYtEbEDiCtyScINdERuSeADgANiAcuEySiBIeLlEStoPsmERnASiSrISsELtEThOsCINeLAhACiDEeRmICnoNEsALeStARYtEhERiCSkONtAReRoSuABEcHSgHStkIAlAPnCEdSpHErIEsTStBYdOeDnrgOlYrEzELvALSnTrYtEeNSrStsTySiLEnEsMtoIDlOuLEmSwERSgHTiNGlERtySnERsENrsxANEsbOWyeASnSrSyEfLYiDEmElIPmANtERyLSyERSzENAoNEpAALSrSuWbLOcASyeDrskSoStSdDYgElErEeANoNgANseRsuShASiSmIoSiKSlSnStpSrSsAlARsycHeAdrstiSlAisymAosypIssYtSuSySnAXdAsyeDlsgIsiCkSnEsEytOsyoLOnSpALsweRsypIyyRrAHmoscHdOseLnrsgEoiSkAsylEymAoLrSysEtOsysANhAmsiSmOsEotEsyuLtAOscHeLnrshSyiOlYoStAeuyuSySuPSsEtSxIvANeRsiDsySwERkSylSnSyEDeroReACEhgEsiSkSylSnSrLstsYtSyvYbAScANhStkSydALseEsrOuMeDSkSlEsnSoYpSyrSyvEgASgYhOSiNEsEkANiNoElFSlSoNtAsuSnALcEdAsgOiSkSnAiysYtAsoNSypOSpYrCHdUeSiLstkSylEmSnSrYsEtSysASkYoStEstALeRsiToSrEtYuHLwEEiTySfUISnDhAGEnOrEsEmeALnEoNwSiALtSzSoBYcAhSnEosyoSsEtOsuTSyLAemAiABAlSnOscALseShIkSyoStrAtSuLdANeCEdSnDsrStSyzOfFSgGYlYkASeDlrsyiSlEySlARucHeDrsiNslSmSyoNtuMsySmPSnASxcHdAsyeDrsygSiCkSynAyoNstAeosyLsoUSpALseDrstiStpYySqUErLSnSyoLrSsAYcOeShSukSyoStStASucHhSyySuRIvOTxELiEySzESzAlACEkgAeiDntkSnEgkstpSsHmstEsyuDyAszAeADstbEscKdSnYoNwSxSiCAeDrsmSoATcEkdSmBoKpStEsuKtwSySuCKdSfFgSmAbepsynKpSsHyERoACHbBYcHEkSyoSdALdYeXgEyeMSsYtSgGEyyShASnAiLSunDtsEkEDrsyySlAReRsyiOskAslSoStSyPsmBEoeSymEypAsnCEdSyeSygAsjAtOsySoAScHfShSkAslIsynSpSrStSpALeSpAyrALcHeDrsgEykSyoSrSytAosyuSySsCAeRsyhSiTsEtSyStCHeRsoOtOsyuCEhfSlPtnDrStSywERxYSyOUrAAMdSmSnAksEtEsuSwNyAseENpSsStxYySiCEhkdEyeDrgSlLmAepsynEktoNrsMsuSvYzEoALsbEsdSeMfSgSkEnEgoFspSrEsEosytEovEwLsxYuDEhSnEttSyERsEsALMhASwoASrAyCHuANSbALeSiCscESkAsdDYgEyiCsYuSfFSygGIyhSiLiSTjASkASeRskAuSySlERsiSkAslIspSysEuSySmASpSnAScHtgAiskSytAiosyySpALsiLpYrDYeDersgAelSrEsysEysHSsYtIDtSyxYSyALScHEgALmYiCSnSkESlARsiCoNoIDrALneSxoSxIEsqERESiSoPHSuABScKdSfFgSiLkEylEmnStrEklstsHitAsuKvEwKsySbBAeAKlneNrtgHiSlLmErLnysTtSuEySiBScAkdSeTfFlAltnAkstpOsurAeklttEszSoDSiNtpStAehsrAADSsHbATbIiCdcERshEskSoNySdARsiIoxoNfFEstSygASeRsgYiASdSlSnSysEjAHskANeRshSiStuSlESlYpHmALeDstxiEsmYpSuSnALscEhdSyeSgEsyiDskSnSytSypERshEiCdpEtSrESsASeNrshSpSysEtALscHeDlrshEsiOtIywAuKSlInSpOvELnrsiNyASeDoNzEErsoOrzSeAALcHtdDsykSlMsmSypSrMssKyvEbABgnreCdgliAdoBpxuDstycAPcEoykSoNtAiosuRtdANdSyeSiAdgplYoSxrYuBexyEeDSyfSykSylSmSnSsEkttSvEfANeLriTxlYtSgALeStiAnlEmAuRhOEiFSygNmSnAstSlAPxyeTiCoTySmANpeXiTxoPnALdSeGstwiNkSynEtSoILwNpAYeGlnwiCnlYoTpSrEEiGoBwuBnsAWyeEtwxhSiNoWpStSyuEnptAGnxcHeMhEiAenprYuNEsEvELrstiEuEwAXeDtiNxENhAMNeASeNiCnmAeuMiNEooMBuMByMEyiALSnTtAbATbYeScERsyhStiNkSdENrsgEyeMSrSfESfSlEtSygHTiDoLrkKSlESylSymALseRspIuSySnCHdSyeSgEsykAssEoTSpALseNrsuPsENrshIkSypStStASeSzYvALseLnrstxYSyALoACHdSmSnSrSsTbERsiNlEoTuRcKSytAdDSeOsgEeDSrSySgANeRuEhANoBuNiDSlSytSkASeErsyySlEOslSmALpSuynCOdEoseSoDSfSykSylSmSynSsAttSyvEpERspSySqUErALiCtYySsALeDlstiNyStALnscHeRsgEoRsuBSdSeSgEhykYnDspSysEttEhsvERstwANdYeDlnrttYySxYSyALeTtSzUMuACHnAbLEoRyScHEkSydASdSyeSgEeNSrSfFSuSgASgYiNGskHSlERslSmALbOeNlYmYoRpSnBYcHeDrsgSiCnYtSypASeEiAerALuSsEShSykSymAoTtSytCHhSiCntYyLvIDyALSbATdEReNSmESnDStSoTSpESsABERslEyoTrAzIcKSoSrAodEShEsuiClYoSrSfENstSgASeSgYoSuMyShHSiBmEiCSdSgAlSymSynStpSrSyjOUkERsiSlADlrtyePsiCxlEymAoLnpAssEtAsyvEoymAJnbAoeLnshSmYpIsnAIcTdSyeSgAskSsItSpANseKiDnlEoRspYrAFdSeSgOiFpskSnAoDnspOrAsAtSuSsANshSiNsYtANeSiNyRuCEyfSgHlDtmSnArSytEsyvEvEDrsiNoRyvYwAHeDrnStSyASeRiDzENcABSdSfFlAdelptymPsnStpEsrEfnpstysEtSuLmprtwDlseATnAdethOSuHwAiNDoNlAWeRiMoADbSfFgSkElBdnEoNptpAesrEntEsuKprtvEywLsrABegmnptwyeEwiMnpoBdgowuBfmySuDIosfFtgSlKlpmSnSpSrFssEtAesyEStSeAHSkSlSmSyrSytSvEyxSbUMcHSkSoSrEtSdANgEyuMeCHdSygEkSlSymSnSpSyrSgOLsuEiNEsEmtSyzEkOSlAHeSfSlAsytSvAmENsiCsnAMcEdSnAsAeotSpADliAcoYtAsqUArABilsuweHsfSgEiFnomOoNswrAytAsuMtvEosMAtItAElshSoNtSuPuGHvENrwANeDnrnSxEDlYtOsySfOOThABScKdEsyfTgShIskEouylEltymAesnKstpEsyrDeknptSuLpvEwLmsyySeAFlrstdSeNprstiKlAdflnDgrStHvAwAiCEdEeDlrsfThSkOlFlmSnEsypSrEklrtsHntAvEsyoADltcKdEseRsgIsjIlAenEoDiklprstpSqSrEnsttEstuStvEwNsyyArABfgmpeDewiPoGuBguBAcKfFgSlSnEstrEfsHtSyERlYiAKSlSbBYyLcCAeSkSdEDrshEiSlEtHySeGErSvEyfACeStSgHStiLlAmAnSkARseStlENsxkSylSyoStSyvAyLmALrseSpSnALscEdSeSwgEhshSkSyuSoLSnSpERsiDrENsiHskIyoCuPsALeLshSiSsYtStAOrcHeShEsiOuSvASeRxERtEhyzALreDrsySzSkAFFgSiRlSrTtEswSeANeDglnrstgSiFnlFlpsmPnEsoSpSrEstEwLsyySiCEdSeDrsfFtlLsmEpsnKspSrLprttEsvEsoALoSuTuASlKlpnKssEyEYrElABScKdEseSgSiNtkEymPsnEgktpEsrEtsHtEhsyuMvEwSySeCKdSeKprstnTpTtEwSySiCEhkdEsmEsynEgkpEsrTsHtEsvEoANbScKdSeSgSkAenEksoMpspEsyrPsHtEhsuRwSyDuBSdSeRsgSiGtmPsnGkrPssHtSyLYpEmACKiKlLmtrMtsHzEeAReKrslLttHwSiCHlEyrKtEhsoCKgSkEylToKtrEtEuStuGSrRssEhtSyTHnABScKfFugSiLkEypEsyrEklytHwSeADkpbScKdSeRslLrPwSiBScKdEfFtgSpEsyrLttEvYoBScKdSeKgAskEoDkptpSrEkttSuTwKlsyuBScKfFgSmSpSrLpstoAKSymSpSyrSybBYeRcEShTiIkSylEoSdASdYiCoySfARstAsygERtgYhOSiLSyjASkASeNslANrsydIoseAnrsiDosoDnsuMvEmALseSmAnARdSgSyiCkSlYnYsYoKSylSnSrDtHsypEShSyoRpYrALsbSdAeEsgOiSnSrAytSyuSvAySsHSoStIEoLuDSgHlSymSnDpSyrSysEtHwANreLrlEsnSsEtEsyASzINpACEkydEseRshIiDkkSlDeltmSnEgknsrEkmstysMtEsvEwNySeAKlnrcEksdSeDlnrlKltnDtoSrMtSwSyxSiCAekyeDlrfFgSkEylEltnAeksyrEotysEtEszvSlATyeTiToDEiLkEylEnGoFklmnrtrEstsHtSuTrADgtyeEtwiGtoDuEgySuDSgSkEmEynGksrLnsttAsyERqUABdmtwiBdntrUTItAABbScKdEfFgEsyiAdnorkElEklmPsnDegkpSrEknstysHtEuKnpvEwNsyScHIeADklmncHeDklnprgSiDnlAelmAsnDgostpStrEiknottSvEwSyySiBScHkdSfEflEltmEsynEgktoNpErKpstEhvEyoAStbScKdSePfFsgAsyiCkElAemApnDegyoDfklnptpAesrEkmysHstSuNprtvEwSrADegmpswyeEstwyiAdgptxoMpwyuBemtvuBBscKdEsyeSfFgSlLmmPsnGkstpAeprKtsStSyANcAlEouADEnTvEbAHeRcCIhSkSrEdDSysYeDErStSyfFSgANrhSiSiDSnEgtsTtEsyjISlDSeAfAkAsylAsymACpHsnESgSkSnSytSuPpASeRsrAHlstdSeSfSygEylYmArAsISuStORrAuMSwESwABScKdSgEsiNlEmIpsnGkspEsrDefmtsHtHsySeALrtePrtgOlLptpStrDiCKfTgSlElmSynEgkpEyrDelsHstHzSoBSmSoNprDensHtSwSuMSnGrEyCEEslIDpHvAnCHseSoDrESmAtSuPtAARSbBYeStiCdlAeoGoruStcHEsiTkSysOtSdESeLSnSfFYiAtSgGYuAhASiLnrSuAiCHgAlSynStpOrNsEtSkAReNrsiNtSyRslAKorscSdSeDrsiSkSylSymAoNuKsmASbOeRsiSmYpSnAKnseSgAiosyhAsiAkAsoAsYtIzYpASeNrstiArsoApAuLsqUArAFsudYeAsfAgEiEnsnSoCkstpSrIsysEitSvEsCOhSkSsEtEyuStERshSiEoUtAyuSuLAmSnStpEorStSvERswASeRiEnSypIsExEDriSoNrySyERiRrAzIAcHAIeSuSeACHdSeRykSlSmSnSpSrStysEytSyvEzEcAShSykSoNuMdGEeLSmSnSyrSsTtHsyfFSgUAiLSnDjONuSkKEyAlAReSiCslSttSyNmANbEiNpIostsEnAIcHdSeTgSuiOnEoNrsEtHsypALeEiDoRrAPseKumAsnAespSrYsEzOsTAesytCHeLshSrAuKSwELriTlYxTShACKnAeksrFmstNsvEwNsyeAHtbScAeKrstfTgNiRmAesnSoWrEmsEtAwSyySiCKeFgHslKlnEgksoLsrDlstsNoBSfStkElEinEgsoMsrEnoptsEuSwStrAMpweEwiPoBesuwuMvuDSgSlRmBpnGoCrLmtyMEyiANGoSrAsbBYeTyiAcALcAeRskSyuLdALdYeDsySeDSnSrSfFSytSgERshTkKAoRuRlDEeDrslSytHsymARbEoeDrsiDoNrnCTdSeAdsgEiskSnYtAsyySpESlEpYsYuPrEDrslSmArSvEsARtAReRshEiSlErEtYvERySzASzYlACOmEMAoADSysTtSbESyScKSoSdAYdYeSySeDSfFSytSuSgAStSuEhERoSiLSsEtSykAYeNsoSlANdOseSlSytSuSyLmANbEseSiNmYnALeDrsgAsiCkSuSySoKSlSmSnSpSsHtHspAZeErshSiAcsoSpYsLqUErAHlnscHseDsiCimAnSoSsEkotAsuSvEySsHSysYtSyStALeMrsoStYuMySuCHgHslDpSrNssEytSvARwAIndSeLrnSyySxASiCnoNyERoNzEErsrACEktdEygIshSiKlntmAepsnKtpSsHsyvEwLySeADteDnsyfSkSnDsSttSwSySiADlbEcAekeDrfAgSkElLmSnEksoRspEsysTtEoATcAkodEsfTgSkElLmPnAcesoPtpEtHsuTvEwSySuBSucEkeRsfFgSlLymPnKssHsttHyMApAssTtSsARSeREiASnEuBAonSuANSrNttHbAElrsbAyeRsiGkcKSyuMdELfANsfStSygUIiKSsMkESrAlASeSiPlEsImESiDmYoRpSnAScAdSeDrsgOsiCkSnAyoSuSySpEKiKqUErBOscOdSfSygYiOkSmAsnSpSrSsEuSsHSkSytEEshSiNlYoRtIyuSwISzASwAESiNlEstnGkttSySeAGkeDglnstiLrEpiCEkgSlLtnEksyrEklsTtEsxTyDIEeESiNGkENslUSmPSnDSpALeRsiCoSpSySrESoSsTEuANGSyEBcKIAdALSsIdEReLLgLYShLANlOiLYSnALkASElCEReMAxSlASeRmICnoSnADersoIDtRAuAShIlUmBELrlEoSrAiAKrIpHStYnACTdDlSmOpTrKmyuSbAGryeDstiDtoGwxyuDcAPsiAslEoSyuStdAMeNrsiDgmoGnsrYuBegyEseYEfAReDwiTxuRgAGeTkAoDtuMhADpteXiDtoTiATcEeSfYnNoNstEsyjAMkEDntyiDnlAPwyeDtiDetmADneTwiXnEWoDEiLlDrNwNpEGniNoTuTrAMyeDiDgpoWuNsADyeEtwxhYiNlYoNtYuNtAPrxiElnoPszSuRNsEwANxeBdtiGoNzENspARMbARyiDuYcRYuTdOSrYeATnDfLYgEToShERjETlASyeGmIXoNSpERoPrIDpuNsETyiTuNptIEwAXyrALIsnSoSrEisEtEbANiCdEEseALsdOiCdnTgERsiALcSnEtElAReDmANnAElssALoNuKuBUcUvASsAGErAseDSeSnTrShERnEAiCqUEtERuALrEpytAIScHSyeESrIiCKlErUMsUKtERuMSvALStEeALsiCSdSoLtOrOUuLAvERzANSrAvACHEoAdESySgALseSuEsiLSnSrEsyjRAkIAllEStiDslSoRsEuEvAeyLmPSnEDsgSpIDoRrANsdYeCsiSxnAuSvEySsALseStSyuStICuDYlTnTeALSydROeNSpSrSyiLSynSylALrsdTiClSoStEuMnALdSiEnoMtSuErASbSydSeKgEiiSrEsEottSvEySsTStAScHoSuVExEDriLtSiALSnDbEXiXcAReSdEOrYyAeRSwSyfDAgASiAloRjAOlASeSlAesmENnALseAdrsiCnYoStAsyLsoLAspERrALeOsgAiDlSoNtUuSsASeSiEtnEoNrtAotALstAuVAvASxeRsiDxENlEISoARScALdKAeTSgUEiCEdSlElAReSttSvAmERiTtALseRsuCHgEwEDlrrAICuGGYlNSvAyINGwAAGSpArSbBYeScESkEsydDYeRsiSnAeGSrSfERfStSygEDrsgYoNhOOiFSkSlSynSrDsEttSvEkANseNrsfSiFoNySlEDrsiSkSlSysHtHszmELspSuSnDSyeDsgAslEynYtSyySpPSrCHdSeSfSkSlSymSnStpSsEttHsyvEySsELshSynTpSytEsytAPcHeRhStSuCHfSgHlSnSpSrSvEvEDrsyySwAHsxENrySeAKSylDsmSnSrSyvEbBYeRcHTdESgEyeDAsykSlSnSypSysHtSzEfTSyiGHrDssMkASuiSlDSkSlSysHtSnCHdEseSnYtSpTSrESfSiStSsEStEsytASlYvESthACKlEmpymEpsnDgkspSrEflpstsEtAsuKprseALmteLmnprsfTiNkIlKmpnSrEtSwLstySiBAcHkdSfFtgSlEklsmSnEgsypStrLssHkpttEsyzSoASlEmSnEoFpspSrEltsEuDSfFlKnSpSsHtEzSyOSiCEShTkSydDYeNsoWtHuSeLDfESiEgANgYhTlDSeSgAkSlSytSySmESpSnCEhdSyeDrsgSykSlYnAtSySzEpERsrDSeDrslSrAsySsENrshAstpSysEtEstANcHeShEsytYvERszENlOKAoADSykSlDnSdESgEyfTSiBEkASeSlDSyfSvEmANbSynESgAskYnAtSoDSyeRfSylDsmSnSsHtZzYrDSyeSkSylDmSynSrYsEttHstESuCHfSgHlDnDvENswTSrACKmPnGspStHwLseAKtcKnSsTiCKdEeDrgSnGsTtEhsvEoKEnGtEhxSuNGyLYuDGEuSgGSlKSlSnNAsHSpStSzUSzYyDESkESlESnDSeSnSpESsONvERsxEBECnIAoNyLrICoANAuRELyLANseMiCoLnyLrIDsTIsyABASbIyuScALcAhTdESfFSgISuAhANoOiRDsjESkINkAlBSeSiSlAmENpAhsnGSkSypASlYoKpSyrAKybSdSeSkEslSymSnSrStHtESiSuDSlDvASwLSnSypSySyAScIESdAYSeAHSnSrAdnssTtSdESeLSgGSlDSkSlSmSpStSnISrBAsdSeSgAkSnStHsESoSsOtSytAShSuKSyvENzZYgAPOiELDgHSlLStSnCEsTrDSkSmSnSrStHtESoBIScCOkSdELhSgAShSiNsiCKjANkELrsySlKSymERnDStSoKSpSrESkStESuDSfFlSnGpSrNssEtHvEzEvENwIElStSuANScAScAkSyfTSlANeSmMYrTAstUSzABRAtIiNSmANbOnTEsySzEpASrFSpStISyATiNeALSbRAuBseDSiNSsMtmISmInInUSrDAoSsTSytASiARAbETeGAfFShARmBIsmEinCOsgSkSpPYrAIszZSlOTYoBOScCOeALsgANoSiCSdSsMtkORlLEsmBInALreDsiCoIDkSmSnSrILrOwIEuDDAzASyGALsoNmESiCn'
+local out,before={},''
+for rest in packed:gmatch('%l%u*') do
+ local word=before:sub(1,5-#rest)..rest:upper()
+ out[#out+1]=word; before=word
+end
+return table.concat(out)
+]])
+
+writeFile('pinewords/render.lua', [[
+-- Pine Words screen, drawn in teletext subpixels (2 x 3 per character): bevelled
+-- block tiles with 5x7 letters on a stone backdrop, a blocky PINE WORDS title, and the
+-- animations (tiles flipping, a refused row shaking, a solved row bouncing, confetti).
+-- Small screens fall back to flat tiles with text letters. The message line and the
+-- button bar are always plain text.
+local blittle=require('derby.vendor.betterblittle')
+local M={}
+-- Palette slots while the game runs. Tests and the app refer to these names.
+M.C={bg=colors.black,stone=colors.purple,shadow=colors.brown,text=colors.white,
+ hit=colors.green,hitLight=colors.magenta,near=colors.yellow,nearLight=colors.orange,
+ miss=colors.gray,missLight=colors.pink,key=colors.lightGray,keyLight=colors.cyan,
+ cursor=colors.lightBlue,cursorLight=colors.blue,bad=colors.red,grass=colors.lime}
+local C=M.C
+M.palette={[C.bg]=0x121213,[C.stone]=0x1e1e21,[C.shadow]=0x08080a,[C.text]=0xf8f8f8,
+ [C.hit]=0x538d4e,[C.hitLight]=0x79b46c,[C.near]=0xb59f3b,[C.nearLight]=0xd8c15a,
+ [C.miss]=0x3a3a3c,[C.missLight]=0x58585c,[C.key]=0x818384,[C.keyLight]=0xa6a7a9,
+ [C.cursor]=0x3d7cc9,[C.cursorLight]=0x6fa6e8,[C.bad]=0xc0392b,[C.grass]=0x8fd14f}
+-- Face and highlight for each kind of filled block.
+local FACE={hit={C.hit,C.hitLight},near={C.near,C.nearLight},miss={C.miss,C.missLight},
+ key={C.key,C.keyLight},cursor={C.cursor,C.cursorLight},bad={C.bad,C.bad}}
+local G={
+ A={'.###.','#...#','#...#','#####','#...#','#...#','#...#'},B={'####.','#...#','#...#','####.','#...#','#...#','####.'},
+ C={'.###.','#...#','#....','#....','#....','#...#','.###.'},D={'####.','#...#','#...#','#...#','#...#','#...#','####.'},
+ E={'#####','#....','#....','####.','#....','#....','#####'},F={'#####','#....','#....','####.','#....','#....','#....'},
+ G={'.###.','#...#','#....','#.###','#...#','#...#','.####'},H={'#...#','#...#','#...#','#####','#...#','#...#','#...#'},
+ I={'.###.','..#..','..#..','..#..','..#..','..#..','.###.'},J={'..###','...#.','...#.','...#.','...#.','#..#.','.##..'},
+ K={'#...#','#..#.','#.#..','##...','#.#..','#..#.','#...#'},L={'#....','#....','#....','#....','#....','#....','#####'},
+ M={'#...#','##.##','#.#.#','#.#.#','#...#','#...#','#...#'},N={'#...#','#...#','##..#','#.#.#','#..##','#...#','#...#'},
+ O={'.###.','#...#','#...#','#...#','#...#','#...#','.###.'},P={'####.','#...#','#...#','####.','#....','#....','#....'},
+ Q={'.###.','#...#','#...#','#...#','#.#.#','#..#.','.##.#'},R={'####.','#...#','#...#','####.','#.#..','#..#.','#...#'},
+ S={'.####','#....','#....','.###.','....#','....#','####.'},T={'#####','..#..','..#..','..#..','..#..','..#..','..#..'},
+ U={'#...#','#...#','#...#','#...#','#...#','#...#','.###.'},V={'#...#','#...#','#...#','#...#','#...#','.#.#.','..#..'},
+ W={'#...#','#...#','#...#','#.#.#','#.#.#','#.#.#','.#.#.'},X={'#...#','#...#','.#.#.','..#..','.#.#.','#...#','#...#'},
+ Y={'#...#','#...#','.#.#.','..#..','..#..','..#..','..#..'},Z={'#####','....#','...#.','..#..','.#...','#....','#####'},
+ ENTER={'......#','......#','..#...#','.##...#','#######','.##....','..#....'},
+ DEL={'.......','..#....','.##....','#######','.##....','..#....','.......'},
+}
+M.glyphs=G
+-- Fixed speckle for the stone backdrop, the same on every screen.
+local function speckle(x,y)
+ local n=(x*73856093+y*19349663)%1000
+ return n<90 and C.stone or n<100 and C.shadow or C.bg
+end
+function M.new(t)
+ local view={}
+ local w,h,W,H,buf
+ local function resize()
+  w,h=t.getSize(); W,H=w*2,h*3; buf={}
+  for y=1,H do buf[y]={} end
+ end
+ resize()
+ for slot,hex in pairs(M.palette) do t.setPaletteColor(slot,hex) end
+ blittle.recomputeColorDistances(t)
+ local function px(x,y,c) if x>=1 and x<=W and y>=1 and y<=H then buf[y][x]=c end end
+ local function rect(x,y,rw,rh,c) for yy=y,y+rh-1 do for xx=x,x+rw-1 do px(xx,yy,c) end end end
+ local function glyph(g,x,y,c) for r,line in ipairs(g) do for k=1,#line do if line:byte(k)==35 then px(x+k-1,y+r-1,c) end end end end
+ -- One tile or key, rw x rh pixels at (x, y): style 'empty' (an outline), 'typed'
+ -- (bright outline), 'pop' (white outline) or a FACE name (a bevelled block). squash
+ -- 0..1 is how flat it is mid-flip. Big blocks are bevelled and carry their letter (a G
+-- key) in pixels; small ones are flat so the app's text can sit on them.
+ local function block(x,y,rw,rh,style,letter,big,squash)
+  local hh=math.max(0,math.floor(rh*(1-(squash or 0))+.5))
+  if hh==0 then return end
+  local y0=y+math.floor((rh-hh)/2)
+  local face=FACE[style]
+  local g=big and letter and G[letter]
+  local gx,gy=math.floor((rw-#(g and g[1] or '.....'))/2),math.floor((rh-7)/2)
+  for row=0,hh-1 do
+   local v=math.floor((row+.5)*rh/hh) -- source row in the unsquashed tile
+   for u=0,rw-1 do
+    local c
+    if face and not big then c=face[1]
+    elseif face then
+     c=(v==0 or u==0) and face[2] or (v==rh-1 or u==rw-1) and C.shadow or face[1]
+    else
+     local edge=u==0 or v==0 or u==rw-1 or v==rh-1
+     c=edge and (style=='pop' and C.text or style=='typed' and C.key or C.miss) or C.bg
+    end
+    if g and u>=gx then local line=g[v-gy+1]; if line and line:byte(u-gx+1)==35 then c=C.text end end
+    px(x+u,y0+row,c)
+   end
+  end
+ end
+ -- s: everything the app knows; see pinewords.app.
+ function view:draw(s)
+  local tw,th=t.getSize()
+  if tw~=w or th~=h then resize() end
+  local L=s.layout
+  for y=1,H do local row=buf[y]; for x=1,W do row[x]=speckle(x,y) end end
+  local texts={}
+  local function text(cx,cy,str,fg,bg) texts[#texts+1]={cx,cy,str,fg,bg} end
+  local function cell(cx,cy) return (cx-1)*2+1,(cy-1)*3+1 end
+  -- Title band.
+  rect(1,1,W,L.tt*3,C.bg)
+  if L.tt==3 then
+   local word,cols='PINE WORDS',{C.hit,C.near,C.key}
+   local x=math.floor((W-(#word*6-1))/2)+1
+   for k=1,#word do
+    local g=G[word:sub(k,k)] -- none for the space
+    if g then glyph(g,x+1,2+1,C.shadow); glyph(g,x,2,cols[(k-1)%#cols+1]) end
+    x=x+6
+   end
+   text(2,2,'DAILY #'..s.puzzle.number,C.key,C.bg)
+   if w>=#s.puzzle.date+40 then text(w-#s.puzzle.date,2,s.puzzle.date,C.key,C.bg) end
+  else
+   local title=('PINE WORDS #%d'):format(s.puzzle.number)
+   text(math.max(1,math.floor((w-#title)/2)+1),1,title,C.text,C.bg)
+   if w>=#title+2*#s.puzzle.date+4 then text(w-#s.puzzle.date,1,s.puzzle.date,C.key,C.bg) end
+  end
+  -- Board.
+  local big=L.th==3
+  local TW,TH=L.tw*2,L.th*3
+  for r=1,s.tries do
+   local row=s.rows[r]
+   local current=not row and r==#s.rows+1 and not s.done
+   local dx=current and s.shake or 0
+   for i=1,s.length do
+    local cx,cy=L.gridX+(i-1)*(L.tw+1),L.gridY+(r-1)*(L.th+L.rg)
+    local x,y=cell(cx,cy)
+    local style,letter,squash='empty',nil,0
+    local dy=0
+    if row then
+     letter=row.word:sub(i,i)
+     local p=s.flip(r,i) -- 0 before turning, 1 once turned
+     squash=math.sin(math.pi*p)
+     style=p>=.5 and row.marks[i] or 'typed'
+     dy=s.bounce(r,i)
+     if not big then dy=dy>=2 and 3 or 0 end -- small tiles hop a whole row, letter and all
+    elseif current then
+     letter=s.typed:sub(i,i); if letter=='' then letter=nil end
+     style=letter and (s.shake~=0 and 'bad' or s.pop==i and 'pop' or 'typed') or 'empty'
+    end
+    if not big and style~='empty' and FACE[style]==nil then
+     -- Small tiles are flat, so their letter can be text.
+     style=style=='typed' and 'key' or style=='pop' and 'cursor' or style
+    end
+    block(x+dx,y-dy,TW,TH,style,letter,big,squash)
+    if letter and not big and squash<.5 and dy%3==0 and dx%2==0 then
+     text(cx+dx/2+math.floor(L.tw/2),cy-dy/3,letter,C.text,FACE[style][1])
+    end
+   end
+  end
+  -- Keyboard.
+  local bigKeys=L.kh==3
+  for _,k in ipairs(s.keys) do
+   local x,y=cell(k.x,k.y)
+   local style=k.cursor and 'cursor' or k.mark or 'key'
+   local label=k.value
+   block(x,y,k.w*2,L.kh*3,style,label,bigKeys,0)
+   if not bigKeys then
+    if #label>k.w then label=label=='ENTER' and 'ENT' or label:sub(1,k.w) end
+    local f=FACE[style]
+    text(k.x+math.floor((k.w-#label)/2),k.y,label,C.text,f and f[1])
+   end
+  end
+  -- Confetti.
+  for _,p in ipairs(s.confetti) do px(math.floor(p.x),math.floor(p.y),p.c) end
+  blittle.drawBuffer(buf,t)
+  for _,tx in ipairs(texts) do
+   t.setCursorPos(tx[1],tx[2]); t.setTextColor(tx[4]); t.setBackgroundColor(tx[5] or C.bg); t.write(tx[3])
+  end
+ end
+ return view
+end
+return M
+]])
+
+writeFile('pinewords/rules.lua', [=[
+-- Pine Words rules: which word is today's, which guesses count, and how a guess scores.
+local M={}
+M.LENGTH=5
+M.TRIES=6
+M.words=require('pinewords.words')
+local DAY=86400000
+-- Days since 1970-01-01 for a 'YYYY-MM-DD' date (civil-from-days, run backwards).
+local function dayOf(date)
+ local y,m,d=date:match('^(%d+)-(%d+)-(%d+)$')
+ y,m,d=tonumber(y),tonumber(m),tonumber(d)
+ if m<=2 then y=y-1 end
+ local era=math.floor(y/400)
+ local yoe=y-era*400
+ local doy=math.floor((153*((m+9)%12)+2)/5)+d-1
+ local doe=yoe*365+math.floor(yoe/4)-math.floor(yoe/100)+doy
+ return era*146097+doe-719468
+end
+M.dayOf=dayOf
+-- Today's puzzle for a UTC time in milliseconds: {number, date, word}. Puzzle 1 is the
+-- first date in the list; past the last date the list wraps around.
+function M.daily(ms)
+ local list=M.words
+ local first=dayOf(list[1][1])
+ local today=math.floor(ms/DAY)
+ local n=today-first
+ local k=n%#list+1
+ return {number=n+1,date=os.date('!%Y-%m-%d',today*86400),word=list[k][2]}
+end
+local accepted
+-- Is word (upper case) something the game takes as a guess?
+function M.valid(word)
+ if not accepted then
+  accepted={}
+  for w in require('pinewords.guesses'):gmatch('%u%u%u%u%u') do accepted[w]=true end
+  for _,e in ipairs(M.words) do accepted[e[2]]=true end
+ end
+ return accepted[word]==true
+end
+-- Marks for each letter of guess: 'hit' (right place), 'near' (in the word, elsewhere) or
+-- 'miss'. A letter guessed more often than the answer holds it is marked only that many
+-- times, hits first, so LLAMA against PLANK marks the second L a hit and the first a miss.
+function M.score(guess,answer)
+ local marks,spare={},{}
+ for i=1,#answer do
+  local g,a=guess:sub(i,i),answer:sub(i,i)
+  if g==a then marks[i]='hit' else spare[a]=(spare[a] or 0)+1 end
+ end
+ for i=1,#answer do
+  if not marks[i] then
+   local g=guess:sub(i,i)
+   if (spare[g] or 0)>0 then marks[i]='near'; spare[g]=spare[g]-1 else marks[i]='miss' end
+  end
+ end
+ return marks
+end
+-- Best mark seen so far for each letter, for colouring the keyboard.
+local RANK={miss=1,near=2,hit=3}
+function M.keyboard(rows)
+ local best={}
+ for _,r in ipairs(rows) do
+  for i=1,#r.word do
+   local c,m=r.word:sub(i,i),r.marks[i]
+   if not best[c] or RANK[m]>RANK[best[c]] then best[c]=m end
+  end
+ end
+ return best
+end
+return M
+]=])
+
+writeFile('pinewords/tests/run.lua', [=[
+-- Pine Words checks: the dated word list, scoring, the guess list, the layout at every
+-- supported size, and a game played through the real event loop with a fake clock.
+-- python3 derby/tools/run.py pinewords.tests.run
+local rules=require('pinewords.rules')
+local app=require('pinewords.app')
+local passed=0
+local function check(v,msg) assert(v,msg); passed=passed+1 end
+local function eq(a,b,msg) check(a==b,(msg or '')..' expected '..tostring(b)..', got '..tostring(a)) end
+local DAY=86400000
+-- Ninety answers on consecutive dates, five capital letters each, no repeats, all guessable.
+local words=rules.words
+eq(#words,90,'Answers')
+eq(words[1][1],'2026-10-08','First date')
+local seen={}
+for i,e in ipairs(words) do
+ eq(rules.dayOf(e[1]),rules.dayOf(words[1][1])+i-1,'Date '..i..' follows on')
+ check(e[2]:match('^%u%u%u%u%u$'),e[2]..' is five capitals')
+ check(not seen[e[2]],e[2]..' repeated'); seen[e[2]]=true
+ check(rules.valid(e[2]),e[2]..' is a valid guess')
+end
+-- The day's word, by UTC date, wrapping past the end of the list.
+local function at(date,hours) return rules.dayOf(date)*DAY+(hours or 0)*3600000 end
+eq(rules.daily(at('2026-10-08')).word,'STONE','First day'); eq(rules.daily(at('2026-10-08',23.9)).number,1,'Same day until midnight UTC')
+eq(rules.daily(at('2026-10-09')).word,'BLAZE','Second day')
+eq(rules.daily(at('2026-10-31')).word,'WITCH','Halloween')
+eq(rules.daily(at('2026-12-25')).word,'CHEST','Christmas')
+eq(rules.daily(at('2027-01-01')).word,'SPAWN',"New Year's Day")
+eq(rules.daily(at('2027-01-05')).word,'STEAK','Last day')
+local wrap=rules.daily(at('2027-01-06'))
+eq(wrap.word,'STONE','Wraps around'); eq(wrap.number,91,'Puzzle numbers keep counting'); eq(wrap.date,'2027-01-06','Date shown')
+eq(rules.dayOf('1970-01-01'),0,'Epoch'); eq(rules.dayOf('2000-03-01'),11017,'Leap century')
+-- Scoring, with repeated letters.
+local function marks(g,a) return table.concat(rules.score(g,a),' ') end
+eq(marks('STONE','STONE'),'hit hit hit hit hit','All right')
+eq(marks('CRANE','STONE'),'miss miss miss hit hit','Two in place')
+eq(marks('NOTES','STONE'),'near near near near near','All elsewhere')
+eq(marks('LLAMA','PLANK'),'miss hit hit miss miss','Extra L is a miss')
+eq(marks('EERIE','ELDER'),'hit near near miss miss','Only as many Es as the answer has')
+eq(marks('SPEED','SHEEP'),'hit near hit hit miss','Hits counted before nears')
+-- The keyboard keeps the best mark per letter.
+local best=rules.keyboard({{word='CRANE',marks=rules.score('CRANE','STONE')},{word='NOTES',marks=rules.score('NOTES','STONE')}})
+eq(best.N,'hit','N stays a hit'); eq(best.C,'miss','C missed'); eq(best.S,'near','S is near')
+-- Guesses.
+check(rules.valid('CRANE') and rules.valid('MINES') and rules.valid('PIXEL'),'Common words')
+check(not rules.valid('ZZZZZ') and not rules.valid('QWERT'),'Nonsense refused')
+-- Every supported size fits the board, the keys and the bar.
+for _,s in ipairs({{39,19},{51,19},{57,24},{100,40},{164,81}}) do
+ local L=app.layout(s[1],s[2])
+ check(L,('Layout at %dx%d'):format(s[1],s[2]))
+ check(L.kbX+10*L.kw+9-1<=s[1] and L.gridX>=1,'Keyboard fits '..s[1])
+ check(L.kbY+3*L.kh+2*L.kg-1<=s[2]-2,'Keyboard clears the message line at '..s[2])
+end
+check(not app.layout(30,12),'Too small is refused')
+eq(app.layout(100,40).tw,7,'Big tiles on a big screen')
+-- A game through the event loop: 2026-10-08, so the word is STONE.
+local t=window.create(term.current(),1,1,51,19,false)
+local clock=0; local ms=at('2026-10-08',20)
+local heard={}
+local sound={play=function(_,_,instrument,_,pitch) heard[#heard+1]=instrument..':'..pitch end,tick=function() end}
+local function sounded(name) for _,h in ipairs(heard) do if h==name then return true end end return false end
+local quit=false
+local co=coroutine.create(function()
+ app.run({target=t,clock=function() return clock end,now=function() return ms end,sound=sound,
+  button=function(e,p1) return ({[keys.left]='LEFT',[keys.up]='CENTER',[keys.right]='RIGHT'})[p1] end})
+ quit=true
+end)
+local oldPull,oldTimer=os.pullEventRaw,os.startTimer
+os.pullEventRaw=function() return coroutine.yield() end; os.startTimer=function() return 1 end
+local function send(...) local ok,err=coroutine.resume(co,...); assert(ok,err) end
+local function run(s) for _=1,s*20 do clock=clock+.05; send('timer',1) end end
+local function word(w) for c in w:gmatch('.') do send('char',c:lower()) end end
+local function key(k) send('key',k) end
+local function line(y) return (t.getLine(y)) end
+local function has(y,text) return line(y):find(text,1,true)~=nil end
+local L=app.layout(51,19)
+local function tile(r) return (line(L.gridY+(r-1)*(L.th+L.rg)):gsub('[^%u]','')) end
+local ok,err=pcall(function()
+ send(); run(.2)
+ check(has(1,'PINE WORDS #1'),'Title and number')
+ check(has(19,'DELETE') and has(19,'ENTER'),'Bar offers big DELETE and ENTER')
+ -- Too short, then not a word: refused, the row stays.
+ word('sto'); key(keys.enter); run(.1)
+ check(has(18,'NOT ENOUGH LETTERS'),'Short guess refused'); check(sounded('bass:6'),'Refusal buzz')
+ key(keys.backspace); key(keys.backspace); key(keys.backspace)
+ word('zzzzz'); key(keys.enter); run(.1)
+ check(has(18,'NOT IN WORD LIST'),'Unknown word refused'); eq(tile(1),'ZZZZZ','Refused guess stays to fix')
+ for _=1,5 do key(keys.backspace) end
+ -- A letter key's key event must not also move the cursor or type twice.
+ key(keys.a); send('char','a'); eq(tile(1),'A','One A'); key(keys.backspace)
+ -- CRANE: the tiles turn over one at a time.
+ word('crane'); key(keys.enter); run(.1)
+ run(2)
+ eq(tile(1),'CRANE','First guess on the board')
+ check(sounded('bell:18') and sounded('snare:8'),'Tiles sound as they turn')
+ check(has(18,'GUESS 2 OF 6'),'Second guess next')
+ local bg=select(3,t.getLine(L.gridY))
+ eq(bg:sub(L.gridX,L.gridX),colors.toBlit(colors.gray),'C is a miss')
+ eq(bg:sub(L.gridX+3*(L.tw+1),L.gridX+3*(L.tw+1)),colors.toBlit(colors.green),'N is a hit')
+ -- The cabinet buttons: RIGHT moves along the keys, CENTER presses, then type the rest.
+ -- (RIGHT, LEFT, LEFT wraps to DEL; 16 more back to S; CENTER types it.)
+ key(keys.right); key(keys.left); key(keys.left)
+ for _=1,16 do key(keys.left) end
+ key(keys.up)
+ word('tone'); key(keys.enter); run(3)
+ eq(tile(2),'STONE','Solved on guess two')
+ check(has(18,'MAGNIFICENT! SOLVED 2/6'),'Win message'); check(sounded('chime:24'),'Win jingle')
+ check(has(19,'NEXT PLAYER'),'Next player offered')
+ -- Typing after the win does nothing; NEXT PLAYER clears the board for the same word.
+ word('abc'); eq(tile(3),'','No typing once solved')
+ key(keys.up); run(.1)
+ eq(tile(1),'','Board cleared'); check(has(1,'PINE WORDS #1'),'Same puzzle')
+ -- Six misses lose and show the word.
+ for _=1,6 do word('crane'); key(keys.enter); run(2) end
+ check(has(18,'THE WORD WAS STONE'),'Loss shows the word'); check(sounded('didgeridoo:4'),'Loss sound')
+ -- The next player after midnight gets the next day's word.
+ ms=at('2026-10-09',0.5); key(keys.up); run(.1)
+ check(has(1,'PINE WORDS #2'),'Next day')
+ for _=1,6 do word('crane'); key(keys.enter); run(2) end
+ check(has(18,'THE WORD WAS BLAZE'),'Day two is BLAZE')
+ key(keys.left)
+ check(quit,'QUIT leaves the game')
+end)
+os.pullEventRaw,os.startTimer=oldPull,oldTimer
+if not ok then error(err,0) end
+print(('pinewords: %d checks passed'):format(passed))
+]=])
+
+writeFile('pinewords/words.lua', [[
+-- Pine Words answers: one Minecraft word per date (UTC). After the last date the list
+-- starts again from the top, so the cabinet never runs out. Every answer is also a valid guess.
+-- Halloween is WITCH, Christmas is CHEST (presents) and New Year's Day is SPAWN.
+return {
+ {'2026-10-08','STONE'},
+ {'2026-10-09','BLAZE'},
+ {'2026-10-10','GHAST'},
+ {'2026-10-11','SLIME'},
+ {'2026-10-12','TORCH'},
+ {'2026-10-13','SPORE'},
+ {'2026-10-14','ANVIL'},
+ {'2026-10-15','BRICK'},
+ {'2026-10-16','SWORD'},
+ {'2026-10-17','ARROW'},
+ {'2026-10-18','WHEAT'},
+ {'2026-10-19','BREAD'},
+ {'2026-10-20','SHEEP'},
+ {'2026-10-21','LLAMA'},
+ {'2026-10-22','PANDA'},
+ {'2026-10-23','SQUID'},
+ {'2026-10-24','BIRCH'},
+ {'2026-10-25','CLOCK'},
+ {'2026-10-26','FLINT'},
+ {'2026-10-27','LAPIS'},
+ {'2026-10-28','GLASS'},
+ {'2026-10-29','BLOCK'},
+ {'2026-10-30','CRAFT'},
+ {'2026-10-31','WITCH'},
+ {'2026-11-01','STRAY'},
+ {'2026-11-02','ELDER'},
+ {'2026-11-03','OCEAN'},
+ {'2026-11-04','TAIGA'},
+ {'2026-11-05','SWAMP'},
+ {'2026-11-06','BIOME'},
+ {'2026-11-07','MAGMA'},
+ {'2026-11-08','ENDER'},
+ {'2026-11-09','PEARL'},
+ {'2026-11-10','SHELL'},
+ {'2026-11-11','GOLEM'},
+ {'2026-11-12','ALLAY'},
+ {'2026-11-13','LEVER'},
+ {'2026-11-14','FENCE'},
+ {'2026-11-15','GRASS'},
+ {'2026-11-16','PLANK'},
+ {'2026-11-17','SKULL'},
+ {'2026-11-18','HORSE'},
+ {'2026-11-19','CAMEL'},
+ {'2026-11-20','COCOA'},
+ {'2026-11-21','MELON'},
+ {'2026-11-22','BERRY'},
+ {'2026-11-23','APPLE'},
+ {'2026-11-24','SUGAR'},
+ {'2026-11-25','PAPER'},
+ {'2026-11-26','SHELF'},
+ {'2026-11-27','STAIR'},
+ {'2026-11-28','CORAL'},
+ {'2026-11-29','SHARD'},
+ {'2026-11-30','GEODE'},
+ {'2026-12-01','SCULK'},
+ {'2026-12-02','VAULT'},
+ {'2026-12-03','TRIAL'},
+ {'2026-12-04','ARMOR'},
+ {'2026-12-05','BOOTS'},
+ {'2026-12-06','TOTEM'},
+ {'2026-12-07','FANGS'},
+ {'2026-12-08','TRADE'},
+ {'2026-12-09','SCUTE'},
+ {'2026-12-10','WATER'},
+ {'2026-12-11','BRUTE'},
+ {'2026-12-12','INGOT'},
+ {'2026-12-13','CHAIN'},
+ {'2026-12-14','WORLD'},
+ {'2026-12-15','BUILD'},
+ {'2026-12-16','GROVE'},
+ {'2026-12-17','PEAKS'},
+ {'2026-12-18','BEACH'},
+ {'2026-12-19','RIVER'},
+ {'2026-12-20','LIGHT'},
+ {'2026-12-21','SMELT'},
+ {'2026-12-22','FLAME'},
+ {'2026-12-23','SMITE'},
+ {'2026-12-24','LEVEL'},
+ {'2026-12-25','CHEST'},
+ {'2026-12-26','STEVE'},
+ {'2026-12-27','NOTCH'},
+ {'2026-12-28','HONEY'},
+ {'2026-12-29','TULIP'},
+ {'2026-12-30','POPPY'},
+ {'2026-12-31','DAISY'},
+ {'2027-01-01','SPAWN'},
+ {'2027-01-02','LILAC'},
+ {'2027-01-03','SEEDS'},
+ {'2027-01-04','CROPS'},
+ {'2027-01-05','STEAK'},
+}
+]])
+
+writeFile('pinewords.lua', [[
+-- Pine Words: the server's word of the day, a Minecraft word, in six guesses.
+-- pinewords [--terminal | --monitor NAME]
+local args={...}
+local t
+for i,a in ipairs(args) do
+ if a=='--terminal' then t=term.current() end
+ if a=='--monitor' then t=assert(peripheral.wrap(args[i+1] or ''),'No monitor named '..tostring(args[i+1])); t.setTextScale(1) end
+end
+t=t or require('derby.ui').target()
+-- On a house station each game costs one credit from the signed-in player.
+local coin=require('casino.coin')
+local pay=coin.new('pinewords')
+local paid,why=pay()
+if not paid then coin.notice(why) return end
+local restore=require('derby.palette').save(t)
+local ok,err=pcall(require('pinewords.app').run,{target=t,args=args,coin=pay,prize=coin.prizer('pinewords')})
+restore()
+t.setBackgroundColor(colors.black); t.setTextColor(colors.white); t.clear(); t.setCursorPos(1,1)
+if not ok then error(err,0) end
+]])
+
 writeFile('race.lua', [[
 -- Pine Grand Prix. On a computer with no house set up, `race` runs the free demo:
 -- practice races back to back on the attached monitor, no host or players.
@@ -21938,784 +22723,6 @@ end
 
 -- Run the menu
 showMenu()
-]])
-
-writeFile('wordle/app.lua', [[
--- Daily Wordle: guess the day's five-letter Minecraft word in six tries. Every computer
--- on the server gets the same word on the same (UTC) day.
--- Touch the on-screen keys (and the big DELETE / ENTER buttons under them), type on the
--- keyboard, or use the cabinet buttons: LEFT and RIGHT move along the on-screen keys and
--- CENTER presses the one lit up.
-local rules=require('wordle.rules')
-local render=require('wordle.render')
-local M={}
-local C=render.C
-M.palette=render.palette
--- On-screen keys in reading order; the buttons walk this list.
-local ROWS={'QWERTYUIOP','ASDFGHJKL','>ZXCVBNM<'}
-local KEYS={}
-for r,row in ipairs(ROWS) do for c in row:gmatch('.') do KEYS[#KEYS+1]={row=r,value=c=='>' and 'ENTER' or c=='<' and 'DEL' or c} end end
-M.keys=KEYS
-local PRAISE={'GENIUS','MAGNIFICENT','IMPRESSIVE','SPLENDID','GREAT','PHEW'}
--- {seconds after the cue, instrument, volume, pitch}
-local CUES={
- type={{0,'hat',.4,16}},
- erase={{0,'hat',.4,10}},
- move={{0,'hat',.3,20}},
- bad={{0,'bass',1,6},{.1,'bass',1,4}},
- hit={{0,'bell',.8,18}},
- near={{0,'pling',.8,14}},
- miss={{0,'snare',.4,8}},
- win={{0,'chime',1,12},{.15,'chime',1,16},{.3,'chime',1,19},{.45,'chime',1,24}},
- lose={{0,'didgeridoo',1,8},{.3,'didgeridoo',1,4}},
-}
-M.cues=CUES
--- Animation timings, in seconds.
-local FLIP=.25    -- between one tile starting to turn and the next
-local TURN=.35    -- one tile turning over
-local SHAKE=.5    -- a refused row shaking
-local POP=.12     -- a typed tile's outline flashing
-local HOP=.12     -- between solved tiles hopping
-local HOPTIME=.36 -- one hop
--- Sizes, largest first: title rows tt, tiles tw x th with rg rows between them, keys
--- kw x kh with kg rows between the keyboard rows. A three-row title is the blocky one.
-local SIZES={{3,7,3,1,5,3,1},{3,7,3,1,5,3,0},{3,7,3,1,5,1,0},{3,5,3,1,5,1,0},{1,5,3,1,5,1,0},{1,5,3,1,3,1,0},{1,3,1,1,3,1,0},{1,3,1,0,3,1,0}}
-function M.layout(w,h)
- for _,s in ipairs(SIZES) do
-  local tt,tw,th,rg,kw,kh,kg=table.unpack(s)
-  local gridH=rules.TRIES*th+(rules.TRIES-1)*rg
-  local kbH=3*kh+2*kg
-  local gridW=rules.LENGTH*tw+rules.LENGTH-1
-  local kbW=10*kw+9
-  local used=tt+1+gridH+1+kbH+1+1
-  if used<=h and gridW<=w and kbW<=w then
-   local L={tt=tt,tw=tw,th=th,rg=rg,kw=kw,kh=kh,kg=kg,sw=(3*kw+1)/2}
-   -- Centre the board and keyboard in the rows between the title and the message line.
-   local spare=h-used
-   L.gridY=tt+2+math.floor(spare/3)
-   L.gridX=math.floor((w-gridW)/2)+1
-   L.kbY=L.gridY+gridH+1+math.floor(spare/3)
-   L.kbX=math.floor((w-kbW)/2)+1
-   -- Where each on-screen key sits, in characters.
-   L.keys={}
-   local x,y,row=L.kbX,L.kbY,1
-   for n,k in ipairs(KEYS) do
-    if k.row~=row then row=k.row; y=y+kh+kg; x=L.kbX+(row==2 and math.floor((kw+1)/2) or 0) end
-    local wd=(k.value=='ENTER' or k.value=='DEL') and L.sw or kw
-    L.keys[n]={x=x,y=y,w=wd,value=k.value}
-    x=x+wd+1
-   end
-   return L
-  end
- end
-end
-local function centre(t,y,text,fg,bg)
- local w=t.getSize()
- t.setBackgroundColor(bg or C.bg); t.setCursorPos(1,y); t.clearLine()
- t.setTextColor(fg or C.text); t.setCursorPos(math.max(1,math.floor((w-#text)/2)+1),y); t.write(text)
-end
--- The bottom row: two big touch buttons, DELETE and ENTER while guessing, QUIT and NEXT
--- PLAYER when the game is over. (The cabinet's three buttons still walk the keyboard.)
-local function slots(w)
- local a=math.floor(w/2)
- return {{x1=1,x2=a},{x1=a+2,x2=w}}
-end
-M.slots=slots
-local function bar(done)
- if done then return {{label='QUIT',value='LEFT',fg=colors.white,bg=colors.red},{label='NEXT PLAYER',value='CENTER',fg=colors.black,bg=colors.lime}} end
- return {{label='DELETE',value='DEL',fg=colors.black,bg=colors.white},{label='ENTER',value='ENTER',fg=colors.black,bg=colors.lime}}
-end
-M.bar=bar
--- opts: target, args, clock() (seconds, for animation), now() (UTC milliseconds, for the
--- day's word), button(event,p1), sound (casino.sound's play(at,instrument,volume,pitch) and
--- tick(now)), random(a,b) for the confetti
-function M.run(opts)
- local t=opts.target
- local args=opts.args or {}
- local clock=opts.clock or function() return os.epoch('utc')/1000 end
- local now=opts.now or function() return os.epoch('utc') end
- local button=opts.button or require('input').getButton
- local sound=opts.sound or require('casino.sound')()
- local random=opts.random or math.random
- local host=opts.voice or require('casino.voice').host()
- local monitorName
- for i,a in ipairs(args) do if a=='--monitor' then monitorName=args[i+1] end end
- if not monitorName and peripheral.getName then local ok,name=pcall(peripheral.getName,t); if ok then monitorName=name end end
- local view=render.new(t)
- local function cue(name)
-  local at=clock()
-  for _,n in ipairs(CUES[name]) do sound:play(at+n[1],n[2],n[3],n[4]) end
-  sound:tick(at)
- end
- -- walked: the cabinet buttons have been used, so the lit key is shown; touch players
- -- never see a key lit that they didn't press.
- local walked=false
- local puzzle,rows,typed,cursor,done,flash,flashUntil,shakeUntil,reveal,popAt,wonAt,confetti
- local function newGame()
-  puzzle=rules.daily(now())
-  rows={}; typed=''; done=nil; flash=nil; shakeUntil=0; reveal=nil; popAt=-1; wonAt=nil; confetti={}
-  cursor=cursor or 1
-  host:say('wordle/start')
- end
- newGame()
- local function say(text,secs) flash=text; flashUntil=clock()+(secs or 2) end
- local function message(w)
-  if flash and clock()<flashUntil then return flash,C.text end
-  if reveal then return '',C.text end
-  if done then
-   local left=86400000-now()%86400000
-   local nextIn=('NEXT WORD IN %dH %02dM'):format(math.floor(left/3600000),math.floor(left%3600000/60000))
-   local text=done=='win' and ('%s! SOLVED %d/%d'):format(PRAISE[#rows],#rows,rules.TRIES) or 'THE WORD WAS '..puzzle.word
-   if #text+#nextIn+3<=w then text=text..' - '..nextIn end
-   return text,done=='win' and C.grass or C.near
-  end
-  return ('GUESS %d OF %d'):format(#rows+1,rules.TRIES),C.key
- end
- -- How far tile i of row r has turned over, 0..1.
- local function flip(r,i)
-  if not reveal or r<#rows then return 1 end
-  return math.max(0,math.min(1,(clock()-reveal.start-(i-1)*FLIP)/TURN))
- end
- -- How many pixels tile i of the solved row is lifted.
- local function bounce(r,i)
-  if not wonAt or r~=#rows then return 0 end
-  local p=(clock()-wonAt-(i-1)*HOP)/HOPTIME
-  if p<=0 or p>=1 then return 0 end
-  return math.floor(3*math.sin(math.pi*p)+.5)
- end
- local function animating()
-  local at=clock()
-  return reveal or (flash and at<flashUntil+.1) or at<shakeUntil or at<popAt+POP or (wonAt and at<wonAt+HOP*rules.LENGTH+HOPTIME) or #confetti>0
- end
- local L
- local function draw()
-  local w,h=t.getSize()
-  L=M.layout(w,h)
-  if not L then
-   t.setBackgroundColor(C.bg); t.clear(); centre(t,1,'SCREEN TOO SMALL',C.bad); return
-  end
-  local at=clock()
-  local seen=rules.keyboard(reveal and {table.unpack(rows,1,#rows-1)} or rows)
-  local keys={}
-  for n,k in ipairs(L.keys) do
-   keys[n]={x=k.x,y=k.y,w=k.w,value=k.value,mark=seen[k.value],cursor=n==cursor and walked and not done}
-  end
-  local shake=0
-  if at<shakeUntil then shake=math.floor(2*math.sin((shakeUntil-at)*50)+.5) end
-  view:draw({layout=L,puzzle=puzzle,rows=rows,typed=typed,done=done,tries=rules.TRIES,length=rules.LENGTH,
-   keys=keys,flip=flip,bounce=bounce,shake=shake,pop=at<popAt+POP and #typed or nil,confetti=confetti})
-  local text,fg=message(w)
-  centre(t,h-1,text,fg)
-  local items=bar(done)
-  t.setBackgroundColor(C.bg); t.setCursorPos(1,h); t.clearLine()
-  for i,s in ipairs(slots(w)) do
-   local wd=s.x2-s.x1+1
-   t.setBackgroundColor(items[i].bg); t.setTextColor(items[i].fg)
-   t.setCursorPos(s.x1,h); t.write((' '):rep(wd))
-   t.setCursorPos(s.x1+math.floor((wd-#items[i].label)/2),h); t.write(items[i].label)
-  end
- end
- local function hitWhat(x,y)
-  if not L then return end
-  local w,h=t.getSize()
-  if y==h then for i,s in ipairs(slots(w)) do if x>=s.x1-1 and x<=s.x2 then return bar(done)[i].value end end end
-  for _,k in ipairs(L.keys) do if x>=k.x and x<k.x+k.w and y>=k.y and y<k.y+L.kh then return k.value end end
- end
- local function refuse(text) say(text); shakeUntil=clock()+SHAKE; cue('bad') end
- local function submit()
-  if #typed<rules.LENGTH then return refuse('NOT ENOUGH LETTERS') end
-  if not rules.valid(typed) then return refuse('NOT IN WORD LIST') end
-  rows[#rows+1]={word=typed,marks=rules.score(typed,puzzle.word)}
-  typed=''
-  reveal={start=clock(),cued=0}
- end
- local function finish()
-  local last=rows[#rows]
-  if last.word==puzzle.word then
-   done='win'; wonAt=clock(); cue('win')
-   host:say(#rows==1 and 'wordle/first' or #rows>=rules.TRIES and 'wordle/close' or 'wordle/win',{now=true})
-   -- Iron prize for guesses to spare (opts.prize from wordle.lua).
-   if opts.prize then local ok,_,why=pcall(opts.prize,rules.TRIES-#rows); if ok and why then say(why,8) end end
-   local w,h=t.getSize()
-   local shades={C.hit,C.hitLight,C.near,C.nearLight,C.grass,C.cursorLight,C.text}
-   for _=1,math.floor(w*1.2) do
-    confetti[#confetti+1]={x=random(1,w*2),y=-random(0,h*2),vx=(random()-.5)*12,vy=random()*20,c=shades[random(1,#shades)]}
-   end
-  elseif #rows>=rules.TRIES then done='lose'; cue('lose'); host:say('wordle/lose',{now=true}) end
- end
- -- One action: a letter, ENTER, DEL, or a cabinet button. Returns true to quit.
- local function act(v)
-  if reveal then return end
-  if done then
-   if v=='CENTER' then
-    -- One credit per game on a house station (opts.coin from wordle.lua).
-    local paid,why=true
-    if opts.coin then paid,why=opts.coin() end
-    if paid then newGame() else say(why,4) end
-   elseif v=='LEFT' or v=='RIGHT' then return true end
-   return
-  end
-  if v=='LEFT' then walked=true; cursor=(cursor-2)%#KEYS+1; cue('move'); return end
-  if v=='RIGHT' then walked=true; cursor=cursor%#KEYS+1; cue('move'); return end
-  if v=='CENTER' then walked=true end
-  if v=='CENTER' then v=KEYS[cursor].value end
-  if v=='ENTER' then submit()
-  elseif v=='DEL' then if #typed>0 then typed=typed:sub(1,-2); cue('erase') end
-  elseif #typed<rules.LENGTH then typed=typed..v; popAt=clock(); cue('type') end
- end
- local timer=os.startTimer(.05)
- local last=clock()
- local lastSecond=-1
- draw()
- while true do
-  local e,p1,p2,p3=os.pullEventRaw()
-  if e=='terminate' then return end
-  host:event(e,p1,p2,p3)
-  local v
-  if e=='timer' and p1==timer then
-   local at=clock()
-   local dt=math.min(.2,at-last); last=at
-   local changed=false
-   if reveal then
-    -- Each tile sounds its mark as it shows its new face, halfway over.
-    while reveal.cued<rules.LENGTH and at>=reveal.start+reveal.cued*FLIP+TURN/2 do
-     reveal.cued=reveal.cued+1; cue(rows[#rows].marks[reveal.cued])
-    end
-    if at>=reveal.start+(rules.LENGTH-1)*FLIP+TURN then reveal=nil; finish(); changed=true end
-   end
-   if #confetti>0 then
-    local _,h=t.getSize()
-    for n=#confetti,1,-1 do
-     local p=confetti[n]
-     p.vy=p.vy+40*dt; p.x=p.x+p.vx*dt; p.y=p.y+p.vy*dt
-     if p.y>h*3 then table.remove(confetti,n) end
-    end
-   end
-   sound:tick(at); host:tick()
-   -- Redraw while something moves, and once a second for the countdown and messages.
-   local second=math.floor(at)
-   if changed or animating() or second~=lastSecond then draw(); lastSecond=second end
-   timer=os.startTimer(.05)
-  elseif e=='char' and p1:match('^%a$') then v=p1:upper()
-  elseif e=='char' then v=button(e,p1)
-  elseif e=='key' and p1==keys.enter then v='ENTER'
-  elseif e=='key' and p1==keys.backspace then v='DEL'
-  elseif e=='key' then
-   -- Letter keys arrive again as char events; anything else may be a cabinet button.
-   local name=keys.getName(p1) or ''
-   if not name:match('^%a$') then v=button(e,p1) end
-  elseif e=='redstone' then v=button(e,p1)
-  elseif e=='mouse_click' and not monitorName then v=hitWhat(p2,p3)
-  elseif e=='monitor_touch' and p1==monitorName then v=hitWhat(p2,p3)
-  elseif e=='term_resize' or e=='monitor_resize' then draw() end
-  if v then
-   if act(v) then return end
-   draw()
-  end
- end
-end
-return M
-]])
-
-writeFile('wordle/guesses.lua', [[
--- Generated by wordle/tools/guesses.py. Accepted guesses, five letters each, run together.
--- Stored sorted, each word as only the end that differs from the word before, starting
--- with a small letter, which keeps the arcade install inside a 1 MB computer; it is
--- unpacked here, so this still returns the words run together.
-local packed='aALIIbACAksfFtsEhktEvEzEbASeYoTdALteAMrdSlEtSyShORiDEilOrSkARlERsoWySmHOnEToDEyhMiLmAoNrDtuTvExSrETiMnsITuNArAsEtSzZwABySMscANApUrAitEcASoYeDYrBhAReRsoRySiDSeRkERylESySmESiCnESoCKiNlDmAnErNsrEDsiDoNyLtASiNoNruSuTEyLSdADSgEpTtIswEnsySdASxeDrlEeADeMppTtSfIXiEUoNtSjAGlAYeTmANiNstxnEXoBEpTrEnwNxYzEpAOrIPoPuEySuLTnCsKtyTAzERseGISoNSrICeoSySvIAfACErAseARfASiXySiRElAToWoAMoTrEuLrETtERgAINlSmAiypErSsPtEyzEeDSeSnStrSgERrYuRhASiLEnGoSsTtAlASeTyoWnELuSoGEshOnEsyrArAHleEsiAnoMsAMuASeSysHthEADpmSySiNDtoNGySsANuLLmSnTrAsHwALiDERseLSlESlTmERnOItSoNSrANeRstSySsLEtCHwANzLEjAJArIsvAhARoGSkALAsAeBIeSkIySiASnSnEEoVSpEKrASuLEnDlACKdAlAmOnDisrMsytEbANseEsuMscOSdERiMoLeAKcSeSfStmSnSpHrTfASeTgAElsiCdnoRuMiASbIeNfSgNkEmAnSsHopttEsvEkYDlslANyeRyoTwyyLsmASeSoNuDgoDSyeDsfTgYiDnmAnEgoFpSsEuDwEspHAsOStAReRhOiNoSuNuLAmSrEtAvARuSwAYmAASgAhSiNlAnGipArSsSzEbANrsyeRiTlEoNsrYeEDnlUnDesthARiCEsdEoslSnEiosrSsStYlASiSmANseRoSuSnIAcoKEslEnGrStuRvEpERlEyuLyXrASsELuCKlAsEzEvISyLOsnABOlSmAsnAsySbAScONdASeARlEnDtwSgELrlEoRsrYsTiGHlEsmAeioNsEjANkEErhSlEuSnALsteTxoYuLoASdEiLlEimYnSsARsuStALseSiCsrAeuSuRYvILoRTApACEiDrSteAKrStyxShIDiANiNsnGoSsHmnEAoDSoPrTuTpAYeTlEyrONsESiStLYqUASoSrABAcAdOsiNkErAstIbASoRcAShEsydEBoRrIuSeADlrsdSeKlnAdgttEgALeLiLoLnstuEhARtiASdSeLlSoTsEttEjUNlESmEDrtiLoRySnASeEiSuToARcKiDmAoNsEwSpENrAHsuyiEsoWsESiSlEoNyLtALreLhAySuISkEpAsAvALeLyLSzANuNsAKSlEnAcANiIsoNtrYuSdICeMShENstuRySiDEkAReRwiPoSlOPoAKkAspSrSpENriCsAIyeStiStASyeRiRoRwAYiMyLAtAPSvIxYeFSlOhARiLTpSlASeEsmANsiDoSoKElLmSynEypSyuRrIApyStARseRiCduLEnEwINoSyPYuBEScASdIOtgENrshStuRlAEsdSiCoIsuSmILnEStSrAElrsiCnruMyLsUStEMsoSxINvAHIiLlSsTeNSrAstiANcKdSnEsOoIDwSwABIfTgSiTkElDtnErDesHtSvEySbEReEKlssTtOfULshETiRiDEnGkswInEDrySoKErKrYSxALSeDSiALlEsnEoMntElEDsmANoIDnSyAHSeLPiNSlETlUoNDtuSzIDEnEoCHfYiClEnStEhxSyuREyyMEbAALSrSbAIsbYeSoOuLsyScAOcAhEskSoNdANeSgElYfFSytAsgASeLgYoSrEhANryoEostSuRtiLSnSoCrNtHszEjANrAikALseDnrsiElIuSlAIosdSyeIrsiSkSylIsymSyoOwsAuStzAnAKltcAosdAeiosyeSgAesiGsjOkSynStSyyArADsbEsdOsyeRsfFgEhiAcdestkSymSynSyoInrAysEtHuSyEsALeDshSiClnskSoNssOtAeostADcHeAdlrshEsiKoNtAsyzSuCHdSlSnOstAvINwDSlSnSyALseDoKuzESoOeACHdSykSylAsmSynOstyrDmssTtAhsuStxbARtyeDoGpcAPkSrYuTdADyeLnwiMnpoGtuBryEeCHfSykSnSrSysTtHsyvEfANiToGpgADrtyeMtiNoBsuMnthAPeNnSiCEgEnGrAsAjANeLiGkAHkOlAHmrsycHdSeEgAiElEsyoWtSvEySmADnrstiXuDnABscHdAsyeStgSiSjSynEsyoSsHtSyzOoDEpATweNuNrATyeStgSymSnErIytHyLsANseEtiNtoMtpYrAtStAGseLhSiSsOtYvELruEySwETiGzELzIohALUnGrAtSvAoYSuTSiABObBSiScEShYkSdARdYeRstrIeLDnSrSfERfSiDgASgShAtoTjASoUkEShSlBOycHeSgEyiCokSlAsyoSsHnALdSeSgEosyhSkSnAoStSoDSmEnSsEtApEDoDrCHdSyiSkSlEsmAnSyrSsEytHsONtItCHeRsiSoStSyuNEwASxINzETzSlABScKdEsyeSfFhSiNrkEmEnCdksrEtsEhttEswSySzEyeAKrtbScKdSeDsnDtoSsSttSiBEcKmPynDkpSsStEzzZoATbScKskEoDmprEtSuTwNsyuBSeRstyfFnKtpSrBstsHyPEoARDssTtSbACsbYoScALcAeeSkSoYdENrsgEhIlEySgANseYgYiElEoSuEmsyShEAoRsiDSlSysTjOSkESoMlARsdOseDsiSkSlSyoStIsuSmASbOsnCEdSeDrsgOskSnYuSySzEoBSydSyfSkSylSymSynKsrStsEtytHsyzEyrAKlsxdSeErsgHshSiCnEsoNstSyzyLsCHeRshSkSynSoMsYuNtAScHeShSytSuDSgEhkSlEnDsrDgnsEytOswSvIDwEDlrtiEkSlAsyxENrtYySyAReRlAzALsoSzErABScAehktdSeSgSiDlnkEynDkstsHstSvEowLnsxYySzAeeADkmbAcKdEiseDksiSmEnTtHstvAewSySiARbEcKdEeFrgSlLmSnEgksysKstHszZoADbScHkdSgSiLkElLmAenCkoDklmnssEytHswNsuGHiNtkEmEnTsHtEszZuALSzEbALsbYoScCAhUkOsydASdYgEfFSyoSgANgYlErEhLSrSiLDtsTkHSlAKbSygEykSylAsysEtSmBOpSynAScEhdSygOsykOsnYtSyyAoYSrANodSeLstgHsiNskAelSynStyoSpSrOsysAettSySsBYhIsykSysUtSyStCHiCtEsyyLrxOMyERzZSyyEESgOSlAWoNSuSrESsENtHSwAYcAAMAsbALnsbYdAeRiNolEoBtcAMohEkStIuRdDYeRstwgEyiSoSrEuAseCAfFAhSiZgEDrsygYiThIZoTwiDSnSrDnjUNkERsyySlFSiDxkSlIosmSyoRpSvExSyXmANbSeLospOsuSnALcHdSyeLrsiDkSnAyoEnsOtOsyuNySoBApAXeDlrshSoNtpYsArATbOdOseRstgAoiDkSlSoAblmpSrSysEtEsyuAvEyLsALcOeDrshAskSsEtEstANcHeRstYuCHdAkSlDsmAspOssEvAElseLsiEluSySwKSyxONzASeASEbIDluRdAReRsrEyiBOlEslLAostSnSEtOsoRLpASeSqUIrALscIeDrsiAcnnSoStYyLsTStICnsyLhAASbScKdSfEftiNrsjAkAlKsmPsnGktoSpEstrDekmrstysEmtIsuKswKlsyAseAPtcKeKprstfSiRkEilApnAgrTsSttHvEywSyiAScKosdEseFnhSlDeilsmEnAegkostpSrKmoprtSvElORoBScAkeLgAiLrkEylAdismPoPpAsrDetsEtTuPswKsyArIAuBScKfAfgSmPsnKsrLmnrtEsyAKlEmEiBOLcADeRdERgARuAlIAmEXnCHteLsoNSpOSrCArIsCOeStAstEErsuAySvEStiClvYlACKdSgSiMmBepsnGkspStrKotysHpstSuTvAeywKsySeADmnrtcKdSeKsfStgSmSpSrKvEwSiCKfFtmAbenEgktpSttEsvEoAKmcKdSfFgSiTmBnEoFptpSsEhtEhsuDrtvEwNsySuBScKeSfFmPnGkyERpEnIDAoACHtiDkSlSypTrBsTtIsxSybBYiAlErAcAScIokSyoAsdASeRsxoLnseDSfFStSgONuEhOLsiFSgNlSnSyrSkERsySlASdSeSiCnskSlSyoNrpStSySzAmALsbSyeRstfYiCmApOnALcHdSeDrsgAiCnkSynStEouSySoBAeErfSjAkSylSymBsynSypSsTtSpALseInrsiSpYrAssEyuSySqUErAHlmsdSyeDrsfSgEikEsymSnSuyoAlpSsEtAyLsECthSsEtAsyStCHeShEsyoStAeyuACcHdEeSgHlDsmAnTpEsrBttHvEDrstyiDnwALeRlEsySxALsySyANlYoLspUzENsySrABScKfTgSiNkEmPsnEkspEsyrEsHstEvEowLmszEyeAKmsteDklmnpsnApEtysSttAwSiBOscKseDrygSlEmEpnEkssPstHoAKcIksfTmEnEkyoDklnpSrEsAsuPtwDlnsySzEuCEkdEeLtmBpsnKtoRsEhttHxSyPTtENEuBBYeBrsiCstcKSdDYeCAfFSyiRSkESlETlAsymSypAtSmALybUiCnoLpSyLnYEpAYeLpYrBSycHdSyeRsiEnolSynSrSysEttSuAvEysEChSyiEkSpSsOtCHeSiEnstYuPvYSyASyANStHcADlEkESlIXmARsbAeSnICpRErUSsTStONzARSdABBAsycESdAPsdYeSoSeRSfFSytSgGAyiLYnSrAiysYvAkERiRlAReRsiSkSlEytSmANseSiEmEnSpSynCEdAsygSiOkSlItArACftbYeRsgSiCskSynSoOrSsTtSsHSyiSnTsYtAScHeRsiLuMuBEsydSnTtSwSvENriTySwDYnSyuTyALzEDsySeADSfSiRlStnSrSysHtHvEbARbYeNiTtSuStcADlnpyiLkEsoYrYuSyLdOSeDSymSpSrSfATeRoGtSySgASuMsiCEfYgNnKsMttYkKOlElAYeSfStlStAvEmALeSiStoBnsySnATdAeSiMsEtSyySoTApASoHttHrAHtybYeSiCmAsnSrYsEXiSkSmAsAyLtARxeRiNuRuCElSvASiLoWwANxeRyShABBiSkSnSvAwSeRIoBIlEnIoNtIuLwSyALiACTlSmBnSrYcERshSkSyoTtAdDYiElEnAtsTyMeBSmSnErStSgHTiTkASeRslDOlIsyoSmERsiTlYpSnAReRsgEosyiCkSytSuSoDElSsEtAxYrDSeSgEkSlStSysCShSkSmEnAtALscHeRstOyvANseLrsoTuSvYxIEtySzENzYjAVEoABStSbBYeSlArAyScKSdDSygEyoSeRSsTfFSgALeSgOyiElYmAySiGTlYnAgtSkESlASeSiAslSyoRtSmALbAeRsiCnSpTySnAXeEsygAsnAoRtSuMoBSjAkSlIsymSnSrSpASeRsyrABdeEiAjEmSynSpStSyySsASeRsiStALeDrstYySuARbTcEsgHmSpSrSsEtSvERswDSyeDlrfSiElSnSypSrYsExASySzEDnrsySrABSfFtgOsiLnkEmAmsnGktpEtEswKlnsySeADmrePsgSnGsStwSiASbSeDrfTlLnKnpSsKvEoGHiTlLmEnAeyoLppStsSuDkvEywNsuBSgSiDmSnGkpEsEyxYyADslYtHuADSlIsbBAsycALteShYkStSdESeLSrStSfFSgALhATiMStSjANkEShNlERiAlSysEtSySmASbAsmYpSynALcEheSgSykSnEysTtSySoLEpERslAepYrALsxeSnSoSrAysTyLsHSiOkSytSytCHrAySvETwALEmnGrFeLLtiNEyADScESeRSiNGkERsnESeACHSgERlErErEDlSynStHsELrstSyStENrvEDrsbOESnSycADShEAsoSiZElAToIDlErUStADldDERoSySeASmAgEDrsySiCTfYtSuCEteLERySrIEgADSeSTgERySmASoLSrEThEUSiDERgHTnEmERjECToOSkAHAeRSiNGkASlAINnDtEbOWdERiNeCTgYmIfICniDEtElESmYSoDSgEpEssESiNuDEtEvANeRstmAILbARyeDroGwxuScEEeERnDrYiRStSmASeRtoJItEpTSyyDSnACTgEmSpTrMtEcUPdEDrwoWuEeMAygEMhATiACjOYnUIoILlSrMwSrAYiBoLuTsESkYuEtADleRiArYuREvOYySzYMoANSsINpACTeEShAHsoDriCSoCHdEpTuLOqUALiDprADElSsEbIAeCTpTgALoNtiAScSkAzOnESoDEsErORtHSuCAstpTsCASeREhINkERnESpYSsAYeDtERoCprEuStCHShALeLriCdoSyLnAStLEuASdEiSyMSuGESpADsOLvADEsEeNStrStyiCTlSoESkEwDEReRSyrYSxACTlTmScELdIEeATrTiLEsTtEslEXoDEynSpELtERoLrAuDElTyAHSeDSnSrSySiNGnESoTSyrASeSiErzBASfABESlEcEDrstiAkStSyySdDYeDnrsgEySeRYfFSygERsoThAMiLSnStrMsytHkERsiRySlLSysExSmESnALmscYdSgSyoNtSoNSrADcEydEhoeRslSmSyoSsEsHStStALeDsiLlYtYwAuGHlDtnSsEtvEvNSoRuSwNSyzESeAKSlSrSsTtSyzEcALeSkSeDSylSrEszEiFSgNlSnTsTlIDlSyoNtSymESiCuRnCEdSykSnYtSoDSfFrALiAekSlYmEnSyrIyuSsTStALcHiDoRuSuARdSeDvERzZYiARDstSbERrYcEShEuoSdESgEeLDnDtrYfERsiEoStHygGYhTkESiElAOrcHeRstlSymSyoStHnALcHdSeRsiSkSnYoRDqUErCAeDrskSmSnSrYsTtHsCSeShSytSytCHlYtYvERsxEDrzZSyjELDlACKfFgSiLrkEsymBesynEkspSrEysHktSvOwNsyxSyySeAMsycKdSeRstsHtSwSxSySiCKeRmPnGtpEsrTsKtEsxSoATbScKseSygSnGoDrpSrAysHstAsuRtwNsuBSeDrsyfFiDkEymEpnGkoRrNrsHktEyxSyERpEoALSymSycALiSuSdDAeRgEeHNgEYgYlEoNsuuSyShATiLSsTlDSyeSiAeokSylYmESnDSulYoStSoDSylStSypPYrASybSycEdOsyeLsgEokSymEsytEhsyuMsHSiEsAetCHuIuDSlSnDstrStEhvEAwKSlSxERySyERzYSrABScKeSiDklmEnCkpSsEstSuDwNyNszEeAKmcKeDrstiRtmDsHtStiARbSeDrgSkElLmSsKttHstzEszoCKeSgSmSnDtoMrEysHttHswLnsyzEuITmPsHyERuBBYsYcISuSdERgEyeLSfFSygALgYlEuEsjISlKSlSytHwAmERstySnDIsgIoiSkSynYtSrALncAiLlSoRrYyLszEysCSeDeshTiLsYtSytESwAyESzESzSyyKESrDSgABBYiSlEySdDIeSgEiDeNStSfFEsgEErsoRiLYnEsrStSzElAHseAestyiSlAsyoPpStSmBAseRsiCnmAypSuTySnAMcHeFsgAesjAsYtAszAoLSpASeRsoSpYySrADsbScEdYeHslEnSoOsEtHuMsHSypSysYtStAScHeDrsoRuBSydSygElTmSynStpSrSsStSzEyvELswBYkSymSnSyALzEElrsiSoNySeALSnSrSsEtSbURcKOseKSsEttSgGSiNSrAlDSiDlSytSmELmAyoTuLnALsePstiCeinpoMsrEotSyuAsySoDEiDtYrAHbEsiMpmSysSOtEstAHsuPuMSyANhASTtSzIeESoOMsTuLiANTbBYeLrsuSdDYeDSnSfTSgOTlDSiAmlSyoSpYsEtSmELpSnGSkSnYpONrBAdSlSynSyoSrSsEhtHssHSlAtStHSvENrsyzZSlACEkdEsygAiKrkYmSnDsrEsysSuMrzEyeAMnbAedEyeDkstgSnStiALsbSdEfFmEnKtsKoAMtbEyeAmEsoMpSrEsysStuTvEwSySzEuBScKeDrsygSmAepstSyPHnARLssHtSwNsoMEoADSfSlStSyvEbANbEyiSoSySdEStlYeLSrStYfFSgGAoSiNGlASdSyeEmfSiSlYoEpEmERnADleRsgSiAdnEySoDSyfSykSlSmAnSsEyrALnsbScEeRsgEiCrAysEyySsHSsYtCHeSrAuGEmIpSrDtSyvESwANfSkSlSnSyIMnlErABScEdEsfFtiLnpmAepsnDekotpEhysPstEsvEyySzEeATbEcEeDnstgEoiNwSySiCEdEseFfFtgSkElLmEpsynDspEsysTtHsoANtfFgSiNoMptpEsSztSuFptvEywLnsuBSeLsfFmEpsnStsHsyDEuABAcOkAmAnAosoSrAdssAvAzAbBOcKIdESgEoKeSStfASfSygALuShRSiBAsdEgEjOlDetysElAErscHeSfSyiXlSypSymBOylYmAypSnASdIygEjSkSlSnEypPYrGEkSlSyrSytSuSsHSylAetOsytTAeisyyERzESwAGSeEDlYiNEyLESmELnESiCpESsYrALeSiCsoNsuStESvEShAABSfSbITuScHEkSydDOeSjIseCSmStSfFSiZtSgGYiAsiKSlSynEsrEsyjESiBkAMeSiMoSuSlALscHeRsfSlSmAoSsEtSvEmALeLsiSmYsAuSzAnCEhdSygEiFkSynAsAetSoLEmArIpLYpYuSrBIdSyeMskAslSmSnSpSrSysHtSsANhSykSypStAeytCHeRshIstSyuGHlDmsnTsEvELnrsoCwERkSymSoKsEyASeYzSzELnrslEySeADSyfSlDspSyrSttHsvEycHSkStEdERgEyeDSylSrSzEyfTSyiAUgHiSrSlESiOxlOsymSoEpSvEmADleNsiCnlSoLpSynADcEdSnAyrYtSpARrBSydSeMslSmAnEsoNssEtZsTSuAUgHvISwELrnStSxADseRiSyLiANTtEcKSdEDrseLDgHStkERslCHlSysAtSuMsmPSnAUcHdSgEsnYtSpERspOyrEDrsoSsEsHSnStStCHhEvERszZSoARDsysTxSbBYoScCOkSyuSdDYeRSgANsgYiCKnSsEttSjUSkEYuMlDSeRsyiAlAosymStSySmERsyoSySnDAoeSygSkSoRoCHdSeYfSykSylYnSpSsEhtSvEpEDrsiSpYrALsdEmEnSysEtyySsEDlstStCHeLiSlYuGHnDrIssEyvELnrswDYeLsfFkSlSsOyLEuACAobBAsycHOkSeDSrSfFSygESiASkESlASkSylSuSmANbOeTiCdnoRpHsyuSnCHdIgShSkSytSrASdSeSlSyoNrSysTtSysEShOskSyoSsYtCHiAzZAsyDROeNAiNGkESlEGsiCmENnSnDEeSoIDpERhAooSrAXsONiAMBIsbEXSiDSoTAcACOeDShORsuSiCAlYnGoNStICuSdANTdATeALsgAHiCSoMttElERsySoLAssErYLyLSfFYSgLOOhRAMiWISjMASkATSeYSoNArASlEACoNuMsxSiAClsumAuMkASlTHySoTSmAGEomSbANteDrsuEiDEnEomEWiStxpAReLniSlYoTySsHInAJAnEpTrMbESyScHSoGuRstdANeSxiCrIuEyLsePTrMtfERiTxrAgLEoTiALoNkENrtlEySlAWyeTySnERtoMAnErBpUTrOSuBnsEAettERiLoSuEuLArEnwIToDICoLsnICtASpIDSlSrADEtEeNEiANdSoKOsnEsysBASlAYeStoTmALySsEIuEtLEtCHSyzEeMSyrShERmOSvIEDnSoRYzARDslESoTEtLEjABIAoTuLcALkOsuSdEDsySgATeRgYiRlAuAiLSkESoSlAPmANsbOsiSmYnESkSnStUuAoBSpANeRsrASgSlSrAysEYtHAiSoSuKSnStpSvERwABeDySzZSyeANSeLSpSrSyfFShUPslABlSymMYnNAyrEZiBkSylSmSrYtSsTStEStYwELhEELoOLwSiBBYeSiSoAfFSygGYhADlTSmMYpSnASgOsjAkSnIsyxSqUIrGAtISrOvASeSxIEoBOScHSkOsuMsdELeYSiNStsTkERsuLySlLSytSyoLAmSrEEuMsHIsiEtAStYuGHskSlErSsTwAReLrlSypYuBASbEeScKSdEXgEoSfTIgALeRuMiCEyjUSkESlEPiDomBAoymApSynESkStAospESoNrALteLsoRySsTOstESkAtYvIAyNXSkABELdOSfIRztAgOSuShARsuuSiDSkSlSwIkARsiSkElASeSiSoNsmAOseSiKnAEpstdEeHgAspAIsoKpAesuRtrBIcHmAoSurIsTsAShImSsUtARhAsuNuRIvASyAKoSzISoOeACHwEbABcKSydGEeCHkSlSnAspSsTtSvEfIRiTAlDSeHkpskSlAsypSytSymBSpStynAFcHdSnOoStSpIStSrATeLfSnSrYtALscHeNoLstEyyLuPSvELxYSyEDhADIiRjAkInSrSsStSeTSiRSoJAkAtSuLAvATiACKkInGbEIsyScKSdDYeLSrSyEkAReSiSuSlAHneHyiMlSynSoSpStSnAHscHdSgSkSyoSoEAsKpESpYrISkSnSvEsHSyrAsYtSwAtABreShEstYvASeRuSwISyASiSlAMSiPSoMSpSsHmETSnABScKgSpEsrKsvEeADeDlslLttSwSzIsiAZcKfEtSoBScKlLpSsPtSuTwEnsuBSrLstSyAZoAESlAibANiSuSdAKsrOeLSfFStShLSuAiLAsnEkAMniLooSrAuMslASeAoSmBUnAKsgUoKApHSiSpArASeCsiNssINtALoSuZAvILyANzOSrAALfTiTlSmAnSuTeISmSnGiNAoMEnAeoNsAuANSbASbAdOSuSzUeISgELskRIuIslAHksmSmBInAIgSkSrUSsAMshAtIuMvASSiNTwANSyACKhSrStSlESiXtESlAANGbBAeLiAsoRrAcCAeDrsthEiSkStOySdENrslEySeTIsgANeNrnAiCHsdSgHnEsrDsytYkERsiEySlLSoSmASbAsyeLsiAnmYpSnASzcEdSeSygIkSytSuMxSpELiSoNsEirCHdSygEoiDnskSyrYvAesASeRhSkSsOtSytAHscHeDnrsxhEsyrOuSuANdSgHiAnDsrAsvASeRsiCwKSnSyzYxLYyERnEzAReSySeACHdSyfSykSylSmSnStpStrNssEhttHsvEybANcHSkSdENsgEyoLeCHdSkSypSrSytSfTSgALeRsgYiToAuAhRSuAkHAmANeLmAoNuRnADcHdSeSiSoStHospASeRrArOTpSsIYsNtStCHeSuPuCHodSkSmAvEElriNroSySwDSiStHxIAiANAgrDsbELrrAcCAeShIsiTkSdOSeDSfSgEnSrSsHuEsvEfERsyoStSgAShTnEiNSjASkENrsiNlACeSlStSySmANbOsyeNrsyiTmAunSoSpSysYuSySnAScHdOeAdnrsgAeosyhAiEnjAekSynSoNstSyySoNSpASiNpYrASeSsHSkSlEpStStAScHeRshEiosyrAuSzSvEDnrsiDoRrEwANlAMAnOyNSoACHdSfSmSynStHvEbALrbYeDsoScALshSyiSkSyoSuMsdESgEeSSfTSygESiAcenoIsyShANiNSrSkAOseStlLSymASnESgAesoBYdSfSkSmSnSypSysEtSpERspYrALnsdSyeDsiCsnSoSrYuMySsELrshStStASeSiCtOuSuCHdSeYgHkSlUpEsrSsEytSyvERswANseRlYnStHySxIAcyALuBESrAcEStiDkSyrEySdOSfFSgERskESlABlSuSmENmYpSynARscHeSgEisynStSpESiSuSrALscHeRsgSiDkSyrYsHSykSytSytEOrsxESuSyAMSrDcIDeRYiNGmPHnCHxSrASeSiCsESiNssAtICtAmAAMSbIScANowcOeRshIkSlEoSrOdAMeSiDlYoSfICoOgASeSiCsmAoThARsoEuAiDSyiDlSmSnStrEzEjORskERsiSoSuKlARsxeOsiCkslSmSyoStSymBAomAyoSnALsdSeDisygAeiosyiAcdsukSlYnAyoCrssEotAosuLsySpAUlEoSpYqUIrAElcHosdYeSgEiAdskAslIsymSoKsrYsHtSuSySsAShAsykSoNsAeytSyuStAIxcHeRsyhSiNkArAsUtAeiySzOuDSgHlSnDsvExSvISwKSypSxIMyASbEnToRzASeDrsiCuTySbORIeADSkSlSynStsEtSycONdALiAcoeCEdSkSsEtSiLEnSoStHlAMscHdSeEsiClSoEnstSmOSnDSgSsAekuSySrCHyeLsgEhiLtkSlEsoPsrYsEsADlseMshSyiCnEoNssEytADlseLrsiCsrAzEuSEtEwERlSzZOiANSoWsMuLcASeShEtkSoSrOdDYeSgEysTeNSfFSygHTjLSkESiElAScHdSeRshAkSylAesoSpAtSymASeOrsiClYpSnARscEdSeDrsgEsyiMkSnYoRsttSyuSxSySqRArDSeSiDkSoStHySzAsDOeRsgOkYsYtSytERsiSrAetSyySxEDnrySzZYnEMEoANStSbBYeDlEcHAkSdALeLmsfFSgGYoShARseLoSrSuRiLSoSrEsEttSyjOSkESiSoSuMySlALrsdSyeRskAlEsypEtSySmESmEyoSnADlseLrsygSkSnYoStEhoCHdSylSnSypSrNsysAettHspERshSlApYsYuSrALstyeLsgAsiCnmOnEsoCnspHsEtHssEYsYtEstEDlrstyhSyiFoRtEosuDSylDesynDtpSrNsEytHsvERsiEwCHeRhAiEnSrAsEtHsxASyENlEoSpRETuANGcHSiCdnkSyoRrOuSdARdEsyeEiRrAfFSytIygASgSyiDSrSsTkTIlCHteSygAkSlAssEtSmMYpSnCHdSgAeosyjStSrALseSxgAiDkSylYrAevAzAsALreDrshAsyiCekSysYtSytAScHeShSiCtSzZSyyALLsnASoIDmApEsyrONrHsELiDtStHSxASoSnAAMSbAKkSlAeoBcEShSrEydIReLSgASgYhToRiADdSfSgSkSlSynSoSrYsHvEkEDrsoOsmAZdAeRsnAScYdIueSgAnYtSpALseSoOpEyuSrDSeSiCkSyrAsySsABlcHhSiStSyuStALcHeShErStYuMKnTtSvALreLstwvYySwABtSzESiMreALSpSrStHsbBYeLcKSdDYeDSylDemSpSrSsEtSzEfFYgERrOuSiFSgHsTmASnTAoNSzApERrFSvEysEShStSytERshSiSoPtYuMAevELrsoSyuSwELlYsYtSxALtSuMsgAIOspIiATAbBYcEShEkSydALeSgEiSoRuSeCEpAvEfESiClEtYgHStrEuAkAUmBIsnESnYoNtHuuToGStApASpYsEIsEuStCHeRiDoNsrOtYvALxIEzAMySjAVEoBBYlEycKSdALdYeDsiSuSeLSgALhOWiLSynTrSsEykTAlLEsoSmADseSiCoSnCEdAoeStiClYyAloBSkSynSpSsEpALeSrIAesmAstHsEDrsyhSyStALncHeDrsuMuNSpSvASeLmwAYeDltSySxALsyAUuBBYiAcALhAiNdESgEkESlLOsmBSdAeNmIuDnCHkYnIqUErLYsEytTYyLONmILpHxISoADALkENuMySrEDiCySsALeSiStStENhSySbANSeAHsExSySiTSlEYoESlEscCUReANhERrOtSoTEqUErEAtADneTiCyLuBYdALSdLYeLSoNuMiCSsTuMoOMrSsOSuMSyLSeCUSnINfFALeRtENrlYgAMSeEDshAMiVElERsmICrESuMShELOiASmICoYSiLEDrySmESnTSsINkAPIeEStSiASrASuGlAMSdENriEeICnnAtoSiDSoSvAelASoGYnApESmAOSbEReGAnSrSiNAtSlAHnCASeSiAndYSeRSyiONuMkOSlAYySsETtALoSyMSyxSzASoFYSiDSlAKlYnTSpAKoDrDStIDzESySpAHSlSeNSrAhICiNEuMsYStICrACHdSgElSnGtrYtEbEDiCtyScINdERuSeADgANiAcuEySiBIeLlEStoPsmERnASiSrISsELtEThOsCINeLAhACiDEeRmICnoNEsALeStARYtEhERiCSkONtAReRoSuABEcHSgHStkIAlAPnCEdSpHErIEsTStBYdOeDnrgOlYrEzELvALSnTrYtEeNSrStsTySiLEnEsMtoIDlOuLEmSwERSgHTiNGlERtySnERsENrsxANEsbOWyeASnSrSyEfLYiDEmElIPmANtERyLSyERSzENAoNEpAALSrSuWbLOcASyeDrskSoStSdDYgElErEeANoNgANseRsuShASiSmIoSiKSlSnStpSrSsAlARsycHeAdrstiSlAisymAosypIssYtSuSySnAXdAsyeDlsgIsiCkSnEsEytOsyoLOnSpALsweRsypIyyRrAHmoscHdOseLnrsgEoiSkAsylEymAoLrSysEtOsysANhAmsiSmOsEotEsyuLtAOscHeLnrshSyiOlYoStAeuyuSySuPSsEtSxIvANeRsiDsySwERkSylSnSyEDeroReACEhgEsiSkSylSnSrLstsYtSyvYbAScANhStkSydALseEsrOuMeDSkSlEsnSoYpSyrSyvEgASgYhOSiNEsEkANiNoElFSlSoNtAsuSnALcEdAsgOiSkSnAiysYtAsoNSypOSpYrCHdUeSiLstkSylEmSnSrYsEtSysASkYoStEstALeRsiToSrEtYuHLwEEiTySfUISnDhAGEnOrEsEmeALnEoNwSiALtSzSoBYcAhSnEosyoSsEtOsuTSyLAemAiABAlSnOscALseShIkSyoStrAtSuLdANeCEdSnDsrStSyzOfFSgGYlYkASeDlrsyiSlEySlARucHeDrsiNslSmSyoNtuMsySmPSnASxcHdAsyeDrsygSiCkSynAyoNstAeosyLsoUSpALseDrstiStpYySqUErLSnSyoLrSsAYcOeShSukSyoStStASucHhSyySuRIvOTxELiEySzESzAlACEkgAeiDntkSnEgkstpSsHmstEsyuDyAszAeADstbEscKdSnYoNwSxSiCAeDrsmSoATcEkdSmBoKpStEsuKtwSySuCKdSfFgSmAbepsynKpSsHyERoACHbBYcHEkSyoSdALdYeXgEyeMSsYtSgGEyyShASnAiLSunDtsEkEDrsyySlAReRsyiOskAslSoStSyPsmBEoeSymEypAsnCEdSyeSygAsjAtOsySoAScHfShSkAslIsynSpSrStSpALeSpAyrALcHeDrsgEykSyoSrSytAosyuSySsCAeRsyhSiTsEtSyStCHeRsoOtOsyuCEhfSlPtnDrStSywERxYSyOUrAAMdSmSnAksEtEsuSwNyAseENpSsStxYySiCEhkdEyeDrgSlLmAepsynEktoNrsMsuSvYzEoALsbEsdSeMfSgSkEnEgoFspSrEsEosytEovEwLsxYuDEhSnEttSyERsEsALMhASwoASrAyCHuANSbALeSiCscESkAsdDYgEyiCsYuSfFSygGIyhSiLiSTjASkASeRskAuSySlERsiSkAslIspSysEuSySmASpSnAScHtgAiskSytAiosyySpALsiLpYrDYeDersgAelSrEsysEysHSsYtIDtSyxYSyALScHEgALmYiCSnSkESlARsiCoNoIDrALneSxoSxIEsqERESiSoPHSuABScKdSfFgSiLkEylEmnStrEklstsHitAsuKvEwKsySbBAeAKlneNrtgHiSlLmErLnysTtSuEySiBScAkdSeTfFlAltnAkstpOsurAeklttEszSoDSiNtpStAehsrAADSsHbATbIiCdcERshEskSoNySdARsiIoxoNfFEstSygASeRsgYiASdSlSnSysEjAHskANeRshSiStuSlESlYpHmALeDstxiEsmYpSuSnALscEhdSyeSgEsyiDskSnSytSypERshEiCdpEtSrESsASeNrshSpSysEtALscHeDlrshEsiOtIywAuKSlInSpOvELnrsiNyASeDoNzEErsoOrzSeAALcHtdDsykSlMsmSypSrMssKyvEbABgnreCdgliAdoBpxuDstycAPcEoykSoNtAiosuRtdANdSyeSiAdgplYoSxrYuBexyEeDSyfSykSylSmSnSsEkttSvEfANeLriTxlYtSgALeStiAnlEmAuRhOEiFSygNmSnAstSlAPxyeTiCoTySmANpeXiTxoPnALdSeGstwiNkSynEtSoILwNpAYeGlnwiCnlYoTpSrEEiGoBwuBnsAWyeEtwxhSiNoWpStSyuEnptAGnxcHeMhEiAenprYuNEsEvELrstiEuEwAXeDtiNxENhAMNeASeNiCnmAeuMiNEooMBuMByMEyiALSnTtAbATbYeScERsyhStiNkSdENrsgEyeMSrSfESfSlEtSygHTiDoLrkKSlESylSymALseRspIuSySnCHdSyeSgEsykAssEoTSpALseNrsuPsENrshIkSypStStASeSzYvALseLnrstxYSyALoACHdSmSnSrSsTbERsiNlEoTuRcKSytAdDSeOsgEeDSrSySgANeRuEhANoBuNiDSlSytSkASeErsyySlEOslSmALpSuynCOdEoseSoDSfSykSylSmSynSsAttSyvEpERspSySqUErALiCtYySsALeDlstiNyStALnscHeRsgEoRsuBSdSeSgEhykYnDspSysEttEhsvERstwANdYeDlnrttYySxYSyALeTtSzUMuACHnAbLEoRyScHEkSydASdSyeSgEeNSrSfFSuSgASgYiNGskHSlERslSmALbOeNlYmYoRpSnBYcHeDrsgSiCnYtSypASeEiAerALuSsEShSykSymAoTtSytCHhSiCntYyLvIDyALSbATdEReNSmESnDStSoTSpESsABERslEyoTrAzIcKSoSrAodEShEsuiClYoSrSfENstSgASeSgYoSuMyShHSiBmEiCSdSgAlSymSynStpSrSyjOUkERsiSlADlrtyePsiCxlEymAoLnpAssEtAsyvEoymAJnbAoeLnshSmYpIsnAIcTdSyeSgAskSsItSpANseKiDnlEoRspYrAFdSeSgOiFpskSnAoDnspOrAsAtSuSsANshSiNsYtANeSiNyRuCEyfSgHlDtmSnArSytEsyvEvEDrsiNoRyvYwAHeDrnStSyASeRiDzENcABSdSfFlAdelptymPsnStpEsrEfnpstysEtSuLmprtwDlseATnAdethOSuHwAiNDoNlAWeRiMoADbSfFgSkElBdnEoNptpAesrEntEsuKprtvEywLsrABegmnptwyeEwiMnpoBdgowuBfmySuDIosfFtgSlKlpmSnSpSrFssEtAesyEStSeAHSkSlSmSyrSytSvEyxSbUMcHSkSoSrEtSdANgEyuMeCHdSygEkSlSymSnSpSyrSgOLsuEiNEsEmtSyzEkOSlAHeSfSlAsytSvAmENsiCsnAMcEdSnAsAeotSpADliAcoYtAsqUArABilsuweHsfSgEiFnomOoNswrAytAsuMtvEosMAtItAElshSoNtSuPuGHvENrwANeDnrnSxEDlYtOsySfOOThABScKdEsyfTgShIskEouylEltymAesnKstpEsyrDeknptSuLpvEwLmsyySeAFlrstdSeNprstiKlAdflnDgrStHvAwAiCEdEeDlrsfThSkOlFlmSnEsypSrEklrtsHntAvEsyoADltcKdEseRsgIsjIlAenEoDiklprstpSqSrEnsttEstuStvEwNsyyArABfgmpeDewiPoGuBguBAcKfFgSlSnEstrEfsHtSyERlYiAKSlSbBYyLcCAeSkSdEDrshEiSlEtHySeGErSvEyfACeStSgHStiLlAmAnSkARseStlENsxkSylSyoStSyvAyLmALrseSpSnALscEdSeSwgEhshSkSyuSoLSnSpERsiDrENsiHskIyoCuPsALeLshSiSsYtStAOrcHeShEsiOuSvASeRxERtEhyzALreDrsySzSkAFFgSiRlSrTtEswSeANeDglnrstgSiFnlFlpsmPnEsoSpSrEstEwLsyySiCEdSeDrsfFtlLsmEpsnKspSrLprttEsvEsoALoSuTuASlKlpnKssEyEYrElABScKdEseSgSiNtkEymPsnEgktpEsrEtsHtEhsyuMvEwSySeCKdSeKprstnTpTtEwSySiCEhkdEsmEsynEgkpEsrTsHtEsvEoANbScKdSeSgSkAenEksoMpspEsyrPsHtEhsuRwSyDuBSdSeRsgSiGtmPsnGkrPssHtSyLYpEmACKiKlLmtrMtsHzEeAReKrslLttHwSiCHlEyrKtEhsoCKgSkEylToKtrEtEuStuGSrRssEhtSyTHnABScKfFugSiLkEypEsyrEklytHwSeADkpbScKdSeRslLrPwSiBScKdEfFtgSpEsyrLttEvYoBScKdSeKgAskEoDkptpSrEkttSuTwKlsyuBScKfFgSmSpSrLpstoAKSymSpSyrSybBYeRcEShTiIkSylEoSdASdYiCoySfARstAsygERtgYhOSiLSyjASkASeNslANrsydIoseAnrsiDosoDnsuMvEmALseSmAnARdSgSyiCkSlYnYsYoKSylSnSrDtHsypEShSyoRpYrALsbSdAeEsgOiSnSrAytSyuSvAySsHSoStIEoLuDSgHlSymSnDpSyrSysEtHwANreLrlEsnSsEtEsyASzINpACEkydEseRshIiDkkSlDeltmSnEgknsrEkmstysMtEsvEwNySeAKlnrcEksdSeDlnrlKltnDtoSrMtSwSyxSiCAekyeDlrfFgSkEylEltnAeksyrEotysEtEszvSlATyeTiToDEiLkEylEnGoFklmnrtrEstsHtSuTrADgtyeEtwiGtoDuEgySuDSgSkEmEynGksrLnsttAsyERqUABdmtwiBdntrUTItAABbScKdEfFgEsyiAdnorkElEklmPsnDegkpSrEknstysHtEuKnpvEwNsyScHIeADklmncHeDklnprgSiDnlAelmAsnDgostpStrEiknottSvEwSyySiBScHkdSfEflEltmEsynEgktoNpErKpstEhvEyoAStbScKdSePfFsgAsyiCkElAemApnDegyoDfklnptpAesrEkmysHstSuNprtvEwSrADegmpswyeEstwyiAdgptxoMpwyuBemtvuBBscKdEsyeSfFgSlLmmPsnGkstpAeprKtsStSyANcAlEouADEnTvEbAHeRcCIhSkSrEdDSysYeDErStSyfFSgANrhSiSiDSnEgtsTtEsyjISlDSeAfAkAsylAsymACpHsnESgSkSnSytSuPpASeRsrAHlstdSeSfSygEylYmArAsISuStORrAuMSwESwABScKdSgEsiNlEmIpsnGkspEsrDefmtsHtHsySeALrtePrtgOlLptpStrDiCKfTgSlElmSynEgkpEyrDelsHstHzSoBSmSoNprDensHtSwSuMSnGrEyCEEslIDpHvAnCHseSoDrESmAtSuPtAARSbBYeStiCdlAeoGoruStcHEsiTkSysOtSdESeLSnSfFYiAtSgGYuAhASiLnrSuAiCHgAlSynStpOrNsEtSkAReNrsiNtSyRslAKorscSdSeDrsiSkSylSymAoNuKsmASbOeRsiSmYpSnAKnseSgAiosyhAsiAkAsoAsYtIzYpASeNrstiArsoApAuLsqUArAFsudYeAsfAgEiEnsnSoCkstpSrIsysEitSvEsCOhSkSsEtEyuStERshSiEoUtAyuSuLAmSnStpEorStSvERswASeRiEnSypIsExEDriSoNrySyERiRrAzIAcHAIeSuSeACHdSeRykSlSmSnSpSrStysEytSyvEzEcAShSykSoNuMdGEeLSmSnSyrSsTtHsyfFSgUAiLSnDjONuSkKEyAlAReSiCslSttSyNmANbEiNpIostsEnAIcHdSeTgSuiOnEoNrsEtHsypALeEiDoRrAPseKumAsnAespSrYsEzOsTAesytCHeLshSrAuKSwELriTlYxTShACKnAeksrFmstNsvEwNsyeAHtbScAeKrstfTgNiRmAesnSoWrEmsEtAwSyySiCKeFgHslKlnEgksoLsrDlstsNoBSfStkElEinEgsoMsrEnoptsEuSwStrAMpweEwiPoBesuwuMvuDSgSlRmBpnGoCrLmtyMEyiANGoSrAsbBYeTyiAcALcAeRskSyuLdALdYeDsySeDSnSrSfFSytSgERshTkKAoRuRlDEeDrslSytHsymARbEoeDrsiDoNrnCTdSeAdsgEiskSnYtAsyySpESlEpYsYuPrEDrslSmArSvEsARtAReRshEiSlErEtYvERySzASzYlACOmEMAoADSysTtSbESyScKSoSdAYdYeSySeDSfFSytSuSgAStSuEhERoSiLSsEtSykAYeNsoSlANdOseSlSytSuSyLmANbEseSiNmYnALeDrsgAsiCkSuSySoKSlSmSnSpSsHtHspAZeErshSiAcsoSpYsLqUErAHlnscHseDsiCimAnSoSsEkotAsuSvEySsHSysYtSyStALeMrsoStYuMySuCHgHslDpSrNssEytSvARwAIndSeLrnSyySxASiCnoNyERoNzEErsrACEktdEygIshSiKlntmAepsnKtpSsHsyvEwLySeADteDnsyfSkSnDsSttSwSySiADlbEcAekeDrfAgSkElLmSnEksoRspEsysTtEoATcAkodEsfTgSkElLmPnAcesoPtpEtHsuTvEwSySuBSucEkeRsfFgSlLymPnKssHsttHyMApAssTtSsARSeREiASnEuBAonSuANSrNttHbAElrsbAyeRsiGkcKSyuMdELfANsfStSygUIiKSsMkESrAlASeSiPlEsImESiDmYoRpSnAScAdSeDrsgOsiCkSnAyoSuSySpEKiKqUErBOscOdSfSygYiOkSmAsnSpSrSsEuSsHSkSytEEshSiNlYoRtIyuSwISzASwAESiNlEstnGkttSySeAGkeDglnstiLrEpiCEkgSlLtnEksyrEklsTtEsxTyDIEeESiNGkENslUSmPSnDSpALeRsiCoSpSySrESoSsTEuANGSyEBcKIAdALSsIdEReLLgLYShLANlOiLYSnALkASElCEReMAxSlASeRmICnoSnADersoIDtRAuAShIlUmBELrlEoSrAiAKrIpHStYnACTdDlSmOpTrKmyuSbAGryeDstiDtoGwxyuDcAPsiAslEoSyuStdAMeNrsiDgmoGnsrYuBegyEseYEfAReDwiTxuRgAGeTkAoDtuMhADpteXiDtoTiATcEeSfYnNoNstEsyjAMkEDntyiDnlAPwyeDtiDetmADneTwiXnEWoDEiLlDrNwNpEGniNoTuTrAMyeDiDgpoWuNsADyeEtwxhYiNlYoNtYuNtAPrxiElnoPszSuRNsEwANxeBdtiGoNzENspARMbARyiDuYcRYuTdOSrYeATnDfLYgEToShERjETlASyeGmIXoNSpERoPrIDpuNsETyiTuNptIEwAXyrALIsnSoSrEisEtEbANiCdEEseALsdOiCdnTgERsiALcSnEtElAReDmANnAElssALoNuKuBUcUvASsAGErAseDSeSnTrShERnEAiCqUEtERuALrEpytAIScHSyeESrIiCKlErUMsUKtERuMSvALStEeALsiCSdSoLtOrOUuLAvERzANSrAvACHEoAdESySgALseSuEsiLSnSrEsyjRAkIAllEStiDslSoRsEuEvAeyLmPSnEDsgSpIDoRrANsdYeCsiSxnAuSvEySsALseStSyuStICuDYlTnTeALSydROeNSpSrSyiLSynSylALrsdTiClSoStEuMnALdSiEnoMtSuErASbSydSeKgEiiSrEsEottSvEySsTStAScHoSuVExEDriLtSiALSnDbEXiXcAReSdEOrYyAeRSwSyfDAgASiAloRjAOlASeSlAesmENnALseAdrsiCnYoStAsyLsoLAspERrALeOsgAiDlSoNtUuSsASeSiEtnEoNrtAotALstAuVAvASxeRsiDxENlEISoARScALdKAeTSgUEiCEdSlElAReSttSvAmERiTtALseRsuCHgEwEDlrrAICuGGYlNSvAyINGwAAGSpArSbBYeScESkEsydDYeRsiSnAeGSrSfERfStSygEDrsgYoNhOOiFSkSlSynSrDsEttSvEkANseNrsfSiFoNySlEDrsiSkSlSysHtHszmELspSuSnDSyeDsgAslEynYtSyySpPSrCHdSeSfSkSlSymSnStpSsEttHsyvEySsELshSynTpSytEsytAPcHeRhStSuCHfSgHlSnSpSrSvEvEDrsyySwAHsxENrySeAKSylDsmSnSrSyvEbBYeRcHTdESgEyeDAsykSlSnSypSysHtSzEfTSyiGHrDssMkASuiSlDSkSlSysHtSnCHdEseSnYtSpTSrESfSiStSsEStEsytASlYvESthACKlEmpymEpsnDgkspSrEflpstsEtAsuKprseALmteLmnprsfTiNkIlKmpnSrEtSwLstySiBAcHkdSfFtgSlEklsmSnEgsypStrLssHkpttEsyzSoASlEmSnEoFpspSrEltsEuDSfFlKnSpSsHtEzSyOSiCEShTkSydDYeNsoWtHuSeLDfESiEgANgYhTlDSeSgAkSlSytSySmESpSnCEhdSyeDrsgSykSlYnAtSySzEpERsrDSeDrslSrAsySsENrshAstpSysEtEstANcHeShEsytYvERszENlOKAoADSykSlDnSdESgEyfTSiBEkASeSlDSyfSvEmANbSynESgAskYnAtSoDSyeRfSylDsmSnSsHtZzYrDSyeSkSylDmSynSrYsEttHstESuCHfSgHlDnDvENswTSrACKmPnGspStHwLseAKtcKnSsTiCKdEeDrgSnGsTtEhsvEoKEnGtEhxSuNGyLYuDGEuSgGSlKSlSnNAsHSpStSzUSzYyDESkESlESnDSeSnSpESsONvERsxEBECnIAoNyLrICoANAuRELyLANseMiCoLnyLrIDsTIsyABASbIyuScALcAhTdESfFSgISuAhANoOiRDsjESkINkAlBSeSiSlAmENpAhsnGSkSypASlYoKpSyrAKybSdSeSkEslSymSnSrStHtESiSuDSlDvASwLSnSypSySyAScIESdAYSeAHSnSrAdnssTtSdESeLSgGSlDSkSlSmSpStSnISrBAsdSeSgAkSnStHsESoSsOtSytAShSuKSyvENzZYgAPOiELDgHSlLStSnCEsTrDSkSmSnSrStHtESoBIScCOkSdELhSgAShSiNsiCKjANkELrsySlKSymERnDStSoKSpSrESkStESuDSfFlSnGpSrNssEtHvEzEvENwIElStSuANScAScAkSyfTSlANeSmMYrTAstUSzABRAtIiNSmANbOnTEsySzEpASrFSpStISyATiNeALSbRAuBseDSiNSsMtmISmInInUSrDAoSsTSytASiARAbETeGAfFShARmBIsmEinCOsgSkSpPYrAIszZSlOTYoBOScCOeALsgANoSiCSdSsMtkORlLEsmBInALreDsiCoIDkSmSnSrILrOwIEuDDAzASyGALsoNmESiCn'
-local out,before={},''
-for rest in packed:gmatch('%l%u*') do
- local word=before:sub(1,5-#rest)..rest:upper()
- out[#out+1]=word; before=word
-end
-return table.concat(out)
-]])
-
-writeFile('wordle/render.lua', [[
--- Daily Wordle screen, drawn in teletext subpixels (2 x 3 per character): bevelled
--- block tiles with 5x7 letters on a stone backdrop, a blocky WORDLE title, and the
--- animations (tiles flipping, a refused row shaking, a solved row bouncing, confetti).
--- Small screens fall back to flat tiles with text letters. The message line and the
--- button bar are always plain text.
-local blittle=require('derby.vendor.betterblittle')
-local M={}
--- Palette slots while the game runs. Tests and the app refer to these names.
-M.C={bg=colors.black,stone=colors.purple,shadow=colors.brown,text=colors.white,
- hit=colors.green,hitLight=colors.magenta,near=colors.yellow,nearLight=colors.orange,
- miss=colors.gray,missLight=colors.pink,key=colors.lightGray,keyLight=colors.cyan,
- cursor=colors.lightBlue,cursorLight=colors.blue,bad=colors.red,grass=colors.lime}
-local C=M.C
-M.palette={[C.bg]=0x121213,[C.stone]=0x1e1e21,[C.shadow]=0x08080a,[C.text]=0xf8f8f8,
- [C.hit]=0x538d4e,[C.hitLight]=0x79b46c,[C.near]=0xb59f3b,[C.nearLight]=0xd8c15a,
- [C.miss]=0x3a3a3c,[C.missLight]=0x58585c,[C.key]=0x818384,[C.keyLight]=0xa6a7a9,
- [C.cursor]=0x3d7cc9,[C.cursorLight]=0x6fa6e8,[C.bad]=0xc0392b,[C.grass]=0x8fd14f}
--- Face and highlight for each kind of filled block.
-local FACE={hit={C.hit,C.hitLight},near={C.near,C.nearLight},miss={C.miss,C.missLight},
- key={C.key,C.keyLight},cursor={C.cursor,C.cursorLight},bad={C.bad,C.bad}}
-local G={
- A={'.###.','#...#','#...#','#####','#...#','#...#','#...#'},B={'####.','#...#','#...#','####.','#...#','#...#','####.'},
- C={'.###.','#...#','#....','#....','#....','#...#','.###.'},D={'####.','#...#','#...#','#...#','#...#','#...#','####.'},
- E={'#####','#....','#....','####.','#....','#....','#####'},F={'#####','#....','#....','####.','#....','#....','#....'},
- G={'.###.','#...#','#....','#.###','#...#','#...#','.####'},H={'#...#','#...#','#...#','#####','#...#','#...#','#...#'},
- I={'.###.','..#..','..#..','..#..','..#..','..#..','.###.'},J={'..###','...#.','...#.','...#.','...#.','#..#.','.##..'},
- K={'#...#','#..#.','#.#..','##...','#.#..','#..#.','#...#'},L={'#....','#....','#....','#....','#....','#....','#####'},
- M={'#...#','##.##','#.#.#','#.#.#','#...#','#...#','#...#'},N={'#...#','#...#','##..#','#.#.#','#..##','#...#','#...#'},
- O={'.###.','#...#','#...#','#...#','#...#','#...#','.###.'},P={'####.','#...#','#...#','####.','#....','#....','#....'},
- Q={'.###.','#...#','#...#','#...#','#.#.#','#..#.','.##.#'},R={'####.','#...#','#...#','####.','#.#..','#..#.','#...#'},
- S={'.####','#....','#....','.###.','....#','....#','####.'},T={'#####','..#..','..#..','..#..','..#..','..#..','..#..'},
- U={'#...#','#...#','#...#','#...#','#...#','#...#','.###.'},V={'#...#','#...#','#...#','#...#','#...#','.#.#.','..#..'},
- W={'#...#','#...#','#...#','#.#.#','#.#.#','#.#.#','.#.#.'},X={'#...#','#...#','.#.#.','..#..','.#.#.','#...#','#...#'},
- Y={'#...#','#...#','.#.#.','..#..','..#..','..#..','..#..'},Z={'#####','....#','...#.','..#..','.#...','#....','#####'},
- ENTER={'......#','......#','..#...#','.##...#','#######','.##....','..#....'},
- DEL={'.......','..#....','.##....','#######','.##....','..#....','.......'},
-}
-M.glyphs=G
--- Fixed speckle for the stone backdrop, the same on every screen.
-local function speckle(x,y)
- local n=(x*73856093+y*19349663)%1000
- return n<90 and C.stone or n<100 and C.shadow or C.bg
-end
-function M.new(t)
- local view={}
- local w,h,W,H,buf
- local function resize()
-  w,h=t.getSize(); W,H=w*2,h*3; buf={}
-  for y=1,H do buf[y]={} end
- end
- resize()
- for slot,hex in pairs(M.palette) do t.setPaletteColor(slot,hex) end
- blittle.recomputeColorDistances(t)
- local function px(x,y,c) if x>=1 and x<=W and y>=1 and y<=H then buf[y][x]=c end end
- local function rect(x,y,rw,rh,c) for yy=y,y+rh-1 do for xx=x,x+rw-1 do px(xx,yy,c) end end end
- local function glyph(g,x,y,c) for r,line in ipairs(g) do for k=1,#line do if line:byte(k)==35 then px(x+k-1,y+r-1,c) end end end end
- -- One tile or key, rw x rh pixels at (x, y): style 'empty' (an outline), 'typed'
- -- (bright outline), 'pop' (white outline) or a FACE name (a bevelled block). squash
- -- 0..1 is how flat it is mid-flip. Big blocks are bevelled and carry their letter (a G
--- key) in pixels; small ones are flat so the app's text can sit on them.
- local function block(x,y,rw,rh,style,letter,big,squash)
-  local hh=math.max(0,math.floor(rh*(1-(squash or 0))+.5))
-  if hh==0 then return end
-  local y0=y+math.floor((rh-hh)/2)
-  local face=FACE[style]
-  local g=big and letter and G[letter]
-  local gx,gy=math.floor((rw-#(g and g[1] or '.....'))/2),math.floor((rh-7)/2)
-  for row=0,hh-1 do
-   local v=math.floor((row+.5)*rh/hh) -- source row in the unsquashed tile
-   for u=0,rw-1 do
-    local c
-    if face and not big then c=face[1]
-    elseif face then
-     c=(v==0 or u==0) and face[2] or (v==rh-1 or u==rw-1) and C.shadow or face[1]
-    else
-     local edge=u==0 or v==0 or u==rw-1 or v==rh-1
-     c=edge and (style=='pop' and C.text or style=='typed' and C.key or C.miss) or C.bg
-    end
-    if g and u>=gx then local line=g[v-gy+1]; if line and line:byte(u-gx+1)==35 then c=C.text end end
-    px(x+u,y0+row,c)
-   end
-  end
- end
- -- s: everything the app knows; see wordle.app.
- function view:draw(s)
-  local tw,th=t.getSize()
-  if tw~=w or th~=h then resize() end
-  local L=s.layout
-  for y=1,H do local row=buf[y]; for x=1,W do row[x]=speckle(x,y) end end
-  local texts={}
-  local function text(cx,cy,str,fg,bg) texts[#texts+1]={cx,cy,str,fg,bg} end
-  local function cell(cx,cy) return (cx-1)*2+1,(cy-1)*3+1 end
-  -- Title band.
-  rect(1,1,W,L.tt*3,C.bg)
-  if L.tt==3 then
-   local word,cols='WORDLE',{C.hit,C.near,C.key,C.hit,C.near,C.hit}
-   local x=math.floor((W-(#word*6-1))/2)+1
-   for k=1,#word do
-    local g=G[word:sub(k,k)]
-    glyph(g,x+1,2+1,C.shadow); glyph(g,x,2,cols[k])
-    x=x+6
-   end
-   text(2,2,'DAILY #'..s.puzzle.number,C.key,C.bg)
-   if w>=#s.puzzle.date+40 then text(w-#s.puzzle.date,2,s.puzzle.date,C.key,C.bg) end
-  else
-   local title=('DAILY WORDLE #%d'):format(s.puzzle.number)
-   text(math.max(1,math.floor((w-#title)/2)+1),1,title,C.text,C.bg)
-   if w>=#title+2*#s.puzzle.date+4 then text(w-#s.puzzle.date,1,s.puzzle.date,C.key,C.bg) end
-  end
-  -- Board.
-  local big=L.th==3
-  local TW,TH=L.tw*2,L.th*3
-  for r=1,s.tries do
-   local row=s.rows[r]
-   local current=not row and r==#s.rows+1 and not s.done
-   local dx=current and s.shake or 0
-   for i=1,s.length do
-    local cx,cy=L.gridX+(i-1)*(L.tw+1),L.gridY+(r-1)*(L.th+L.rg)
-    local x,y=cell(cx,cy)
-    local style,letter,squash='empty',nil,0
-    local dy=0
-    if row then
-     letter=row.word:sub(i,i)
-     local p=s.flip(r,i) -- 0 before turning, 1 once turned
-     squash=math.sin(math.pi*p)
-     style=p>=.5 and row.marks[i] or 'typed'
-     dy=s.bounce(r,i)
-     if not big then dy=dy>=2 and 3 or 0 end -- small tiles hop a whole row, letter and all
-    elseif current then
-     letter=s.typed:sub(i,i); if letter=='' then letter=nil end
-     style=letter and (s.shake~=0 and 'bad' or s.pop==i and 'pop' or 'typed') or 'empty'
-    end
-    if not big and style~='empty' and FACE[style]==nil then
-     -- Small tiles are flat, so their letter can be text.
-     style=style=='typed' and 'key' or style=='pop' and 'cursor' or style
-    end
-    block(x+dx,y-dy,TW,TH,style,letter,big,squash)
-    if letter and not big and squash<.5 and dy%3==0 and dx%2==0 then
-     text(cx+dx/2+math.floor(L.tw/2),cy-dy/3,letter,C.text,FACE[style][1])
-    end
-   end
-  end
-  -- Keyboard.
-  local bigKeys=L.kh==3
-  for _,k in ipairs(s.keys) do
-   local x,y=cell(k.x,k.y)
-   local style=k.cursor and 'cursor' or k.mark or 'key'
-   local label=k.value
-   block(x,y,k.w*2,L.kh*3,style,label,bigKeys,0)
-   if not bigKeys then
-    if #label>k.w then label=label=='ENTER' and 'ENT' or label:sub(1,k.w) end
-    local f=FACE[style]
-    text(k.x+math.floor((k.w-#label)/2),k.y,label,C.text,f and f[1])
-   end
-  end
-  -- Confetti.
-  for _,p in ipairs(s.confetti) do px(math.floor(p.x),math.floor(p.y),p.c) end
-  blittle.drawBuffer(buf,t)
-  for _,tx in ipairs(texts) do
-   t.setCursorPos(tx[1],tx[2]); t.setTextColor(tx[4]); t.setBackgroundColor(tx[5] or C.bg); t.write(tx[3])
-  end
- end
- return view
-end
-return M
-]])
-
-writeFile('wordle/rules.lua', [=[
--- Daily Wordle rules: which word is today's, which guesses count, and how a guess scores.
-local M={}
-M.LENGTH=5
-M.TRIES=6
-M.words=require('wordle.words')
-local DAY=86400000
--- Days since 1970-01-01 for a 'YYYY-MM-DD' date (civil-from-days, run backwards).
-local function dayOf(date)
- local y,m,d=date:match('^(%d+)-(%d+)-(%d+)$')
- y,m,d=tonumber(y),tonumber(m),tonumber(d)
- if m<=2 then y=y-1 end
- local era=math.floor(y/400)
- local yoe=y-era*400
- local doy=math.floor((153*((m+9)%12)+2)/5)+d-1
- local doe=yoe*365+math.floor(yoe/4)-math.floor(yoe/100)+doy
- return era*146097+doe-719468
-end
-M.dayOf=dayOf
--- Today's puzzle for a UTC time in milliseconds: {number, date, word}. Puzzle 1 is the
--- first date in the list; past the last date the list wraps around.
-function M.daily(ms)
- local list=M.words
- local first=dayOf(list[1][1])
- local today=math.floor(ms/DAY)
- local n=today-first
- local k=n%#list+1
- return {number=n+1,date=os.date('!%Y-%m-%d',today*86400),word=list[k][2]}
-end
-local accepted
--- Is word (upper case) something the game takes as a guess?
-function M.valid(word)
- if not accepted then
-  accepted={}
-  for w in require('wordle.guesses'):gmatch('%u%u%u%u%u') do accepted[w]=true end
-  for _,e in ipairs(M.words) do accepted[e[2]]=true end
- end
- return accepted[word]==true
-end
--- Marks for each letter of guess: 'hit' (right place), 'near' (in the word, elsewhere) or
--- 'miss'. A letter guessed more often than the answer holds it is marked only that many
--- times, hits first, so LLAMA against PLANK marks the second L a hit and the first a miss.
-function M.score(guess,answer)
- local marks,spare={},{}
- for i=1,#answer do
-  local g,a=guess:sub(i,i),answer:sub(i,i)
-  if g==a then marks[i]='hit' else spare[a]=(spare[a] or 0)+1 end
- end
- for i=1,#answer do
-  if not marks[i] then
-   local g=guess:sub(i,i)
-   if (spare[g] or 0)>0 then marks[i]='near'; spare[g]=spare[g]-1 else marks[i]='miss' end
-  end
- end
- return marks
-end
--- Best mark seen so far for each letter, for colouring the keyboard.
-local RANK={miss=1,near=2,hit=3}
-function M.keyboard(rows)
- local best={}
- for _,r in ipairs(rows) do
-  for i=1,#r.word do
-   local c,m=r.word:sub(i,i),r.marks[i]
-   if not best[c] or RANK[m]>RANK[best[c]] then best[c]=m end
-  end
- end
- return best
-end
-return M
-]=])
-
-writeFile('wordle/tests/run.lua', [=[
--- Daily Wordle checks: the dated word list, scoring, the guess list, the layout at every
--- supported size, and a game played through the real event loop with a fake clock.
--- python3 derby/tools/run.py wordle.tests.run
-local rules=require('wordle.rules')
-local app=require('wordle.app')
-local passed=0
-local function check(v,msg) assert(v,msg); passed=passed+1 end
-local function eq(a,b,msg) check(a==b,(msg or '')..' expected '..tostring(b)..', got '..tostring(a)) end
-local DAY=86400000
--- Ninety answers on consecutive dates, five capital letters each, no repeats, all guessable.
-local words=rules.words
-eq(#words,90,'Answers')
-eq(words[1][1],'2026-10-08','First date')
-local seen={}
-for i,e in ipairs(words) do
- eq(rules.dayOf(e[1]),rules.dayOf(words[1][1])+i-1,'Date '..i..' follows on')
- check(e[2]:match('^%u%u%u%u%u$'),e[2]..' is five capitals')
- check(not seen[e[2]],e[2]..' repeated'); seen[e[2]]=true
- check(rules.valid(e[2]),e[2]..' is a valid guess')
-end
--- The day's word, by UTC date, wrapping past the end of the list.
-local function at(date,hours) return rules.dayOf(date)*DAY+(hours or 0)*3600000 end
-eq(rules.daily(at('2026-10-08')).word,'STONE','First day'); eq(rules.daily(at('2026-10-08',23.9)).number,1,'Same day until midnight UTC')
-eq(rules.daily(at('2026-10-09')).word,'BLAZE','Second day')
-eq(rules.daily(at('2026-10-31')).word,'WITCH','Halloween')
-eq(rules.daily(at('2026-12-25')).word,'CHEST','Christmas')
-eq(rules.daily(at('2027-01-01')).word,'SPAWN',"New Year's Day")
-eq(rules.daily(at('2027-01-05')).word,'STEAK','Last day')
-local wrap=rules.daily(at('2027-01-06'))
-eq(wrap.word,'STONE','Wraps around'); eq(wrap.number,91,'Puzzle numbers keep counting'); eq(wrap.date,'2027-01-06','Date shown')
-eq(rules.dayOf('1970-01-01'),0,'Epoch'); eq(rules.dayOf('2000-03-01'),11017,'Leap century')
--- Scoring, with repeated letters.
-local function marks(g,a) return table.concat(rules.score(g,a),' ') end
-eq(marks('STONE','STONE'),'hit hit hit hit hit','All right')
-eq(marks('CRANE','STONE'),'miss miss miss hit hit','Two in place')
-eq(marks('NOTES','STONE'),'near near near near near','All elsewhere')
-eq(marks('LLAMA','PLANK'),'miss hit hit miss miss','Extra L is a miss')
-eq(marks('EERIE','ELDER'),'hit near near miss miss','Only as many Es as the answer has')
-eq(marks('SPEED','SHEEP'),'hit near hit hit miss','Hits counted before nears')
--- The keyboard keeps the best mark per letter.
-local best=rules.keyboard({{word='CRANE',marks=rules.score('CRANE','STONE')},{word='NOTES',marks=rules.score('NOTES','STONE')}})
-eq(best.N,'hit','N stays a hit'); eq(best.C,'miss','C missed'); eq(best.S,'near','S is near')
--- Guesses.
-check(rules.valid('CRANE') and rules.valid('MINES') and rules.valid('PIXEL'),'Common words')
-check(not rules.valid('ZZZZZ') and not rules.valid('QWERT'),'Nonsense refused')
--- Every supported size fits the board, the keys and the bar.
-for _,s in ipairs({{39,19},{51,19},{57,24},{100,40},{164,81}}) do
- local L=app.layout(s[1],s[2])
- check(L,('Layout at %dx%d'):format(s[1],s[2]))
- check(L.kbX+10*L.kw+9-1<=s[1] and L.gridX>=1,'Keyboard fits '..s[1])
- check(L.kbY+3*L.kh+2*L.kg-1<=s[2]-2,'Keyboard clears the message line at '..s[2])
-end
-check(not app.layout(30,12),'Too small is refused')
-eq(app.layout(100,40).tw,7,'Big tiles on a big screen')
--- A game through the event loop: 2026-10-08, so the word is STONE.
-local t=window.create(term.current(),1,1,51,19,false)
-local clock=0; local ms=at('2026-10-08',20)
-local heard={}
-local sound={play=function(_,_,instrument,_,pitch) heard[#heard+1]=instrument..':'..pitch end,tick=function() end}
-local function sounded(name) for _,h in ipairs(heard) do if h==name then return true end end return false end
-local quit=false
-local co=coroutine.create(function()
- app.run({target=t,clock=function() return clock end,now=function() return ms end,sound=sound,
-  button=function(e,p1) return ({[keys.left]='LEFT',[keys.up]='CENTER',[keys.right]='RIGHT'})[p1] end})
- quit=true
-end)
-local oldPull,oldTimer=os.pullEventRaw,os.startTimer
-os.pullEventRaw=function() return coroutine.yield() end; os.startTimer=function() return 1 end
-local function send(...) local ok,err=coroutine.resume(co,...); assert(ok,err) end
-local function run(s) for _=1,s*20 do clock=clock+.05; send('timer',1) end end
-local function word(w) for c in w:gmatch('.') do send('char',c:lower()) end end
-local function key(k) send('key',k) end
-local function line(y) return (t.getLine(y)) end
-local function has(y,text) return line(y):find(text,1,true)~=nil end
-local L=app.layout(51,19)
-local function tile(r) return (line(L.gridY+(r-1)*(L.th+L.rg)):gsub('[^%u]','')) end
-local ok,err=pcall(function()
- send(); run(.2)
- check(has(1,'DAILY WORDLE #1'),'Title and number')
- check(has(19,'DELETE') and has(19,'ENTER'),'Bar offers big DELETE and ENTER')
- -- Too short, then not a word: refused, the row stays.
- word('sto'); key(keys.enter); run(.1)
- check(has(18,'NOT ENOUGH LETTERS'),'Short guess refused'); check(sounded('bass:6'),'Refusal buzz')
- key(keys.backspace); key(keys.backspace); key(keys.backspace)
- word('zzzzz'); key(keys.enter); run(.1)
- check(has(18,'NOT IN WORD LIST'),'Unknown word refused'); eq(tile(1),'ZZZZZ','Refused guess stays to fix')
- for _=1,5 do key(keys.backspace) end
- -- A letter key's key event must not also move the cursor or type twice.
- key(keys.a); send('char','a'); eq(tile(1),'A','One A'); key(keys.backspace)
- -- CRANE: the tiles turn over one at a time.
- word('crane'); key(keys.enter); run(.1)
- run(2)
- eq(tile(1),'CRANE','First guess on the board')
- check(sounded('bell:18') and sounded('snare:8'),'Tiles sound as they turn')
- check(has(18,'GUESS 2 OF 6'),'Second guess next')
- local bg=select(3,t.getLine(L.gridY))
- eq(bg:sub(L.gridX,L.gridX),colors.toBlit(colors.gray),'C is a miss')
- eq(bg:sub(L.gridX+3*(L.tw+1),L.gridX+3*(L.tw+1)),colors.toBlit(colors.green),'N is a hit')
- -- The cabinet buttons: RIGHT moves along the keys, CENTER presses, then type the rest.
- -- (RIGHT, LEFT, LEFT wraps to DEL; 16 more back to S; CENTER types it.)
- key(keys.right); key(keys.left); key(keys.left)
- for _=1,16 do key(keys.left) end
- key(keys.up)
- word('tone'); key(keys.enter); run(3)
- eq(tile(2),'STONE','Solved on guess two')
- check(has(18,'MAGNIFICENT! SOLVED 2/6'),'Win message'); check(sounded('chime:24'),'Win jingle')
- check(has(19,'NEXT PLAYER'),'Next player offered')
- -- Typing after the win does nothing; NEXT PLAYER clears the board for the same word.
- word('abc'); eq(tile(3),'','No typing once solved')
- key(keys.up); run(.1)
- eq(tile(1),'','Board cleared'); check(has(1,'DAILY WORDLE #1'),'Same puzzle')
- -- Six misses lose and show the word.
- for _=1,6 do word('crane'); key(keys.enter); run(2) end
- check(has(18,'THE WORD WAS STONE'),'Loss shows the word'); check(sounded('didgeridoo:4'),'Loss sound')
- -- The next player after midnight gets the next day's word.
- ms=at('2026-10-09',0.5); key(keys.up); run(.1)
- check(has(1,'DAILY WORDLE #2'),'Next day')
- for _=1,6 do word('crane'); key(keys.enter); run(2) end
- check(has(18,'THE WORD WAS BLAZE'),'Day two is BLAZE')
- key(keys.left)
- check(quit,'QUIT leaves the game')
-end)
-os.pullEventRaw,os.startTimer=oldPull,oldTimer
-if not ok then error(err,0) end
-print(('wordle: %d checks passed'):format(passed))
-]=])
-
-writeFile('wordle/words.lua', [[
--- Daily Wordle answers: one Minecraft word per date (UTC). After the last date the list
--- starts again from the top, so the cabinet never runs out. Every answer is also a valid guess.
--- Halloween is WITCH, Christmas is CHEST (presents) and New Year's Day is SPAWN.
-return {
- {'2026-10-08','STONE'},
- {'2026-10-09','BLAZE'},
- {'2026-10-10','GHAST'},
- {'2026-10-11','SLIME'},
- {'2026-10-12','TORCH'},
- {'2026-10-13','SPORE'},
- {'2026-10-14','ANVIL'},
- {'2026-10-15','BRICK'},
- {'2026-10-16','SWORD'},
- {'2026-10-17','ARROW'},
- {'2026-10-18','WHEAT'},
- {'2026-10-19','BREAD'},
- {'2026-10-20','SHEEP'},
- {'2026-10-21','LLAMA'},
- {'2026-10-22','PANDA'},
- {'2026-10-23','SQUID'},
- {'2026-10-24','BIRCH'},
- {'2026-10-25','CLOCK'},
- {'2026-10-26','FLINT'},
- {'2026-10-27','LAPIS'},
- {'2026-10-28','GLASS'},
- {'2026-10-29','BLOCK'},
- {'2026-10-30','CRAFT'},
- {'2026-10-31','WITCH'},
- {'2026-11-01','STRAY'},
- {'2026-11-02','ELDER'},
- {'2026-11-03','OCEAN'},
- {'2026-11-04','TAIGA'},
- {'2026-11-05','SWAMP'},
- {'2026-11-06','BIOME'},
- {'2026-11-07','MAGMA'},
- {'2026-11-08','ENDER'},
- {'2026-11-09','PEARL'},
- {'2026-11-10','SHELL'},
- {'2026-11-11','GOLEM'},
- {'2026-11-12','ALLAY'},
- {'2026-11-13','LEVER'},
- {'2026-11-14','FENCE'},
- {'2026-11-15','GRASS'},
- {'2026-11-16','PLANK'},
- {'2026-11-17','SKULL'},
- {'2026-11-18','HORSE'},
- {'2026-11-19','CAMEL'},
- {'2026-11-20','COCOA'},
- {'2026-11-21','MELON'},
- {'2026-11-22','BERRY'},
- {'2026-11-23','APPLE'},
- {'2026-11-24','SUGAR'},
- {'2026-11-25','PAPER'},
- {'2026-11-26','SHELF'},
- {'2026-11-27','STAIR'},
- {'2026-11-28','CORAL'},
- {'2026-11-29','SHARD'},
- {'2026-11-30','GEODE'},
- {'2026-12-01','SCULK'},
- {'2026-12-02','VAULT'},
- {'2026-12-03','TRIAL'},
- {'2026-12-04','ARMOR'},
- {'2026-12-05','BOOTS'},
- {'2026-12-06','TOTEM'},
- {'2026-12-07','FANGS'},
- {'2026-12-08','TRADE'},
- {'2026-12-09','SCUTE'},
- {'2026-12-10','WATER'},
- {'2026-12-11','BRUTE'},
- {'2026-12-12','INGOT'},
- {'2026-12-13','CHAIN'},
- {'2026-12-14','WORLD'},
- {'2026-12-15','BUILD'},
- {'2026-12-16','GROVE'},
- {'2026-12-17','PEAKS'},
- {'2026-12-18','BEACH'},
- {'2026-12-19','RIVER'},
- {'2026-12-20','LIGHT'},
- {'2026-12-21','SMELT'},
- {'2026-12-22','FLAME'},
- {'2026-12-23','SMITE'},
- {'2026-12-24','LEVEL'},
- {'2026-12-25','CHEST'},
- {'2026-12-26','STEVE'},
- {'2026-12-27','NOTCH'},
- {'2026-12-28','HONEY'},
- {'2026-12-29','TULIP'},
- {'2026-12-30','POPPY'},
- {'2026-12-31','DAISY'},
- {'2027-01-01','SPAWN'},
- {'2027-01-02','LILAC'},
- {'2027-01-03','SEEDS'},
- {'2027-01-04','CROPS'},
- {'2027-01-05','STEAK'},
-}
-]])
-
-writeFile('wordle.lua', [[
--- Daily Wordle: the server's word of the day, a Minecraft word, in six guesses.
--- wordle [--terminal | --monitor NAME]
-local args={...}
-local t
-for i,a in ipairs(args) do
- if a=='--terminal' then t=term.current() end
- if a=='--monitor' then t=assert(peripheral.wrap(args[i+1] or ''),'No monitor named '..tostring(args[i+1])); t.setTextScale(1) end
-end
-t=t or require('derby.ui').target()
--- On a house station each game costs one credit from the signed-in player.
-local coin=require('casino.coin')
-local pay=coin.new('wordle')
-local paid,why=pay()
-if not paid then coin.notice(why) return end
-local restore=require('derby.palette').save(t)
-local ok,err=pcall(require('wordle.app').run,{target=t,args=args,coin=pay,prize=coin.prizer('wordle')})
-restore()
-t.setBackgroundColor(colors.black); t.setTextColor(colors.white); t.clear(); t.setCursorPos(1,1)
-if not ok then error(err,0) end
 ]])
 
 

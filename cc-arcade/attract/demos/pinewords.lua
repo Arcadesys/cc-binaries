@@ -1,11 +1,11 @@
--- Daily Wordle attract demo: never today's word. The demo plays an earlier day's puzzle and
+-- Pine Words attract demo: never today's word. The demo plays an earlier day's puzzle and
 -- solves it in four or five guesses, so passers-by see the tiles flip without a spoiler.
 local M={}
 local DAY=86400000
 -- An earlier day's puzzle (never today's or a coming day's word): its date in UTC
 -- milliseconds, its word, the list and today's word.
 local function playDay()
- local rules=require('wordle.rules')
+ local rules=require('pinewords.rules')
  local list=rules.words
  local todayPuzzle=rules.daily(os.epoch('utc'))
  local today=todayPuzzle.word
@@ -21,7 +21,7 @@ end
 function M.run(ctx)
  local ms,word,list,today=playDay()
  local guesses={}
- local pool=require('wordle.guesses'):gsub('[^%u]','')
+ local pool=require('pinewords.guesses'):gsub('[^%u]','')
  local count=math.random(3,4)
  while #guesses<count do
   -- Wrong guesses come from the accepted-guess list, not from the answers.
@@ -31,7 +31,7 @@ function M.run(ctx)
  end
  guesses[#guesses+1]=word
  ctx.typing=table.concat(guesses,'\n')..'\n'
- require('wordle.app').run({target=ctx.target,args={},now=function() return ms end,
+ require('pinewords.app').run({target=ctx.target,args={},now=function() return ms end,
   sound=ctx.silent,voice=ctx.quiet,button=function() end})
 end
 -- One letter every .3 seconds, ENTER after each word, then a pause while it flips.

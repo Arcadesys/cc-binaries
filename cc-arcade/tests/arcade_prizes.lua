@@ -20,8 +20,8 @@ eq(prizes.amount('pinelinks',-1),0,'Bogey pays nothing')
 eq(prizes.amount('pinelinks',0),1,'Par gets the credit back')
 eq(prizes.amount('pinelinks',2),10,'Hole in one on a par 3')
 eq(prizes.amount('pineface',1),1,'Winning Face')
-eq(prizes.amount('wordle',4),5,'Wordle in two')
-eq(prizes.amount('wordle',0),0,'Wordle on the last guess')
+eq(prizes.amount('pinewords',4),5,'Pine Words in two')
+eq(prizes.amount('pinewords',0),0,'Pine Words on the last guess')
 eq(prizes.amount('nosuchgame',99),0,'Unknown games pay nothing')
 eq(prizes.amount('pinelanes',0/0),0,'Bad values pay nothing')
 eq(prizes.maximum('pinelanes'),25,'Largest lanes prize')
@@ -30,9 +30,12 @@ check(#prizes.describe('pinelanes')==5,'Help lines')
 -- operator's call; the table must at least never pay on a losing value.
 for game in pairs(prizes.games) do eq(prizes.amount(game,-1000),0,game..' pays nothing for a terrible game') end
 -- Overrides from /casino-prizes.json.
-local f=fs.open('/casino-prizes.json','w'); f.write('{"pinelanes":[[100,2]],"wordle":[],"pineface":"broken"}'); f.close()
+local f=fs.open('/casino-prizes.json','w'); f.write('{"pinelanes":[[100,2]],"pinewords":[],"pineface":"broken"}'); f.close()
 eq(prizes.amount('pinelanes',150),2,'Override steps'); eq(prizes.amount('pinelanes',99),0,'Override threshold')
-eq(prizes.amount('wordle',5),0,'Empty list turns prizes off')
+eq(prizes.amount('pinewords',5),0,'Empty list turns prizes off')
+f=fs.open('/casino-prizes.json','w'); f.write('{"wordle":[[1,9]]}'); f.close()
+eq(prizes.amount('pinewords',4),9,'Prizes set under the old name still count')
+f=fs.open('/casino-prizes.json','w'); f.write('{"pinelanes":[[100,2]],"pinewords":[],"pineface":"broken"}'); f.close()
 eq(prizes.amount('pineface',1),1,'Broken override keeps the defaults')
 fs.delete('/casino-prizes.json')
 
@@ -63,8 +66,8 @@ local test=require('casino.testmode'); test.on(10)
 local pretend=coin.prizer('pineface',{credits=credits,config=station,card=function() return card end})
 iron,msg=pretend(1); eq(iron,1,'Test mode prize'); eq(test.read().balance,11,'Pretend card topped up'); check(msg:find('PRETEND'),'Says pretend')
 test.off()
--- Wordle: once a day per card on this computer.
-local word=coin.prizer('wordle',{credits=credits,config=station,testmode=off,card=function() return card end})
+-- Pine Words: once a day per card on this computer.
+local word=coin.prizer('pinewords',{credits=credits,config=station,testmode=off,card=function() return card end})
 iron=word(4); eq(iron,5,'First solve pays')
 iron,msg=word(4); eq(iron,0,'Same day, same card: no second prize'); check(msg:find('TOMORROW'),'Says come back tomorrow')
 card={account='house-8',path='disk'}

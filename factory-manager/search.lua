@@ -2,7 +2,7 @@
 --
 -- A FIND button with a magnifying glass sits at the top of every monitor page.
 -- Tapping it opens a search screen: a search bar, the answer, and an on-screen
--- keyboard laid out like the Pine Wordle one (QWERTY rows, DEL on the third
+-- keyboard laid out like the Pine Words one (QWERTY rows, DEL on the third
 -- row). The answer updates as you type and is spelled out in big letters:
 -- YES or NO, the item's name and how many you have. SHOW jumps to the Storage
 -- Vault with that item's tower lit up.
@@ -82,7 +82,7 @@ function S.answer(res)
 end
 
 ---------------------------------------------------------------- keyboard
--- The Pine Wordle rows, plus a row for space, clear, show and get (the genie).
+-- The Pine Words rows, plus a row for space, clear, show and get (the genie).
 S.ROWS = { "QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM<" }
 S.LAST = { { "SPACE", 3 }, { "CLEAR", 3 }, { "SHOW", 3 }, { "GET", 3 } }
 

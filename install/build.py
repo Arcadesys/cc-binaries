@@ -87,6 +87,12 @@ def build():
         catalog[name] = {"title": prog["title"], "entry": prog["entry"], "description": prog["description"], "kind": kind}
         if "monitor" in prog:
             catalog[name]["monitor"] = prog["monitor"]
+    # A renamed program's old name brings no files of its own. It only lets a cabinet that
+    # was set to the old name keep starting that game after it updates.
+    renamed = manifest.get("renamed", {})
+    for old, new in renamed.items():
+        packages["arcade/" + old] = {}
+        catalog[old]["now"] = new
     packages["arcade/get"] = {ARCADE_DIR + "/get.lua": "cc-arcade/get.lua"}
     def expand(role):
         names = ["core"] + list(role.get("packages", []))
@@ -98,6 +104,7 @@ def build():
                 if p not in manifest["programs"]:
                     sys.exit("Unknown arcade program " + p)
             names += ["arcade/" + p for p in role["arcade"]] + ["arcade/" + t for t in tools] + ["arcade/get"]
+            names += ["arcade/" + old for old, new in renamed.items() if new in role["arcade"]]
         for n in names:
             if n not in packages:
                 sys.exit("Unknown package " + n)

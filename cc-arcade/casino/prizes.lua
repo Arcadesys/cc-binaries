@@ -5,7 +5,7 @@
 -- Each game reports one number when it ends (its "value"). The prize is the
 -- biggest step that number reaches. Change any game's steps on a game computer
 -- with /casino-prizes.json, for example:
---   {"pinelanes": [[120,1],[180,3],[250,10]], "wordle": []}
+--   {"pinelanes": [[120,1],[180,3],[250,10]], "pinewords": []}
 -- Each step is [value, iron]. An empty list turns that game's prizes off.
 local M={path='/casino-prizes.json'}
 
@@ -19,7 +19,7 @@ M.games={
  pineface={what='won',steps={{1,1}}},
  pine500={what='won',steps={{1,2}}},
  -- Guesses left over (solved in 2 = 4 left). Once a day per card on each computer.
- wordle={what='guesses to spare',steps={{1,1},{2,2},{3,3},{4,5}},daily=true},
+ pinewords={what='guesses to spare',steps={{1,1},{2,2},{3,3},{4,5}},daily=true,was='wordle'},
 }
 
 local function whole(n) return type(n)=='number' and n==n and n>=0 and n%1==0 and n<=100000 end
@@ -40,7 +40,11 @@ function M.steps(game)
   local f=fs.open(M.path,'r'); local text=f.readAll(); f.close()
   return textutils.unserializeJSON(text)
  end)
- if ok and type(v)=='table' and valid(v[game]) then steps=v[game] end
+ if ok and type(v)=='table' then
+  local own=v[game]
+  if own==nil and g and g.was then own=v[g.was] end -- the file may still use the old name
+  if valid(own) then steps=own end
+ end
  return steps
 end
 

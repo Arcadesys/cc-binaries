@@ -1,4 +1,4 @@
--- Daily Wordle answers: one Minecraft word per date (UTC). After the last date the list
+-- Pine Words answers: one Minecraft word per date (UTC). After the last date the list
 -- starts again from the top, so the cabinet never runs out. Every answer is also a valid guess.
 -- Halloween is WITCH, Christmas is CHEST (presents) and New Year's Day is SPAWN.
 return {

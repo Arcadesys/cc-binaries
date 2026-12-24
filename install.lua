@@ -385,6 +385,7 @@ local function arcadeState(index, holder, src)
     end
     for _, n in ipairs(holder.arcade) do programs[#programs + 1] = n end
     local boot = old.boot and catalog[old.boot] and old.boot or nil
+    if boot and catalog[boot].now then boot = catalog[boot].now end -- the game was renamed
     writeJSON(ARCADE .. "/.get.json", {
         base = src.custom and src.base or MAIN, programs = programs, boot = boot,
         startup = boot ~= nil, monitor = old.monitor, catalog = catalog,
@@ -531,6 +532,7 @@ local function pickCabinetGame()
     end
     if #list < 3 then return end
     local pick = opts.game
+    if pick and saved.catalog[pick] and saved.catalog[pick].now then pick = saved.catalog[pick].now end
     if pick and pick ~= "menu" and not (saved.catalog[pick] and saved.catalog[pick].kind == "game") then
         say("No game called " .. pick .. " here. This cabinet keeps the menu.", colors.yellow)
         pick = "menu"

@@ -1,8 +1,8 @@
--- Daily Wordle rules: which word is today's, which guesses count, and how a guess scores.
+-- Pine Words rules: which word is today's, which guesses count, and how a guess scores.
 local M={}
 M.LENGTH=5
 M.TRIES=6
-M.words=require('wordle.words')
+M.words=require('pinewords.words')
 local DAY=86400000
 -- Days since 1970-01-01 for a 'YYYY-MM-DD' date (civil-from-days, run backwards).
 local function dayOf(date)
@@ -31,7 +31,7 @@ local accepted
 function M.valid(word)
  if not accepted then
   accepted={}
-  for w in require('wordle.guesses'):gmatch('%u%u%u%u%u') do accepted[w]=true end
+  for w in require('pinewords.guesses'):gmatch('%u%u%u%u%u') do accepted[w]=true end
   for _,e in ipairs(M.words) do accepted[e[2]]=true end
  end
  return accepted[word]==true
