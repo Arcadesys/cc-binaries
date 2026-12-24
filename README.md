@@ -469,3 +469,11 @@ An older turtle mining system. Pick it under MORE, or type `install cc-factory`.
 ## For developers
 
 How the installer, the game downloads and the tests work: [docs/DEVELOPERS.md](./docs/DEVELOPERS.md).
+
+## License and credits
+
+This repository's own code is [MIT licensed](./LICENSE). 3D rendering uses [Pine3D](https://github.com/Xella37/Pine3D)
+by Xella under the MIT license; see [THIRD_PARTY_NOTICES.md](./THIRD_PARTY_NOTICES.md).
+
+This is an unofficial fan project. It is not affiliated with Mojang, Microsoft,
+CC:Tweaked, All the Mods, YouTube, or the makers of the mods and games it mentions.
