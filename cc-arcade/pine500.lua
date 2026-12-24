@@ -31,4 +31,4 @@ if made and not options.watch then
 end
 local hasPrize,prize=pcall(coin.prizer,'pine500')
 if hasPrize and not options.watch then options.prize=prize end
-require('pinearcade.lockout').run(function() require('pine500.app').run(options) end)
+require('pine500.app').run(options)
