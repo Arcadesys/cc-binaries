@@ -3709,7 +3709,16 @@ writeFile('casino/voice.lua', [=[
 -- Turn the host off on one computer: set casino.voice false (settings.set + save).
 -- Serve clips from somewhere else: set casino.voice_url to a folder URL ending in /.
 local M={}
-M.base='https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/cc-arcade/voice/host/'
+-- A computer that follows main (the installer's channel) needs main's clips.
+local function branch()
+ local ok,early=pcall(function()
+  if not fs.exists('/.install.json') then return false end
+  local f=fs.open('/.install.json','r'); local text=f.readAll(); f.close()
+  return textutils.unserializeJSON(text).channel~='release'
+ end)
+ return ok and early and 'main' or 'release'
+end
+M.base='https://raw.githubusercontent.com/Arcadesys/cc-binaries/'..branch()..'/cc-arcade/voice/host/'
 M.dir='/.voice'
 M.CHUNK=6000      -- bytes decoded per speaker buffer: one second of audio
 M.WAIT=4000       -- ms a line may wait for its download before it is dropped
@@ -21050,7 +21059,7 @@ writeFile('softstore.lua', [[
 -- Usage: softstore [--monitor NAME] [--base URL]
 --        softstore setup       choose the payment and vault chests
 --        softstore price N     Eyes of Ender per title (default 1)
-local DEFAULT_BASE='https://raw.githubusercontent.com/Arcadesys/cc-binaries/main'
+local DEFAULT_BASE='https://raw.githubusercontent.com/Arcadesys/cc-binaries/release'
 local EYE='minecraft:ender_eye'
 local here=fs.getDir(shell.getRunningProgram())
 local args={...}

@@ -3,7 +3,7 @@
 A Pine3D menu for a computer with several Pine games installed. Each game stands on a pedestal in a turning carousel; the pedestal of the game the computer boots into is ringed in green.
 
 ```
-wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/cc-arcade/get.lua all --startup
+wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/release/cc-arcade/get.lua all --startup
 ```
 
 | Button | Carousel | Game chosen | STARTUP tile chosen |

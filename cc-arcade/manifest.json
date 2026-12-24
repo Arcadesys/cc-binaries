@@ -194,7 +194,7 @@
     },
     {
      "path": "casino/voice.lua",
-     "size": 7666
+     "size": 8060
     },
     {
      "path": "casino/voicetakes.lua",
@@ -349,7 +349,7 @@
     },
     {
      "path": "casino/voice.lua",
-     "size": 7666
+     "size": 8060
     },
     {
      "path": "casino/voicetakes.lua",
@@ -504,7 +504,7 @@
     },
     {
      "path": "casino/voice.lua",
-     "size": 7666
+     "size": 8060
     },
     {
      "path": "casino/voicetakes.lua",
@@ -667,7 +667,7 @@
     },
     {
      "path": "casino/voice.lua",
-     "size": 7666
+     "size": 8060
     },
     {
      "path": "casino/voicetakes.lua",
@@ -810,7 +810,7 @@
     },
     {
      "path": "casino/voice.lua",
-     "size": 7666
+     "size": 8060
     },
     {
      "path": "casino/voicetakes.lua",
@@ -1165,7 +1165,7 @@
     },
     {
      "path": "casino/voice.lua",
-     "size": 7666
+     "size": 8060
     },
     {
      "path": "casino/voicetakes.lua",
@@ -1252,7 +1252,7 @@
    "files": [
     {
      "path": "softstore.lua",
-     "size": 9636
+     "size": 9639
     },
     {
      "path": "softstore/disk/install.lua",
@@ -1303,7 +1303,7 @@
     },
     {
      "path": "casino/voice.lua",
-     "size": 7666
+     "size": 8060
     },
     {
      "path": "casino/voicetakes.lua",
@@ -2088,7 +2088,7 @@
     },
     {
      "path": "casino/voice.lua",
-     "size": 7666
+     "size": 8060
     },
     {
      "path": "casino/voicetakes.lua",

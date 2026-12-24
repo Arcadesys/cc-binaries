@@ -5,7 +5,7 @@ Back to the [main README](../README.md).
 TurtleOS is a menu of turtle jobs. The easy way to install it is the main installer: pick **TURTLE**. To install only TurtleOS on a turtle:
 
 ```
-wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/cc-turtleos/install.lua
+wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/release/cc-turtleos/install.lua
 ```
 
 Pick a role, then a job. Each job has a **How to set up** page, options you can change with the arrow keys, a fuel estimate, and **Start on boot**, which keeps it working after a chunk reload. Press Q while it runs to send it home.

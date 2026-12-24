@@ -137,7 +137,7 @@ def new_computer(disk=None, http_files=None, color=True, size=(51, 19)):
     """Returns (lua runtime, disk). http_files maps URL prefix -> local folder."""
     disk = disk or Disk()
     # The installer's default download URL is served from this checkout.
-    http_files = http_files or {"https://raw.githubusercontent.com/Arcadesys/cc-binaries/main": REPO}
+    http_files = http_files or {"https://raw.githubusercontent.com/Arcadesys/cc-binaries/" + b: REPO for b in ("release", "main")}
     lua = lupa.LuaRuntime(unpack_returned_tuples=True, encoding=None)
     g = lua.globals()
     g.__disk = disk

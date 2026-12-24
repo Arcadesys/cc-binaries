@@ -197,7 +197,7 @@ return {
         "2. Place the turtle on the ground where the MIDDLE button should go, facing where the screen should be.",
         "3. Give it 20 advanced monitors, 1 advanced computer, 3 buttons, redstone dust (13 at distance 3), 3 blocks for the pedestals, and fuel. It needs a pickaxe to cut the grooves.",
         "4. The buttons go at the screen's left edge, middle and right edge.",
-        "5. When it's done: click the computer's front (in the groove under the screen), install a game, e.g. wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/cc-arcade/get.lua all --startup, then run arcade/config and press LEFT, CENTER, RIGHT.",
+        "5. When it's done: click the computer's front (in the groove under the screen), install a game, e.g. wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/release/cc-arcade/get.lua all --startup, then run arcade/config and press LEFT, CENTER, RIGHT.",
         "It only digs the grooves and anything where a screen block goes.",
     },
     options = {

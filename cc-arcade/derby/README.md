@@ -48,7 +48,7 @@ To make a computer boot straight into the free demo, install it with
 `--startup`:
 
 ```
-wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/install.lua arcade race --startup
+wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/release/install.lua arcade race --startup
 ```
 
 `race --demo` still works, and forces the demo even on a house computer. The colour display

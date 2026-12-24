@@ -1,5 +1,5 @@
 -- Factory Manager installer
---   wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/factory-manager/install.lua
+--   wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/release/factory-manager/install.lua
 --
 -- Downloads Factory Manager into /factory-manager, makes the computer start it
 -- at boot, and starts it right away (no reboot). If an old ArcadeOS install is
@@ -12,7 +12,7 @@
 --   --no-run       don't start Factory Manager when the install finishes
 --   --base URL     download from another raw base (a fork or branch)
 --   --local DIR    copy from a local checkout instead of downloading
-local DEFAULT_BASE = "https://raw.githubusercontent.com/Arcadesys/cc-binaries/main"
+local DEFAULT_BASE = "https://raw.githubusercontent.com/Arcadesys/cc-binaries/release"
 local DIR = "/factory-manager"
 local FILES = {
     "fm.lua", "data.lua", "view.lua", "view3d.lua", "search.lua", "genie.lua",

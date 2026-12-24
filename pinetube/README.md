@@ -95,7 +95,7 @@ On the computer next to the monitor (speakers optional), run the main installer 
 pick **6 THEATER**, or name it:
 
 ```
-wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/main/install.lua theater
+wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/release/install.lua theater
 ```
 
 (`install tube` works too.) It asks for a live converter address: most people just

@@ -204,7 +204,7 @@ return {
         computer({ pin = true })
         T.ok(shell.run(ROOT, "factory", "--no-run"), "installer ran")
         T.ok(#__pinned >= 14, "files from the pinned commit: " .. #__pinned)
-        for _, u in ipairs(__asked) do T.ok(not u:find("/main/", 1, true), "nothing from main: " .. u) end
+        for _, u in ipairs(__asked) do T.ok(not u:find("/main/", 1, true) and not u:find("/release/", 1, true), "only the pinned commit: " .. u) end
     end },
 
     { "install factory: starts right away; Q quits", function(T)
@@ -360,6 +360,49 @@ return {
         T.eq(read("/startup.lua.bak"), "print('mine')", "the old startup is kept")
         T.ok(read("/startup.lua"):find(STARTUP, 1, true), "ours now")
     end },
+
+    { "channels: new computers follow release, older ones and --early follow main", function(T)
+        local function asked(word)
+            for _, u in ipairs(__asked) do if u:find(word, 1, true) then return true end end
+            return false
+        end
+        computer({ pin = true })
+        T.ok(shell.run(ROOT, "factory", "--no-run"), "installed")
+        T.eq(readJSON("/.install.json").channel, "release", "a new computer waits for releases")
+        T.ok(asked("/commits/release") and not asked("/commits/main"), "asks for the release")
+        -- An install from before channels existed.
+        local state = readJSON("/.install.json")
+        state.channel, state.version = nil, "000000000000"
+        put("/.install.json", textutils.serializeJSON(state))
+        computer({ pin = true })
+        T.ok(shell.run(HOME, "update"), "updated")
+        T.eq(readJSON("/.install.json").channel, "main", "an older computer stays on main")
+        T.ok(asked("/commits/main") and not asked("/release"), "asks only main")
+        computer({ pin = true })
+        T.ok(shell.run(ROOT, "arcade", "--early", "--no-run"), "installed early")
+        T.eq(readJSON("/.install.json").channel, "main", "--early follows main")
+        T.eq(readJSON("/arcade/.get.json").base, "https://raw.githubusercontent.com/Arcadesys/cc-binaries/main", "get follows it too")
+    end },
+
+    { "admin: the updates button goes on, off, every change, on", function(T)
+        computer()
+        T.ok(shell.run(ROOT, "factory", "--no-run"), "installed")
+        T.ok(shell.run(HOME), "admin ran")
+        local state = readJSON("/.install.json")
+        T.eq(state.channel, "release", "back on releases"); T.eq(state.auto, true, "still on")
+    end, script = {
+        function() assert(screenHas("UPDATES ARE ON"), __screen.text()) end,
+        { "char", "3" },
+        function() assert(screenHas("UPDATES ARE OFF"), __screen.text()) end,
+        { "char", "3" },
+        function()
+            assert(screenHas("UPDATES: EVERY CHANGE"), __screen.text())
+            assert(readJSON("/.install.json").channel == "main", "follows main")
+        end,
+        { "char", "3" },
+        function() assert(screenHas("UPDATES ARE ON"), __screen.text()) end,
+        { "char", "q" },
+    } },
 
     { "install update: newest files, no questions", function(T)
         computer()
