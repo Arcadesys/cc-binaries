@@ -357,6 +357,10 @@ Four cars race on the race wall. Players bet at the kiosk.
 
 ![Race wall during the race: a helicopter shot of the cars, with the running order at the bottom](docs/img/race-racing.png)
 
+**Crashes.** Cars bump, spin and crash. About half the races have a crash. A crashed car gets going again, so all four cars finish and every bet still counts. The wall shows CRASH, the car's number and its name in big letters.
+
+![Race wall crash: LIVE, CRASH, 1 RED BLAZE in big letters over a wrecked red car, with CRASHED beside its name in the running order](docs/img/race-crash.png)
+
 ![Race wall result: WINNER: BLUE COMET in giant letters, with the finishing order](docs/img/race-result.png)
 
 **At the kiosk**, tap SIGN IN and pick your name. The kiosk shows your mascot and name in big letters at the top, so you know the bet is yours. Tap the name to switch players. Pick a car, then pick a stake. The ticket goes on your account, and a win is paid to your balance. If someone else signs in halfway through, the kiosk starts over for them.

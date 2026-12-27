@@ -173,7 +173,8 @@ if want('race') then
  local race=sim.new(tonumber(os.getenv('RACE_SEED') or 31))
  local now=0
  local function frame(phase,seconds)
-  view:draw({phase=phase,id='race-12',positions=sim.positions(race),lanes=sim.lanesOf(race),order=race.order,tick=race.tick,seconds=seconds,payouts=odds.payouts,places=odds.places},now,false)
+  local contact=sim.contact(race)
+  view:draw({phase=phase,id='race-12',states=contact.states,clips=contact.clips,crashes=contact.crashes,positions=sim.positions(race),lanes=sim.lanesOf(race),order=race.order,tick=race.tick,seconds=seconds,payouts=odds.payouts,places=odds.places},now,false)
  end
  local function save(name)
   local path=('%s/race-%s.json'):format(out,name)
@@ -185,6 +186,12 @@ if want('race') then
   sim.step(race); now=now+.1
   frame('RUNNING',0)
   if shots[race.tick] then save(shots[race.tick]) end
+  -- And the first crash and the first spin, as they happen and a moment later.
+  for _,e in ipairs(race.events) do
+   if e.tick==race.tick and (e.kind=='crash' or e.kind=='spin') and not shots[e.kind] then
+    shots[e.kind]=true; shots[race.tick+4]='7-'..e.kind..'-a'; shots[race.tick+16]='7-'..e.kind..'-b'
+   end
+  end
  end
  for _=1,10 do now=now+.1; frame('RESULT',0) end
  save('6-result')

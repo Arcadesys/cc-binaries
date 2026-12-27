@@ -27,7 +27,7 @@ function M.new(sound)
    elseif phase=='CANCELLED' then
     note(now,'bass',1,8); note(now+150,'bass',1,4); note(now+300,'bass',1,0)
    end
-   self.phase=phase; self.second=nil; self.placed=#(v.order or {})
+   self.phase=phase; self.second=nil; self.contact=nil; self.placed=#(v.order or {})
   end
   if phase=='LOCKED' and v.seconds and v.seconds>0 and v.seconds~=self.second then
    self.second=v.seconds
@@ -38,6 +38,23 @@ function M.new(sound)
    else note(now,'hat',.6,18) end
   end
   if phase=='RUNNING' then
+   -- Contact: a crash is a boom and a rattle of parts, a clip one sharp knock, a spin a
+   -- falling squeal. What had already happened when we joined stays quiet.
+   local states,clips,crashes=v.states or {},v.clips or {},v.crashes or {}
+   local was=self.contact
+   if was then
+    local crash,clip,spin
+    for i,state in ipairs(states) do
+     if (crashes[i] or 0)>(was.crashes[i] or 0) then crash=true elseif (clips[i] or 0)>(was.clips[i] or 0) then clip=true end
+     if state=='spin' and was.states[i]~='spin' then spin=true end
+    end
+    if crash then
+     note(now,'basedrum',2,2); note(now,'snare',2,4); note(now+80,'snare',1.6,2)
+     note(now+160,'basedrum',1.4,0); note(now+260,'snare',1,0); note(now+380,'snare',.6,0)
+    elseif clip then note(now,'snare',1.4,8); note(now,'basedrum',1.2,8) end
+    if spin and not crash then for k=0,4 do note(now+60+k*90,'flute',.9,23-k%2*2-k) end end
+   end
+   self.contact={states=states,clips=clips,crashes=crashes}
    -- How fast the field is going: the average progress per second, compared with an
    -- even pace (a whole race in about 44 seconds).
    local sum=0; for _,p in ipairs(v.positions or {}) do sum=sum+p end

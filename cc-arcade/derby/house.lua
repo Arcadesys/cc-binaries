@@ -128,9 +128,11 @@ function M.snapshot(s,account)
  local r=s.race
  if not r then return {ok=true,paused=s.paused} end
  local seconds=r.phase=='OPEN' and math.ceil((window(s)-r.elapsed)/10) or r.phase=='LOCKED' and math.ceil((50-r.elapsed)/10) or 0
+ local contact=r.sim and sim.contact(r.sim) or {}
  local waiting=(r.phase=='OPEN' and not next(r.tickets)) or nil
  return {ok=true,id=r.id,phase=r.phase,waiting=waiting,paused=s.paused or next(s.pending)~=nil,seconds=seconds,payouts=r.payouts,places=r.places,
   positions=r.sim and sim.positions(r.sim) or M.zeros(),lanes=r.sim and sim.lanesOf(r.sim) or M.grid(),tick=r.sim and r.sim.tick or 0,
+  states=contact.states,clips=contact.clips,crashes=contact.crashes,
   order=r.sim and r.sim.order or {},ticket=account and r.tickets[account] or nil,oddsVersion=r.oddsVersion,podium=s.podium}
 end
 return M

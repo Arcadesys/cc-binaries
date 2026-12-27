@@ -818,7 +818,7 @@
     },
     {
      "path": "derby/app.lua",
-     "size": 6492
+     "size": 6559
     },
     {
      "path": "derby/cage.lua",
@@ -841,12 +841,16 @@
      "size": 9615
     },
     {
+     "path": "derby/debris.lua",
+     "size": 3903
+    },
+    {
      "path": "derby/director.lua",
-     "size": 8588
+     "size": 10030
     },
     {
      "path": "derby/house.lua",
-     "size": 7554
+     "size": 7673
     },
     {
      "path": "derby/inventory.lua",
@@ -858,7 +862,7 @@
     },
     {
      "path": "derby/odds.json",
-     "size": 359
+     "size": 360
     },
     {
      "path": "derby/odds.lua",
@@ -890,11 +894,11 @@
     },
     {
      "path": "derby/render.lua",
-     "size": 12547
+     "size": 15016
     },
     {
      "path": "derby/scene.lua",
-     "size": 23448
+     "size": 23351
     },
     {
      "path": "derby/server.lua",
@@ -906,7 +910,7 @@
     },
     {
      "path": "derby/sfx.lua",
-     "size": 3628
+     "size": 4617
     },
     {
      "path": "derby/sha256.lua",
@@ -918,11 +922,11 @@
     },
     {
      "path": "derby/sim.lua",
-     "size": 6932
+     "size": 14149
     },
     {
      "path": "derby/station.lua",
-     "size": 15474
+     "size": 15596
     },
     {
      "path": "derby/store.lua",
@@ -1025,6 +1029,10 @@
      "size": 9615
     },
     {
+     "path": "derby/debris.lua",
+     "size": 3903
+    },
+    {
      "path": "derby/palette.lua",
      "size": 432
     },
@@ -1034,7 +1042,7 @@
     },
     {
      "path": "derby/scene.lua",
-     "size": 23448
+     "size": 23351
     },
     {
      "path": "derby/sha256.lua",
@@ -1090,7 +1098,7 @@
     },
     {
      "path": "pine500/render.lua",
-     "size": 9571
+     "size": 7070
     },
     {
      "path": "pine500/sound.lua",
@@ -1221,7 +1229,7 @@
     },
     {
      "path": "pinewords/guesses.lua",
-     "size": 24926
+     "size": 20115
     },
     {
      "path": "pinewords/render.lua",
@@ -1307,7 +1315,7 @@
     },
     {
      "path": "derby/app.lua",
-     "size": 6492
+     "size": 6559
     },
     {
      "path": "derby/cage.lua",
@@ -1330,12 +1338,16 @@
      "size": 9615
     },
     {
+     "path": "derby/debris.lua",
+     "size": 3903
+    },
+    {
      "path": "derby/director.lua",
-     "size": 8588
+     "size": 10030
     },
     {
      "path": "derby/house.lua",
-     "size": 7554
+     "size": 7673
     },
     {
      "path": "derby/inventory.lua",
@@ -1375,11 +1387,11 @@
     },
     {
      "path": "derby/render.lua",
-     "size": 12547
+     "size": 15016
     },
     {
      "path": "derby/scene.lua",
-     "size": 23448
+     "size": 23351
     },
     {
      "path": "derby/server.lua",
@@ -1391,7 +1403,7 @@
     },
     {
      "path": "derby/sfx.lua",
-     "size": 3628
+     "size": 4617
     },
     {
      "path": "derby/sha256.lua",
@@ -1403,11 +1415,11 @@
     },
     {
      "path": "derby/sim.lua",
-     "size": 6932
+     "size": 14149
     },
     {
      "path": "derby/station.lua",
-     "size": 15474
+     "size": 15596
     },
     {
      "path": "derby/store.lua",
@@ -2128,7 +2140,7 @@
     },
     {
      "path": "pinewords/guesses.lua",
-     "size": 24926
+     "size": 20115
     },
     {
      "path": "pinewords/render.lua",

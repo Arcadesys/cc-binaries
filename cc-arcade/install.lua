@@ -4587,6 +4587,7 @@ function M.display(client,t,demo,verify,options)
     snapshot={phase=tick<=50 and 'OPEN' or tick<=80 and 'LOCKED' or (#race.order==sim.count and 'RESULT' or 'RUNNING'),
      positions=sim.positions(race),lanes=sim.lanesOf(race),order=race.order,tick=race.tick,
      seconds=tick<=50 and math.ceil((50-tick)/10) or tick<=80 and math.ceil((80-tick)/10) or 0,payouts=require('derby.odds').payouts}
+    for k,list in pairs(sim.contact(race)) do snapshot[k]=list end
     if verify and #race.order==sim.count then
      local f=assert(fs.open('/derby-exhibition.json','w'))
      f.write(textutils.serializeJSON({seed=race.seed,order=race.order,frames=frames,elapsed=(now-started)/1000,fps=frames/math.max(.001,(now-started)/1000)})); f.close(); verify=false
@@ -5461,6 +5462,101 @@ end
 return M
 ]])
 
+writeFile('derby/debris.lua', [[
+-- What flies about when race cars hit things: wheels, bodywork, sparks and smoke, and the
+-- tumbling wreck itself. Shared by the Grand Prix race wall and Pine 500. Just for show, so
+-- each screen works out its own.
+local scene=require('derby.scene')
+local M={}
+local pi,sin,cos,min,max,floor=math.pi,math.sin,math.cos,math.min,math.max,math.floor
+M.ROLLS=8
+M.MOST=34 -- pieces in the air at once
+local function box(sx,sy,sz,c,top) local m={}; scene.box(m,-sx/2,-sy/2,-sz/2,sx,sy,sz,c,top); return m end
+-- A car rolled over by angle r about its own length.
+function M.rolled(model,r)
+ local c,s=cos(r),sin(r); local out={}
+ for n,t in ipairs(model) do
+  local q={c=t.c,forceRender=true}
+  for _,k in ipairs({'1','2','3'}) do
+   local y,z=t['y'..k]-.4,t['z'..k]
+   q['x'..k],q['y'..k],q['z'..k]=t['x'..k],y*c-z*s+.4,y*s+z*c
+  end
+  out[n]=q
+ end
+ return out
+end
+-- A tumbling wreck t tenths of a second after a big crash: how high it is, and which of the
+-- ROLLS turns to draw. Over and over through the air, and down on its wheels (or not).
+function M.tumble(t)
+ local u=min(1,t/13)
+ return max(0,math.abs(sin(u*pi*2))*2.6*(1-u)),floor(u*M.ROLLS*1.5)%M.ROLLS+1
+end
+function M.new()
+ local self={}
+ local bits,pool,frame={},{},nil
+ local models={
+  wheel=box(.55,.55,.3,colors.black,colors.gray),wing=box(1.3,.08,.4,colors.white),
+  spark=box(.16,.16,.16,colors.yellow,colors.white),
+  smoke={box(.7,.7,.7,colors.lightGray,colors.white),box(1.2,1.1,1.2,colors.lightGray,colors.white),box(1.8,1.5,1.8,colors.lightGray,colors.white)},
+  dark={box(.5,.5,.5,colors.lightGray,colors.gray),box(.9,.8,.9,colors.lightGray,colors.gray),box(1.3,1.1,1.3,colors.lightGray,colors.gray)},
+ }
+ for i,b in ipairs(scene.bodies) do models[i]=box(.8,.1,.6,b[1]) end
+ local seed=77
+ local function r(a,b) seed=(seed*1103515245+12345)%2147483648; return a+(b-a)*seed/2147483648 end
+ -- p: where from {x,z, y= (the road there), vx,vz= (moving, units a second)}. kind: a car's
+ -- number throws a piece of its bodywork.
+ local function throw(kind,p,life,speed,up)
+  local base=p.y or 0
+  if #bits>=M.MOST then table.remove(bits,1) end
+  local a=r(0,2*pi)
+  bits[#bits+1]={kind=kind,base=base,x=p.x+r(-.6,.6),y=base+.6,z=p.z+r(-.6,.6),vx=(p.vx or 0)*.6+cos(a)*speed,vz=(p.vz or 0)*.6+sin(a)*speed,
+   vy=up,life=life,age=0,spin=r(-9,9),rot=a}
+ end
+ function self:crash(p,i)
+  for _=1,3 do throw('wheel',p,5,r(3,8),r(7,13)) end
+  for _=1,3 do throw(i,p,5,r(3,8),r(5,11)) end
+  throw('wing',p,5,r(3,7),r(6,11))
+  for _=1,3 do throw('dark',p,1.6,r(0,2),r(2,4)) end
+ end
+ function self:sparks(p,n) for _=1,n do throw('spark',p,.5,r(2,6),r(3,7)) end end
+ -- how: 'wreck' (thick), 'spin' (tyres) or 'hurt' (a thin trail).
+ function self:smoke(p,how)
+  p={x=p.x,z=p.z,y=p.y}
+  if how=='wreck' then throw('dark',p,1.5,.6,3) elseif how=='spin' then throw('smoke',p,.8,1,1.2) else throw('dark',p,.7,.4,2) end
+ end
+ function self:age(dt)
+  for n=#bits,1,-1 do
+   local b=bits[n]
+   b.age=b.age+dt
+   if b.age>b.life then table.remove(bits,n)
+   else
+    local smoke=b.kind=='smoke' or b.kind=='dark'
+    b.x,b.y,b.z=b.x+b.vx*dt,b.y+b.vy*dt,b.z+b.vz*dt
+    if not smoke then
+     b.vy=b.vy-26*dt; b.rot=b.rot+b.spin*dt
+     if b.y<b.base+.15 then b.y,b.vy=b.base+.15,-b.vy*.45; b.vx,b.vz,b.spin=b.vx*.6,b.vz*.6,b.spin*.5 end
+    else b.vx,b.vz=b.vx*(1-min(1,3*dt)),b.vz*(1-min(1,3*dt)) end
+   end
+  end
+ end
+ -- Add everything in the air to list, as objects of Pine3D frame f.
+ function self:draw(f,list)
+  if f~=frame then pool,frame={},f end
+  for n,b in ipairs(bits) do
+   local m=models[b.kind]
+   if b.kind=='smoke' or b.kind=='dark' then m=m[min(3,1+floor(b.age/b.life*3))] end
+   pool[n]=pool[n] or f:newObject(m,0,0,0)
+   local o=pool[n]; o:setModel(m); o:setPos(b.x,b.y,b.z); o:setRot(0,b.rot,0)
+   list[#list+1]=o
+  end
+ end
+ function self:clear() bits={} end
+ function self:count() return #bits end
+ return self
+end
+return M
+]])
+
 writeFile('derby/director.lua', [=[
 -- The race wall's camera director: cuts between cameras like a TV race broadcast,
 -- snapping from car to car as they drive. Pure (no CC calls), so tests can run it
@@ -5476,10 +5572,13 @@ writeFile('derby/director.lua', [=[
 --  heli       high above one car, slowly circling
 --  overhead   the whole circuit from high above, like an old top-down arcade racer
 --  battle     side-on, tracking the two cars fighting over a place
+--  crash      from the infield, drifting round a wreck
+--  spin       the same, closer, on a car that has gone round
 --  finish     low at the finish line for the last stretch and the result
 -- Every few seconds the director cuts to the next camera AND the next car down the
 -- order (leader, 2nd, 3rd, 4th, leader...), so every car gets screen time. A pass cuts
--- straight to the battle cam on the two cars involved. Once the leader is on the last
+-- straight to the battle cam on the two cars involved. A crash or a spin takes the
+-- picture at once. Once the leader is on the last
 -- stretch it holds the finish camera.
 local scene=require('derby.scene')
 local M={}
@@ -5487,8 +5586,9 @@ M.hold=4 -- seconds per shot
 M.betweenRaces=8 -- seconds per shot while betting is open
 M.settle=2 -- a pass can't cut away from a shot younger than this
 M.rest=10 -- seconds between battle cuts for passes
+M.crashHold,M.spinHold=3.5,2 -- seconds on a wreck, and on a spin
 M.order={'chase','trackside','incar','heli','overhead','trackside','headon','chase','battle'}
-M.single={chase=true,incar=true,headon=true,trackside=true,heli=true}
+M.single={chase=true,incar=true,headon=true,trackside=true,heli=true,crash=true,spin=true}
 M.overheadHeight,M.overheadBack,M.overheadFov=98,104,62
 
 -- Places, best first, from race progress.
@@ -5541,23 +5641,35 @@ function M.new()
   local ranks=M.ranks(positions)
   local leader=positions[ranks[1]] or 0
   local want
+  -- Cars that have just crashed or started to spin (snapshots from an older house don't say).
+  local wrecked,round
+  local states,crashes=v.states or {},v.crashes or {}
+  for _,i in ipairs(ranks) do
+   if self.crashes and (crashes[i] or 0)>(self.crashes[i] or 0) and states[i]=='wreck' then wrecked=wrecked or i end
+   if self.states and states[i]=='spin' and self.states[i]~='spin' then round=round or i end
+  end
+  self.crashes,self.states={},{}; for i=1,#ranks do self.crashes[i],self.states[i]=crashes[i] or 0,states[i] end
+  local held=self.shot=='crash' and M.crashHold or self.shot=='spin' and M.spinHold
   if v.phase=='OPEN' then
    -- Two minutes of betting: swap between the grid and the whole track every 8 s.
    want=math.floor(now/M.betweenRaces)%2==0 and 'grid' or 'overhead'
   elseif v.phase=='LOCKED' or v.phase==nil then want='grid'
   elseif v.phase=='RESULT' or v.phase=='CANCELLED' then want='finish'
   elseif leader>.93 then want='finish'
+  elseif wrecked and self.shot~='crash' then want='crash'; self.car=wrecked; self.cut=self.cut+1
+  elseif round and not wrecked and not held then want='spin'; self.car=round; self.cut=self.cut+1
+  elseif held and now-self.since<held then want=self.shot
   else
    -- A pass since the last frame: cut to those two cars, unless the picture only just
    -- cut or the last battle was very recent (no strobing when cars swap back and forth).
-   if self.ranks and self.shot~='battle' and (self.shot=='grid' or now-self.since>=M.settle) and now-(self.battleAt or -math.huge)>=M.rest then
+   if self.ranks and self.shot~='battle' and not held and (self.shot=='grid' or now-self.since>=M.settle) and now-(self.battleAt or -math.huge)>=M.rest then
     for place,i in ipairs(ranks) do
      local before; for k,j in ipairs(self.ranks) do if j==i then before=k end end
      if before and place<before and place<#ranks and not want then self.focus={i,ranks[place+1]}; want='battle'; self.cut=self.cut+1; self.battleAt=now end
     end
    end
    if not want then
-    if self.shot=='grid' or self.shot=='finish' or now-self.since>=M.hold then
+    if self.shot=='grid' or self.shot=='finish' or held or now-self.since>=M.hold then
      self.step=self.step+1
      want=M.order[(self.step-1)%#M.order+1]
      -- Next car down the order each cut, so the picture snaps from car to car.
@@ -5631,6 +5743,11 @@ function M.camera(shot,v,ranks,focus,t,post)
   local x0,x1,z0,z1=scene.bounds()
   local cx,cz=(x0+x1)/2,(z0+z1)/2
   eye={cx,M.overheadHeight,cz+M.overheadBack}; target={cx,0,cz-2}; fov=M.overheadFov
+ elseif shot=='crash' or shot=='spin' then
+  -- From the infield, where nothing stands in the way, drifting slowly round.
+  local x,z,a,y=world(v,car)
+  local r=a+math.pi/2+t*.12-.25; local back=shot=='crash' and 9.5 or 8
+  eye={x+math.cos(r)*back,y+4.2,z-math.sin(r)*back}; target={x,y+.8,z}; fov=62
  elseif shot=='heli' then
   local x,z,_,y=world(v,car)
   local a=t*.25
@@ -5782,9 +5899,11 @@ function M.snapshot(s,account)
  local r=s.race
  if not r then return {ok=true,paused=s.paused} end
  local seconds=r.phase=='OPEN' and math.ceil((window(s)-r.elapsed)/10) or r.phase=='LOCKED' and math.ceil((50-r.elapsed)/10) or 0
+ local contact=r.sim and sim.contact(r.sim) or {}
  local waiting=(r.phase=='OPEN' and not next(r.tickets)) or nil
  return {ok=true,id=r.id,phase=r.phase,waiting=waiting,paused=s.paused or next(s.pending)~=nil,seconds=seconds,payouts=r.payouts,places=r.places,
   positions=r.sim and sim.positions(r.sim) or M.zeros(),lanes=r.sim and sim.lanesOf(r.sim) or M.grid(),tick=r.sim and r.sim.tick or 0,
+  states=contact.states,clips=contact.clips,crashes=contact.crashes,
   order=r.sim and r.sim.order or {},ticket=account and r.tickets[account] or nil,oddsVersion=r.oddsVersion,podium=s.podium}
 end
 return M
@@ -6091,13 +6210,14 @@ return M
 ]])
 
 writeFile('derby/odds.json', [[
-{"meanSeconds":42.8136236113,"payouts":[{"10":24,"20":48,"5":11},{"10":36,"20":70,"5":17},{"10":21,"20":42,"5":10},{"10":38,"20":76,"5":19}],"places":{"10":[5,2],"20":[10,5],"5":[3,1]},"samples":100000,"second":[26256,21846,36499,15399],"simulation":3,"third":[26652,29446,23440,20462],"version":"sim-3-calibration-100000-v2","wins":[28920,20288,30670,20122]}]])
+{"meanSeconds":43.1389192023,"payouts":[{"10":30,"20":60,"5":14},{"10":24,"20":47,"5":11},{"10":32,"20":62,"5":15},{"10":30,"20":59,"5":14}],"places":{"10":[5,2],"20":[10,5],"5":[3,1]},"samples":100000,"second":[24518,24240,31885,19357],"simulation":4,"third":[25215,23671,26132,24982],"version":"sim-4-calibration-100000-v2","wins":[23752,30002,21442,24804]}
+]])
 
 writeFile('derby/odds.lua', [[
 -- Generated by tools/calibrate.lua, seeds 1..100000. Total returns include stake.
-return {version='sim-3-calibration-100000-v2',simulation=3,samples=100000,wins={28920,20288,30670,20122},meanSeconds=42.8136236113,
- payouts={{['5']=11,['10']=24,['20']=48},{['5']=17,['10']=36,['20']=70},{['5']=10,['10']=21,['20']=42},{['5']=19,['10']=38,['20']=76}},
- second={26256,21846,36499,15399},third={26652,29446,23440,20462},
+return {version='sim-4-calibration-100000-v2',simulation=4,samples=100000,wins={23752,30002,21442,24804},meanSeconds=43.1389192023,
+ payouts={{['5']=14,['10']=30,['20']=60},{['5']=11,['10']=24,['20']=47},{['5']=15,['10']=32,['20']=62},{['5']=14,['10']=30,['20']=59}},
+ second={24518,24240,31885,19357},third={25215,23671,26132,24982},
  places={['5']={3,1},['10']={5,2},['20']={10,5}}}
 ]])
 
@@ -6634,11 +6754,12 @@ local pine=require('derby.vendor.Pine3D')
 local scene=require('derby.scene')
 local sim=require('derby.sim')
 local director=require('derby.director')
+local debris=require('derby.debris')
 local bigtext=require('casino.bigtext')
 local M={}
 M.minW,M.minH=39,19
 M.podiumAfter=6 -- seconds of finish-line pictures before the podium
-M.shotNames={grid='STARTING GRID',heli='HELICOPTER',overhead='WHOLE TRACK',chase='CHASE CAM',battle='BATTLE CAM',incar='IN CAR',headon='HEAD ON',trackside='TRACKSIDE',finish='FINISH LINE'}
+M.shotNames={grid='STARTING GRID',heli='HELICOPTER',overhead='WHOLE TRACK',chase='CHASE CAM',battle='BATTLE CAM',incar='IN CAR',headon='HEAD ON',trackside='TRACKSIDE',crash='CRASH',spin='SPIN',finish='FINISH LINE'}
 M.ordinal={'1ST','2ND','3RD','4TH'}
 local function line(t,y,text,fg,bg)
  local w,h=t.getSize(); if y>h or y<1 then return end
@@ -6698,6 +6819,8 @@ function M.rows(v)
   local lap=math.min(scene.laps,math.floor((positions[i] or 0)*scene.laps)+1)
   local right
   if finished[i] then right=finished[i]==1 and 'WINNER' or 'FINISHED'
+  elseif (v.states or {})[i]=='wreck' then right='CRASHED'
+  elseif (v.states or {})[i]=='spin' then right='SPINNING'
   elseif k==1 then right='LAP '..lap..'/'..scene.laps
   else right=('-%.1f'):format(gap/10) end
   out[k]={car=i,left=M.ordinal[k],text=i..' '..sim.cars[i].name,right=right}
@@ -6747,6 +6870,9 @@ function M.new(t)
  end
  term.redirect(old)
  local direct=director.new()
+ local bits=debris.new()
+ local wrecks={} -- each car's wreck, at each stage of its tumble
+ local drawnAt,smokeAt -- when the last frame and the last puff of smoke were (seconds)
  local resultAt -- when this wall first saw the result (seconds)
  local shown -- smoothed positions and lanes
  local api={frame=f}
@@ -6782,30 +6908,71 @@ function M.new(t)
    target.lanes[i]=(v.lanes or {})[i] or i-1
   end
   if not shown or target.positions[1]<shown.positions[1]-.2 then
-   shown={positions={table.unpack(target.positions)},lanes={table.unpack(target.lanes)},at={},yaw={}}
+   shown={positions={table.unpack(target.positions)},lanes={table.unpack(target.lanes)},at={},yaw={},road={},hit={}}
+   bits:clear()
+  end
+  -- What has happened to each car since the last frame (see sim.contact). An older house
+  -- doesn't say, and then nothing happens here.
+  local clock=now or 0
+  local dt=math.max(0,math.min(.3,clock-(drawnAt or clock))); drawnAt=clock
+  local fresh={}
+  for i=1,sim.count do
+   local hit=shown.hit[i]
+   local state,clips,crashes=(v.states or {})[i] or 'drive',(v.clips or {})[i] or 0,(v.crashes or {})[i] or 0
+   if not hit then hit={state='drive',at=-99}; shown.hit[i]=hit
+   else
+    if crashes>hit.crashes then fresh[i]='crash' elseif clips>hit.clips then fresh[i]='clip' end
+   end
+   if state~=hit.state then
+    -- Towed: the fresh car is simply there, in whichever lane was free.
+    if hit.state=='wreck' then shown.lanes[i]=target.lanes[i]; shown.at[i],shown.yaw[i],shown.road[i]=nil,nil,nil end
+    hit.state,hit.at=state,clock
+   end
+   hit.clips,hit.crashes=clips,crashes
   end
   for i=1,sim.count do
    local ease=placed[i] and .08 or .45
    shown.positions[i]=shown.positions[i]+(target.positions[i]-shown.positions[i])*ease
    shown.lanes[i]=shown.lanes[i]+(target.lanes[i]-shown.lanes[i])*.3
   end
-  local view={phase=v.phase,positions=shown.positions,lanes=shown.lanes,order=v.order}
+  local view={phase=v.phase,positions=shown.positions,lanes=shown.lanes,order=v.order,states=v.states,crashes=v.crashes}
   local shot,camera,onCars=direct:update(view,now or 0)
   look(camera)
   sky:setPos(camera.eye[1],camera.eye[2],camera.eye[3])
   local objects={}
   for n,o in ipairs(fixed) do objects[n]=o end
   local running=v.phase=='RUNNING'
+  local puff=running and clock-(smokeAt or -99)>=.2; if puff then smokeAt=clock end
   for i,o in ipairs(cars) do
    local x,z,a,y,slope=scene.carPose(shown.positions[i],shown.lanes[i])
    -- Face where the car is really going, turning smoothly (see scene.steer).
    local last=shown.at[i] or {}
-   shown.yaw[i]=scene.steer(shown.yaw[i],last[1],last[2],x,z,a)
-   shown.at[i]={x,z}
-   o:setModel(frames[i][running and math.floor((v.tick or 0)+i)%2+1 or 1][pitchIndex(slope or 0)])
-   o:setPos(x,y or 0,z); o:setRot(0,shown.yaw[i],0)
+   shown.yaw[i]=scene.steer(shown.yaw[i],last[1],last[2],x,z,a,shown.road[i])
+   shown.at[i],shown.road[i]={x,z},a
+   local hit=shown.hit[i]; local since=clock-hit.at
+   local place={x=x,z=z,y=y or 0,vx=dt>0 and last[1] and (x-last[1])/dt or 0,vz=dt>0 and last[1] and (z-last[2])/dt or 0}
+   if fresh[i]=='crash' then bits:crash(place,i) elseif fresh[i]=='clip' then bits:sparks(place,4) end
+   local turn,up=0,0
+   if hit.state=='wreck' then
+    -- Round and over through the air, then down in the road, side on to the traffic.
+    turn=(i%2==0 and -1 or 1)*math.min(1,since/1.3)*math.pi*2.6
+    local k; up,k=debris.tumble(since*10)
+    wrecks[i]=wrecks[i] or {}
+    wrecks[i][k]=wrecks[i][k] or debris.rolled(scene.car(i,0,0,true),(k-1)/debris.ROLLS*2*math.pi)
+    o:setModel(wrecks[i][k])
+    if puff then bits:smoke(place,'wreck') end
+   else
+    if hit.state=='spin' then
+     -- Once right round, ending up pointing down the road again.
+     local u=math.min(1,since/(sim.spinFor*sim.dt)); turn=(i%2==0 and -1 or 1)*math.pi*2*u*(2-u)
+     if puff then bits:smoke(place,'spin') end
+    end
+    o:setModel(frames[i][running and math.floor((v.tick or 0)+i)%2+1 or 1][pitchIndex(slope or 0)])
+   end
+   o:setPos(x,(y or 0)+up,z); o:setRot(0,shown.yaw[i]+turn,0)
    objects[#objects+1]=o
   end
+  bits:age(dt); bits:draw(f,objects)
   -- Sky, then grass, then road, then everything that stands up: each layer is drawn
   -- over the last (drawObjects starts a fresh depth buffer).
   f:drawObjects(layers[1]); f:drawObjects(layers[2]); f:drawObjects(layers[3]); f:drawObjects(objects)
@@ -7067,19 +7234,22 @@ end
 -- A car's heading on screen: it points where it is actually going (so it angles a
 -- little into a lane change) and swings round smoothly instead of snapping.
 -- previous: last heading (or nil), (x0,z0)->(x1,z1): how it moved since, road: the
--- road's heading there.
-function M.steer(previous,x0,z0,x1,z1,road)
+-- road's heading there. lastRoad: the road's heading where it was; with it the car turns
+-- with the bend instead of lagging behind it and poking into the car beside it.
+function M.steer(previous,x0,z0,x1,z1,road,lastRoad)
  local function wrap(d) return (d+pi)%(2*pi)-pi end
+ local bend=lastRoad and wrap(road-lastRoad) or 0
  local want=road
  local dx,dz=x0 and x1-x0 or 0,z0 and z1-z0 or 0
  if dx*dx+dz*dz>.0025 then
   local moved=atan2(-dz,dx)
   -- Only trust the motion when it roughly agrees with the road (not a reset or a
   -- jump between races); never more than 30 degrees off the road.
-  local off=wrap(moved-road)
+  local off=wrap(moved-road+bend/2)
   if math.abs(off)<pi/2 then want=road+math.max(-pi/6,math.min(pi/6,off)) end
  end
  if not previous then return want end
+ previous=previous+bend
  local d=wrap(want-previous)
  if math.abs(d)>pi/2 then return want end
  return previous+d*.6
@@ -7350,15 +7520,6 @@ function M.world()
  end
  return W
 end
--- Older callers: the road layer as one model.
-function M.track()
- local W=M.world(); local m={}
- for _,p in ipairs(W.road) do for _,t in ipairs(p.model) do
-  m[#m+1]={x1=t.x1+p.x,y1=t.y1+p.y,z1=t.z1+p.z,x2=t.x2+p.x,y2=t.y2+p.y,z2=t.z2+p.z,x3=t.x3+p.x,y3=t.y3+p.y,z3=t.z3+p.z,c=t.c,forceRender=t.forceRender}
- end end
- return m
-end
-
 -- Car colours (body, trim). Numbers on the engine cover and nose say which car is
 -- which, so colour is never the only cue.
 M.carScale=.82
@@ -7744,7 +7905,7 @@ function M.new(sound)
    elseif phase=='CANCELLED' then
     note(now,'bass',1,8); note(now+150,'bass',1,4); note(now+300,'bass',1,0)
    end
-   self.phase=phase; self.second=nil; self.placed=#(v.order or {})
+   self.phase=phase; self.second=nil; self.contact=nil; self.placed=#(v.order or {})
   end
   if phase=='LOCKED' and v.seconds and v.seconds>0 and v.seconds~=self.second then
    self.second=v.seconds
@@ -7755,6 +7916,23 @@ function M.new(sound)
    else note(now,'hat',.6,18) end
   end
   if phase=='RUNNING' then
+   -- Contact: a crash is a boom and a rattle of parts, a clip one sharp knock, a spin a
+   -- falling squeal. What had already happened when we joined stays quiet.
+   local states,clips,crashes=v.states or {},v.clips or {},v.crashes or {}
+   local was=self.contact
+   if was then
+    local crash,clip,spin
+    for i,state in ipairs(states) do
+     if (crashes[i] or 0)>(was.crashes[i] or 0) then crash=true elseif (clips[i] or 0)>(was.clips[i] or 0) then clip=true end
+     if state=='spin' and was.states[i]~='spin' then spin=true end
+    end
+    if crash then
+     note(now,'basedrum',2,2); note(now,'snare',2,4); note(now+80,'snare',1.6,2)
+     note(now+160,'basedrum',1.4,0); note(now+260,'snare',1,0); note(now+380,'snare',.6,0)
+    elseif clip then note(now,'snare',1.4,8); note(now,'basedrum',1.2,8) end
+    if spin and not crash then for k=0,4 do note(now+60+k*90,'flute',.9,23-k%2*2-k) end end
+   end
+   self.contact={states=states,clips=clips,crashes=crashes}
    -- How fast the field is going: the average progress per second, compared with an
    -- even pace (a whole race in about 44 seconds).
    local sum=0; for _,p in ipairs(v.positions or {}) do sum=sum+p end
@@ -8012,20 +8190,32 @@ writeFile('derby/sim.lua', [[
 --  * Each car has a style: FRONT-RUNNER (fast start, tyres fade), CLOSER (saves its
 --    push for the last lap), DRAFTER (huge tow, weak in clean air), WILDCARD (big
 --    swings, can spin out or find a surge).
--- s.events keeps the last moves (pass, draft, block, spin, surge, finish) for the
--- camera director.
-local M = { version = 3, dt = .1, distance = 450, laps = 2.5, lanes = 4 }
+--  * Cars are solid: they can't drive through each other. See version 4 below.
+-- s.events keeps the last moves (pass, draft, block, clip, spin, crash, back, surge,
+-- finish).
+local M = { version = 4, dt = .1, distance = 450, laps = 2.5, lanes = 4 }
 -- Version 3 keeps the race close and the lead changing hands:
 --  * Rubber band: a car behind the leader gets a boost that grows with the gap, so
 --    nobody runs away and nobody is left behind.
 --  * Each car's pace swings up and down in long waves, so cars take turns being the
 --    quick one and the order shuffles.
-M.rubber = .01     -- boost per unit of road behind the leader
-M.rubberMax = .15  -- the most the rubber band can add
-M.wave = .4        -- size of each car's pace wave (whole swing)
+M.rubber = .015    -- boost per unit of road behind the leader
+M.rubberMax = .25 -- the most the rubber band can add
+M.wave = .5        -- size of each car's pace wave (whole swing)
 M.wavePeriod = 40  -- ticks between new pace waves
-M.frontStart,M.frontFade,M.closerKick = 1.06,.08,.06 -- car styles (see pace)
+M.frontStart,M.frontFade,M.closerKick = 1.02,.08,.06 -- car styles (see pace)
 M.spread = .04     -- each car's built-in speed is this much either side of even
+-- Version 4 makes the cars solid and lets them clip, spin and crash, as in Pine 500. A
+-- wreck sits in the road until it is towed, then a fresh car sets off from the same place,
+-- so all four always finish and every ticket is settled by finishing place.
+M.long = 1.55      -- a car's length in race distance (with room for the tight bends)
+M.wide = .98       -- a car's width in lanes
+M.dive = .05       -- chance each tick that a stuck driver goes for a gap that isn't there
+M.tap = .65        -- closing speed at which running into the car ahead counts as a clip
+M.clipWreck,M.clipSpin = .2,.18 -- how often a clip wrecks a car, or spins it
+M.look = 9         -- how far ahead a driver sees trouble
+M.late = .16       -- how often a driver doesn't see it until it is close
+M.spinFor,M.tow,M.settleIn = 10,24,8 -- ticks: a spin, a wreck in the road, getting going again
 M.cars = {
  {name="RED BLAZE", style="FRONT-RUNNER", color='red'},
  {name="BLUE COMET", style="CLOSER", color='blue'},
@@ -8043,7 +8233,7 @@ function M.new(seed)
  for _=1,8 do random(s) end
  for i=1,M.count do
   -- Grid: staggered so nobody starts level, each in its own lane.
-  s.cars[i]={distance=-(i-1)*.6, lane=i-1, target=i-1, speed=0, ability=1-M.spread+random(s)*2*M.spread, surge=0, push=1, spun=0}
+  s.cars[i]={distance=-(i-1)*.6, lane=i-1, target=i-1, speed=0, ability=1-M.spread+random(s)*2*M.spread, surge=0, push=1, state='drive', t=0, rest=0, clips=0, crashes=0}
  end
  s.horses=s.cars
  return s
@@ -8053,25 +8243,106 @@ local function event(s,kind,car,other)
  list[#list+1]={tick=s.tick,kind=kind,car=car,other=other}
  while #list>12 do table.remove(list,1) end
 end
--- The nearest car ahead of car i in roughly the same lane, and the gap.
+-- The nearest car ahead of car i in its way, and the distance to it.
 local function ahead(s,i,lane)
  local me=s.cars[i]; local best,gap
  for j,o in ipairs(s.cars) do
-  if j~=i and not o.finish and math.abs(o.lane-lane)<.7 then
+  if j~=i and not o.finish and math.abs(o.lane-lane)<M.wide then
    local d=o.distance-me.distance
    if d>0 and (not gap or d<gap) then best,gap=j,d end
   end
  end
  return best,gap
 end
--- Is lane clear of other cars within `room` units of car i?
+-- Is lane clear of other cars within `room` of car i, with no wreck coming up in it?
 local function clear(s,i,lane,room)
  if lane<0 or lane>M.lanes-1 then return false end
  local me=s.cars[i]
  for j,o in ipairs(s.cars) do
-  if j~=i and not o.finish and math.abs(o.target-lane)<.7 and math.abs(o.distance-me.distance)<room then return false end
+  if j~=i and not o.finish and (math.abs(o.target-lane)<M.wide or math.abs(o.lane-lane)<M.wide) then
+   local d=o.distance-me.distance
+   if math.abs(d)<room or (o.state~='drive' and d>0 and d<M.look) then return false end
+  end
  end
  return true
+end
+local function wreck(s,i)
+ local c=s.cars[i]
+ if c.state=='wreck' then return end
+ c.state,c.t,c.surge='wreck',0,0; c.crashes=c.crashes+1
+ -- It slides across the road as it stops.
+ c.target=math.max(0,math.min(M.lanes-1,c.lane+(random(s)-.5)*2))
+ event(s,'crash',i)
+end
+local function spin(s,i)
+ local c=s.cars[i]
+ if c.state~='drive' then return end
+ c.state,c.t,c.surge='spin',0,0
+ event(s,'spin',i)
+end
+-- Car i has run into car j: from behind (nose), or side to side. close: how much faster.
+local function clip(s,i,j,nose,close)
+ local a,b=s.cars[i],s.cars[j]
+ local parked=b.state~='drive' or a.state~='drive'
+ if a.rest>0 and b.rest>0 then return end
+ if nose and close<M.tap and not parked then return end -- just leaning on the car in front
+ a.rest,b.rest=M.settleIn,M.settleIn
+ a.clips,b.clips=a.clips+1,b.clips+1
+ event(s,'clip',i,j)
+ local r=random(s)
+ if parked then
+  -- Into (or hit by) a car that is out of control.
+  local hit=a.state=='drive' and i or b.state=='drive' and j
+  if hit and nose and close>.45 and r<.6 then wreck(s,hit) elseif hit and r<.75 then spin(s,hit) end
+ else
+  -- The car in front is the one that usually gets turned round.
+  local front,back=i,j; if a.distance<b.distance then front,back=j,i end
+  local out=random(s)<.6 and front or back
+  if r<M.clipWreck then wreck(s,out) elseif r<M.clipWreck+M.clipSpin then spin(s,out) end
+ end
+end
+-- Keep the cars out of each other. Whichever way they came together is the way they are
+-- pushed apart: nose to tail, the one behind drops back; side by side, both move over.
+local function solid(s)
+ local met={}
+ for pass=1,10 do
+  local moved=false
+  for i=1,M.count-1 do for j=i+1,M.count do
+   local a,b=s.cars[i],s.cars[j]
+   if not a.finish and not b.finish then
+    local gap,side=math.abs(a.distance-b.distance),math.abs(a.lane-b.lane)
+    if gap<M.long-1e-6 and side<M.wide-1e-6 then
+     moved=true
+     local front,back=i,j; if a.distance<b.distance then front,back=j,i end
+     local f,k=s.cars[front],s.cars[back]
+     local sideways=math.abs(a.from-b.from)<M.long-1e-3 and math.abs(a.was-b.was)>=M.wide-1e-3
+     -- Boxed in: if moving over doesn't settle it, drop back.
+     if pass>6 then sideways=false end
+     if not met[i*10+j] then
+      met[i*10+j]=true
+      if sideways then
+       -- The one that moved over did the hitting.
+       local ma,mb=math.abs(a.lane-a.was),math.abs(b.lane-b.was)
+       if ma>=mb then clip(s,i,j,false,0) else clip(s,j,i,false,0) end
+      else clip(s,back,front,true,k.speed-f.speed) end
+     end
+     if sideways then
+      local left,right=a,b; if a.was>b.was then left,right=b,a end
+      local push=(M.wide-(right.lane-left.lane))/2
+      left.lane,right.lane=left.lane-push,right.lane+push
+      if left.lane<0 then right.lane,left.lane=right.lane-left.lane,0 end
+      if right.lane>M.lanes-1 then left.lane,right.lane=left.lane-(right.lane-M.lanes+1),M.lanes-1 end
+      -- Each goes back to its own side.
+      left.target=math.min(left.target,math.floor(left.was+.5)); right.target=math.max(right.target,math.floor(right.was+.5))
+     else
+      k.distance=f.distance-M.long
+      k.speed=math.min(k.speed,f.speed)
+     end
+    end
+   end
+  end end
+  if not moved then return end
+ end
 end
 -- What car i would do in clean air this tick.
 local function pace(s,i,c,p)
@@ -8082,9 +8353,90 @@ local function pace(s,i,c,p)
  elseif i==3 then v=.96+(r-.5)*.12 -- drafter: plain in clean air
  else
   v=1.0+(r-.5)*.5 -- wildcard
-  if r>.992 and c.spun==0 then c.surge=.35; event(s,'surge',i) end
-  if r<.006 and c.spun==0 then c.spun=12; event(s,'spin',i) end
+  if c.state=='drive' then
+   if r>.992 then c.surge=.35; event(s,'surge',i) end
+   if r<.0015 then spin(s,i) end
+  end
  end
+ return v
+end
+-- A wrecked car is towed and a fresh one set down where it stopped, once there is room.
+local function tow(s,i,c)
+ for n=0,M.lanes-1 do
+  local at=math.floor(c.lane+.5)
+  local lane=(at+n)%M.lanes
+  local room=true
+  for j,o in ipairs(s.cars) do
+   if j~=i and not o.finish and (math.abs(o.lane-lane)<M.wide or math.abs(o.target-lane)<M.wide) then
+    local d=o.distance-c.distance
+    -- Nobody there, and nobody about to arrive.
+    if math.abs(d)<M.long+.3 or (d<0 and d>-5 and o.state=='drive' and c.t<M.tow*2) then room=false end
+   end
+  end
+  if room then
+   c.lane,c.target,c.state,c.t,c.speed,c.back,c.seen=lane,lane,'drive',0,0,0,nil
+   event(s,'back',i); return
+  end
+ end
+end
+-- One driver's tick: how fast, and which lane.
+local function drive(s,i,c,leader)
+ local p=math.max(0,c.distance/M.distance)
+ local v=pace(s,i,c,p)+(c.wind or 0)+c.surge
+ c.surge=c.surge*.9
+ if c.state~='drive' then return v end
+ v=v+math.min(M.rubberMax,(s.cars[leader].distance-c.distance)*M.rubber)
+ local settled=math.abs(c.target-c.lane)<.05
+ local j,gap=ahead(s,i,c.lane)
+ local o=j and s.cars[j]
+ if o and o.state~='drive' then
+  -- Trouble ahead. Some drivers see it late.
+  if c.seen~=j then c.seen=j; c.reach=random(s)<M.late and 2.4 or M.look end
+  if gap<c.reach then
+   local dodge
+   for _,d in ipairs({1,-1}) do
+    local lane=math.floor(c.lane+.5)+d
+    if not dodge and clear(s,i,lane,M.long+.3) then dodge=lane end
+   end
+   if dodge then c.target=dodge end
+   -- Slow down if there is nowhere to go, or not enough road left to get by.
+   if math.abs(c.target-o.lane)<M.wide or gap<M.long+1.5 then v=math.min(v,math.max(.05,(gap-M.long)*.4)) end
+  end
+ elseif o then
+  c.seen=nil
+  -- Slipstream from the car just ahead in this lane.
+  if gap<6 then
+   v=v+(i==3 and .24 or .06)
+   if s.tick%20==0 then event(s,'draft',i,j) end
+  end
+  -- Stuck behind a slower car: pull out to pass if a lane is free, else sit behind.
+  if gap<M.long+.8 and v>o.speed then
+   local moved=false
+   if settled then
+    for _,d in ipairs({-1,1}) do
+     if not moved and clear(s,i,math.floor(c.lane+.5)+d,M.long+.65) then c.target=math.floor(c.lane+.5)+d; moved=true end
+    end
+    if moved then
+     -- The front-runner defends by moving across into the same lane, sometimes too late.
+     if j==1 and o.state=='drive' and clear(s,j,c.target,M.long) and random(s)<.35 then o.target=c.target; event(s,'block',j,i) end
+    elseif random(s)<M.dive*(i==4 and 2 or 1) then
+     -- Out of patience: goes for a gap that isn't there.
+     local d=random(s)<.5 and -1 or 1
+     local lane=math.floor(c.lane+.5)+d
+     if lane<0 or lane>M.lanes-1 then lane=lane-2*d end
+     c.target=lane; moved=true
+    end
+   end
+   if not moved then v=math.min(v,o.speed+math.max(0,gap-M.long)*.5) end
+  end
+ else c.seen=nil end
+ if settled and c.target>0 and not (o and gap<M.long+.8) and clear(s,i,c.target-1,M.long+1.5) then
+  c.target=math.max(0,math.floor(c.target+.5)-1) -- back to the shorter inside line
+ end
+ -- Outside lanes are longer.
+ v=math.max(.03,v*(1-.012*c.lane)*c.ability)
+ -- A fresh car has to get up to speed.
+ if c.back then c.back=c.back+1; v=math.min(v,c.back*.12); if c.back>10 then c.back=nil end end
  return v
 end
 function M.step(s)
@@ -8094,48 +8446,29 @@ function M.step(s)
  -- The leader on the road (still racing), for the rubber band.
  local leader
  for i,c in ipairs(s.cars) do if not c.finish and (not leader or c.distance>s.cars[leader].distance) then leader=i end end
+ for i,c in ipairs(s.cars) do
+  c.from,c.was=c.distance,c.lane
+  if not c.finish then
+   c.t=c.t+1; c.rest=math.max(0,c.rest-1)
+   if c.state=='wreck' and c.t>=M.tow then tow(s,i,c)
+   elseif c.state=='spin' and c.t>=M.spinFor then c.state,c.t='drive',0; c.target=math.floor(c.lane+.5) end
+   local v=drive(s,i,c,leader)
+   local across=.25
+   if c.state=='wreck' then v=math.max(0,c.speed-.09); across=v*.1
+   elseif c.state=='spin' then v=math.max(.3,c.speed-.09); across=0 end
+   c.speed=v
+   c.was=c.lane -- (a tow moves it)
+   if c.lane<c.target then c.lane=math.min(c.target,c.lane+across) elseif c.lane>c.target then c.lane=math.max(c.target,c.lane-across) end
+   c.distance=c.distance+v
+  end
+ end
+ solid(s)
  local crossing={}
  for i,c in ipairs(s.cars) do
-  if not c.finish then
-   local p=math.max(0,c.distance/M.distance)
-   local v=pace(s,i,c,p)+(c.wind or 0)+c.surge
-   c.surge=c.surge*.9
-   v=v+math.min(M.rubberMax,(s.cars[leader].distance-c.distance)*M.rubber)
-   -- Slipstream from the car just ahead in this lane.
-   local j,gap=ahead(s,i,c.lane)
-   if j and gap<6 and gap>.8 then
-    v=v+(i==3 and .24 or .06)
-    if s.tick%20==0 then event(s,'draft',i,j) end
-   end
-   -- Stuck behind a slower car: pull out to pass if a lane is free, else sit behind.
-   if j and gap<1.6 and v>s.cars[j].speed then
-    local moved=false
-    for _,d in ipairs({-1,1}) do
-     if not moved and math.abs(c.target-c.lane)<.05 and clear(s,i,c.lane+d,2.2) then c.target=c.lane+d; moved=true end
-    end
-    if moved then
-     -- The front-runner defends by moving across into the same lane.
-     local o=s.cars[j]
-     if j==1 and clear(s,j,c.target,1.2) and random(s)<.35 then o.target=c.target; event(s,'block',j,i) end
-    else
-     v=math.min(v,s.cars[j].speed+.01)
-    end
-   elseif math.abs(c.target-c.lane)<.05 and c.lane>0 and clear(s,i,c.lane-1,3) then
-    c.target=c.lane-1 -- back to the shorter inside line
-   end
-   -- Outside lanes are longer.
-   v=v*(1-.012*c.lane)
-   if c.spun>0 then c.spun=c.spun-1; v=.15 end
-   v=math.max(.03,v*c.ability)
-   c.speed=v
-   -- Steer toward the target lane.
-   if c.lane<c.target then c.lane=math.min(c.target,c.lane+.25) elseif c.lane>c.target then c.lane=math.max(c.target,c.lane-.25) end
-   local previous=c.distance
-   c.distance=previous+v
-   if c.distance>=M.distance then
-    c.finish=(s.tick-1+(M.distance-previous)/v)*M.dt
-    crossing[#crossing+1]={id=i,time=c.finish,tie=random(s)}
-   end
+  if not c.finish and c.distance>=M.distance then
+   c.finish=(s.tick-1+math.max(0,math.min(1,(M.distance-c.from)/math.max(1e-9,c.distance-c.from))))*M.dt
+   c.state='drive'
+   crossing[#crossing+1]={id=i,time=c.finish,tie=random(s)}
   end
  end
  -- Passes: who moved ahead of whom this tick.
@@ -8161,6 +8494,14 @@ end
 function M.positions(s)
  local out={}
  for i,c in ipairs(s.cars) do out[i]=math.max(0,math.min(1,c.distance/M.distance)) end
+ return out
+end
+-- What the screens need to show contact: how each car is ('drive', 'spin' or 'wreck'), and
+-- how many times it has been clipped and wrecked, so a screen that misses a tick still
+-- sees that something happened.
+function M.contact(s)
+ local out={states={},clips={},crashes={}}
+ for i,c in ipairs(s.cars) do out.states[i],out.clips[i],out.crashes[i]=c.state,c.clips,c.crashes end
  return out
 end
 function M.lanesOf(s)
@@ -8427,6 +8768,7 @@ function M.new(client,t,options)
    local back=at==2 and ticket.second or at==3 and ticket.third or 0
    local text=won and ('YOU WON '..ticket.returns..' CREDITS') or
     (done and back>0) and (M.ordinal[at]..' PLACE: '..back..' BACK') or done and 'NOT THIS TIME' or
+    (s.phase=='RUNNING' and (s.states or {})[ticket.horse]=='wreck') and ('CAR '..ticket.horse..' CRASHED. BACK SOON') or
     ('CAR '..ticket.horse..' BET '..ticket.stake..' PAYS '..ticket.returns)
    won=won or (done and back>0)
    local y=h-panel-(L.big and 2 or 1)+1
@@ -13293,25 +13635,12 @@ writeFile('pine500/render.lua', [[
 local pine=require('derby.vendor.Pine3D')
 local scene=require('derby.scene')
 local mesh=require('casino.mesh')
+local debris=require('derby.debris')
 local world=require('pine500.world')
 local ui=require('pine500.ui')
 local tv=require('pine500.tv')
 local M={}
 local pi,sin,cos,min,max,floor=math.pi,math.sin,math.cos,math.min,math.max,math.floor
-local function box(sx,sy,sz,c,top) local m={}; scene.box(m,-sx/2,-sy/2,-sz/2,sx,sy,sz,c,top); return m end
--- A car rolled over by angle r about its own length, for tumbling wrecks.
-local function rolled(model,r)
- local c,s=cos(r),sin(r); local out={}
- for n,t in ipairs(model) do
-  local q={c=t.c,forceRender=true}
-  for _,k in ipairs({'1','2','3'}) do
-   local y,z=t['y'..k]-.4,t['z'..k]
-   q['x'..k],q['y'..k],q['z'..k]=t['x'..k],y*c-z*s+.4,y*s+z*c
-  end
-  out[n]=q
- end
- return out
-end
 -- A car drawn larger, so it can be seen from right above the whole track.
 local function larger(model,k)
  local out={}
@@ -13323,7 +13652,6 @@ local function larger(model,k)
  return out
 end
 local SIGHT=230^2
-local ROLLS=8
 function M.new(target)
  local t=target or term.current()
  assert(t.isColor(),'Pine 500 needs an advanced colour computer or monitor')
@@ -13344,60 +13672,28 @@ function M.new(target)
   end
   W.cars={}
   for i=1,world.SEATS do W.cars[i]={f:newObject(scene.car(i,0),0,0,0),scene.car(i,0),scene.car(i,pi/2),{},tilted={}} end
-  W.bits={}
  end
- -- Bits flying about: wheels, bodywork, smoke and sparks. Just for show, so each screen
- -- works out its own.
- local bits,models={},{
-  wheel=box(.55,.55,.3,colors.black,colors.gray),wing=box(1.3,.08,.4,colors.white),
-  spark=box(.16,.16,.16,colors.yellow,colors.white),
-  smoke={box(.7,.7,.7,colors.lightGray,colors.white),box(1.2,1.1,1.2,colors.lightGray,colors.white),box(1.8,1.5,1.8,colors.lightGray,colors.white)},
-  dark={box(.5,.5,.5,colors.lightGray,colors.gray),box(.9,.8,.9,colors.lightGray,colors.gray),box(1.3,1.1,1.3,colors.lightGray,colors.gray)},
- }
- for i=1,world.SEATS do models[i]=box(.8,.1,.6,scene.bodies[i][1]) end
- local rnd={rnd=77}
- local function r(a,b) return a+(b-a)*world.random(rnd) end
- local function throw(kind,p,life,speed,up)
-  local base=scene.height(p.s)
-  if #bits>=34 then table.remove(bits,1) end
-  local a=r(0,2*pi)
-  bits[#bits+1]={kind=kind,base=base,x=p.x+r(-.6,.6),y=base+.6,z=p.z+r(-.6,.6),vx=(p.vx or 0)*.6+cos(a)*speed,vz=(p.vz or 0)*.6+sin(a)*speed,
-   vy=up,life=life,age=0,spin=r(-9,9),rot=a}
- end
- local heard,smokeAt
+ local bits=debris.new()
+ local heard
  local function effects(st,cars,dt)
+  -- Where a car is, for throwing things from.
+  local function at(p) return {x=p.x,z=p.z,y=scene.height(p.s),vx=p.vx,vz=p.vz} end
   if st.tick~=heard then
    heard=st.tick
    for _,e in ipairs(st.events) do
     local p=e.i and st.cars[e.i]
-    if e.k=='crash' then
-     for _=1,3 do throw('wheel',p,5,r(3,8),r(7,13)) end
-     for _=1,3 do throw(e.i,p,5,r(3,8),r(5,11)) end
-     throw('wing',p,5,r(3,7),r(6,11))
-     for _=1,3 do throw('dark',p,1.6,r(0,2),r(2,4)) end
-    elseif e.k=='wall' or e.k=='hit' then for _=1,min(4,1+floor(e.p/4)) do throw('spark',p,.5,r(2,6),r(3,7)) end end
+    if e.k=='crash' then bits:crash(at(p),e.i)
+    elseif e.k=='wall' or e.k=='hit' then bits:sparks(at(p),min(4,1+floor(e.p/4))) end
    end
    if st.tick%2==0 then
-    for i,p in ipairs(cars) do
-     if p.state=='wreck' then throw('dark',{x=p.x,z=p.z,s=p.s},1.5,.6,3)
-     elseif p.state=='spin' and world.fast(p)>6 then throw('smoke',{x=p.x,z=p.z,s=p.s},.8,1,1.2)
-     elseif p.dmg>70 then throw('dark',{x=p.x,z=p.z,s=p.s},.7,.4,2) end
+    for _,p in ipairs(cars) do
+     if p.state=='wreck' then bits:smoke(at(p),'wreck')
+     elseif p.state=='spin' and world.fast(p)>6 then bits:smoke(at(p),'spin')
+     elseif p.dmg>70 then bits:smoke(at(p),'hurt') end
     end
    end
   end
-  for n=#bits,1,-1 do
-   local b=bits[n]
-   b.age=b.age+dt
-   if b.age>b.life then table.remove(bits,n)
-   else
-    local smoke=b.kind=='smoke' or b.kind=='dark'
-    b.x,b.y,b.z=b.x+b.vx*dt,b.y+b.vy*dt,b.z+b.vz*dt
-    if not smoke then
-     b.vy=b.vy-26*dt; b.rot=b.rot+b.spin*dt
-     if b.y<b.base+.15 then b.y,b.vy=b.base+.15,-b.vy*.45; b.vx,b.vz,b.spin=b.vx*.6,b.vz*.6,b.spin*.5 end
-    else b.vx,b.vz=b.vx*(1-min(1,3*dt)),b.vz*(1-min(1,3*dt)) end
-   end
-  end
+  bits:age(dt)
  end
  local eye
  local function look(ex,ey,ez,tx,ty,tz,fov,all)
@@ -13470,11 +13766,8 @@ function M.new(target)
      c[5]=c[5] or larger(c[2],scene.long and 8 or 4); c[1]:setModel(c[5])
     elseif p.state=='wreck' then
      local k=1
-     if p.big then
-      -- Over and over through the air, and down on its wheels (or not).
-      local u=min(1,p.t/13); y=max(0,math.abs(sin(u*pi*2))*2.6*(1-u)); k=floor(u*ROLLS*1.5)%ROLLS+1
-     end
-     c[4][k]=c[4][k] or rolled(scene.car(i,0,0,true),(k-1)/ROLLS*2*pi)
+     if p.big then y,k=debris.tumble(p.t) end
+     c[4][k]=c[4][k] or debris.rolled(scene.car(i,0,0,true),(k-1)/debris.ROLLS*2*pi)
      c[1]:setModel(c[4][k])
     else
      -- Wheels turning, and the nose up or down with the road.
@@ -13488,13 +13781,7 @@ function M.new(target)
     if not eye or not scene.behindHill(eye[1],eye[2],eye[3],p.x,road+y+.7,p.z) then solid[#solid+1]=c[1] end
    end
   end
-  for n,b in ipairs(bits) do
-   local m=models[b.kind]
-   if b.kind=='smoke' or b.kind=='dark' then m=m[min(3,1+floor(b.age/b.life*3))] end
-   W.bits[n]=W.bits[n] or f:newObject(m,0,0,0)
-   local o=W.bits[n]; o:setModel(m); o:setPos(b.x,b.y,b.z); o:setRot(0,b.rot,0)
-   solid[#solid+1]=o
-  end
+  bits:draw(f,solid)
   return solid
  end
  function api:draw(v)
@@ -13507,7 +13794,7 @@ function M.new(target)
    elseif self.sw~=s.w or self.sh~=s.h or self.sy~=s.y then f:setSize(s.x,s.y,s.w,s.h) end
    self.sw,self.sh,self.sy=s.w,s.h,s.y
    local solid
-   if L.driving then solid=driving(v) else bits,yaw,last,director={},nil,nil,nil; solid=overhead() end
+   if L.driving then solid=driving(v) else bits:clear(); yaw,last,director=nil,nil,nil; solid=overhead() end
    f:drawObjects(solid); f:drawBuffer()
   end
   ui.draw(t,v,L)
@@ -18974,9 +19261,13 @@ return M
 writeFile('pinewords/guesses.lua', [[
 -- Generated by pinewords/tools/guesses.py. Accepted guesses, five letters each, run together.
 -- Stored sorted, each word as only the end that differs from the word before, starting
--- with a small letter, which keeps the arcade install inside a 1 MB computer; it is
--- unpacked here, so this still returns the words run together.
-local packed='aALIIbACAksfFtsEhktEvEzEbASeYoTdALteAMrdSlEtSyShORiDEilOrSkARlERsoWySmHOnEToDEyhMiLmAoNrDtuTvExSrETiMnsITuNArAsEtSzZwABySMscANApUrAitEcASoYeDYrBhAReRsoRySiDSeRkERylESySmESiCnESoCKiNlDmAnErNsrEDsiDoNyLtASiNoNruSuTEyLSdADSgEpTtIswEnsySdASxeDrlEeADeMppTtSfIXiEUoNtSjAGlAYeTmANiNstxnEXoBEpTrEnwNxYzEpAOrIPoPuEySuLTnCsKtyTAzERseGISoNSrICeoSySvIAfACErAseARfASiXySiRElAToWoAMoTrEuLrETtERgAINlSmAiypErSsPtEyzEeDSeSnStrSgERrYuRhASiLEnGoSsTtAlASeTyoWnELuSoGEshOnEsyrArAHleEsiAnoMsAMuASeSysHthEADpmSySiNDtoNGySsANuLLmSnTrAsHwALiDERseLSlESlTmERnOItSoNSrANeRstSySsLEtCHwANzLEjAJArIsvAhARoGSkALAsAeBIeSkIySiASnSnEEoVSpEKrASuLEnDlACKdAlAmOnDisrMsytEbANseEsuMscOSdERiMoLeAKcSeSfStmSnSpHrTfASeTgAElsiCdnoRuMiASbIeNfSgNkEmAnSsHopttEsvEkYDlslANyeRyoTwyyLsmASeSoNuDgoDSyeDsfTgYiDnmAnEgoFpSsEuDwEspHAsOStAReRhOiNoSuNuLAmSrEtAvARuSwAYmAASgAhSiNlAnGipArSsSzEbANrsyeRiTlEoNsrYeEDnlUnDesthARiCEsdEoslSnEiosrSsStYlASiSmANseRoSuSnIAcoKEslEnGrStuRvEpERlEyuLyXrASsELuCKlAsEzEvISyLOsnABOlSmAsnAsySbAScONdASeARlEnDtwSgELrlEoRsrYsTiGHlEsmAeioNsEjANkEErhSlEuSnALsteTxoYuLoASdEiLlEimYnSsARsuStALseSiCsrAeuSuRYvILoRTApACEiDrSteAKrStyxShIDiANiNsnGoSsHmnEAoDSoPrTuTpAYeTlEyrONsESiStLYqUASoSrABAcAdOsiNkErAstIbASoRcAShEsydEBoRrIuSeADlrsdSeKlnAdgttEgALeLiLoLnstuEhARtiASdSeLlSoTsEttEjUNlESmEDrtiLoRySnASeEiSuToARcKiDmAoNsEwSpENrAHsuyiEsoWsESiSlEoNyLtALreLhAySuISkEpAsAvALeLyLSzANuNsAKSlEnAcANiIsoNtrYuSdICeMShENstuRySiDEkAReRwiPoSlOPoAKkAspSrSpENriCsAIyeStiStASyeRiRoRwAYiMyLAtAPSvIxYeFSlOhARiLTpSlASeEsmANsiDoSoKElLmSynEypSyuRrIApyStARseRiCduLEnEwINoSyPYuBEScASdIOtgENrshStuRlAEsdSiCoIsuSmILnEStSrAElrsiCnruMyLsUStEMsoSxINvAHIiLlSsTeNSrAstiANcKdSnEsOoIDwSwABIfTgSiTkElDtnErDesHtSvEySbEReEKlssTtOfULshETiRiDEnGkswInEDrySoKErKrYSxALSeDSiALlEsnEoMntElEDsmANoIDnSyAHSeLPiNSlETlUoNDtuSzIDEnEoCHfYiClEnStEhxSyuREyyMEbAALSrSbAIsbYeSoOuLsyScAOcAhEskSoNdANeSgElYfFSytAsgASeLgYoSrEhANryoEostSuRtiLSnSoCrNtHszEjANrAikALseDnrsiElIuSlAIosdSyeIrsiSkSylIsymSyoOwsAuStzAnAKltcAosdAeiosyeSgAesiGsjOkSynStSyyArADsbEsdOsyeRsfFgEhiAcdestkSymSynSyoInrAysEtHuSyEsALeDshSiClnskSoNssOtAeostADcHeAdlrshEsiKoNtAsyzSuCHdSlSnOstAvINwDSlSnSyALseDoKuzESoOeACHdSykSylAsmSynOstyrDmssTtAhsuStxbARtyeDoGpcAPkSrYuTdADyeLnwiMnpoGtuBryEeCHfSykSnSrSysTtHsyvEfANiToGpgADrtyeMtiNoBsuMnthAPeNnSiCEgEnGrAsAjANeLiGkAHkOlAHmrsycHdSeEgAiElEsyoWtSvEySmADnrstiXuDnABscHdAsyeStgSiSjSynEsyoSsHtSyzOoDEpATweNuNrATyeStgSymSnErIytHyLsANseEtiNtoMtpYrAtStAGseLhSiSsOtYvELruEySwETiGzELzIohALUnGrAtSvAoYSuTSiABObBSiScEShYkSdARdYeRstrIeLDnSrSfERfSiDgASgShAtoTjASoUkEShSlBOycHeSgEyiCokSlAsyoSsHnALdSeSgEosyhSkSnAoStSoDSmEnSsEtApEDoDrCHdSyiSkSlEsmAnSyrSsEytHsONtItCHeRsiSoStSyuNEwASxINzETzSlABScKdEsyeSfFhSiNrkEmEnCdksrEtsEhttEswSySzEyeAKrtbScKdSeDsnDtoSsSttSiBEcKmPynDkpSsStEzzZoATbScKskEoDmprEtSuTwNsyuBSeRstyfFnKtpSrBstsHyPEoARDssTtSbACsbYoScALcAeeSkSoYdENrsgEhIlEySgANseYgYiElEoSuEmsyShEAoRsiDSlSysTjOSkESoMlARsdOseDsiSkSlSyoStIsuSmASbOsnCEdSeDrsgOskSnYuSySzEoBSydSyfSkSylSymSynKsrStsEtytHsyzEyrAKlsxdSeErsgHshSiCnEsoNstSyzyLsCHeRshSkSynSoMsYuNtAScHeShSytSuDSgEhkSlEnDsrDgnsEytOswSvIDwEDlrtiEkSlAsyxENrtYySyAReRlAzALsoSzErABScAehktdSeSgSiDlnkEynDkstsHstSvEowLnsxYySzAeeADkmbAcKdEiseDksiSmEnTtHstvAewSySiARbEcKdEeFrgSlLmSnEgksysKstHszZoADbScHkdSgSiLkElLmAenCkoDklmnssEytHswNsuGHiNtkEmEnTsHtEszZuALSzEbALsbYoScCAhUkOsydASdYgEfFSyoSgANgYlErEhLSrSiLDtsTkHSlAKbSygEykSylAsysEtSmBOpSynAScEhdSygOsykOsnYtSyyAoYSrANodSeLstgHsiNskAelSynStyoSpSrOsysAettSySsBYhIsykSysUtSyStCHiCtEsyyLrxOMyERzZSyyEESgOSlAWoNSuSrESsENtHSwAYcAAMAsbALnsbYdAeRiNolEoBtcAMohEkStIuRdDYeRstwgEyiSoSrEuAseCAfFAhSiZgEDrsygYiThIZoTwiDSnSrDnjUNkERsyySlFSiDxkSlIosmSyoRpSvExSyXmANbSeLospOsuSnALcHdSyeLrsiDkSnAyoEnsOtOsyuNySoBApAXeDlrshSoNtpYsArATbOdOseRstgAoiDkSlSoAblmpSrSysEtEsyuAvEyLsALcOeDrshAskSsEtEstANcHeRstYuCHdAkSlDsmAspOssEvAElseLsiEluSySwKSyxONzASeASEbIDluRdAReRsrEyiBOlEslLAostSnSEtOsoRLpASeSqUIrALscIeDrsiAcnnSoStYyLsTStICnsyLhAASbScKdSfEftiNrsjAkAlKsmPsnGktoSpEstrDekmrstysEmtIsuKswKlsyAseAPtcKeKprstfSiRkEilApnAgrTsSttHvEywSyiAScKosdEseFnhSlDeilsmEnAegkostpSrKmoprtSvElORoBScAkeLgAiLrkEylAdismPoPpAsrDetsEtTuPswKsyArIAuBScKfAfgSmPsnKsrLmnrtEsyAKlEmEiBOLcADeRdERgARuAlIAmEXnCHteLsoNSpOSrCArIsCOeStAstEErsuAySvEStiClvYlACKdSgSiMmBepsnGkspStrKotysHpstSuTvAeywKsySeADmnrtcKdSeKsfStgSmSpSrKvEwSiCKfFtmAbenEgktpSttEsvEoAKmcKdSfFgSiTmBnEoFptpSsEhtEhsuDrtvEwNsySuBScKeSfFmPnGkyERpEnIDAoACHtiDkSlSypTrBsTtIsxSybBYiAlErAcAScIokSyoAsdASeRsxoLnseDSfFStSgONuEhOLsiFSgNlSnSyrSkERsySlASdSeSiCnskSlSyoNrpStSySzAmALsbSyeRstfYiCmApOnALcHdSeDrsgAiCnkSynStEouSySoBAeErfSjAkSylSymBsynSypSsTtSpALseInrsiSpYrAssEyuSySqUErAHlmsdSyeDrsfSgEikEsymSnSuyoAlpSsEtAyLsECthSsEtAsyStCHeShEsyoStAeyuACcHdEeSgHlDsmAnTpEsrBttHvEDrstyiDnwALeRlEsySxALsySyANlYoLspUzENsySrABScKfTgSiNkEmPsnEkspEsyrEsHstEvEowLmszEyeAKmsteDklmnpsnApEtysSttAwSiBOscKseDrygSlEmEpnEkssPstHoAKcIksfTmEnEkyoDklnpSrEsAsuPtwDlnsySzEuCEkdEeLtmBpsnKtoRsEhttHxSyPTtENEuBBYeBrsiCstcKSdDYeCAfFSyiRSkESlETlAsymSypAtSmALybUiCnoLpSyLnYEpAYeLpYrBSycHdSyeRsiEnolSynSrSysEttSuAvEysEChSyiEkSpSsOtCHeSiEnstYuPvYSyASyANStHcADlEkESlIXmARsbAeSnICpRErUSsTStONzARSdABBAsycESdAPsdYeSoSeRSfFSytSgGAyiLYnSrAiysYvAkERiRlAReRsiSkSlEytSmANseSiEmEnSpSynCEdAsygSiOkSlItArACftbYeRsgSiCskSynSoOrSsTtSsHSyiSnTsYtAScHeRsiLuMuBEsydSnTtSwSvENriTySwDYnSyuTyALzEDsySeADSfSiRlStnSrSysHtHvEbARbYeNiTtSuStcADlnpyiLkEsoYrYuSyLdOSeDSymSpSrSfATeRoGtSySgASuMsiCEfYgNnKsMttYkKOlElAYeSfStlStAvEmALeSiStoBnsySnATdAeSiMsEtSyySoTApASoHttHrAHtybYeSiCmAsnSrYsEXiSkSmAsAyLtARxeRiNuRuCElSvASiLoWwANxeRyShABBiSkSnSvAwSeRIoBIlEnIoNtIuLwSyALiACTlSmBnSrYcERshSkSyoTtAdDYiElEnAtsTyMeBSmSnErStSgHTiTkASeRslDOlIsyoSmERsiTlYpSnAReRsgEosyiCkSytSuSoDElSsEtAxYrDSeSgEkSlStSysCShSkSmEnAtALscHeRstOyvANseLrsoTuSvYxIEtySzENzYjAVEoABStSbBYeSlArAyScKSdDSygEyoSeRSsTfFSgALeSgOyiElYmAySiGTlYnAgtSkESlASeSiAslSyoRtSmALbAeRsiCnSpTySnAXeEsygAsnAoRtSuMoBSjAkSlIsymSnSrSpASeRsyrABdeEiAjEmSynSpStSyySsASeRsiStALeDrstYySuARbTcEsgHmSpSrSsEtSvERswDSyeDlrfSiElSnSypSrYsExASySzEDnrsySrABSfFtgOsiLnkEmAmsnGktpEtEswKlnsySeADmrePsgSnGsStwSiASbSeDrfTlLnKnpSsKvEoGHiTlLmEnAeyoLppStsSuDkvEywNsuBSgSiDmSnGkpEsEyxYyADslYtHuADSlIsbBAsycALteShYkStSdESeLSrStSfFSgALhATiMStSjANkEShNlERiAlSysEtSySmASbAsmYpSynALcEheSgSykSnEysTtSySoLEpERslAepYrALsxeSnSoSrAysTyLsHSiOkSytSytCHrAySvETwALEmnGrFeLLtiNEyADScESeRSiNGkERsnESeACHSgERlErErEDlSynStHsELrstSyStENrvEDrsbOESnSycADShEAsoSiZElAToIDlErUStADldDERoSySeASmAgEDrsySiCTfYtSuCEteLERySrIEgADSeSTgERySmASoLSrEThEUSiDERgHTnEmERjECToOSkAHAeRSiNGkASlAINnDtEbOWdERiNeCTgYmIfICniDEtElESmYSoDSgEpEssESiNuDEtEvANeRstmAILbARyeDroGwxuScEEeERnDrYiRStSmASeRtoJItEpTSyyDSnACTgEmSpTrMtEcUPdEDrwoWuEeMAygEMhATiACjOYnUIoILlSrMwSrAYiBoLuTsESkYuEtADleRiArYuREvOYySzYMoANSsINpACTeEShAHsoDriCSoCHdEpTuLOqUALiDprADElSsEbIAeCTpTgALoNtiAScSkAzOnESoDEsErORtHSuCAstpTsCASeREhINkERnESpYSsAYeDtERoCprEuStCHShALeLriCdoSyLnAStLEuASdEiSyMSuGESpADsOLvADEsEeNStrStyiCTlSoESkEwDEReRSyrYSxACTlTmScELdIEeATrTiLEsTtEslEXoDEynSpELtERoLrAuDElTyAHSeDSnSrSySiNGnESoTSyrASeSiErzBASfABESlEcEDrstiAkStSyySdDYeDnrsgEySeRYfFSygERsoThAMiLSnStrMsytHkERsiRySlLSysExSmESnALmscYdSgSyoNtSoNSrADcEydEhoeRslSmSyoSsEsHStStALeDsiLlYtYwAuGHlDtnSsEtvEvNSoRuSwNSyzESeAKSlSrSsTtSyzEcALeSkSeDSylSrEszEiFSgNlSnTsTlIDlSyoNtSymESiCuRnCEdSykSnYtSoDSfFrALiAekSlYmEnSyrIyuSsTStALcHiDoRuSuARdSeDvERzZYiARDstSbERrYcEShEuoSdESgEeLDnDtrYfERsiEoStHygGYhTkESiElAOrcHeRstlSymSyoStHnALcHdSeRsiSkSnYoRDqUErCAeDrskSmSnSrYsTtHsCSeShSytSytCHlYtYvERsxEDrzZSyjELDlACKfFgSiLrkEsymBesynEkspSrEysHktSvOwNsyxSyySeAMsycKdSeRstsHtSwSxSySiCKeRmPnGtpEsrTsKtEsxSoATbScKseSygSnGoDrpSrAysHstAsuRtwNsuBSeDrsyfFiDkEymEpnGkoRrNrsHktEyxSyERpEoALSymSycALiSuSdDAeRgEeHNgEYgYlEoNsuuSyShATiLSsTlDSyeSiAeokSylYmESnDSulYoStSoDSylStSypPYrASybSycEdOsyeLsgEokSymEsytEhsyuMsHSiEsAetCHuIuDSlSnDstrStEhvEAwKSlSxERySyERzYSrABScKeSiDklmEnCkpSsEstSuDwNyNszEeAKmcKeDrstiRtmDsHtStiARbSeDrgSkElLmSsKttHstzEszoCKeSgSmSnDtoMrEysHttHswLnsyzEuITmPsHyERuBBYsYcISuSdERgEyeLSfFSygALgYlEuEsjISlKSlSytHwAmERstySnDIsgIoiSkSynYtSrALncAiLlSoRrYyLszEysCSeDeshTiLsYtSytESwAyESzESzSyyKESrDSgABBYiSlEySdDIeSgEiDeNStSfFEsgEErsoRiLYnEsrStSzElAHseAestyiSlAsyoPpStSmBAseRsiCnmAypSuTySnAMcHeFsgAesjAsYtAszAoLSpASeRsoSpYySrADsbScEdYeHslEnSoOsEtHuMsHSypSysYtStAScHeDrsoRuBSydSygElTmSynStpSrSsStSzEyvELswBYkSymSnSyALzEElrsiSoNySeALSnSrSsEtSbURcKOseKSsEttSgGSiNSrAlDSiDlSytSmELmAyoTuLnALsePstiCeinpoMsrEotSyuAsySoDEiDtYrAHbEsiMpmSysSOtEstAHsuPuMSyANhASTtSzIeESoOMsTuLiANTbBYeLrsuSdDYeDSnSfTSgOTlDSiAmlSyoSpYsEtSmELpSnGSkSnYpONrBAdSlSynSyoSrSsEhtHssHSlAtStHSvENrsyzZSlACEkdEsygAiKrkYmSnDsrEsysSuMrzEyeAMnbAedEyeDkstgSnStiALsbSdEfFmEnKtsKoAMtbEyeAmEsoMpSrEsysStuTvEwSySzEuBScKeDrsygSmAepstSyPHnARLssHtSwNsoMEoADSfSlStSyvEbANbEyiSoSySdEStlYeLSrStYfFSgGAoSiNGlASdSyeEmfSiSlYoEpEmERnADleRsgSiAdnEySoDSyfSykSlSmAnSsEyrALnsbScEeRsgEiCrAysEyySsHSsYtCHeSrAuGEmIpSrDtSyvESwANfSkSlSnSyIMnlErABScEdEsfFtiLnpmAepsnDekotpEhysPstEsvEyySzEeATbEcEeDnstgEoiNwSySiCEdEseFfFtgSkElLmEpsynDspEsysTtHsoANtfFgSiNoMptpEsSztSuFptvEywLnsuBSeLsfFmEpsnStsHsyDEuABAcOkAmAnAosoSrAdssAvAzAbBOcKIdESgEoKeSStfASfSygALuShRSiBAsdEgEjOlDetysElAErscHeSfSyiXlSypSymBOylYmAypSnASdIygEjSkSlSnEypPYrGEkSlSyrSytSuSsHSylAetOsytTAeisyyERzESwAGSeEDlYiNEyLESmELnESiCpESsYrALeSiCsoNsuStESvEShAABSfSbITuScHEkSydDOeSjIseCSmStSfFSiZtSgGYiAsiKSlSynEsrEsyjESiBkAMeSiMoSuSlALscHeRsfSlSmAoSsEtSvEmALeLsiSmYsAuSzAnCEhdSygEiFkSynAsAetSoLEmArIpLYpYuSrBIdSyeMskAslSmSnSpSrSysHtSsANhSykSypStAeytCHeRshIstSyuGHlDmsnTsEvELnrsoCwERkSymSoKsEyASeYzSzELnrslEySeADSyfSlDspSyrSttHsvEycHSkStEdERgEyeDSylSrSzEyfTSyiAUgHiSrSlESiOxlOsymSoEpSvEmADleNsiCnlSoLpSynADcEdSnAyrYtSpARrBSydSeMslSmAnEsoNssEtZsTSuAUgHvISwELrnStSxADseRiSyLiANTtEcKSdEDrseLDgHStkERslCHlSysAtSuMsmPSnAUcHdSgEsnYtSpERspOyrEDrsoSsEsHSnStStCHhEvERszZSoARDsysTxSbBYoScCOkSyuSdDYeRSgANsgYiCKnSsEttSjUSkEYuMlDSeRsyiAlAosymStSySmERsyoSySnDAoeSygSkSoRoCHdSeYfSykSylYnSpSsEhtSvEpEDrsiSpYrALsdEmEnSysEtyySsEDlstStCHeLiSlYuGHnDrIssEyvELnrswDYeLsfFkSlSsOyLEuACAobBAsycHOkSeDSrSfFSygESiASkESlASkSylSuSmANbOeTiCdnoRpHsyuSnCHdIgShSkSytSrASdSeSlSyoNrSysTtSysEShOskSyoSsYtCHiAzZAsyDROeNAiNGkESlEGsiCmENnSnDEeSoIDpERhAooSrAXsONiAMBIsbEXSiDSoTAcACOeDShORsuSiCAlYnGoNStICuSdANTdATeALsgAHiCSoMttElERsySoLAssErYLyLSfFYSgLOOhRAMiWISjMASkATSeYSoNArASlEACoNuMsxSiAClsumAuMkASlTHySoTSmAGEomSbANteDrsuEiDEnEomEWiStxpAReLniSlYoTySsHInAJAnEpTrMbESyScHSoGuRstdANeSxiCrIuEyLsePTrMtfERiTxrAgLEoTiALoNkENrtlEySlAWyeTySnERtoMAnErBpUTrOSuBnsEAettERiLoSuEuLArEnwIToDICoLsnICtASpIDSlSrADEtEeNEiANdSoKOsnEsysBASlAYeStoTmALySsEIuEtLEtCHSyzEeMSyrShERmOSvIEDnSoRYzARDslESoTEtLEjABIAoTuLcALkOsuSdEDsySgATeRgYiRlAuAiLSkESoSlAPmANsbOsiSmYnESkSnStUuAoBSpANeRsrASgSlSrAysEYtHAiSoSuKSnStpSvERwABeDySzZSyeANSeLSpSrSyfFShUPslABlSymMYnNAyrEZiBkSylSmSrYtSsTStEStYwELhEELoOLwSiBBYeSiSoAfFSygGYhADlTSmMYpSnASgOsjAkSnIsyxSqUIrGAtISrOvASeSxIEoBOScHSkOsuMsdELeYSiNStsTkERsuLySlLSytSyoLAmSrEEuMsHIsiEtAStYuGHskSlErSsTwAReLrlSypYuBASbEeScKSdEXgEoSfTIgALeRuMiCEyjUSkESlEPiDomBAoymApSynESkStAospESoNrALteLsoRySsTOstESkAtYvIAyNXSkABELdOSfIRztAgOSuShARsuuSiDSkSlSwIkARsiSkElASeSiSoNsmAOseSiKnAEpstdEeHgAspAIsoKpAesuRtrBIcHmAoSurIsTsAShImSsUtARhAsuNuRIvASyAKoSzISoOeACHwEbABcKSydGEeCHkSlSnAspSsTtSvEfIRiTAlDSeHkpskSlAsypSytSymBSpStynAFcHdSnOoStSpIStSrATeLfSnSrYtALscHeNoLstEyyLuPSvELxYSyEDhADIiRjAkInSrSsStSeTSiRSoJAkAtSuLAvATiACKkInGbEIsyScKSdDYeLSrSyEkAReSiSuSlAHneHyiMlSynSoSpStSnAHscHdSgSkSyoSoEAsKpESpYrISkSnSvEsHSyrAsYtSwAtABreShEstYvASeRuSwISyASiSlAMSiPSoMSpSsHmETSnABScKgSpEsrKsvEeADeDlslLttSwSzIsiAZcKfEtSoBScKlLpSsPtSuTwEnsuBSrLstSyAZoAESlAibANiSuSdAKsrOeLSfFStShLSuAiLAsnEkAMniLooSrAuMslASeAoSmBUnAKsgUoKApHSiSpArASeCsiNssINtALoSuZAvILyANzOSrAALfTiTlSmAnSuTeISmSnGiNAoMEnAeoNsAuANSbASbAdOSuSzUeISgELskRIuIslAHksmSmBInAIgSkSrUSsAMshAtIuMvASSiNTwANSyACKhSrStSlESiXtESlAANGbBAeLiAsoRrAcCAeDrsthEiSkStOySdENrslEySeTIsgANeNrnAiCHsdSgHnEsrDsytYkERsiEySlLSoSmASbAsyeLsiAnmYpSnASzcEdSeSygIkSytSuMxSpELiSoNsEirCHdSygEoiDnskSyrYvAesASeRhSkSsOtSytAHscHeDnrsxhEsyrOuSuANdSgHiAnDsrAsvASeRsiCwKSnSyzYxLYyERnEzAReSySeACHdSyfSykSylSmSnStpStrNssEhttHsvEybANcHSkSdENsgEyoLeCHdSkSypSrSytSfTSgALeRsgYiToAuAhRSuAkHAmANeLmAoNuRnADcHdSeSiSoStHospASeRrArOTpSsIYsNtStCHeSuPuCHodSkSmAvEElriNroSySwDSiStHxIAiANAgrDsbELrrAcCAeShIsiTkSdOSeDSfSgEnSrSsHuEsvEfERsyoStSgAShTnEiNSjASkENrsiNlACeSlStSySmANbOsyeNrsyiTmAunSoSpSysYuSySnAScHdOeAdnrsgAeosyhAiEnjAekSynSoNstSyySoNSpASiNpYrASeSsHSkSlEpStStAScHeRshEiosyrAuSzSvEDnrsiDoRrEwANlAMAnOyNSoACHdSfSmSynStHvEbALrbYeDsoScALshSyiSkSyoSuMsdESgEeSSfTSygESiAcenoIsyShANiNSrSkAOseStlLSymASnESgAesoBYdSfSkSmSnSypSysEtSpERspYrALnsdSyeDsiCsnSoSrYuMySsELrshStStASeSiCtOuSuCHdSeYgHkSlUpEsrSsEytSyvERswANseRlYnStHySxIAcyALuBESrAcEStiDkSyrEySdOSfFSgERskESlABlSuSmENmYpSynARscHeSgEisynStSpESiSuSrALscHeRsgSiDkSyrYsHSykSytSytEOrsxESuSyAMSrDcIDeRYiNGmPHnCHxSrASeSiCsESiNssAtICtAmAAMSbIScANowcOeRshIkSlEoSrOdAMeSiDlYoSfICoOgASeSiCsmAoThARsoEuAiDSyiDlSmSnStrEzEjORskERsiSoSuKlARsxeOsiCkslSmSyoStSymBAomAyoSnALsdSeDisygAeiosyiAcdsukSlYnAyoCrssEotAosuLsySpAUlEoSpYqUIrAElcHosdYeSgEiAdskAslIsymSoKsrYsHtSuSySsAShAsykSoNsAeytSyuStAIxcHeRsyhSiNkArAsUtAeiySzOuDSgHlSnDsvExSvISwKSypSxIMyASbEnToRzASeDrsiCuTySbORIeADSkSlSynStsEtSycONdALiAcoeCEdSkSsEtSiLEnSoStHlAMscHdSeEsiClSoEnstSmOSnDSgSsAekuSySrCHyeLsgEhiLtkSlEsoPsrYsEsADlseMshSyiCnEoNssEytADlseLrsiCsrAzEuSEtEwERlSzZOiANSoWsMuLcASeShEtkSoSrOdDYeSgEysTeNSfFSygHTjLSkESiElAScHdSeRshAkSylAesoSpAtSymASeOrsiClYpSnARscEdSeDrsgEsyiMkSnYoRsttSyuSxSySqRArDSeSiDkSoStHySzAsDOeRsgOkYsYtSytERsiSrAetSyySxEDnrySzZYnEMEoANStSbBYeDlEcHAkSdALeLmsfFSgGYoShARseLoSrSuRiLSoSrEsEttSyjOSkESiSoSuMySlALrsdSyeRskAlEsypEtSySmESmEyoSnADlseLrsygSkSnYoStEhoCHdSylSnSypSrNsysAettHspERshSlApYsYuSrALstyeLsgAsiCnmOnEsoCnspHsEtHssEYsYtEstEDlrstyhSyiFoRtEosuDSylDesynDtpSrNsEytHsvERsiEwCHeRhAiEnSrAsEtHsxASyENlEoSpRETuANGcHSiCdnkSyoRrOuSdARdEsyeEiRrAfFSytIygASgSyiDSrSsTkTIlCHteSygAkSlAssEtSmMYpSnCHdSgAeosyjStSrALseSxgAiDkSylYrAevAzAsALreDrshAsyiCekSysYtSytAScHeShSiCtSzZSyyALLsnASoIDmApEsyrONrHsELiDtStHSxASoSnAAMSbAKkSlAeoBcEShSrEydIReLSgASgYhToRiADdSfSgSkSlSynSoSrYsHvEkEDrsoOsmAZdAeRsnAScYdIueSgAnYtSpALseSoOpEyuSrDSeSiCkSyrAsySsABlcHhSiStSyuStALcHeShErStYuMKnTtSvALreLstwvYySwABtSzESiMreALSpSrStHsbBYeLcKSdDYeDSylDemSpSrSsEtSzEfFYgERrOuSiFSgHsTmASnTAoNSzApERrFSvEysEShStSytERshSiSoPtYuMAevELrsoSyuSwELlYsYtSxALtSuMsgAIOspIiATAbBYcEShEkSydALeSgEiSoRuSeCEpAvEfESiClEtYgHStrEuAkAUmBIsnESnYoNtHuuToGStApASpYsEIsEuStCHeRiDoNsrOtYvALxIEzAMySjAVEoBBYlEycKSdALdYeDsiSuSeLSgALhOWiLSynTrSsEykTAlLEsoSmADseSiCoSnCEdAoeStiClYyAloBSkSynSpSsEpALeSrIAesmAstHsEDrsyhSyStALncHeDrsuMuNSpSvASeLmwAYeDltSySxALsyAUuBBYiAcALhAiNdESgEkESlLOsmBSdAeNmIuDnCHkYnIqUErLYsEytTYyLONmILpHxISoADALkENuMySrEDiCySsALeSiStStENhSySbANSeAHsExSySiTSlEYoESlEscCUReANhERrOtSoTEqUErEAtADneTiCyLuBYdALSdLYeLSoNuMiCSsTuMoOMrSsOSuMSyLSeCUSnINfFALeRtENrlYgAMSeEDshAMiVElERsmICrESuMShELOiASmICoYSiLEDrySmESnTSsINkAPIeEStSiASrASuGlAMSdENriEeICnnAtoSiDSoSvAelASoGYnApESmAOSbEReGAnSrSiNAtSlAHnCASeSiAndYSeRSyiONuMkOSlAYySsETtALoSyMSyxSzASoFYSiDSlAKlYnTSpAKoDrDStIDzESySpAHSlSeNSrAhICiNEuMsYStICrACHdSgElSnGtrYtEbEDiCtyScINdERuSeADgANiAcuEySiBIeLlEStoPsmERnASiSrISsELtEThOsCINeLAhACiDEeRmICnoNEsALeStARYtEhERiCSkONtAReRoSuABEcHSgHStkIAlAPnCEdSpHErIEsTStBYdOeDnrgOlYrEzELvALSnTrYtEeNSrStsTySiLEnEsMtoIDlOuLEmSwERSgHTiNGlERtySnERsENrsxANEsbOWyeASnSrSyEfLYiDEmElIPmANtERyLSyERSzENAoNEpAALSrSuWbLOcASyeDrskSoStSdDYgElErEeANoNgANseRsuShASiSmIoSiKSlSnStpSrSsAlARsycHeAdrstiSlAisymAosypIssYtSuSySnAXdAsyeDlsgIsiCkSnEsEytOsyoLOnSpALsweRsypIyyRrAHmoscHdOseLnrsgEoiSkAsylEymAoLrSysEtOsysANhAmsiSmOsEotEsyuLtAOscHeLnrshSyiOlYoStAeuyuSySuPSsEtSxIvANeRsiDsySwERkSylSnSyEDeroReACEhgEsiSkSylSnSrLstsYtSyvYbAScANhStkSydALseEsrOuMeDSkSlEsnSoYpSyrSyvEgASgYhOSiNEsEkANiNoElFSlSoNtAsuSnALcEdAsgOiSkSnAiysYtAsoNSypOSpYrCHdUeSiLstkSylEmSnSrYsEtSysASkYoStEstALeRsiToSrEtYuHLwEEiTySfUISnDhAGEnOrEsEmeALnEoNwSiALtSzSoBYcAhSnEosyoSsEtOsuTSyLAemAiABAlSnOscALseShIkSyoStrAtSuLdANeCEdSnDsrStSyzOfFSgGYlYkASeDlrsyiSlEySlARucHeDrsiNslSmSyoNtuMsySmPSnASxcHdAsyeDrsygSiCkSynAyoNstAeosyLsoUSpALseDrstiStpYySqUErLSnSyoLrSsAYcOeShSukSyoStStASucHhSyySuRIvOTxELiEySzESzAlACEkgAeiDntkSnEgkstpSsHmstEsyuDyAszAeADstbEscKdSnYoNwSxSiCAeDrsmSoATcEkdSmBoKpStEsuKtwSySuCKdSfFgSmAbepsynKpSsHyERoACHbBYcHEkSyoSdALdYeXgEyeMSsYtSgGEyyShASnAiLSunDtsEkEDrsyySlAReRsyiOskAslSoStSyPsmBEoeSymEypAsnCEdSyeSygAsjAtOsySoAScHfShSkAslIsynSpSrStSpALeSpAyrALcHeDrsgEykSyoSrSytAosyuSySsCAeRsyhSiTsEtSyStCHeRsoOtOsyuCEhfSlPtnDrStSywERxYSyOUrAAMdSmSnAksEtEsuSwNyAseENpSsStxYySiCEhkdEyeDrgSlLmAepsynEktoNrsMsuSvYzEoALsbEsdSeMfSgSkEnEgoFspSrEsEosytEovEwLsxYuDEhSnEttSyERsEsALMhASwoASrAyCHuANSbALeSiCscESkAsdDYgEyiCsYuSfFSygGIyhSiLiSTjASkASeRskAuSySlERsiSkAslIspSysEuSySmASpSnAScHtgAiskSytAiosyySpALsiLpYrDYeDersgAelSrEsysEysHSsYtIDtSyxYSyALScHEgALmYiCSnSkESlARsiCoNoIDrALneSxoSxIEsqERESiSoPHSuABScKdSfFgSiLkEylEmnStrEklstsHitAsuKvEwKsySbBAeAKlneNrtgHiSlLmErLnysTtSuEySiBScAkdSeTfFlAltnAkstpOsurAeklttEszSoDSiNtpStAehsrAADSsHbATbIiCdcERshEskSoNySdARsiIoxoNfFEstSygASeRsgYiASdSlSnSysEjAHskANeRshSiStuSlESlYpHmALeDstxiEsmYpSuSnALscEhdSyeSgEsyiDskSnSytSypERshEiCdpEtSrESsASeNrshSpSysEtALscHeDlrshEsiOtIywAuKSlInSpOvELnrsiNyASeDoNzEErsoOrzSeAALcHtdDsykSlMsmSypSrMssKyvEbABgnreCdgliAdoBpxuDstycAPcEoykSoNtAiosuRtdANdSyeSiAdgplYoSxrYuBexyEeDSyfSykSylSmSnSsEkttSvEfANeLriTxlYtSgALeStiAnlEmAuRhOEiFSygNmSnAstSlAPxyeTiCoTySmANpeXiTxoPnALdSeGstwiNkSynEtSoILwNpAYeGlnwiCnlYoTpSrEEiGoBwuBnsAWyeEtwxhSiNoWpStSyuEnptAGnxcHeMhEiAenprYuNEsEvELrstiEuEwAXeDtiNxENhAMNeASeNiCnmAeuMiNEooMBuMByMEyiALSnTtAbATbYeScERsyhStiNkSdENrsgEyeMSrSfESfSlEtSygHTiDoLrkKSlESylSymALseRspIuSySnCHdSyeSgEsykAssEoTSpALseNrsuPsENrshIkSypStStASeSzYvALseLnrstxYSyALoACHdSmSnSrSsTbERsiNlEoTuRcKSytAdDSeOsgEeDSrSySgANeRuEhANoBuNiDSlSytSkASeErsyySlEOslSmALpSuynCOdEoseSoDSfSykSylSmSynSsAttSyvEpERspSySqUErALiCtYySsALeDlstiNyStALnscHeRsgEoRsuBSdSeSgEhykYnDspSysEttEhsvERstwANdYeDlnrttYySxYSyALeTtSzUMuACHnAbLEoRyScHEkSydASdSyeSgEeNSrSfFSuSgASgYiNGskHSlERslSmALbOeNlYmYoRpSnBYcHeDrsgSiCnYtSypASeEiAerALuSsEShSykSymAoTtSytCHhSiCntYyLvIDyALSbATdEReNSmESnDStSoTSpESsABERslEyoTrAzIcKSoSrAodEShEsuiClYoSrSfENstSgASeSgYoSuMyShHSiBmEiCSdSgAlSymSynStpSrSyjOUkERsiSlADlrtyePsiCxlEymAoLnpAssEtAsyvEoymAJnbAoeLnshSmYpIsnAIcTdSyeSgAskSsItSpANseKiDnlEoRspYrAFdSeSgOiFpskSnAoDnspOrAsAtSuSsANshSiNsYtANeSiNyRuCEyfSgHlDtmSnArSytEsyvEvEDrsiNoRyvYwAHeDrnStSyASeRiDzENcABSdSfFlAdelptymPsnStpEsrEfnpstysEtSuLmprtwDlseATnAdethOSuHwAiNDoNlAWeRiMoADbSfFgSkElBdnEoNptpAesrEntEsuKprtvEywLsrABegmnptwyeEwiMnpoBdgowuBfmySuDIosfFtgSlKlpmSnSpSrFssEtAesyEStSeAHSkSlSmSyrSytSvEyxSbUMcHSkSoSrEtSdANgEyuMeCHdSygEkSlSymSnSpSyrSgOLsuEiNEsEmtSyzEkOSlAHeSfSlAsytSvAmENsiCsnAMcEdSnAsAeotSpADliAcoYtAsqUArABilsuweHsfSgEiFnomOoNswrAytAsuMtvEosMAtItAElshSoNtSuPuGHvENrwANeDnrnSxEDlYtOsySfOOThABScKdEsyfTgShIskEouylEltymAesnKstpEsyrDeknptSuLpvEwLmsyySeAFlrstdSeNprstiKlAdflnDgrStHvAwAiCEdEeDlrsfThSkOlFlmSnEsypSrEklrtsHntAvEsyoADltcKdEseRsgIsjIlAenEoDiklprstpSqSrEnsttEstuStvEwNsyyArABfgmpeDewiPoGuBguBAcKfFgSlSnEstrEfsHtSyERlYiAKSlSbBYyLcCAeSkSdEDrshEiSlEtHySeGErSvEyfACeStSgHStiLlAmAnSkARseStlENsxkSylSyoStSyvAyLmALrseSpSnALscEdSeSwgEhshSkSyuSoLSnSpERsiDrENsiHskIyoCuPsALeLshSiSsYtStAOrcHeShEsiOuSvASeRxERtEhyzALreDrsySzSkAFFgSiRlSrTtEswSeANeDglnrstgSiFnlFlpsmPnEsoSpSrEstEwLsyySiCEdSeDrsfFtlLsmEpsnKspSrLprttEsvEsoALoSuTuASlKlpnKssEyEYrElABScKdEseSgSiNtkEymPsnEgktpEsrEtsHtEhsyuMvEwSySeCKdSeKprstnTpTtEwSySiCEhkdEsmEsynEgkpEsrTsHtEsvEoANbScKdSeSgSkAenEksoMpspEsyrPsHtEhsuRwSyDuBSdSeRsgSiGtmPsnGkrPssHtSyLYpEmACKiKlLmtrMtsHzEeAReKrslLttHwSiCHlEyrKtEhsoCKgSkEylToKtrEtEuStuGSrRssEhtSyTHnABScKfFugSiLkEypEsyrEklytHwSeADkpbScKdSeRslLrPwSiBScKdEfFtgSpEsyrLttEvYoBScKdSeKgAskEoDkptpSrEkttSuTwKlsyuBScKfFgSmSpSrLpstoAKSymSpSyrSybBYeRcEShTiIkSylEoSdASdYiCoySfARstAsygERtgYhOSiLSyjASkASeNslANrsydIoseAnrsiDosoDnsuMvEmALseSmAnARdSgSyiCkSlYnYsYoKSylSnSrDtHsypEShSyoRpYrALsbSdAeEsgOiSnSrAytSyuSvAySsHSoStIEoLuDSgHlSymSnDpSyrSysEtHwANreLrlEsnSsEtEsyASzINpACEkydEseRshIiDkkSlDeltmSnEgknsrEkmstysMtEsvEwNySeAKlnrcEksdSeDlnrlKltnDtoSrMtSwSyxSiCAekyeDlrfFgSkEylEltnAeksyrEotysEtEszvSlATyeTiToDEiLkEylEnGoFklmnrtrEstsHtSuTrADgtyeEtwiGtoDuEgySuDSgSkEmEynGksrLnsttAsyERqUABdmtwiBdntrUTItAABbScKdEfFgEsyiAdnorkElEklmPsnDegkpSrEknstysHtEuKnpvEwNsyScHIeADklmncHeDklnprgSiDnlAelmAsnDgostpStrEiknottSvEwSyySiBScHkdSfEflEltmEsynEgktoNpErKpstEhvEyoAStbScKdSePfFsgAsyiCkElAemApnDegyoDfklnptpAesrEkmysHstSuNprtvEwSrADegmpswyeEstwyiAdgptxoMpwyuBemtvuBBscKdEsyeSfFgSlLmmPsnGkstpAeprKtsStSyANcAlEouADEnTvEbAHeRcCIhSkSrEdDSysYeDErStSyfFSgANrhSiSiDSnEgtsTtEsyjISlDSeAfAkAsylAsymACpHsnESgSkSnSytSuPpASeRsrAHlstdSeSfSygEylYmArAsISuStORrAuMSwESwABScKdSgEsiNlEmIpsnGkspEsrDefmtsHtHsySeALrtePrtgOlLptpStrDiCKfTgSlElmSynEgkpEyrDelsHstHzSoBSmSoNprDensHtSwSuMSnGrEyCEEslIDpHvAnCHseSoDrESmAtSuPtAARSbBYeStiCdlAeoGoruStcHEsiTkSysOtSdESeLSnSfFYiAtSgGYuAhASiLnrSuAiCHgAlSynStpOrNsEtSkAReNrsiNtSyRslAKorscSdSeDrsiSkSylSymAoNuKsmASbOeRsiSmYpSnAKnseSgAiosyhAsiAkAsoAsYtIzYpASeNrstiArsoApAuLsqUArAFsudYeAsfAgEiEnsnSoCkstpSrIsysEitSvEsCOhSkSsEtEyuStERshSiEoUtAyuSuLAmSnStpEorStSvERswASeRiEnSypIsExEDriSoNrySyERiRrAzIAcHAIeSuSeACHdSeRykSlSmSnSpSrStysEytSyvEzEcAShSykSoNuMdGEeLSmSnSyrSsTtHsyfFSgUAiLSnDjONuSkKEyAlAReSiCslSttSyNmANbEiNpIostsEnAIcHdSeTgSuiOnEoNrsEtHsypALeEiDoRrAPseKumAsnAespSrYsEzOsTAesytCHeLshSrAuKSwELriTlYxTShACKnAeksrFmstNsvEwNsyeAHtbScAeKrstfTgNiRmAesnSoWrEmsEtAwSyySiCKeFgHslKlnEgksoLsrDlstsNoBSfStkElEinEgsoMsrEnoptsEuSwStrAMpweEwiPoBesuwuMvuDSgSlRmBpnGoCrLmtyMEyiANGoSrAsbBYeTyiAcALcAeRskSyuLdALdYeDsySeDSnSrSfFSytSgERshTkKAoRuRlDEeDrslSytHsymARbEoeDrsiDoNrnCTdSeAdsgEiskSnYtAsyySpESlEpYsYuPrEDrslSmArSvEsARtAReRshEiSlErEtYvERySzASzYlACOmEMAoADSysTtSbESyScKSoSdAYdYeSySeDSfFSytSuSgAStSuEhERoSiLSsEtSykAYeNsoSlANdOseSlSytSuSyLmANbEseSiNmYnALeDrsgAsiCkSuSySoKSlSmSnSpSsHtHspAZeErshSiAcsoSpYsLqUErAHlnscHseDsiCimAnSoSsEkotAsuSvEySsHSysYtSyStALeMrsoStYuMySuCHgHslDpSrNssEytSvARwAIndSeLrnSyySxASiCnoNyERoNzEErsrACEktdEygIshSiKlntmAepsnKtpSsHsyvEwLySeADteDnsyfSkSnDsSttSwSySiADlbEcAekeDrfAgSkElLmSnEksoRspEsysTtEoATcAkodEsfTgSkElLmPnAcesoPtpEtHsuTvEwSySuBSucEkeRsfFgSlLymPnKssHsttHyMApAssTtSsARSeREiASnEuBAonSuANSrNttHbAElrsbAyeRsiGkcKSyuMdELfANsfStSygUIiKSsMkESrAlASeSiPlEsImESiDmYoRpSnAScAdSeDrsgOsiCkSnAyoSuSySpEKiKqUErBOscOdSfSygYiOkSmAsnSpSrSsEuSsHSkSytEEshSiNlYoRtIyuSwISzASwAESiNlEstnGkttSySeAGkeDglnstiLrEpiCEkgSlLtnEksyrEklsTtEsxTyDIEeESiNGkENslUSmPSnDSpALeRsiCoSpSySrESoSsTEuANGSyEBcKIAdALSsIdEReLLgLYShLANlOiLYSnALkASElCEReMAxSlASeRmICnoSnADersoIDtRAuAShIlUmBELrlEoSrAiAKrIpHStYnACTdDlSmOpTrKmyuSbAGryeDstiDtoGwxyuDcAPsiAslEoSyuStdAMeNrsiDgmoGnsrYuBegyEseYEfAReDwiTxuRgAGeTkAoDtuMhADpteXiDtoTiATcEeSfYnNoNstEsyjAMkEDntyiDnlAPwyeDtiDetmADneTwiXnEWoDEiLlDrNwNpEGniNoTuTrAMyeDiDgpoWuNsADyeEtwxhYiNlYoNtYuNtAPrxiElnoPszSuRNsEwANxeBdtiGoNzENspARMbARyiDuYcRYuTdOSrYeATnDfLYgEToShERjETlASyeGmIXoNSpERoPrIDpuNsETyiTuNptIEwAXyrALIsnSoSrEisEtEbANiCdEEseALsdOiCdnTgERsiALcSnEtElAReDmANnAElssALoNuKuBUcUvASsAGErAseDSeSnTrShERnEAiCqUEtERuALrEpytAIScHSyeESrIiCKlErUMsUKtERuMSvALStEeALsiCSdSoLtOrOUuLAvERzANSrAvACHEoAdESySgALseSuEsiLSnSrEsyjRAkIAllEStiDslSoRsEuEvAeyLmPSnEDsgSpIDoRrANsdYeCsiSxnAuSvEySsALseStSyuStICuDYlTnTeALSydROeNSpSrSyiLSynSylALrsdTiClSoStEuMnALdSiEnoMtSuErASbSydSeKgEiiSrEsEottSvEySsTStAScHoSuVExEDriLtSiALSnDbEXiXcAReSdEOrYyAeRSwSyfDAgASiAloRjAOlASeSlAesmENnALseAdrsiCnYoStAsyLsoLAspERrALeOsgAiDlSoNtUuSsASeSiEtnEoNrtAotALstAuVAvASxeRsiDxENlEISoARScALdKAeTSgUEiCEdSlElAReSttSvAmERiTtALseRsuCHgEwEDlrrAICuGGYlNSvAyINGwAAGSpArSbBYeScESkEsydDYeRsiSnAeGSrSfERfStSygEDrsgYoNhOOiFSkSlSynSrDsEttSvEkANseNrsfSiFoNySlEDrsiSkSlSysHtHszmELspSuSnDSyeDsgAslEynYtSyySpPSrCHdSeSfSkSlSymSnStpSsEttHsyvEySsELshSynTpSytEsytAPcHeRhStSuCHfSgHlSnSpSrSvEvEDrsyySwAHsxENrySeAKSylDsmSnSrSyvEbBYeRcHTdESgEyeDAsykSlSnSypSysHtSzEfTSyiGHrDssMkASuiSlDSkSlSysHtSnCHdEseSnYtSpTSrESfSiStSsEStEsytASlYvESthACKlEmpymEpsnDgkspSrEflpstsEtAsuKprseALmteLmnprsfTiNkIlKmpnSrEtSwLstySiBAcHkdSfFtgSlEklsmSnEgsypStrLssHkpttEsyzSoASlEmSnEoFpspSrEltsEuDSfFlKnSpSsHtEzSyOSiCEShTkSydDYeNsoWtHuSeLDfESiEgANgYhTlDSeSgAkSlSytSySmESpSnCEhdSyeDrsgSykSlYnAtSySzEpERsrDSeDrslSrAsySsENrshAstpSysEtEstANcHeShEsytYvERszENlOKAoADSykSlDnSdESgEyfTSiBEkASeSlDSyfSvEmANbSynESgAskYnAtSoDSyeRfSylDsmSnSsHtZzYrDSyeSkSylDmSynSrYsEttHstESuCHfSgHlDnDvENswTSrACKmPnGspStHwLseAKtcKnSsTiCKdEeDrgSnGsTtEhsvEoKEnGtEhxSuNGyLYuDGEuSgGSlKSlSnNAsHSpStSzUSzYyDESkESlESnDSeSnSpESsONvERsxEBECnIAoNyLrICoANAuRELyLANseMiCoLnyLrIDsTIsyABASbIyuScALcAhTdESfFSgISuAhANoOiRDsjESkINkAlBSeSiSlAmENpAhsnGSkSypASlYoKpSyrAKybSdSeSkEslSymSnSrStHtESiSuDSlDvASwLSnSypSySyAScIESdAYSeAHSnSrAdnssTtSdESeLSgGSlDSkSlSmSpStSnISrBAsdSeSgAkSnStHsESoSsOtSytAShSuKSyvENzZYgAPOiELDgHSlLStSnCEsTrDSkSmSnSrStHtESoBIScCOkSdELhSgAShSiNsiCKjANkELrsySlKSymERnDStSoKSpSrESkStESuDSfFlSnGpSrNssEtHvEzEvENwIElStSuANScAScAkSyfTSlANeSmMYrTAstUSzABRAtIiNSmANbOnTEsySzEpASrFSpStISyATiNeALSbRAuBseDSiNSsMtmISmInInUSrDAoSsTSytASiARAbETeGAfFShARmBIsmEinCOsgSkSpPYrAIszZSlOTYoBOScCOeALsgANoSiCSdSsMtkORlLEsmBInALreDsiCoIDkSmSnSrILrOwIEuDDAzASyGALsoNmESiCn'
+-- with a small letter, and then common pairs of characters as one (pairs), which keeps the
+-- arcade install inside a 1 MB computer; it is unpacked here, so this still returns the
+-- words run together.
+local packed='a+IIbACAks^t,hktE>zEbA)YoTd+teAMrd*Et!}ORiDEilOr3[l/soWy7HOnEToD5hMiLmAoNrDtuT>x(ETiMnsITuNA{,tSzZwABySMsc2ApU{itEcA-Y;YrBh[=soRy$D)Rk/ylE!7E$CnE-CKiNlDmAnErNsrEDsiDoNyLtA$NoNru0T5L_~1EpTtIswEn#_ASx;rlEe~eMppTtSfIXiEUoNtSjAGlAYeTm2iN.xnEXoBEpTrEnwNxYzEpAOrIPoPu50LTnCsKtyTAz/seGI-N(ICeo!SvIAfACEr<e[fA$Xy$RElAToWoAMoTrEuLrETt/gAINl7AiypEr:Pt5zE;)&"r1/rYuRhA$LEnGo:TtAlA)TyoWnELu-G4hOnE#{{Hle4iAnoMsAMuA)!sHthE~pm!$NDtoNGy:2uLLm&Tr<Hw+iD/seL*E*Tm/nOIt-N(2=.!:LEt|w2zLEjAJArIsvAh[oG3+<6BIe3Iy$A&&E`V8EK{0LEnDlACKdAlAmOnDisrM#tEb2se4uMscO_/iMoLeAKc)Sf"m&8HrTfA)TgAEls?dnoRuMiASbIeNf1NkEmAn:Hoptt4>kYDlsl2y=yoTwyyLsmA)-NuDgoD!;sfTgYiDnmAnEgoFpS,uDw4pH<O"[=hOiNo0NuLAm(EtAv[uSwAYmAA1Ah$NlAnGipAr:SzEb2r#=iTl`NsrYeEDnlUnDe.h[?4d`sl&Eiosr:"YlA$72s=o0&IAcoK4lEnGr"uR>p/l5uLyX{S,LuCKlA,zEvI!LOsnABOl7<nA#SbA@ONdA)[lEnDtw1ELrl`RsrYsTiGHl4m6ioN,j2kEErh*Eu&+.eTxoYuLoA_EiLlEimYn:[su"+se$Csr6u0RYvILoRTApACEiDr"eAKr"yx}IDi2iNsnGo:HmnEAoD-PrTuTpAYeTl5rON,$"LYqUA-(ABAcAdOsiNkE{.IbA-RcA}E#dEBoRrIu)~l9d)KlnAdgttEg+eLiLoLn.uEh[tiA_)Ll-T,ttEjUNlE7EDrtiLoRy&A)Ei0To[cKiDmAoN,w8EN{Hsuyi4oW,$*`NyLt+reLhAy0I3Ep<Av+eLyLSz2uNsAK*EnAc2iIsoNtrYu_ICeM}EN.uRy$DEk[=wiPo*OPoAKk<p(8ENr?sAIye"i"A!=iRoRwAYiMyLAtAPSvIxYeF*Oh[iLTp*A)4m2siDo-KElLm!n5p!uRrIApy"[s=?duLEnEwINo!PYuBE@A_IOtgEN9h"uRlA4d$CoIsu7ILnE"(AEl9?nruMyLsU"EMsoSxINvAHIiLl:TeN(A.i2cKd&4OoIDwSwABIfTg$TkElDtnErDesHtSv5Sb/eEKlssTtOfULshETiRiDEnGkswInEDry-KErKrYSx+)D$+l4n`MntElEDsm2oIDn!AH)LPiN*ETlUoNDtuSzIDEn`|fY?lEn"Ehx!uR5yMEbA+(SbAIsbYe-OuL#@AOcAh4k-Nd2e1ElY^!t<gA)LgYo(Eh2ryo`.0RtiL&-CrNtHszEj2{ik+s;n9iElIu*AIosd!eI9i3!lI#m!oOwsAu"zAnAKltcAosd6io#e16siGsjOk!n"!yA{Dsb4dO#=s^gEhiAcde.k!m!n!oIn{y,tHu!4+;sh$Clnsk-NssOt6o.~cHeAdl9h4iKoNtA#z0|d*&O.AvINwD*&!+s;oKuzE-OeA|d!k!l<m!nO.yrDmssTtAhsu"xb[ty;oGpcAPk(YuTd~yeLnwiMnpoGtuBryEe|f!k&(!sTtH#>f2iToGpg~rtyeMtiNoBsuMnthAPeNn$CEgEnGr<Aj2eLiGkAHkOlAHmr#cHd)EgAiElE#oWtSv57~nr.iXuDnABscHdA#e"g$Sj!nE#o:Ht!zOoDEpATweNuN{Tye"g!m&ErIytHyLs2seEtiNtoMtpY{t"AGseLh$:OtY>Lru5SwETiGzELzIoh+UnG{tSvAoY0T$ABObB$@E}Yk_[dY=.rIeLDn(Sf/f$DgA1}AtoTjA-UkE}*BOycHe15?ok*A#o:Hn+d)1`#h3&Ao"-D7EnS,tApEDoDr|d!i3*4mAn!rS,ytHsONtIt|=si-"!uNEwASxINzETz*AB@KdE#eS^h$NrkEmEnCdksrEt,htt4w!Sz5eAKrtb@Kd)DsnDto:"t$BEcKmPynDkp:"EzzZoATb@Ksk`DmprEt0TwN#uB)R.y^nKtp(B.sHyP`[DssTtSbACsbYo@+c6e3-YdEN9gEhIl512seYgYiEl`0Em#}EAoRsiD*!sTjO3E-Ml[sdOs;si3*!o"Isu7ASbOsnCEd)D9gOsk&Yu!Sz`B!d!f3!l!m!nKsr",tytH#z5{Klsxd)E9gHsh$Cn4oN.!zyLs|=sh3!n-MsYuNtA@He}!t0D1Ehk*EnDsrDgn,ytOswSvIDwEDlrtiEk*A#xENrtYy![=lAz+soSzE{B@6hktd)1$Dlnk5nDk.sH.S>owLnsxYySz6e~kmbAcKdEis;ksi7EnTtH.v6w!$[bEcKdEeFrg*Lm&Egk#sK.HszZo~b@Hkd1$LkElLm6nCkoDklmns,ytHswNsuGHiNtkEmEnTsHt4zZu+SzEb+sbYo@CAhUkO#dA_YgE^!o12gYlErEhL($LDtsTkH*AKb!g5k!lA#,t7BOp!nA@Ehd!gO#kOsnYt!yAoY(2od)L.gHsiNsk6l!n"yo8(O#s6tt!:BYhI#k!sUt!"|?tE#yLrxOMy/zZ!yEE1O*AWoN0(ES,NtHSwAYcAAM<b+nsbYd6RiNol`BtcAMohEk"IuRdDY=.wg5i-(Eu<eCA^Ah$ZgEDr#gYiThIZoTwiD&(DnjUNk/#y*F$Dxk*Iosm!oRpS>x!Xm2b)LospOsu&+cHd!eL9iDk&AyoEnsOtO#uNy-BApAX;l9h-NtpYsA{TbOdOs=.gAoiDk*-Ablmp(!,tE#uAv5Ls+cO;9h<kS,tE.2cH=.Yu|dAk*Dsm<pOs,vAElseLsiElu!SwK!xONzA)ASEbIDluRd[=sr5iBOl4lLAo.&SEtOsoRLpA)SqUIr+scI;9iAcnn-"YyLsT"ICn#LhAASb@KdSfEftiN9jAkAlKsmPsnGkto8E.rDekmr.y,mtIsuKswKl#<eAPtcKeKpr.f$RkEilApnAgrTs"tHv5w!iA@Kosd4eFnh*DeilsmEn6gko.p(KmoprtS>lORoB@AkeLgAiLrk5lAdismPoPp<rDet,tTuPswK#ArIAuB@KfAfg7PsnKsrLmnrtE#AKlEmEiBOLc~=d/g[uAlIAmEXn|teLsoN8O(CArIsCOe"A.EE9uAyS>"?lvYlACKd1$MmBepsnGksp"rKotysHp.0Tv6ywK#)~mnrtcKd)Ksf"g78(K>w$CK^tmAbenEgktp"t4>oAKmcKdS^g$TmBn`FptpS,htEhsuDrt>wN#0B@KeS^mPnGky/pEnIDAoA|tiDk*!pTrBsTtIsx!bBYiAlE{cA@Iok!o<dA)RsxoLns;S^"1ONuEhOLsiF1Nl&!r3/#*A_)$Cnsk*!oNrp"!SzAm+sb!=.fY?mApOn+cHd)D9gA?nk!n"`u!-B6ErfSjAk!l!mB#n!p:Tt8+seIn9i8Yr<,yu!SqUE{Hlmsd!;9f1EikE#m&0yoAlpS,tAyL,CthS,tA#"|e}E#o"6yuACcHdEe1HlDsmAnTp4rBttH>Dr.yiDnw+=lE#Sx+#!2lYoLspUzEN#(AB@KfTg$NkEmPsnEkspE#r4H.E>owLmsz5eAKm.;klmnpsnApEtys"tAw$BOscKs;ryg*EmEpnEkssP.HoAKcIksfTmEnEkyoDklnp(4<uPtwDln#SzEuCEkdEeLtmBpsnKtoR,httHx!PTtENEuBBYeB9?.cK_DYeCA^!iR3E*ETlA#m!pAt7+ybU?noLp!LnYEpAYeLpYrB!cHd!=siEnol!n(!,tt0Av5,Ch!iEk8:Ot|e$En.YuPvY!A!2"Hc~lEkE*IXm[sb6&ICpRErU:T"ONz[_ABBA#cE_APsdYe-)RS^!t1GAyiLYn(AiysYvAk/iRl[=si3*5t72se$EmEn8!nCEdA#g$Ok*ItA{CftbY=sg$Csk!n-Or:Tt:H!i&TsYtA@H=siLuMuBE#d&TtSwS>NriTySwDYn!uTy+zED#)~Sf$Rl"n(!sHtH>b[bYeNiTt0"c~lnpyiLk4oYrYu!LdO)D!m8(SfAT=oGt!1A0Ms?EfYgNnKsMttYkKOlElAYeSf"l"A>m+e$"oBn#&ATd6$M,t!y-TApA-HttH{HtybYe$Cm<n(Y,Xi37<AyLt[x=iNuRuCElSvA$LoWw2x=y}ABBi3&SvAw)RIoBIlEnIoNtIuLw!+iACTl7Bn(Yc/sh3!oTtAdDYiElEnAtsTyMeB7&Er"1HTiTkA)RslDOlI#o7/siTlYp&[=sg`#?k!t0-DElS,tAxYrD)1Ek*"!sC}37EnAt+scH=.Oyv2seL9oTuSvYxIEtySzENzYjAV`AB"SbBYe*A{y@K_D!g5o)R:T^1+e1OyiElYmAy$GTlYnAgt3E*A)$<l!oRt7+b6Rs?n8Ty&AXeE#g<nAoRt0MoBSjAk*I#m&(8A)R#{BdeEiAjEm!n8"!y:A)Rsi"+;r.Yy0[bTc4gHm8(S,tSv/swD!;lrf$El&!p(Y,xA!SzEDnr#(ABS^tgOsiLnkEmAmsnGktpEt4wKln#)~mrePsg&Gs"w$ASb)DrfTlLnKnp:K>oGHiTlLmEn6yoLpp"s0Dkv5wNsuB1$Dm&GkpE,yxYy~slYtHu~*IsbBA#c+te}Yk"_E)L("S^1+hATiM"Sj2kE}Nl/iAl!,t!7ASb<mYp!n+cEhe1!k&5sTt!-LEp/sl6pYr+sxe&-(AysTyLsH$Ok!t!t|{yS>Tw+EmnGrFeLLtiN5~@E)R$NGk/snE)A|1/lErErEDl!n"H,Lr.!"ENr>D9bOE&!c~}E<o$ZElAToIDlErU"~ldD/o!)A7AgEDr#$CTfYt0CEteL/y(IEg~)STg/y7A-L(EThEU$D/gHTnEm/jECToO3AH6R$NGkA*AINnDtEbOWd/iNeCTgYmIfICniDEtElE7Y-D1Ep4,$NuDEtEv2=.mAILb[y;roGwxu@EEe/nDrYiR"7A)RtoJItEpT!yD&ACTgEm8TrMtEcUPdEDrwoWuEeMAygEMhATiACjOYnUIoILl(Mw(AYiBoLuT,3YuEt~l=iArYuREvOYySzYMo2:INpACTeE}AHsoDr?-|dEpTuLOqU+iDp{DElS,bI6CTpTg+oNtiA@3AzOnE-DE,rORtH0CA.pTsCA)REhINk/nE8Y:AY;t/oCprEu"|}+eLr?do!LnA"LEuA_Ei!M0GE8~sOLv~E,eN"r"y?Tl-E3EwD/=!rYSxACTlTm@ELdIEeATrTiL4Tt4lEXoD5n8ELt/oL{uDElTyAH)D&(!$NGnE-T!{)$ErzBASfABE*EcEDr.iAk"!y_DY;n9g5)RY^!g/soThAMiL&"rM#tHk/siRy*L!,x7E&+mscYd1!oNt-N(~c5dEho=sl7!oS,sH""+;siLlYtYwAuGHlDtnS,t>vN-RuSwN!zE)AK*(:Tt!zEc+e3)D!l(4zEiF1Nl&TsTlIDl!oNt!mE$CuRnCEd!k&Yt-DS^r+i6k*YmEn!rIyu:T"+cHiDoRu0[d)Dv/zZYi[D.Sb/rYcE}Euo_E1EeLDnDtrYf/si`"HygGYhTkE$ElAOrcH=.l!m!o"Hn+cHd)Rsi3&YoRDqUErC6D9k7&(YsTtHsC)}!t!t|lYtYv/sxEDrzZ!jELDlACK^g$LrkE#mBe#nEksp(5sHktSvOwN#x!y)AM#cKd)R.sHtSwSx!$CK=mPnGtp4rTsKt4x-ATb@Kse!g&GoDrp(AysH.<uRtwNsuB)Dr#^iDk5mEpnGkoRrN9Hkt5x!/p`+!m!c+i0_D6RgEeHNgEYgYl`Nsuu!}ATiL:TlD!e$6ok!lYmE&D0lYo"-D!l"!pPY{!b!cEdO#eLsg`k!mE#tEh#uMsH$46t|uIuD*&D.r"Eh>AwK*Sx/y!/zY(AB@Ke$DklmEnCkpS,.0DwNyNszEeAKmcK;r.iRtmDsHt"i[b)Drg3ElLm:KttH.z4zoCKe17&DtoMr5sHttHswLn#zEuITmPsHy/uBBYsYcI0_/g5eLS^!g+gYlEu4jI*K*!tHwAm/.y&DIsgIoi3!nYt(+ncAiLl-RrYyLsz5sC)DeshTiLsYt!tESwAyESzESz!yKE(D1ABBYi*5_DIe1EiDeN"S^4gEE9oRiLYn4r"SzElAHse6.yi*A#oPp"7B<=s?nmAyp0Ty&AMcHeFsg6sj<Yt<zAoL8A)Rso8Yy(~sb@EdYeHslEn-O,tHuMsH!p!sYt"A@H;9oRuB!d!gElTm!n"p(:"Sz5>LswBYk!m&!+zEEl9i-Ny)+&(S,tSbURcKOseKS,tt1G$N(AlD$Dl!t7ELmAyoTuLn+seP.?einpoMsr`t!uA#-DEiDtY{Hb4iMpm!sSOtE.AHsuPuM!2hASTtSzIeE-OMsTuLi2TbBYeL9u_DY;&SfT1OTlD$Aml!o8Y,t7ELp&G3&YpONrBAd*!n!o(S,htHssH*At"HS>Nr#zZ*ACEkdE#gAiKrkYm&DsrE#s0Mrz5eAMnb6d5;k.g&"i+sb_E^mEnKtsKoAMtb5eAm4oMp(E#s"uT>w!SzEuB@K;r#g76p.!PHn[LssHtSwNsoM`~Sf*"!>b2b5i-!_E"lYeL("Y^1GAo$NGlA_!eEmf$*YoEpEm/n~l=sg$Adn5-D!f!k*7AnS,yr+nsb@E=sgE?{y,yy:H:Yt|e(AuGEmIp(Dt!>Sw2f3*&!IMnlE{B@Ed4^tiLnpm6psnDekotpEhysP.4v5ySzEeATbEcE;n.g`iNw!$CEd4eF^tg3ElLmEp#nDspE#sTtHso2t^g$NoMptp4Szt0Fptv5wLnsuB)Ls^mEpsn"sH#DEuABAcOkAmAnAoso(AdssAvAzAbBOcKIdE1`KeS"fASf!g+u}R$B<dEgEjOlDety,lAE9cHeSf!iXl!p!mBOylYmAyp&A_IygEj3*&5pPYrGEk*!r!t0:H!l6tO#tT6i#y/zESwAG)EDlYiN5LE7ELnE$CpE:Yr+e$CsoNsu"ES>}AABSfSbITu@HEk!dDOeSjIseC7"S^$Zt1GYi<iK*!n4rE#jE$BkAMe$Mo0*+scH=sf*7AoS,tS>m+eLsi7YsAuSzAnCEhd!gEiFk!n<6t-LEmArIpLYpYu(BId!eMsk<l7&8(!sHt:2h!k!p"6yt|=shI.!uGHlDmsnT,>Ln9oCw/k!m-K,yA)YzSzELn9l5)~!f*Dsp!r"tHsv5cH3"Ed/g5;!l(Sz5fT!iAUgHi(*E$OxlO#m-EpS>m~leNs?nl-Lp!n~cEd&AyrYt8[rB!d)Msl7An4oNs,tZsT0AUgHvISwELrn"Sx~s=i!Li2TtEcK_ED9eLDgH"k/sl|l!sAt0MsmP&AUcHd14nYt8/spOyrED9oS,sH&""|hEv/szZ-[D#sTxSbBYo@COk!u_DY=12sgY?KnS,ttSjU3EYuMlD)R#iAlAo#m"!7/#o!&DAoe!g3-Ro|d)Yf!k!lYn8S,htS>pED9i8Yr+sdEmEn!,tyyS,Dl."|eLi*YuGHnDrIs,y>Ln9wDYeLs^k*:OyLEuACAobBA#cHOk)D(S^!gE$A3E*A3!l072bOeT?dnoRpH#u&|dIg}3!t(A_)*!oNr!sTt!,}Osk!o:Yt|iAzZA#DROeNAiNGkE*EGs?mENn&DEe-IDp/hAoo(AXsONiAMBIsbEX$D-TAcACO;}ORsu$CAlYnGoN"ICu_2TdATe+sgAH?-MttEl/#-L<,rYLyLS^Y1LOOhRAMiWISjMA3AT)Y-NA{*EACoNuMsx$AClsumAuMkA*THy-T7AG`mSb2t;9uEiDEn`mEWi"xp[eLni*YoTy:HInAJAnEpTrMbE!@H-GuR.d2eSx?rIu5LsePTrMtf/iTx{gL`Ti+oNkENrtl5*AWyeTy&/toMAnErBpUTrO0Bn,6tt/iLo0EuLArEnwIToDICoLsnICtA8ID*(~EtEeNEi2d-KOsnE#sBA*AYe"oTm+yS,IuEtLEt|!zEeM!r}/mOSvIEDn-RYz[DslE-TEtLEjABIAoTuLc+kOsu_ED#1AT=gYiRlAuAiL3E-*APm2sbOsi7YnE3&"UuAoB82=s{1*(Ay,YtHAi-0K&"pSv/wAB;ySzZ!e2)L8(!^}UPslABl!mMYnNAyrEZiBk!l7(Yt:T"E"YwELhEELoOLw$BBYe$-A^!gGYh~lT7MYp&A1OsjAk&I#xSqUIrGAtI(OvA)SxI`BO@H3OsuMsdELeY$N"sTk/suLy*L!t!oLAm(EEuMsHIsiEtA"YuGHsk*Er:Tw[eLrl!pYuBASbEe@K_EXg`SfTIg+=uM?5jU3E*EPiDomBAoymAp!nE3"AospE-Nr+teLsoRy:TO.E3AtYvIAyNX3ABELdOSfIRztAgO0}[suu$D3*SwIk[si3ElA)$-NsmAOse$KnAEp.dEeHg<pAIsoKp6suRtrBIcHmAo0rIsTsA}Im:Ut[h<uNuRIvA!AKoSzI-OeA|wEbABcK!dGEe|k*&<p:TtS>fIRiTAlD)Hkpsk*A#p!t!mB8"ynAFcHd&Oo"8I"(ATeLf&(Yt+scHeNoL.5yLuPS>LxY!EDh~IiRjAkIn(:")T$R-JAkAt0LAvATiACKkInGbEI#@K_DYeL(!Ek[e$0*AHneHyiMl!n-8"&AHscHd13!o-E<KpE8YrI3&Sv4H!r<YtSwAtABre}E.YvA)RuSwI!A$*AM$P-M8:HmET&AB@Kg84rKs>e~;lslLttSwSzIsiAZcKfEt-B@KlLp:Pt0TwEnsuB(L.!AZoAE*Aib2i0_AKsrOeLS^"}L0AiL<nEkAMniLoo(AuMslA)Ao7BUnAKsgUoKApH$8A{)CsiNssINt+o0ZAvILy2zO(A+fTiTl7An0TeI7&GiNAoMEn6oNsAu2SbASbAdO0SzUeI1ELskRIuIslAHksm7BInAIg3(U:AMshAtIuMvAS$NTw2!ACKh("*E$XtE*A2GbB6Li<oR{cC6Dr.hEi3"Oy_EN9l5)TIsg2eNrnA?Hsd1Hn4rD#tYk/si5*L-7ASbA#eLsiAnmYp&ASzcEd)!gIk!t0Mx8ELi-N,ir|d!g`iDnsk!rYv6sA)Rh3:Ot!tAHscH;n9xhE#rOu02d1HiAnDsr<vA)Rs?wK&!zYxLYy/nEz[e!)A|d!f!k!l7&"p"rNs,httHsv5b2cH3_ENsg5oLe|d3!p(!tSfT1+=sgYiToAuAhR0AkHAm2eLmAoNuRn~cHd)$-"HospA)R{rOTp:IYsNt"|e0Pu|od37A>ElriNro!SwD$"HxIAi2AgrDsbELr{cC6}IsiTk_O)DSf1En(:Hu4>f/#o"1A}TnEiNSjA3EN9iNlACe*"!72bO#eNr#iTmAun-8!sYu!&A@HdOeAdn9g6o#hAiEnj6k!n-N.!y-N8A$NpY{):H3*Ep""A@H=shEio#{uSzS>Dn9iDoRrEw2lAMAnOyN-A|dSf7!n"H>b+rbY;so@+sh!i3!o0MsdE1EeSSfT!gE$AcenoI#}2iN(3AOse"lL!mA&E16soBYdSf37&!p!,t8/spYr+nsd!;s?sn-(YuMyS,L9h""A)$CtOu0|d)YgHk*Up4rS,yt!v/sw2s=lYn"HySxIAcy+uBE(AcE"iDk!r5_OS^1/skE*ABl07ENmYp!n[scHe1Ei#n"8E$0(+scH=sg$Dk!rYsH!k!t!tEO9xE0!AM(DcID=YiNGmPHn|x(A)$C,$NssAtICtAmAAMSbI@2owcO=shIk*`(OdAMe$DlYoSfICoOgA)$CsmAoTh[soEuAiD!iDl7&"rEzEjORsk/si-0Kl[sxeOs?ksl7!o"!mBAomAyo&+sd)Di#g6io#iAcdsuk*YnAyoC9,otAosuL#8AUl`8YqUI{ElcHosdYe1EiAdsk<lI#m-KsrYsHt0!:A}A#k-Ns6yt!u"AIxcH=#h$NkAr<Ut6iySzOuD1Hl&Ds>xSvISwK!pSxIMyASbEnToRzA)D9?uTySbORIe~3*!n",t!cONd+iAcoeCEd3S,t$LEn-"HlAMscHd)4?l-En.7O&D1:6ku!(|yeLsgEhiLtk*4oPsrY,s~lseMsh!?n`Ns,yt~lseL9?s{zEuSEtEw/lSzZOi2-WsMuLcA)}Etk-(OdDYe15sTeNS^!gHTjL3E$ElA@Hd)RshAk!l6so8At!mA)O9?lYp&[scEd)D9gE#iMk&YoR.t!uSx!SqRArD)$Dk-"HySz<DO=sgOkYsYt!t/si(6t!ySxEDnrySzZYnEM`2"SbBY;lEcHAk_+eLms^1GYo}[seLo(0RiL-(E,tt!jO3E$-0My*+9d!=skAlE#pEt!7E75o&~lseLr#g3&Yo"Eho|d!l&!p(N#s6ttHsp/sh*ApYsYu(+.yeLsg<?nmOn4oCnspH,tHs,YsYtE.EDlr.yh!iFoRt`suD!lDe#nDtp(N,ytHsv/siEw|=hAiEn(A,tHsxA!ENl`8RETu2GcH$Cdnk!oRrOu_[dE#eEiR{^!tIygA1!iD(:TkTIl|te!gAk*<,t7MYp&|d16o#j"(+seSxgAiDk!lYr6vAz<+r;9hA#?ek!sYt!tA@He}$CtSzZ!y+LsnA-IDmApE#rONrH,LiDt"HSxA-&AAMSbAKk*6oBcE}(5dIReL1A1YhToRi~dSf13*!n-(YsH>kED9oOsmAZd6RsnA@YdIue1AnYt8+se-Op5u(D)$Ck!{#:ABlcHh$"!u"+cHe}Er"YuMKnTtSv+reL.wvYySwABtSzE$Mre+8("HsbBYeLcK_DY;!lDem8(S,tSzE^Yg/rOu$F1HsTmA&TAoNSzAp/rFSv5,}"!t/sh$-PtYuM6>L9o!uSwELlYsYtSx+t0MsgAIOspIiATAbBYcE}Ek!d+e1Ei-Ru)CEpA>fE$ClEtYgH"rEuAkAUmBIsnE&YoNtHuuToG"ApA8Y,I,u"|=iDoNsrOtYv+xIEzAMySjAV`BBYl5cK_+dY;si0)L1+hOWiL!nTrS,ykTAlL4o7~se$Co&CEdAoe"?lYyAloB3!n8S,p+e(I6smA.H,Dr#h!"+ncH;9uMuN8SvA)LmwAY;lt!Sx+#AUuBBYiAc+hAiNdE1EkE*LOsmB_6NmIuDn|kYnIqUErLY,ytTYyLONmILpHxI-~+kENuMy(ED?y:+e$""ENh!Sb2)AH,x!$T*EYoE*4cCURe2h/rOt-TEqUErEAt~neT?yLuBYd+_LYeL-NuM?:TuMoOMr:O0M!L)CU&IN^+=tENrlYgAM)EDshAMiVEl/smICrE0M}ELOiA7ICoY$LEDry7E&T:INkAPIeE"$A(A0GlAM_ENriEeICnnAto$D-Sv6lA-GYnApE7AOSb/eGAn($NAt*AHnCA)$AndY)R!iONuMkO*AYyS,Tt+o!M!xSzA-FY$D*AKlYnT8AKoDrD"IDzE!8AH*)N(AhICiNEuMsY"IC{|d1El&GtrYtEbED?ty@INd/u)~g2iAcu5$BIeLlE"oPsm/nA$(IS,LtEThOsCINeLAhACiDE=mICnoN4+e"[YtEh/?3ONt[=o0ABEcH1H"kIAlAPnCEd8HErI4T"BYdO;nrgOlYrEzELv+&TrYtEeN("sTy$LEn4MtoIDlOuLEmSw/1HTiNGl/ty&/,N9x24bOWyeA&(!EfLYiDEmElIPm2t/yL!/SzENAoNEpA+(0WbLOcA!;9k-"_DYgElErEe2oNg2s=su}A$7Io$K*&"p(:Al[#cHeAdr.i*Ai#mAo#pIssYt0!&AXdA#;lsgIs?k&E,ytO#oLOn8+sw=#pIyyR{HmoscHdOseLn9g`i3A#l5mAoLr!,tO#s2hAmsi7O,otE#uLtAOscHeLn9h!iOlYo"6uyu!0PS,tSxIv2=siD#Sw/k!l&!EDeroReACEhg4i3!l&(L.sYt!vYbA@2h"k!d+se4rOuM;3*4n-Yp!r!>gA1YhO$NE,k2iNoElF*-Nt<u&+cEd<gOi3&AiysYt<oN!pO8Yr|dUe$L.k!lEm&(Y,t!sA3Yo"E.+=siTo(EtYuHLwEEiTySfUI&DhAGEnOrE,me+n`Nw$+tSz-BYcAh&`#oS,tOsuT!L6mAiABAl&Osc+se}Ik!o"{t0Ld2eCEd&Dsr"!zO^1GYlYkA)Dlr#i*5*[ucH;9iNsl7!oNtuM#7P&ASxcHdA#;r#g$Ck!nAyoN.6o#LsoU8+s;r.i"pYySqUErL&!oLr:AYcOe}0k!o""A0cHh!y0RIvOTxELi5SzESzAlACEkg6iDntk&Egk.p:Hm.E#uDy<z6~.b4cKd&YoNwSx$C6D9m-ATcEkd7BoKp"4uKtw!0CKdS^g7Abep#nKp:Hy/oA|bBYcHEk!o_+dYeXg5eM:Yt1G5y}A&AiL0nDt,kEDr#y*[=#iOsk<l-"!PsmB`e!m5p<nCEd!e!g<jAtO#-A@Hf}3<lI#n8("8+e8Ayr+cH;9g5k!o(!tAo#u!:C6R#h$T,t!"|=soOtO#uCEhf*PtnDr"!w/xY!OU{AMd7&Ak,t4uSwNy<eENp:"xYy$CEhkd5;rg*Lm6p#nEktoN9MsuSvYz`+sb4d)Mf13EnEgoFsp(E,o#t`>wLsxYuDEh&Ett!/,s+MhASwoA(Ay|u2Sb+e$CscE3<dDYg5?sYuS^!gGIyh$LiSTjA3A)RskAu!*/si3<lIsp!,u!7A8&A@HtgAisk!tAio#y8+siLpYrDY;e9g6l(E#,ysH:YtIDt!xY!+@HEg+mY?&3E*[s?oNoIDr+neSxoSxI4q/E$-PH0AB@KdS^g$Lk5lEmn"rEkl.sHit<uK>wK#SbB6AKlneNrtgHi*LmErLnysTt05$B@Akd)T^lAltnAk.pOsur6kltt4z-D$Ntp"6hs{~:HbATbI?dc/sh4k-Ny_[siIoxoN^E.!gA)RsgYiA_*&!,jAHsk2=sh$"u*E*YpHm+;.xi4mYp0&+scEhd!e1E#iDsk&!t!p/shE?dpEt(E:A)N9h8!,t+scH;l9h4iOtIywAuK*In8O>Ln9iNyA)DoNzEE9oOrz)A+cHtdD#k*Msm!p(MssKy>bABgnreCdgliAdoBpxuD.ycAPc`yk-NtAiosuRtd2d!e$AdgplYoSxrYuBexyE;!f!k!l7&S,kttS>f2eLriTxlYt1+e"iAnlEmAuRhOEiF!gNm&A.*APxyeT?oTy72peXiTxoPn+d)G.wiNk!nEt-ILwNpAYeGlnw?nlYoTp(EEiGoBwuBnsAWyeEtwxh$NoWp"!uEnptAGnxcHeMhEi6nprYuNE,>Lr.iEuEwAX;tiNxENhAMNeA)N?nm6uMiN`oMBuMByM5i+&TtAbATbYe@/#h"iNk_EN9g5eM(SfESf*Et!gHTiDoLrkK*E!l!m+s=spIu!&|d!e1E#k<,oT8+seN9uP,N9hIk!p""A)SzYv+seLnr.xY!+oA|d7&(:Tb/siNl`TuRcK!tAdD)OsgE;(!12=uEh2oBuNiD*!t3A)Er#y*EOsl7+p0ynCOd`se-DSf!k!l7!n:Att!>p/sp!SqUEr+?tYy:+;l.iNy"+nscH=sg`RsuB_)1EhykYnDsp!,ttEhsv/.w2dY;lnrttYySxY!+eTtSzUMuA|nAbL`Ry@HEk!dA_!e1EeN(S^01A1YiNGskH*/sl7+bOeNlYmYoRp&BYcH;9g$CnYt!pA)Ei6r+uS,}!k!mAoTt!t|h$CntYyLvIDy+SbATd/eN7E&D"-T8E:AB/sl5oT{zIcK-(AodE}4u?lYo(SfEN.1A)1Yo0My}H$BmE?_1Al!m!n"p(!jOUk/si*~lrtyePs?xl5mAoLnp<,tA#>oymAJnbAoeLnsh7YpIsnAIcTd!e1<k:It82seKiDnl`RspY{Fd)1OiFpsk&AoDnspOr<At0:2sh$NsYt2e$NyRuC5f1HlDtm&Ar!tE#>>D9iNoRyvYwAH;rn"!A)RiDzENcAB_S^lAdelptymPsn"p4rEfnp.y,t0LmprtwDlseATnAdethO0HwAiNDoNlAW=iMo~bS^g3ElBdn`Nptp6srEnt4uKprtv5wLs{BegmnptwyeEwiMnpoBdgowuBfmy0DIos^tg*Klpm&8(Fs,t6#E")AH3*7!r!tSv5xSbUMcH3-(Et_2g5uMe|d!gEk*!m&8!r1OLsuEiNE,mt!zEkO*AHeSf*A#tSvAmENs?snAMcEd&<6ot8~liAcoYt<qUA{BilsuweHsf1EiFnomOoNsw{yt<uMt>osMAtItAElsh-Nt0PuGH>Nrw2;nrnSxEDlYtO#SfOOThAB@KdE#fTg}Isk`uylEltym6snK.pE#rDeknpt0Lp>wLm#y)AFlr.d)Npr.iKlAdflnDgr"HvAwA?EdE;l9fTh3OlFlm&E#p(EklrtsHntA>#o~ltcKd4=sgIsjIl6n`Diklpr.pSq(En.tE.u">wN#yA{Bfgmp;ewiPoGuBguBAcK^g*&E.rEfsHt!/lYiAK*SbBYyLcC63_ED9hEi*EtHy)GErSv5fACe"1H"iLlAmAn3[se"lENsxk!l!o"!vAyLm+9e8&+scEd)SwgEhsh3!u-L&8/siDrENsiHskIyoCuPs+eLsh$:Yt"AOrcHe}4iOuSvA)Rx/tEhyz+r;r#Sz3AFFg$Rl(Tt4w)2;glnr.g$FnlFlpsmPn4o8(E.EwL#y$CEd)D9^tlLsmEpsnKsp(Lprtt4v4o+o0TuA*KlpnKs,yEYrElAB@Kd4e1$Ntk5mPsnEgktp4rEtsHtEh#uM>w!)CKd)Kpr.nTpTtEw!$CEhkd4mE#nEgkp4rTsHt4>o2b@Kd)136nEksoMpspE#rPsHtEhsuRw!DuB_)Rsg$GtmPsnGkrPssHt!LYpEmACKiKlLmtrMtsHzEe[eK9lLttHw$|l5rKtEhsoCKg35lToKtrEtEu"uG(Rs,ht!THnAB@K^ug$Lk5pE#rEklytHw)~kpb@Kd)RslLrPw$B@KdE^tg8E#rLttEvYoB@Kd)Kg<k`Dkptp(Ektt0TwKl#uB@K^g78(Lp.oAK!m8!r!bBY=cE}TiIk!l`_A_Y?oySf[.A#g/tgYhO$L!jA3A)Nsl2r#dIoseAn9iDosoDnsuM>m+se7An[d1!?k*YnYsYoK!l&(DtH#pE}!oRpYr+sb_64gOi&(Ayt!uSvAy:H-"I`LuD1Hl!m&Dp!r!,tHw2reLrl4nS,tE#ASzINpACEkyd4=shIiDkk*Deltm&EgknsrEkm.ysMt4>wNy)AKlnrcEksd)DlnrlKltnDto(MtSw!x$C6ky;lr^g35lEltn6k#r`ty,t4zv*ATyeTiToDEiLk5lEnGoFklmnrtrE.sHt0T{DgtyeEtwiGtoDuEgy0D13Em5nGksrLn.tA#/qUABdmtwiBdntrUTItAABb@KdE^gE#iAdnorkElEklmPsnDegkp(Ekn.ysHtEuKnp>wN#@HIe~klmncH;klnprg$Dnl6lm<nDgo.p"rEiknottS>w!y$B@HkdSfEflEltmE#nEgktoNpErKp.Ehv5oA"b@Kd)P^sgA#?kEl6mApnDegyoDfklnptp6srEkmysH.0Nprt>w(~egmpswyeE.wyiAdgptxoMpwyuBemtvuBBscKdE#eS^g*LmmPsnGk.p6prKts"!2cAl`u~EnT>bAH=cCIh3(EdD!sY;Er"!^12rh$$D&EgtsTtE#jI*D)AfAkA#lA#mACpHsnE13&!t0PpA)Rs{Hl.d)Sf!g5lYmAr<I0"OR{uMSwESwAB@Kd14iNlEmIpsnGksp4rDefmtsHtH#)+rtePrtgOlLptp"rD?KfTg*Elm!nEgkp5rDelsH.Hz-B7-NprDensHtSw0M&Gr5CE4lIDpHvAn|se-DrE7At0PtA[SbBYe"?dl6oGoru"cH4iTk!sOt_E)L&S^YiAt1GYuAhA$Lnr0A?HgAl!n"pOrN,t3[eN9iNt!RslAKo9c_)D9i3!l!mAoNuKsmASbO=si7Yp&AKnse1Aio#h<iAk<o<YtIzYpA)Nr.iA9oApAuLsqUA{FsudYe<fAgEiEnsn-Ck.p(I#,itSv4COh3S,t5u"/sh$`UtAyu0LAm&"p`r"Sv/swA)RiEn!pI,xEDri-Nry!/iR{zIAcHAIe0)A|d)Ryk*7&8("y,yt!>zEcA}!k-NuMdGEeL7&!r:TtH#^1UAiL&DjONu3K5Al[e$Csl"t!Nm2bEiNpIo.,nAIcHd)Tg0iOn`Nr,tH#p+eEiDoR{PseKum<n6sp(Y,zOsT6#t|eLsh(AuKSwELriTlYxT}ACKn6ksrFm.Ns>wN#eAHtb@6Kr.fTgNiRm6sn-WrEm,tAw!y$CKeFgHslKlnEgksoLsrDl.sNoBSf"kElEinEgsoMsrEnopt,uSw"{MpweEwiPoBesuwuMvuD1*RmBpnGoCrLmtyM5i2Go(<bBYeTyiAc+c6Rsk!uLd+dY;#)D&(S^!t1/shTkKAoRuRlDE;9l!tH#m[b`;9iDoNrnCTd)AdsgEisk&YtA#y8E*EpYsYuPrED9l7ArSv4[t[=shEi*ErEtYv/ySzASzYlACOmEMAo~!sTtSbE!@K-_AYdYe!)DS^!t01A"0Eh/o$LS,t!kAYeNso*2dOse*!t0!Lm2b4e$NmYn+;9g<?k0!-K*7&8:HtHspAZeE9h$Acso8YsLqUE{HlnscHs;s?imAn-S,kot<uSv5:H!sYt!"+eM9o"YuMy0|gHslDp(Ns,ytSv[wAInd)Lrn!ySxA$CnoNy/oNzEE9{CEktd5gIsh$Klntm6psnKtp:H#>wLy)~t;n#f3&Ds"tSw!$~lbEc6k;rfAg3ElLm&EksoRspE#sTt`ATcAkod4fTg3ElLmPnAcesoPtpEtHsuT>w!0B0cEk=s^g*LymPnKssH.tHyMAp<sTt:[)REiA&EuBAon02(NttHbAEl9bAy=siGkcK!uMdELf2sf"!gUIiK:MkE(AlA)$Pl4ImE$DmYoRp&A@Ad)D9gOs?k&Ayo0!8EKiKqUErBOscOdSf!gYiOk7<n8(S,u:H3!tE4h$NlYoRtIyuSwISzASwAE$NlE.nGktt!)AGk;gln.iLrEp?Ekg*LtnEk#rEklsTt4xTyDIEeE$NGkENslU7P&D8+=s?o8!(E-:TEu2G!EBcKIAd+:Id/eLLgLY}L2lOiLY&+kASElC/eMAx*A)RmICno&~e9oIDtRAuA}IlUmBELrl`(AiAKrIpH"YnACTdDl7OpTrKmyuSbAGry;.iDtoGwxyuDcAPsi<l`!u"dAMeN9iDgmoGnsrYuBegy4eYEf[;wiTxuRgAGeTkAoDtuMh~pteXiDtoTiATcEeSfYnNoN.E#jAMkEDntyiDnlAPwy;tiDetm~neTwiXnEWoDEiLlDrNwNpEGniNoTuT{My;iDgpoWuNs~yeEtwxhYiNlYoNtYuNtAPrxiElnoPsz0RN,w2xeBdtiGoNzENsp[Mb[yiDuYcRYuTdO(YeATnDfLYgETo}/jETlA!eGmIXoN8/oPrIDpuN,TyiTuNptIEwAXyr+Isn-(Ei,tEb2?dE4e+sdO?dnTg/si+c&EtEl[;m2nAElss+oNuKuBUcUvA:AGEr<;)&Tr}/nEA?qUEt/u+rEpytAI@H!eE(I?KlErUMsUKt/uMSv+"Ee+s?_-LtOrOUuLAv/z2(AvA|`AdE!1+se04iL&(E#jRAkIAllE"iDsl-R,uEv6yLmP&EDsg8IDoRr2sdYeCsiSxnAuSv5:+se"!u"ICuDYlTnTe+!dROeN8(!iL!n!l+9dT?l-"EuMn+d$EnoMt0E{Sb!d)KgEii(E,ottSv5:T"A@Ho0VExEDriLt$+&DbEXiXc[e_EOrYy6RSw!fDAgA$AloRjAOlA)*6smENn+seAd9?nYo"A#LsoL<p/r+eOsgAiDl-NtUu:A)$Etn`NrtAot+.AuVAvASx=siDxENlEI-[@+dK6T1UE?Ed*El[e"tSvAm/iTt+s=su|gEwEDlr{ICuGGYlNSvAyINGwAAG8ArSbBYe@E3E#dDY=si&6G(Sf/f"!gED9gYoNhOOiF3*!n(D,ttS>k2seN9f$FoNy*ED9i3*!sHtHszmELsp0&D!;sg<l5nYt!y8P(|d)Sf3*!m&"pS,ttH#v5S,Lsh!nTp!tE#tAPcH=h"0|f1Hl&8(S>>Dr#ySwAHsxENry)AK!lDsm&(!>bBY=cHTdE15;A#k*&!p!sHtSzEfT!iGHrDssMkA0i*D3*!sHt&|d4e&Yt8T(ESf$"S,"E#tA*Y>"hACKlEmpymEpsnDgksp(Eflp.,t<uKp9e+mteLmnp9fTiNkIlKmpn(EtSwL.y$BAcHkdS^tg*Eklsm&Eg#p"rLssHkpttE#z-A*Em&`Fpsp(Elt,uDS^lKn8:HtEz!O$CE}Tk!dDYeNsoWtHu)LDfE$Eg2gYhTlD)1Ak*!t!7E8&CEhd!;9g!k*YnAt!SzEp/srD)D9l(A#S,N9hA.p!,tE.2cHe}E#tYv/szENlOKAo~!k*Dn_E15fT$BEkA)*D!fS>m2b!nE1<kYnAt-D!=f!lDsm&:HtZzYrD!e3!lDm!n(Y,ttH.E0|f1HlDnD>NswT(ACKmPnGsp"HwLseAKtcKn:T?KdE;rg&GsTtEhs>oKEnGtEhx0NGyLYuDGEu1G*K*&N<H8"SzUSzYyDE3E*E&D)&8E:ONv/sxEBECnIAoNyLrICo2AuRELyL2seM?oLnyLrIDsTI#ABASbIyu@+cAhTdES^1I0Ah2oOiRDsjE3INkAlB)$*AmENpAhsnG3!pA*YoKp!{Kyb_)34l!m&("HtE$0D*DvASwL&!p!!A@IE_AY)AH&(AdnssTt_E)L1G*D3*78"&I(B<d)1Ak&"H,-:Ot!tA}0K!>NzZYgAPOiELDgH*L"&C4TrD37&("HtE-BI@COk_ELh1A}$Ns?Kj2kELr#*K!m/nD"-K8(E3"E0DS^l&Gp(Ns,tH>zE>NwIEl"02@A@Ak!fT*2e7MYrTA.USzABRAtIiN72bOnTE#SzEpA(F8"I!ATiNe+SbRAuBs;$N:MtmI7InInU(DAo:T!tA$[AbETeGA^}[mBIsmEinCOsg38PY{IszZ*OTYoBO@COe+sg2o$C_:MtkORlL4mBIn+r;s?oIDk7&(ILrOwIEuDDAzA!G+soNmE$Cn'
+local pairs={}
+for c,two in ('!Sy"St#sy$Si&Sn(Sr)Se*Sl+AL,sE-So.st/ER0Su1Sg2AN3Sk4Es5Ey6Ae7Sm8Sp9rs:Ss;eD<As=eR>vE?iC@Sc[AR^fF_Sd`Eo{rA|CH}Sh~AD'):gmatch('(.)(..)') do pairs[c]=two end
+while packed:find('%A') do packed=packed:gsub('%A',pairs) end
 local out,before={},''
 for rest in packed:gmatch('%l%u*') do
  local word=before:sub(1,5-#rest)..rest:upper()

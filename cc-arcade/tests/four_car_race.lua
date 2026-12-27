@@ -42,6 +42,31 @@ for seed=1,200 do
 end
 check(busy/200>=2,'The lead changes hands at least twice a race on average ('..busy/200 ..')')
 
+-- Contact: cars are solid, and they clip, spin and crash. A crashed car always gets going
+-- again, so every race still has four finishers.
+do
+ local races,clips,crashes,with=300,0,0,0
+ for seed=1,races do
+  local r=sim.new(seed); local any=0
+  while #r.order<4 do
+   local before={}; for i,c in ipairs(r.cars) do before[i]=c.state end
+   sim.step(r)
+   check(r.tick<900,'No car is ever stuck, seed '..seed)
+   for i=1,3 do for j=i+1,4 do
+    local a,b=r.cars[i],r.cars[j]
+    if not a.finish and not b.finish and math.abs(a.lane-b.lane)<sim.wide-.01 and math.abs(a.distance-b.distance)<sim.long-.01 then
+     error(('Cars %d and %d are inside each other, seed %d tick %d'):format(i,j,seed,r.tick))
+    end
+   end end
+  end
+  local c=sim.contact(r)
+  for i=1,4 do clips=clips+c.clips[i]/2; any=any+c.crashes[i]; eq(c.states[i],'drive','Home and driving') end
+  crashes=crashes+any; if any>0 then with=with+1 end
+ end
+ check(clips/races>2 and clips/races<8,'A few clips a race ('..clips/races..')')
+ check(with/races>.35 and with/races<.75,'About half the races have a crash ('..with/races..')')
+end
+
 -- Odds: one schedule per car, matching this race version, and the house keeps an edge.
 eq(odds.simulation,sim.version,'Odds were made for this race version')
 eq(#odds.payouts,4,'Odds for four cars'); eq(#odds.wins,4,'Win counts for four cars')
@@ -198,6 +223,22 @@ do
  check(lean>.1 and lean<=math.pi/6,'Leans into a lane change, no more than 30 degrees')
  eq(scene.steer(0,0,0,-50,0,math.pi),math.pi,'A jump backwards snaps to the road')
 end
+-- A crash takes the picture at once, holds it, then the race goes on; so does a spin.
+do
+ local e=director.new()
+ local function v(states,crashes,lead) return {phase='RUNNING',positions={lead or .3,.2,.1,.05},lanes={0,1,2,3},states=states,crashes=crashes} end
+ local ok={'drive','drive','drive','drive'}
+ e:update(v(ok,{0,0,0,0}),1)
+ local shot,cam,on=e:update(v({'drive','drive','wreck','drive'},{0,0,1,0}),1.2)
+ eq(shot,'crash','Crash camera'); eq(on[1],3,'On the car that crashed'); check(cam.eye[2]>1,'Above the road')
+ eq((e:update(v({'spin','drive','wreck','drive'},{0,0,1,0}),2)),'crash','A spin does not take the picture from a crash')
+ eq((e:update(v({'drive','drive','wreck','drive'},{0,0,1,0}),4)),'crash','It holds')
+ check((e:update(v(ok,{0,0,1,0}),4.8))~='crash','Then back to the race')
+ eq((e:update(v({'drive','spin','drive','drive'},{0,0,1,0}),7)),'spin','Spin camera')
+ eq((e:update(v({'drive','drive','drive','wreck'},{0,0,1,1},.95),8)),'finish','The finish comes first')
+ e=director.new(); e:update(v({'drive','drive','wreck','drive'},{0,0,2,0}),1)
+ check(e.shot~='crash','A screen that joins later does not replay an old crash')
+end
 eq((d:update({phase='RUNNING',positions={.95,.9,.9,.9},lanes={0,1,2,3}},41)),'finish','Finish camera for the last stretch')
 eq((d:update({phase='RESULT',positions={1,1,1,1},lanes={0,1,2,3},order={2,1,3,4}},42)),'finish','Finish camera for the result')
 
@@ -211,6 +252,8 @@ do
  rows=render.rows({phase='RUNNING',positions={.3,.5,.4,.1}})
  eq(rows[1].car,2,'Leader first'); eq(rows[1].left,'1ST','Place'); check(rows[1].text:find('^2 '),'Number with the name')
  check(rows[1].right:find('LAP'),'Leader shows the lap'); check(rows[2].right:find('^%-'),'Others show the gap')
+ rows=render.rows({phase='RUNNING',positions={.3,.5,.4,.1},states={'spin','drive','wreck','drive'}})
+ eq(rows[2].right,'CRASHED','The board says who crashed'); eq(rows[3].right,'SPINNING','and who is spinning')
  rows=render.rows({phase='RESULT',positions={1,1,1,1},order={3,1,4,2}})
  eq(rows[1].car,3,'Winner first'); eq(rows[1].right,'WINNER','Winner marked'); eq(rows[4].car,2,'Last car last')
 end
@@ -249,5 +292,17 @@ for _,size in ipairs({{39,19},{50,26},{82,40}}) do
  snap.phase='LOCKED'; snap.ticket=nil; k:refresh(); k:key(keys.one); eq(k.step,'pick','Bets closed: no picking'); eq(k.status,'BETS CLOSED','Says bets are closed')
  snap.phase='OPEN'; k.status=''; k:refresh(); k:key(keys.two); eq(k.step,'stake','Picked'); snap.phase='LOCKED'; k:refresh(); eq(k.step,'pick','Closing mid-bet starts again')
  snap.phase='RESULT'; snap.positions={1,1,1,1}; snap.order={2,4,1,3}; snap.ticket={horse=2,stake=5,returns=15,round='r',transaction='t'}; k:refresh(); k:draw()
+end
+-- Sound: a crash, a clip and a spin each have their own; joining mid-race stays quiet.
+do
+ local notes={}
+ local s=require('derby.sfx').new({play=function(_,at,i) notes[i]=(notes[i] or 0)+1 end,tick=function() end})
+ local ok={'drive','drive','drive','drive'}
+ local function hear(states,clips,crashes,t) notes={}; s:hear({phase='RUNNING',order={},positions={.1,.1,.1,.1},states=states,clips=clips,crashes=crashes},t) end
+ hear(ok,{3,3,0,0},{1,0,0,0},1000); eq(notes.snare,nil,'What happened before is quiet')
+ hear(ok,{4,4,0,0},{1,0,0,0},1100); eq(notes.snare,1,'A clip knocks')
+ hear({'wreck','drive','drive','drive'},{5,5,0,0},{2,0,0,0},1200); check(notes.snare>=3,'A crash rattles')
+ hear({'wreck','spin','drive','drive'},{5,5,0,0},{2,0,0,0},1300); check((notes.flute or 0)>=3,'A spin squeals')
+ hear({'wreck','spin','drive','drive'},{5,5,0,0},{2,0,0,0},1400); eq(notes.flute,nil,'once')
 end
 print(('PASS four-car race (%d checks)'):format(count))

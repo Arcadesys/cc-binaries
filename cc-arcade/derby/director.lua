@@ -12,10 +12,13 @@
 --  heli       high above one car, slowly circling
 --  overhead   the whole circuit from high above, like an old top-down arcade racer
 --  battle     side-on, tracking the two cars fighting over a place
+--  crash      from the infield, drifting round a wreck
+--  spin       the same, closer, on a car that has gone round
 --  finish     low at the finish line for the last stretch and the result
 -- Every few seconds the director cuts to the next camera AND the next car down the
 -- order (leader, 2nd, 3rd, 4th, leader...), so every car gets screen time. A pass cuts
--- straight to the battle cam on the two cars involved. Once the leader is on the last
+-- straight to the battle cam on the two cars involved. A crash or a spin takes the
+-- picture at once. Once the leader is on the last
 -- stretch it holds the finish camera.
 local scene=require('derby.scene')
 local M={}
@@ -23,8 +26,9 @@ M.hold=4 -- seconds per shot
 M.betweenRaces=8 -- seconds per shot while betting is open
 M.settle=2 -- a pass can't cut away from a shot younger than this
 M.rest=10 -- seconds between battle cuts for passes
+M.crashHold,M.spinHold=3.5,2 -- seconds on a wreck, and on a spin
 M.order={'chase','trackside','incar','heli','overhead','trackside','headon','chase','battle'}
-M.single={chase=true,incar=true,headon=true,trackside=true,heli=true}
+M.single={chase=true,incar=true,headon=true,trackside=true,heli=true,crash=true,spin=true}
 M.overheadHeight,M.overheadBack,M.overheadFov=98,104,62
 
 -- Places, best first, from race progress.
@@ -77,23 +81,35 @@ function M.new()
   local ranks=M.ranks(positions)
   local leader=positions[ranks[1]] or 0
   local want
+  -- Cars that have just crashed or started to spin (snapshots from an older house don't say).
+  local wrecked,round
+  local states,crashes=v.states or {},v.crashes or {}
+  for _,i in ipairs(ranks) do
+   if self.crashes and (crashes[i] or 0)>(self.crashes[i] or 0) and states[i]=='wreck' then wrecked=wrecked or i end
+   if self.states and states[i]=='spin' and self.states[i]~='spin' then round=round or i end
+  end
+  self.crashes,self.states={},{}; for i=1,#ranks do self.crashes[i],self.states[i]=crashes[i] or 0,states[i] end
+  local held=self.shot=='crash' and M.crashHold or self.shot=='spin' and M.spinHold
   if v.phase=='OPEN' then
    -- Two minutes of betting: swap between the grid and the whole track every 8 s.
    want=math.floor(now/M.betweenRaces)%2==0 and 'grid' or 'overhead'
   elseif v.phase=='LOCKED' or v.phase==nil then want='grid'
   elseif v.phase=='RESULT' or v.phase=='CANCELLED' then want='finish'
   elseif leader>.93 then want='finish'
+  elseif wrecked and self.shot~='crash' then want='crash'; self.car=wrecked; self.cut=self.cut+1
+  elseif round and not wrecked and not held then want='spin'; self.car=round; self.cut=self.cut+1
+  elseif held and now-self.since<held then want=self.shot
   else
    -- A pass since the last frame: cut to those two cars, unless the picture only just
    -- cut or the last battle was very recent (no strobing when cars swap back and forth).
-   if self.ranks and self.shot~='battle' and (self.shot=='grid' or now-self.since>=M.settle) and now-(self.battleAt or -math.huge)>=M.rest then
+   if self.ranks and self.shot~='battle' and not held and (self.shot=='grid' or now-self.since>=M.settle) and now-(self.battleAt or -math.huge)>=M.rest then
     for place,i in ipairs(ranks) do
      local before; for k,j in ipairs(self.ranks) do if j==i then before=k end end
      if before and place<before and place<#ranks and not want then self.focus={i,ranks[place+1]}; want='battle'; self.cut=self.cut+1; self.battleAt=now end
     end
    end
    if not want then
-    if self.shot=='grid' or self.shot=='finish' or now-self.since>=M.hold then
+    if self.shot=='grid' or self.shot=='finish' or held or now-self.since>=M.hold then
      self.step=self.step+1
      want=M.order[(self.step-1)%#M.order+1]
      -- Next car down the order each cut, so the picture snaps from car to car.
@@ -167,6 +183,11 @@ function M.camera(shot,v,ranks,focus,t,post)
   local x0,x1,z0,z1=scene.bounds()
   local cx,cz=(x0+x1)/2,(z0+z1)/2
   eye={cx,M.overheadHeight,cz+M.overheadBack}; target={cx,0,cz-2}; fov=M.overheadFov
+ elseif shot=='crash' or shot=='spin' then
+  -- From the infield, where nothing stands in the way, drifting slowly round.
+  local x,z,a,y=world(v,car)
+  local r=a+math.pi/2+t*.12-.25; local back=shot=='crash' and 9.5 or 8
+  eye={x+math.cos(r)*back,y+4.2,z-math.sin(r)*back}; target={x,y+.8,z}; fov=62
  elseif shot=='heli' then
   local x,z,_,y=world(v,car)
   local a=t*.25

@@ -3,25 +3,12 @@
 local pine=require('derby.vendor.Pine3D')
 local scene=require('derby.scene')
 local mesh=require('casino.mesh')
+local debris=require('derby.debris')
 local world=require('pine500.world')
 local ui=require('pine500.ui')
 local tv=require('pine500.tv')
 local M={}
 local pi,sin,cos,min,max,floor=math.pi,math.sin,math.cos,math.min,math.max,math.floor
-local function box(sx,sy,sz,c,top) local m={}; scene.box(m,-sx/2,-sy/2,-sz/2,sx,sy,sz,c,top); return m end
--- A car rolled over by angle r about its own length, for tumbling wrecks.
-local function rolled(model,r)
- local c,s=cos(r),sin(r); local out={}
- for n,t in ipairs(model) do
-  local q={c=t.c,forceRender=true}
-  for _,k in ipairs({'1','2','3'}) do
-   local y,z=t['y'..k]-.4,t['z'..k]
-   q['x'..k],q['y'..k],q['z'..k]=t['x'..k],y*c-z*s+.4,y*s+z*c
-  end
-  out[n]=q
- end
- return out
-end
 -- A car drawn larger, so it can be seen from right above the whole track.
 local function larger(model,k)
  local out={}
@@ -33,7 +20,6 @@ local function larger(model,k)
  return out
 end
 local SIGHT=230^2
-local ROLLS=8
 function M.new(target)
  local t=target or term.current()
  assert(t.isColor(),'Pine 500 needs an advanced colour computer or monitor')
@@ -54,60 +40,28 @@ function M.new(target)
   end
   W.cars={}
   for i=1,world.SEATS do W.cars[i]={f:newObject(scene.car(i,0),0,0,0),scene.car(i,0),scene.car(i,pi/2),{},tilted={}} end
-  W.bits={}
  end
- -- Bits flying about: wheels, bodywork, smoke and sparks. Just for show, so each screen
- -- works out its own.
- local bits,models={},{
-  wheel=box(.55,.55,.3,colors.black,colors.gray),wing=box(1.3,.08,.4,colors.white),
-  spark=box(.16,.16,.16,colors.yellow,colors.white),
-  smoke={box(.7,.7,.7,colors.lightGray,colors.white),box(1.2,1.1,1.2,colors.lightGray,colors.white),box(1.8,1.5,1.8,colors.lightGray,colors.white)},
-  dark={box(.5,.5,.5,colors.lightGray,colors.gray),box(.9,.8,.9,colors.lightGray,colors.gray),box(1.3,1.1,1.3,colors.lightGray,colors.gray)},
- }
- for i=1,world.SEATS do models[i]=box(.8,.1,.6,scene.bodies[i][1]) end
- local rnd={rnd=77}
- local function r(a,b) return a+(b-a)*world.random(rnd) end
- local function throw(kind,p,life,speed,up)
-  local base=scene.height(p.s)
-  if #bits>=34 then table.remove(bits,1) end
-  local a=r(0,2*pi)
-  bits[#bits+1]={kind=kind,base=base,x=p.x+r(-.6,.6),y=base+.6,z=p.z+r(-.6,.6),vx=(p.vx or 0)*.6+cos(a)*speed,vz=(p.vz or 0)*.6+sin(a)*speed,
-   vy=up,life=life,age=0,spin=r(-9,9),rot=a}
- end
- local heard,smokeAt
+ local bits=debris.new()
+ local heard
  local function effects(st,cars,dt)
+  -- Where a car is, for throwing things from.
+  local function at(p) return {x=p.x,z=p.z,y=scene.height(p.s),vx=p.vx,vz=p.vz} end
   if st.tick~=heard then
    heard=st.tick
    for _,e in ipairs(st.events) do
     local p=e.i and st.cars[e.i]
-    if e.k=='crash' then
-     for _=1,3 do throw('wheel',p,5,r(3,8),r(7,13)) end
-     for _=1,3 do throw(e.i,p,5,r(3,8),r(5,11)) end
-     throw('wing',p,5,r(3,7),r(6,11))
-     for _=1,3 do throw('dark',p,1.6,r(0,2),r(2,4)) end
-    elseif e.k=='wall' or e.k=='hit' then for _=1,min(4,1+floor(e.p/4)) do throw('spark',p,.5,r(2,6),r(3,7)) end end
+    if e.k=='crash' then bits:crash(at(p),e.i)
+    elseif e.k=='wall' or e.k=='hit' then bits:sparks(at(p),min(4,1+floor(e.p/4))) end
    end
    if st.tick%2==0 then
-    for i,p in ipairs(cars) do
-     if p.state=='wreck' then throw('dark',{x=p.x,z=p.z,s=p.s},1.5,.6,3)
-     elseif p.state=='spin' and world.fast(p)>6 then throw('smoke',{x=p.x,z=p.z,s=p.s},.8,1,1.2)
-     elseif p.dmg>70 then throw('dark',{x=p.x,z=p.z,s=p.s},.7,.4,2) end
+    for _,p in ipairs(cars) do
+     if p.state=='wreck' then bits:smoke(at(p),'wreck')
+     elseif p.state=='spin' and world.fast(p)>6 then bits:smoke(at(p),'spin')
+     elseif p.dmg>70 then bits:smoke(at(p),'hurt') end
     end
    end
   end
-  for n=#bits,1,-1 do
-   local b=bits[n]
-   b.age=b.age+dt
-   if b.age>b.life then table.remove(bits,n)
-   else
-    local smoke=b.kind=='smoke' or b.kind=='dark'
-    b.x,b.y,b.z=b.x+b.vx*dt,b.y+b.vy*dt,b.z+b.vz*dt
-    if not smoke then
-     b.vy=b.vy-26*dt; b.rot=b.rot+b.spin*dt
-     if b.y<b.base+.15 then b.y,b.vy=b.base+.15,-b.vy*.45; b.vx,b.vz,b.spin=b.vx*.6,b.vz*.6,b.spin*.5 end
-    else b.vx,b.vz=b.vx*(1-min(1,3*dt)),b.vz*(1-min(1,3*dt)) end
-   end
-  end
+  bits:age(dt)
  end
  local eye
  local function look(ex,ey,ez,tx,ty,tz,fov,all)
@@ -180,11 +134,8 @@ function M.new(target)
      c[5]=c[5] or larger(c[2],scene.long and 8 or 4); c[1]:setModel(c[5])
     elseif p.state=='wreck' then
      local k=1
-     if p.big then
-      -- Over and over through the air, and down on its wheels (or not).
-      local u=min(1,p.t/13); y=max(0,math.abs(sin(u*pi*2))*2.6*(1-u)); k=floor(u*ROLLS*1.5)%ROLLS+1
-     end
-     c[4][k]=c[4][k] or rolled(scene.car(i,0,0,true),(k-1)/ROLLS*2*pi)
+     if p.big then y,k=debris.tumble(p.t) end
+     c[4][k]=c[4][k] or debris.rolled(scene.car(i,0,0,true),(k-1)/debris.ROLLS*2*pi)
      c[1]:setModel(c[4][k])
     else
      -- Wheels turning, and the nose up or down with the road.
@@ -198,13 +149,7 @@ function M.new(target)
     if not eye or not scene.behindHill(eye[1],eye[2],eye[3],p.x,road+y+.7,p.z) then solid[#solid+1]=c[1] end
    end
   end
-  for n,b in ipairs(bits) do
-   local m=models[b.kind]
-   if b.kind=='smoke' or b.kind=='dark' then m=m[min(3,1+floor(b.age/b.life*3))] end
-   W.bits[n]=W.bits[n] or f:newObject(m,0,0,0)
-   local o=W.bits[n]; o:setModel(m); o:setPos(b.x,b.y,b.z); o:setRot(0,b.rot,0)
-   solid[#solid+1]=o
-  end
+  bits:draw(f,solid)
   return solid
  end
  function api:draw(v)
@@ -217,7 +162,7 @@ function M.new(target)
    elseif self.sw~=s.w or self.sh~=s.h or self.sy~=s.y then f:setSize(s.x,s.y,s.w,s.h) end
    self.sw,self.sh,self.sy=s.w,s.h,s.y
    local solid
-   if L.driving then solid=driving(v) else bits,yaw,last,director={},nil,nil,nil; solid=overhead() end
+   if L.driving then solid=driving(v) else bits:clear(); yaw,last,director=nil,nil,nil; solid=overhead() end
    f:drawObjects(solid); f:drawBuffer()
   end
   ui.draw(t,v,L)
