@@ -25,9 +25,14 @@ Four cars race three laps of a four-lane oval:
 
 Cars jockey for position: they slipstream the car ahead, pull out to pass, get
 blocked when the lane beside them is taken, and drift back to the inside line.
+Cars are solid. They clip each other, and a bad clip spins a car or wrecks it: the
+wreck sits in the road for the others to miss (or not), then a fresh car sets off
+from the same place. About half the races have a crash. All four cars always finish,
+so a crash can cost a car the race but never voids a bet.
+
 A camera director cuts between broadcast shots like a TV race: starting grid,
 helicopter, chase cam, corner cam, a battle cam that cuts in whenever there's a
-pass, and the finish line. The leaderboard along the bottom shows places, laps
+pass, a crash cam, and the finish line. The leaderboard along the bottom shows places, laps
 and gaps in big letters. Every car carries its number on the roof and on the
 leaderboard, so colour is never the only way to tell them apart.
 
@@ -252,15 +257,15 @@ before confirming, nothing is sent.
 
 Calibration ran 100,000 seeds and targets a 10% house margin before whole-credit
 rounding. `odds.json` records the sample counts and version; `odds.lua` is the
-bundled runtime table. Observed wins were 26,854 / 29,766 / 21,251 / 22,129; the
-mean winning time was 43.7 seconds. Final payouts include the stake:
+bundled runtime table. Observed wins were 23,752 / 30,002 / 21,442 / 24,804; the
+mean winning time was 43.1 seconds. Final payouts include the stake:
 
 | Car | Stake 5 | Stake 10 | Stake 20 |
 | --- | ---: | ---: | ---: |
-| 1 RED BLAZE | 16 | 33 | 67 |
-| 2 BLUE COMET | 15 | 30 | 60 |
-| 3 GREEN GHOST | 21 | 42 | 84 |
-| 4 GOLD STORM | 20 | 40 | 81 |
+| 1 RED BLAZE | 14 | 30 | 60 |
+| 2 BLUE COMET | 11 | 24 | 47 |
+| 3 GREEN GHOST | 15 | 32 | 62 |
+| 4 GOLD STORM | 14 | 30 | 59 |
 
 Updating a host from the three-horse race: on restart, the host switches to the
 new odds, refunds every ticket on a race that hadn't finished, and shows it as

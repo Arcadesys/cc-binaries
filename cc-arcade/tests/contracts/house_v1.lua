@@ -119,6 +119,11 @@ local function snapshot(r)
  if not denseArray(r.positions,4,4,function(v) return type(v)=='number' and v==v and v>=0 and v<=1 end) then
   return fail('positions must contain four normalized numbers')
  end
+ -- Contact, once the race has cars on the road: how each car is, and its clips and crashes.
+ if r.states~=nil and not denseArray(r.states,4,4,function(v) return v=='drive' or v=='spin' or v=='wreck' end) then return fail('states must say how four cars are') end
+ for _,field in ipairs({'clips','crashes'}) do
+  if r[field]~=nil and not denseArray(r[field],4,4,whole) then return fail(field..' must contain four counts') end
+ end
  -- Lanes: 0 is the inside lane, 3 the outside; fractions while a car changes lane.
  if r.lanes~=nil and not denseArray(r.lanes,4,4,function(v) return type(v)=='number' and v==v and v>=0 and v<=3 end) then
   return fail('lanes must contain four numbers from 0 to 3')
@@ -235,8 +240,8 @@ function M.validateResponseEnvelope(e,q,expectedToken,originalRequest)
  return M.validateResponse(q,e.result,originalRequest)
 end
 
-local payouts={{['5']=11,['10']=24,['20']=48},{['5']=17,['10']=36,['20']=70},{['5']=10,['10']=21,['20']=42},{['5']=19,['10']=38,['20']=76}}
-local oddsVersion='sim-3-calibration-100000-v2'
+local payouts={{['5']=14,['10']=30,['20']=60},{['5']=11,['10']=24,['20']=47},{['5']=15,['10']=32,['20']=62},{['5']=14,['10']=30,['20']=59}}
+local oddsVersion='sim-4-calibration-100000-v2'
 local function raceSnapshot()
  return {ok=true,id='race-1',phase='OPEN',waiting=true,paused=false,seconds=120,payouts=M.copy(payouts),positions={0,0,0,0},lanes={0,1,2,3},tick=0,order={},oddsVersion=oddsVersion}
 end
@@ -289,7 +294,7 @@ valid('create default guest',{op='create',id='7:guest'},{ok=true,account='house-
 valid('create coerces numeric name',{op='create',id='7:number',name=123},{ok=true,account='house-3',balance=0},nil,'cashier',7)
 valid('create false name selects Guest',{op='create',id='7:false',name=false},{ok=true,account='house-3',balance=0},nil,'cashier',7)
 valid('create long name is truncated',{op='create',id='7:long',name='ABCDEFGHIJKLMNOPQRSTUVWXYZ'},{ok=true,account='house-3',balance=0},nil,'cashier',7)
-valid('bet creates backed derby ticket',{op='bet',id='42:bet',account='house-1',race='race-1',horse=1,stake=5},{ok=true,ticket={horse=1,stake=5,returns=11,round='race-1:house-1',transaction='42:bet'},balance=95},'race')
+valid('bet creates backed derby ticket',{op='bet',id='42:bet',account='house-1',race='race-1',horse=1,stake=5},{ok=true,ticket={horse=1,stake=5,returns=14,round='race-1:house-1',transaction='42:bet'},balance=95},'race')
 valid('reserve 160-byte transaction ID',{op='reserve',id='42:'..string.rep('x',157),account='house-1',round='boundary',game='test',stake=0,maximum=0},{ok=true,round='boundary',balance=100})
 valid('reserve regular round',{op='reserve',id='42:reserve',account='house-1',round='arcade:42:2',game='pineslots',stake=10,maximum=50},{ok=true,round='arcade:42:2',balance=90})
 valid('reserve zero-cost future reward',{op='reserve',id='42:reward',account='house-1',round='reward',game='rps_rogue',stake=0,maximum=5},{ok=true,round='reward',balance=100})
@@ -397,11 +402,11 @@ response('status create receipt',{op='status',id='7:create'},{ok=true,account='h
 response('status completed transfer',{op='status',id='7:1'},{ok=true,moved=5,balance=105,id='7:1'})
 for _,phase in ipairs({'LOCKED','RUNNING','RESULT','CANCELLED'}) do
  local r=raceSnapshot(); r.phase=phase; r.waiting=nil; r.seconds=phase=='LOCKED' and 5 or 0
- if phase=='RUNNING' then r.tick=300; r.positions={.65,.56,.71,.6}; r.lanes={0,1.4,0,2}
+ if phase=='RUNNING' then r.tick=300; r.positions={.65,.56,.71,.6}; r.lanes={0,1.4,0,2}; r.states={'drive','wreck','spin','drive'}; r.clips={0,1,1,0}; r.crashes={0,1,0,0}
  elseif phase=='RESULT' then r.tick=470; r.positions={1,1,1,1}; r.order={3,1,4,2} end
  response('snapshot '..phase,{op='snapshot'},r)
 end
-local ticketExample={horse=1,stake=5,returns=11,round='race-1:house-1',transaction='42:bet'}
+local ticketExample={horse=1,stake=5,returns=14,round='race-1:house-1',transaction='42:bet'}
 local r=raceSnapshot(); r.waiting=nil; r.ticket=M.copy(ticketExample)
 response('snapshot account ticket',{op='snapshot',account='house-1'},r)
 response('bet original receipt',{op='bet',id='42:bet',account='house-1',race='race-1',horse=1,stake=5},{ok=true,ticket=M.copy(ticketExample),balance=95})
@@ -452,6 +457,9 @@ badResponse('no-race snapshot with phase',{op='snapshot'},{ok=true,paused=false,
 for _,change in ipairs({
  {name='positions missing car',field='positions',value={0,0,0}},
  {name='lanes missing car',field='lanes',value={0,1,2}},
+ {name='unknown car state',field='states',value={'drive','drive','parked','drive'}},
+ {name='crashes missing car',field='crashes',value={0,0,1}},
+ {name='fractional clips',field='clips',value={0,.5,0,0}},
  {name='lane outside the track',field='lanes',value={0,1,2,4}},
  {name='lane string element',field='lanes',value={0,'1',2,3}},
  {name='positions out of range',field='positions',value={0,1.1,0,0}},

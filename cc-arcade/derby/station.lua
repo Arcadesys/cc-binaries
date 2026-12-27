@@ -253,6 +253,7 @@ function M.new(client,t,options)
    local back=at==2 and ticket.second or at==3 and ticket.third or 0
    local text=won and ('YOU WON '..ticket.returns..' CREDITS') or
     (done and back>0) and (M.ordinal[at]..' PLACE: '..back..' BACK') or done and 'NOT THIS TIME' or
+    (s.phase=='RUNNING' and (s.states or {})[ticket.horse]=='wreck') and ('CAR '..ticket.horse..' CRASHED. BACK SOON') or
     ('CAR '..ticket.horse..' BET '..ticket.stake..' PAYS '..ticket.returns)
    won=won or (done and back>0)
    local y=h-panel-(L.big and 2 or 1)+1

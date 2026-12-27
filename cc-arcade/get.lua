@@ -173,6 +173,16 @@ for _,n in ipairs(selection) do for _,f in ipairs(manifest.programs[n].files) do
 want({path='get.lua'})
 local total=#order
 say(('Installing %s into %s (%d files)'):format(table.concat(o.programs,', '),o.dir,total),colors.yellow)
+-- Every game at once only just fits a computer's 1 MB disk. When room is short, comment
+-- lines are stored empty: the programs are the same, and errors keep their line numbers.
+local need=25000
+for _,f in pairs(wanted) do need=need+math.max(500,f.size or 0) end
+local tight=need>fs.getFreeSpace('/')
+local function lean(code)
+ return (code:gsub('([^\n]*)\n',function(line)
+  if line:find('^%s*%-%-') and not line:find('[%[%]][%[%]=]') then return '\n' end
+ end))
+end
 local _,y=term.getCursorPos()
 for k,path in ipairs(order) do
  local f=wanted[path]
@@ -188,6 +198,7 @@ for k,path in ipairs(order) do
  end
  if not data then error('Download failed: '..e..'. GitHub may still be updating: try again in a minute.',0) end
  local dest=fs.combine(o.dir,path)
+ if tight and path:find('%.lua$') then data=lean(data) end
  local h=fs.open(dest,'wb')
  if not h then error('Cannot write '..dest..(fs.getFreeSpace(o.dir)<#data and ': the disk is full' or ''),0) end
  h.write(data); h.close()

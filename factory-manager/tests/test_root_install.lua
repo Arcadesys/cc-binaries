@@ -112,6 +112,23 @@ return {
         { "char", "q" },
     } },
 
+    { "get all: every game fits a 1 MB computer, with the same code in every file", function(T)
+        computer()
+        T.ok(shell.run("/src/cc-arcade/get.lua", "all"), "get all ran:\n" .. __screen.text() .. "\nFREE " .. fs.getFreeSpace("/"))
+        T.ok(fs.getFreeSpace("/") >= 40000, "free space " .. fs.getFreeSpace("/"))
+        local manifest = readJSON("/src/cc-arcade/manifest.json")
+        local n = 0
+        for _, p in pairs(manifest.programs) do for _, f in ipairs(p.files) do
+            local at = "/arcade/" .. f.path
+            if f.path:find("%.lua$") and fs.exists(at) then
+                local mine, theirs = load(read(at), "=x"), load(read("/src/" .. (f.src or "cc-arcade/" .. f.path)), "=x")
+                T.ok(mine and theirs and string.dump(mine) == string.dump(theirs), f.path .. " is the same program")
+                n = n + 1
+            end
+        end end
+        T.ok(n > 100, "checked " .. n .. " files")
+    end },
+
     { "install arcade: free play games fit a 1 MB computer, startup checks for updates", function(T)
         computer()
         local ran = shell.run(ROOT, "arcade", "--no-run")

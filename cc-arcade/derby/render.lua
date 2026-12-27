@@ -5,11 +5,12 @@ local pine=require('derby.vendor.Pine3D')
 local scene=require('derby.scene')
 local sim=require('derby.sim')
 local director=require('derby.director')
+local debris=require('derby.debris')
 local bigtext=require('casino.bigtext')
 local M={}
 M.minW,M.minH=39,19
 M.podiumAfter=6 -- seconds of finish-line pictures before the podium
-M.shotNames={grid='STARTING GRID',heli='HELICOPTER',overhead='WHOLE TRACK',chase='CHASE CAM',battle='BATTLE CAM',incar='IN CAR',headon='HEAD ON',trackside='TRACKSIDE',finish='FINISH LINE'}
+M.shotNames={grid='STARTING GRID',heli='HELICOPTER',overhead='WHOLE TRACK',chase='CHASE CAM',battle='BATTLE CAM',incar='IN CAR',headon='HEAD ON',trackside='TRACKSIDE',crash='CRASH',spin='SPIN',finish='FINISH LINE'}
 M.ordinal={'1ST','2ND','3RD','4TH'}
 local function line(t,y,text,fg,bg)
  local w,h=t.getSize(); if y>h or y<1 then return end
@@ -69,6 +70,8 @@ function M.rows(v)
   local lap=math.min(scene.laps,math.floor((positions[i] or 0)*scene.laps)+1)
   local right
   if finished[i] then right=finished[i]==1 and 'WINNER' or 'FINISHED'
+  elseif (v.states or {})[i]=='wreck' then right='CRASHED'
+  elseif (v.states or {})[i]=='spin' then right='SPINNING'
   elseif k==1 then right='LAP '..lap..'/'..scene.laps
   else right=('-%.1f'):format(gap/10) end
   out[k]={car=i,left=M.ordinal[k],text=i..' '..sim.cars[i].name,right=right}
@@ -118,6 +121,9 @@ function M.new(t)
  end
  term.redirect(old)
  local direct=director.new()
+ local bits=debris.new()
+ local wrecks={} -- each car's wreck, at each stage of its tumble
+ local drawnAt,smokeAt -- when the last frame and the last puff of smoke were (seconds)
  local resultAt -- when this wall first saw the result (seconds)
  local shown -- smoothed positions and lanes
  local api={frame=f}
@@ -153,30 +159,71 @@ function M.new(t)
    target.lanes[i]=(v.lanes or {})[i] or i-1
   end
   if not shown or target.positions[1]<shown.positions[1]-.2 then
-   shown={positions={table.unpack(target.positions)},lanes={table.unpack(target.lanes)},at={},yaw={}}
+   shown={positions={table.unpack(target.positions)},lanes={table.unpack(target.lanes)},at={},yaw={},road={},hit={}}
+   bits:clear()
+  end
+  -- What has happened to each car since the last frame (see sim.contact). An older house
+  -- doesn't say, and then nothing happens here.
+  local clock=now or 0
+  local dt=math.max(0,math.min(.3,clock-(drawnAt or clock))); drawnAt=clock
+  local fresh={}
+  for i=1,sim.count do
+   local hit=shown.hit[i]
+   local state,clips,crashes=(v.states or {})[i] or 'drive',(v.clips or {})[i] or 0,(v.crashes or {})[i] or 0
+   if not hit then hit={state='drive',at=-99}; shown.hit[i]=hit
+   else
+    if crashes>hit.crashes then fresh[i]='crash' elseif clips>hit.clips then fresh[i]='clip' end
+   end
+   if state~=hit.state then
+    -- Towed: the fresh car is simply there, in whichever lane was free.
+    if hit.state=='wreck' then shown.lanes[i]=target.lanes[i]; shown.at[i],shown.yaw[i],shown.road[i]=nil,nil,nil end
+    hit.state,hit.at=state,clock
+   end
+   hit.clips,hit.crashes=clips,crashes
   end
   for i=1,sim.count do
    local ease=placed[i] and .08 or .45
    shown.positions[i]=shown.positions[i]+(target.positions[i]-shown.positions[i])*ease
    shown.lanes[i]=shown.lanes[i]+(target.lanes[i]-shown.lanes[i])*.3
   end
-  local view={phase=v.phase,positions=shown.positions,lanes=shown.lanes,order=v.order}
+  local view={phase=v.phase,positions=shown.positions,lanes=shown.lanes,order=v.order,states=v.states,crashes=v.crashes}
   local shot,camera,onCars=direct:update(view,now or 0)
   look(camera)
   sky:setPos(camera.eye[1],camera.eye[2],camera.eye[3])
   local objects={}
   for n,o in ipairs(fixed) do objects[n]=o end
   local running=v.phase=='RUNNING'
+  local puff=running and clock-(smokeAt or -99)>=.2; if puff then smokeAt=clock end
   for i,o in ipairs(cars) do
    local x,z,a,y,slope=scene.carPose(shown.positions[i],shown.lanes[i])
    -- Face where the car is really going, turning smoothly (see scene.steer).
    local last=shown.at[i] or {}
-   shown.yaw[i]=scene.steer(shown.yaw[i],last[1],last[2],x,z,a)
-   shown.at[i]={x,z}
-   o:setModel(frames[i][running and math.floor((v.tick or 0)+i)%2+1 or 1][pitchIndex(slope or 0)])
-   o:setPos(x,y or 0,z); o:setRot(0,shown.yaw[i],0)
+   shown.yaw[i]=scene.steer(shown.yaw[i],last[1],last[2],x,z,a,shown.road[i])
+   shown.at[i],shown.road[i]={x,z},a
+   local hit=shown.hit[i]; local since=clock-hit.at
+   local place={x=x,z=z,y=y or 0,vx=dt>0 and last[1] and (x-last[1])/dt or 0,vz=dt>0 and last[1] and (z-last[2])/dt or 0}
+   if fresh[i]=='crash' then bits:crash(place,i) elseif fresh[i]=='clip' then bits:sparks(place,4) end
+   local turn,up=0,0
+   if hit.state=='wreck' then
+    -- Round and over through the air, then down in the road, side on to the traffic.
+    turn=(i%2==0 and -1 or 1)*math.min(1,since/1.3)*math.pi*2.6
+    local k; up,k=debris.tumble(since*10)
+    wrecks[i]=wrecks[i] or {}
+    wrecks[i][k]=wrecks[i][k] or debris.rolled(scene.car(i,0,0,true),(k-1)/debris.ROLLS*2*math.pi)
+    o:setModel(wrecks[i][k])
+    if puff then bits:smoke(place,'wreck') end
+   else
+    if hit.state=='spin' then
+     -- Once right round, ending up pointing down the road again.
+     local u=math.min(1,since/(sim.spinFor*sim.dt)); turn=(i%2==0 and -1 or 1)*math.pi*2*u*(2-u)
+     if puff then bits:smoke(place,'spin') end
+    end
+    o:setModel(frames[i][running and math.floor((v.tick or 0)+i)%2+1 or 1][pitchIndex(slope or 0)])
+   end
+   o:setPos(x,(y or 0)+up,z); o:setRot(0,shown.yaw[i]+turn,0)
    objects[#objects+1]=o
   end
+  bits:age(dt); bits:draw(f,objects)
   -- Sky, then grass, then road, then everything that stands up: each layer is drawn
   -- over the last (drawObjects starts a fresh depth buffer).
   f:drawObjects(layers[1]); f:drawObjects(layers[2]); f:drawObjects(layers[3]); f:drawObjects(objects)

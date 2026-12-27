@@ -182,19 +182,22 @@ end
 -- A car's heading on screen: it points where it is actually going (so it angles a
 -- little into a lane change) and swings round smoothly instead of snapping.
 -- previous: last heading (or nil), (x0,z0)->(x1,z1): how it moved since, road: the
--- road's heading there.
-function M.steer(previous,x0,z0,x1,z1,road)
+-- road's heading there. lastRoad: the road's heading where it was; with it the car turns
+-- with the bend instead of lagging behind it and poking into the car beside it.
+function M.steer(previous,x0,z0,x1,z1,road,lastRoad)
  local function wrap(d) return (d+pi)%(2*pi)-pi end
+ local bend=lastRoad and wrap(road-lastRoad) or 0
  local want=road
  local dx,dz=x0 and x1-x0 or 0,z0 and z1-z0 or 0
  if dx*dx+dz*dz>.0025 then
   local moved=atan2(-dz,dx)
   -- Only trust the motion when it roughly agrees with the road (not a reset or a
   -- jump between races); never more than 30 degrees off the road.
-  local off=wrap(moved-road)
+  local off=wrap(moved-road+bend/2)
   if math.abs(off)<pi/2 then want=road+math.max(-pi/6,math.min(pi/6,off)) end
  end
  if not previous then return want end
+ previous=previous+bend
  local d=wrap(want-previous)
  if math.abs(d)>pi/2 then return want end
  return previous+d*.6
@@ -465,15 +468,6 @@ function M.world()
  end
  return W
 end
--- Older callers: the road layer as one model.
-function M.track()
- local W=M.world(); local m={}
- for _,p in ipairs(W.road) do for _,t in ipairs(p.model) do
-  m[#m+1]={x1=t.x1+p.x,y1=t.y1+p.y,z1=t.z1+p.z,x2=t.x2+p.x,y2=t.y2+p.y,z2=t.z2+p.z,x3=t.x3+p.x,y3=t.y3+p.y,z3=t.z3+p.z,c=t.c,forceRender=t.forceRender}
- end end
- return m
-end
-
 -- Car colours (body, trim). Numbers on the engine cover and nose say which car is
 -- which, so colour is never the only cue.
 M.carScale=.82

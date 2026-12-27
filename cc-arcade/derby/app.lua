@@ -29,6 +29,7 @@ function M.display(client,t,demo,verify,options)
     snapshot={phase=tick<=50 and 'OPEN' or tick<=80 and 'LOCKED' or (#race.order==sim.count and 'RESULT' or 'RUNNING'),
      positions=sim.positions(race),lanes=sim.lanesOf(race),order=race.order,tick=race.tick,
      seconds=tick<=50 and math.ceil((50-tick)/10) or tick<=80 and math.ceil((80-tick)/10) or 0,payouts=require('derby.odds').payouts}
+    for k,list in pairs(sim.contact(race)) do snapshot[k]=list end
     if verify and #race.order==sim.count then
      local f=assert(fs.open('/derby-exhibition.json','w'))
      f.write(textutils.serializeJSON({seed=race.seed,order=race.order,frames=frames,elapsed=(now-started)/1000,fps=frames/math.max(.001,(now-started)/1000)})); f.close(); verify=false
