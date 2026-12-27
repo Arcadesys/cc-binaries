@@ -4782,6 +4782,17 @@ local function line(t,y,text,fg,bg)
  t.write((tostring(text)..string.rep(' ',w)):sub(1,w))
 end
 M.line=line
+-- Breaks text into lines of at most w characters, between words where it can.
+function M.wrap(text,w)
+ local out={}; text=tostring(text)
+ while #text>w do
+  local cut=text:sub(1,w+1):match('^.*() ') or w+1
+  if cut<2 then cut=w+1 end
+  out[#out+1]=text:sub(1,cut-1); text=text:sub(cut):gsub('^ +','')
+ end
+ out[#out+1]=text
+ return out
+end
 -- Three buttons across the bottom two rows; labels sit on the last row.
 function M.slots(w)
  local third=math.floor(w/3)
@@ -4828,8 +4839,11 @@ function M.new(t)
   t.setCursorPos(math.max(1,w-#right+1),1); t.setTextColor(colors.yellow); t.setBackgroundColor(colors.blue); t.write(right)
   line(t,h-5,' '..(v.info or ''),colors.white,colors.gray)
   line(t,h-4,' '..(v.prompt or ''),colors.yellow,colors.black)
-  line(t,h-3,' '..(v.status or ''),colors.white,colors.black)
-  line(t,h-2,' '..(v.hint or ''),colors.lightGray,colors.black)
+  -- A long message takes the hint's line too, so its end is never cut off.
+  local said=M.wrap(v.status or '',w-1)
+  line(t,h-3,' '..said[1],colors.white,colors.black)
+  if said[2] then line(t,h-2,' '..table.concat(said,' ',2),colors.white,colors.black)
+  else line(t,h-2,' '..(v.hint or ''),colors.lightGray,colors.black) end
   for i,s in ipairs(M.slots(w)) do
    local label=v.options and v.options[i] or ''
    local width=s.x2-s.x1+1; local lp=math.max(0,math.floor((width-#label)/2))
@@ -4853,20 +4867,45 @@ local currency=require('derby.currency')
 local players=require('derby.players')
 local M={}
 local slots=require('derby.cage').slots
--- Big words: which drawer takes iron in and which pays out. X swaps them.
-function M.sides(t,c)
- local cfg,big=require('derby.config'),require('casino.bigtext')
- if not (c and c.intake) or not ui.usable(t) then return end
+-- Clears the screen and returns put(text,color,small): big letters where they fit, else
+-- normal text broken between words. put('') leaves a gap.
+local function bigPage(t)
+ local big=require('casino.bigtext')
  local w=t.getSize(); t.setBackgroundColor(colors.black); t.clear()
  local y=2
- local function put(text,col)
-  local bw=big.width(text)
-  if bw and bw<=w then big.draw(t,math.floor((w-bw)/2)+1,y,text,col,colors.black); y=y+3
-  else ui.line(t,y,' '..text,col); y=y+2 end
+ return function(text,col,small)
+  local bw=not small and big.width(text)
+  if text=='' then y=y+1
+  elseif bw and bw<=w then big.draw(t,math.floor((w-bw)/2)+1,y,text,col,colors.black); y=y+3
+  else for _,part in ipairs(require('derby.cage').wrap(text,w-2)) do ui.line(t,y,' '..part,col); y=y+1 end end
  end
+end
+-- The deposit can't start: say in big words where the items go, and where some were seen.
+-- seen comes from till:findDeposit.
+function M.whereIron(t,c,name,amount,seen)
+ if not ui.usable(t) then return end
+ local where=require('derby.config').where
+ local put=bigPage(t)
+ put('PUT '..amount..' '..name,colors.yellow); put('IN THE BOX',colors.yellow); put(where(c.intake),colors.lime)
+ put('Yours in there now: '..seen.intake,colors.white,true)
+ if (seen.house or 0)>0 then put('House iron in there: '..seen.house..'. Add yours to it.',colors.orange,true) end
+ if seen.wrong then put('It holds '..currency.label(seen.wrong)..'. Only plain '..name..' counts.',colors.orange,true) end
+ for i,e in ipairs(seen.elsewhere) do
+  if i>2 then break end
+  put(e.count..' '..name..' in the box '..where(e.name)..(e.house and ': that is the house\'s own.' or ': move it over.'),colors.orange,true)
+ end
+ put('',nil); put('Any key or tap: back',colors.white,true)
+ repeat local e=os.pullEvent() until e=='key' or e=='monitor_touch' or e=='mouse_click'
+end
+-- Big words: which drawer takes iron in and which pays out. X swaps them.
+function M.sides(t,c)
+ local cfg=require('derby.config')
+ if not (c and c.intake) or not ui.usable(t) then return end
+ local put=bigPage(t)
  if c.intake==c.payout then put('IN AND OUT',colors.lime); put(cfg.where(c.intake),colors.lime)
- else put('PAY IN',colors.lime); put(cfg.where(c.intake),colors.lime); y=y+1; put('PAY OUT',colors.orange); put(cfg.where(c.payout),colors.orange) end
- ui.line(t,y,' X: swap in and out',colors.yellow); ui.line(t,y+1,' Any other key: start',colors.white)
+ else put('PAY IN',colors.lime); put(cfg.where(c.intake),colors.lime); put(''); put('PAY OUT',colors.orange); put(cfg.where(c.payout),colors.orange) end
+ if c.intake~=c.payout then put('X: swap in and out',colors.yellow,true); put('Any other key: start',colors.white,true)
+ else put('Any key: start',colors.white,true) end
  while true do
   local e,a=os.pullEvent()
   if e=='key' and a==keys.x and c.intake~=c.payout then cfg.swapCashier(c); cfg.write(c); return M.sides(t,c)
@@ -4887,7 +4926,7 @@ function M.run(client,t,till)
  local cage
  local policy,entries,selected=nil,{},1
  local apiVersion
- local reviewItem,reviewUnits,reviewBalance
+ local reviewItem,reviewUnits,reviewBalance,reviewFrom
  local count,signIn
  local restart -- WHO ARE YOU? used the loop's events: start its timer again
  local function refresh()
@@ -4924,7 +4963,7 @@ function M.run(client,t,till)
    v.options={'CONFIRM','','CANCEL'}
   else
    v.prompt=(entry and (currency.label(entry.itemId)..'  [Up/Down]  ') or '')..'Amount: '..amounts[index]..'  [Left/Right]'
-   v.hint='[S] Sign in  [O] Sign out  [H] History  [F] Count  [X] Drawers  [Q] Exit'
+   v.hint='S Sign in  O Out  H History  F Count  X Boxes'
    v.options={'DEPOSIT',tostring(amounts[index]),'WITHDRAW'}
   end
   cage:draw(v)
@@ -4950,12 +4989,20 @@ function M.run(client,t,till)
    if not ok then status='Choose fewer items; configured transfer limit exceeded'; return end
    -- Check the items are really there before asking the bank.
    local name=currency.label(e.itemId)
-   local okCount,have=pcall(direction=='deposit' and till.intakeCount or till.storageCount,till,e)
-   if not okCount then status=tostring(have); return end
-   if have<amounts[index] then
-    status=direction=='deposit' and ('Put '..amounts[index]..' '..name..' in the intake chest first ('..have..' there)')
-     or ('House storage has only '..have..' '..name..'. Ask the operator.')
-    return
+   reviewFrom=nil
+   if direction=='deposit' then
+    local okFind,from,seen=pcall(till.findDeposit,till,e,amounts[index])
+    if not okFind then status=tostring(from); return end
+    if not from then
+     restart=true; M.whereIron(t,c,name,amounts[index],seen)
+     status='Pay-in box: '..require('derby.config').where(c.intake)..'. Then DEPOSIT.'
+     return
+    end
+    reviewFrom=from; status=''
+   else
+    local okCount,have=pcall(till.storageCount,till,e)
+    if not okCount then status=tostring(have); return end
+    if have<amounts[index] then status='House storage has only '..have..' '..name..'. Ask the operator.'; return end
    end
    reviewItem=e.itemId; reviewUnits=units; reviewBalance=balance+(direction=='deposit' and reviewUnits or -reviewUnits)
    review={op='exchange',apiVersion=2,account=card.account,direction=direction,entryId=id,
@@ -4989,8 +5036,9 @@ function M.run(client,t,till)
   repeat local e=os.pullEvent() until e=='key' or e=='monitor_touch' or e=='mouse_click'
  end
  -- F: count the iron in house storage and tell the bank (it backs the credits).
- function count()
-  local ok,r,stock=pcall(till.count,till,policy)
+ -- keep: at start, iron players left in a shared pay-in drawer stays theirs.
+ function count(keep)
+  local ok,r,stock=pcall(till.count,till,policy,keep)
   if not ok then status=tostring(r); return end
   if r.ok then
    local parts={}; for id,n in pairs(stock) do parts[#parts+1]=n..' '..id end
@@ -5002,7 +5050,7 @@ function M.run(client,t,till)
   if not review then return end
   local current=ui.card()
   if not current or current.account~=review.account then status='Player changed. Transfer not sent.'; review=nil; return end
-  local r=till:cash(review)
+  local r=till:cash(review,reviewFrom)
   players.touch()
   status=r.ok and ('Transferred '..tostring(r.confirmedItems or r.moved or 0)..' items; balance '..tostring(r.balance)) or r.error
   if r.ok and (r.confirmedItems or r.moved or 1)>0 then anim={op=(review.op=='exchange' and review.direction=='redeem') and 'withdraw' or (review.op=='exchange' and 'deposit' or review.op),t0=os.epoch('utc')/1000,dur=.9} end
@@ -5011,7 +5059,7 @@ function M.run(client,t,till)
  refresh()
  -- A transfer left over from before a restart is finished first.
  if till:waiting() then local r=till:retry(); status=r.ok and 'Finished the last transfer' or r.error; refresh()
- elseif policy then count() end
+ elseif policy then count(true) end
  draw(); local timer=os.startTimer(.1); local ticks=0
  while true do
   local e,a,b,c=os.pullEvent()
@@ -5025,7 +5073,7 @@ function M.run(client,t,till)
     if policy and #entries>0 and a==keys.up then selected=(selected-2)%#entries+1 elseif policy and #entries>0 and a==keys.down then selected=selected%#entries+1 elseif a==keys.left then index=(index-2)%#amounts+1 elseif a==keys.right then index=index%#amounts+1
     elseif a==keys.s or a==keys.n then signIn()
     elseif a==keys.o then players.signOut(); status='Signed out'; refresh()
-    elseif a==keys.x then sides(); restart=true; refresh() elseif a==keys.h then history() elseif a==keys.d then choose('deposit') elseif a==keys.w then choose('withdraw') end
+    elseif a==keys.x then sides(); restart=true; refresh(); if policy then count(true) end elseif a==keys.h then history() elseif a==keys.d then choose('deposit') elseif a==keys.w then choose('withdraw') end
    end
   elseif e=='monitor_touch' or e=='mouse_click' then
    local w,h=t.getSize()
@@ -8645,14 +8693,68 @@ function M.new(client,cfg,wrap,path)
   end
   return chestCount(st,entry)
  end
- function api:intakeCount(entry) return chestCount(need(cfg.intake,'intake'),entry) end
- -- Intake -> storage. Returns the count the mod reports as moved.
- local function takeIn(entry,n)
-  local st,intake=need(cfg.storage,'storage'),need(cfg.intake,'intake')
-  if cfg.storage==cfg.intake then return n end -- the pay-in drawer is the house storage
+ -- The house's own iron, by box: s.house[box][itemId]. A pay-in drawer can also be the
+ -- house storage, and X can turn that drawer into the pay-out one; what the house owns
+ -- in it is never a player's to deposit. A storage never counted is all the house's.
+ local function owned(name,entry,held)
+  local h=(db:get().house or {})[name]; local k=h and h[entry.itemId]
+  if k==nil then return name==cfg.storage and held or 0 end
+  return math.min(k,held)
+ end
+ local function setOwned(s,name,itemId,n)
+  s.house=s.house or {}; s.house[name]=s.house[name] or {}; s.house[name][itemId]=math.max(0,n)
+ end
+ local function storageBox() local st=wrap(cfg.storage); return st and not M.isBridge(st) and st or nil end
+ -- After a cut-off move was settled by hand, everything in the storage is the house's.
+ local function absorb(entry)
+  local st=storageBox(); if not st or not entry then return end
+  local s=db:get(); setOwned(s,cfg.storage,entry.itemId,chestCount(st,entry)); db:save(s)
+ end
+ -- What players put in a box: everything there that is not the house's.
+ local function playerCount(name,entry)
+  local held=chestCount(need(name,'intake'),entry)
+  return held-owned(name,entry,held)
+ end
+ function api:intakeCount(entry) return playerCount(cfg.intake,entry) end
+ -- Where a deposit of n can come from: the pay-in box, or else the pay-out box (what is
+ -- in there was paid out to players, so it is theirs to put back). Never the storage.
+ -- Returns the box name, or nil and what was seen: {intake=n, house=n (house iron in the
+ -- pay-in box), wrong=item id in the
+ -- pay-in box that is not this entry, elsewhere={{name=,count=,house=true|nil}}}.
+ function api:findDeposit(entry,n)
+  local have=api:intakeCount(entry)
+  if have>=n then return cfg.intake end
+  if cfg.payout~=cfg.intake and cfg.payout~=cfg.storage then
+   if wrap(cfg.payout) and playerCount(cfg.payout,entry)>=n then return cfg.payout end
+  end
+  local seen={intake=have,elsewhere={}}
+  seen.house=chestCount(need(cfg.intake,'intake'),entry)-have
+  if have==0 and seen.house==0 then
+   for _,item in pairs(need(cfg.intake,'intake').list()) do seen.wrong=item.name; break end
+  end
+  local names=peripheral and peripheral.getNames and peripheral.getNames() or {cfg.payout,cfg.storage}
+  for _,name in ipairs(names) do
+   local p=name~=cfg.intake and wrap(name)
+   if p and not M.isBridge(p) and has(p,'list') and has(p,'getItemDetail') then
+    local ok,k=pcall(chestCount,p,entry)
+    if ok and k>0 then
+     local house=name==cfg.storage and k or owned(name,entry,k)
+     seen.elsewhere[#seen.elsewhere+1]={name=name,count=house<k and k-house or k,house=house==k or nil}
+    end
+   end
+  end
+  return nil,seen
+ end
+ -- Pay-in box (or the box findDeposit chose) -> storage. Returns the count the mod
+ -- reports as moved.
+ local function takeIn(entry,n,from)
+  from=from or cfg.intake
+  local st,intake=need(cfg.storage,'storage'),need(from,'intake')
+  -- The pay-in drawer is the house storage: nothing moves, the house just takes it over.
+  if cfg.storage==from then return math.min(n,playerCount(from,entry)) end
   if M.isBridge(st) then
-   local names=SIDES[cfg.intake] and {'importItem','importItemFromPeripheral'} or {'importItemFromPeripheral','importItem'}
-   return bridgeMove(st,names,{name=entry.itemId,count=n},cfg.intake)
+   local names=SIDES[from] and {'importItem','importItemFromPeripheral'} or {'importItemFromPeripheral','importItem'}
+   return bridgeMove(st,names,{name=entry.itemId,count=n},from)
   end
   return inventory.move(intake,cfg.storage,n,entry)
  end
@@ -8671,18 +8773,19 @@ function M.new(client,cfg,wrap,path)
  end
  local CUT='Last transfer was cut off. Check the chests, then at the house bank press R and type how many moved.'
  -- Moves the items for transfer t (from the bank) once, then reports the count.
- function api:carry(t)
+ -- from: the box a deposit comes out of (default: the pay-in box).
+ function api:carry(t,from)
   local s=db:get()
   if s.transfer and s.transfer.id~=t.id then return {ok=false,pending=true,error='Another transfer is waiting: press R'} end
   if not s.transfer then
-   s.transfer={id=t.id,kind=t.kind,items=t.items,entry=t.entry}; db:save(s)
+   s.transfer={id=t.id,kind=t.kind,items=t.items,entry=t.entry,from=t.kind=='deposit' and from or nil}; db:save(s)
   end
   local w=s.transfer
   if w.moved==nil then
    if w.started then return {ok=false,pending=true,error=CUT} end
    -- Everything must be reachable before anything moves; then the move is uncertain.
    local ready,why=pcall(function()
-    need(cfg.storage,'storage'); need(w.kind=='deposit' and cfg.intake or cfg.payout,w.kind=='deposit' and 'intake' or 'payout')
+    need(cfg.storage,'storage'); need(w.kind=='deposit' and (w.from or cfg.intake) or cfg.payout,w.kind=='deposit' and 'intake' or 'payout')
    end)
    if not ready then
     -- Nothing moved: tell the bank so the credits come straight back.
@@ -8691,20 +8794,25 @@ function M.new(client,cfg,wrap,path)
     if r.ok then clear(w.id) end
     return {ok=false,error=tostring(why)}
    end
-   w.started=true; db:save(s)
-   local ok,moved=pcall(w.kind=='deposit' and takeIn or giveOut,w.entry,w.items)
+   w.started=true
+   local box=storageBox(); local before=box and owned(cfg.storage,w.entry,chestCount(box,w.entry))
+   db:save(s)
+   local ok,moved=pcall(w.kind=='deposit' and takeIn or giveOut,w.entry,w.items,w.from)
    if not ok then return {ok=false,pending=true,error=CUT} end
-   w.moved=math.max(0,math.min(w.items,math.floor(tonumber(moved) or 0))); db:save(s)
+   w.moved=math.max(0,math.min(w.items,math.floor(tonumber(moved) or 0)))
+   -- Same save as the count, so a restart can't forget who owns the iron.
+   if before then setOwned(s,cfg.storage,w.entry.itemId,before+(w.kind=='deposit' and w.moved or -w.moved)) end
+   db:save(s)
   end
   local r=client:mutate({op='complete',transfer=w.id,moved=w.moved})
   if r.ok then clear(w.id) end
   return r
  end
  -- A whole cash in or out: ask the bank, move the items, report the count.
- function api:cash(q)
+ function api:cash(q,from)
   if db:get().transfer then return {ok=false,pending=true,error='Last transfer not finished: press R'} end
   local r=client:mutate(q)
-  if r.ok and r.transfer then return api:carry(r.transfer) end
+  if r.ok and r.transfer then return api:carry(r.transfer,from) end
   return r
  end
  -- R: finish whatever is waiting, in order.
@@ -8713,7 +8821,7 @@ function M.new(client,cfg,wrap,path)
   if client:localState().pending then
    local r=client:retry()
    if r.ok and r.transfer then return api:carry(r.transfer) end
-   if r.ok and r.completed and s.transfer and r.id==s.transfer.id then clear(r.id) end
+   if r.ok and r.completed and s.transfer and r.id==s.transfer.id then absorb(s.transfer.entry); clear(r.id) end
    return r
   end
   local w=s.transfer
@@ -8721,20 +8829,38 @@ function M.new(client,cfg,wrap,path)
    if w.moved~=nil or not w.started then return api:carry(w) end
    -- Cut off mid-move: done once the operator has reconciled it at the bank.
    local st=client:read({op='status',id=w.id})
-   if st.ok and st.completed then clear(w.id); return st end
+   if st.ok and st.completed then absorb(w.entry); clear(w.id); return st end
    return {ok=false,pending=true,error=CUT}
   end
   return client:retry()
  end
  -- F: count the storage and tell the bank. Those items back the credits.
- function api:count(policy)
+ -- keep: the count at every start. When players pay in to the storage drawer itself,
+ -- iron they put there while the cashier was off stays theirs to deposit.
+ function api:count(policy,keep)
   local stock={}
   if not policy then
    stock.diamond=api:storageCount({itemId='minecraft:diamond',identity={allowNoNbt=true,nbtHashes={},metadata={}}})
   else
-   for id,e in pairs(policy.entries) do if e.unitsPerItem then stock[id]=api:storageCount(e) end end
+   for id,e in pairs(policy.entries) do if e.unitsPerItem then
+    local n=api:storageCount(e)
+    stock[id]=keep and cfg.storage==cfg.intake and owned(cfg.storage,e,n) or n
+   end end
   end
-  return client:mutate({op='fund',stock=stock}),stock
+  local r=client:mutate({op='fund',stock=stock})
+  -- Remembered even when the bank refuses (it is owed more than is there): an empty
+  -- drawer has to be known as empty before a player's iron can count as theirs.
+  if policy and storageBox() then
+   local s=db:get()
+   for id,n in pairs(stock) do setOwned(s,cfg.storage,policy.entries[id].itemId,n) end
+   -- House iron carried out of another box by hand is no longer in it.
+   for name,items in pairs(s.house) do
+    local p=name~=cfg.storage and wrap(name)
+    if p then for _,e in pairs(policy.entries) do if items[e.itemId] then items[e.itemId]=owned(name,e,chestCount(p,e)) end end end
+   end
+   db:save(s)
+  end
+  return r,stock
  end
  return api
 end

@@ -111,6 +111,17 @@ local function line(t,y,text,fg,bg)
  t.write((tostring(text)..string.rep(' ',w)):sub(1,w))
 end
 M.line=line
+-- Breaks text into lines of at most w characters, between words where it can.
+function M.wrap(text,w)
+ local out={}; text=tostring(text)
+ while #text>w do
+  local cut=text:sub(1,w+1):match('^.*() ') or w+1
+  if cut<2 then cut=w+1 end
+  out[#out+1]=text:sub(1,cut-1); text=text:sub(cut):gsub('^ +','')
+ end
+ out[#out+1]=text
+ return out
+end
 -- Three buttons across the bottom two rows; labels sit on the last row.
 function M.slots(w)
  local third=math.floor(w/3)
@@ -157,8 +168,11 @@ function M.new(t)
   t.setCursorPos(math.max(1,w-#right+1),1); t.setTextColor(colors.yellow); t.setBackgroundColor(colors.blue); t.write(right)
   line(t,h-5,' '..(v.info or ''),colors.white,colors.gray)
   line(t,h-4,' '..(v.prompt or ''),colors.yellow,colors.black)
-  line(t,h-3,' '..(v.status or ''),colors.white,colors.black)
-  line(t,h-2,' '..(v.hint or ''),colors.lightGray,colors.black)
+  -- A long message takes the hint's line too, so its end is never cut off.
+  local said=M.wrap(v.status or '',w-1)
+  line(t,h-3,' '..said[1],colors.white,colors.black)
+  if said[2] then line(t,h-2,' '..table.concat(said,' ',2),colors.white,colors.black)
+  else line(t,h-2,' '..(v.hint or ''),colors.lightGray,colors.black) end
   for i,s in ipairs(M.slots(w)) do
    local label=v.options and v.options[i] or ''
    local width=s.x2-s.x1+1; local lp=math.max(0,math.floor((width-#label)/2))
