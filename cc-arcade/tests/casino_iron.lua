@@ -75,6 +75,29 @@ do
  check(r.ok,'Pays out from the pay-in drawer: '..tostring(r.error)); eq(r.balance,22,'Back to 22')
  paid=0; for _,item in pairs(inventories.output.items) do if item.name=='minecraft:iron_ingot' then paid=paid+item.count end end
  eq(paid,15,'5 more iron in the pay-out drawer')
+ -- Finding the iron for a deposit: the pay-in box first, then the pay-out box.
+ do
+  local iron=policy.entries.iron
+  local function ingots(k) return {{name='minecraft:iron_ingot',count=k}} end
+  inv('L'); inv('R'); inv('H')
+  local wrapped=function(name) return inventories[name] end
+  local drawers=require('derby.till').new(client,{storage='L',intake='L',payout='R'},wrapped,'/till3')
+  local from,seen=drawers:findDeposit(iron,5)
+  check(not from and seen.intake==0 and #seen.elsewhere==0,'No iron anywhere')
+  inventories.R.items=ingots(5)
+  from=drawers:findDeposit(iron,5); eq(from,'R','Iron in the pay-out drawer is found')
+  local cash=drawers:cash({op='exchange',apiVersion=2,account='house-1',direction='deposit',entryId='iron',requestedItems=5,policyId=policy.policyId,policyRevision=policy.revision},from)
+  check(cash.ok,'Deposit from the pay-out drawer: '..tostring(cash.error)); eq(cash.balance,27,'5 credits for it')
+  eq(next(inventories.R.items),nil,'It left the pay-out drawer'); eq(inventories.L.items[1].count,5,'and is in the pay-in drawer')
+  cash=drawers:cash({op='exchange',apiVersion=2,account='house-1',direction='redeem',entryId='iron',requestedItems=5,policyId=policy.policyId,policyRevision=policy.revision})
+  check(cash.ok and cash.balance==22 and next(inventories.R.items)~=nil,'And back out again')
+  -- A drawer that held iron at setup is the house storage: never taken as a deposit.
+  local split=require('derby.till').new(client,{storage='H',intake='R',payout='R'},wrapped,'/till4')
+  inventories.H.items=ingots(64); inventories.R.items={{name='minecraft:raw_iron',count=9}}
+  from,seen=split:findDeposit(iron,5)
+  check(not from,'House iron is not a deposit'); eq(seen.wrong,'minecraft:raw_iron','Says what the box holds instead')
+  check(seen.elsewhere[1].name=='H' and seen.elsewhere[1].count==64 and seen.elsewhere[1].house,'Says where iron was seen')
+ end
  -- F at the cashier: count the storage; the bank takes that as its backing.
  inventories.storage.items[9]={name='minecraft:iron_ingot',count=50}
  r=till:count(policy); check(r.ok,'Count accepted'); eq(host:state().stock.iron,72,'Counted 72 iron'); eq(host:state().bank,72,'Backing follows the count')

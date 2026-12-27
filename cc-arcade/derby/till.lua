@@ -59,13 +59,40 @@ function M.new(client,cfg,wrap,path)
   return chestCount(st,entry)
  end
  function api:intakeCount(entry) return chestCount(need(cfg.intake,'intake'),entry) end
- -- Intake -> storage. Returns the count the mod reports as moved.
- local function takeIn(entry,n)
-  local st,intake=need(cfg.storage,'storage'),need(cfg.intake,'intake')
-  if cfg.storage==cfg.intake then return n end -- the pay-in drawer is the house storage
+ -- Where a deposit of n can come from: the pay-in box, or else the pay-out box (what is
+ -- in there was paid out to players, so it is theirs to put back). Never the storage.
+ -- Returns the box name, or nil and what was seen: {intake=n, wrong=item id in the
+ -- pay-in box that is not this entry, elsewhere={{name=,count=,house=true|nil}}}.
+ function api:findDeposit(entry,n)
+  local have=api:intakeCount(entry)
+  if have>=n then return cfg.intake end
+  if cfg.payout~=cfg.intake and cfg.payout~=cfg.storage then
+   local p=wrap(cfg.payout)
+   if p and chestCount(p,entry)>=n then return cfg.payout end
+  end
+  local seen={intake=have,elsewhere={}}
+  if have==0 then
+   for _,item in pairs(need(cfg.intake,'intake').list()) do seen.wrong=item.name; break end
+  end
+  local names=peripheral and peripheral.getNames and peripheral.getNames() or {cfg.payout,cfg.storage}
+  for _,name in ipairs(names) do
+   local p=name~=cfg.intake and wrap(name)
+   if p and not M.isBridge(p) and has(p,'list') and has(p,'getItemDetail') then
+    local ok,k=pcall(chestCount,p,entry)
+    if ok and k>0 then seen.elsewhere[#seen.elsewhere+1]={name=name,count=k,house=name==cfg.storage or nil} end
+   end
+  end
+  return nil,seen
+ end
+ -- Pay-in box (or the box findDeposit chose) -> storage. Returns the count the mod
+ -- reports as moved.
+ local function takeIn(entry,n,from)
+  from=from or cfg.intake
+  local st,intake=need(cfg.storage,'storage'),need(from,'intake')
+  if cfg.storage==from then return n end -- the pay-in drawer is the house storage
   if M.isBridge(st) then
-   local names=SIDES[cfg.intake] and {'importItem','importItemFromPeripheral'} or {'importItemFromPeripheral','importItem'}
-   return bridgeMove(st,names,{name=entry.itemId,count=n},cfg.intake)
+   local names=SIDES[from] and {'importItem','importItemFromPeripheral'} or {'importItemFromPeripheral','importItem'}
+   return bridgeMove(st,names,{name=entry.itemId,count=n},from)
   end
   return inventory.move(intake,cfg.storage,n,entry)
  end
@@ -84,18 +111,19 @@ function M.new(client,cfg,wrap,path)
  end
  local CUT='Last transfer was cut off. Check the chests, then at the house bank press R and type how many moved.'
  -- Moves the items for transfer t (from the bank) once, then reports the count.
- function api:carry(t)
+ -- from: the box a deposit comes out of (default: the pay-in box).
+ function api:carry(t,from)
   local s=db:get()
   if s.transfer and s.transfer.id~=t.id then return {ok=false,pending=true,error='Another transfer is waiting: press R'} end
   if not s.transfer then
-   s.transfer={id=t.id,kind=t.kind,items=t.items,entry=t.entry}; db:save(s)
+   s.transfer={id=t.id,kind=t.kind,items=t.items,entry=t.entry,from=t.kind=='deposit' and from or nil}; db:save(s)
   end
   local w=s.transfer
   if w.moved==nil then
    if w.started then return {ok=false,pending=true,error=CUT} end
    -- Everything must be reachable before anything moves; then the move is uncertain.
    local ready,why=pcall(function()
-    need(cfg.storage,'storage'); need(w.kind=='deposit' and cfg.intake or cfg.payout,w.kind=='deposit' and 'intake' or 'payout')
+    need(cfg.storage,'storage'); need(w.kind=='deposit' and (w.from or cfg.intake) or cfg.payout,w.kind=='deposit' and 'intake' or 'payout')
    end)
    if not ready then
     -- Nothing moved: tell the bank so the credits come straight back.
@@ -105,7 +133,7 @@ function M.new(client,cfg,wrap,path)
     return {ok=false,error=tostring(why)}
    end
    w.started=true; db:save(s)
-   local ok,moved=pcall(w.kind=='deposit' and takeIn or giveOut,w.entry,w.items)
+   local ok,moved=pcall(w.kind=='deposit' and takeIn or giveOut,w.entry,w.items,w.from)
    if not ok then return {ok=false,pending=true,error=CUT} end
    w.moved=math.max(0,math.min(w.items,math.floor(tonumber(moved) or 0))); db:save(s)
   end
@@ -114,10 +142,10 @@ function M.new(client,cfg,wrap,path)
   return r
  end
  -- A whole cash in or out: ask the bank, move the items, report the count.
- function api:cash(q)
+ function api:cash(q,from)
   if db:get().transfer then return {ok=false,pending=true,error='Last transfer not finished: press R'} end
   local r=client:mutate(q)
-  if r.ok and r.transfer then return api:carry(r.transfer) end
+  if r.ok and r.transfer then return api:carry(r.transfer,from) end
   return r
  end
  -- R: finish whatever is waiting, in order.

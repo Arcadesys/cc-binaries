@@ -3,20 +3,44 @@ local currency=require('derby.currency')
 local players=require('derby.players')
 local M={}
 local slots=require('derby.cage').slots
--- Big words: which drawer takes iron in and which pays out. X swaps them.
-function M.sides(t,c)
- local cfg,big=require('derby.config'),require('casino.bigtext')
- if not (c and c.intake) or not ui.usable(t) then return end
+-- Clears the screen and returns put(text,color,small): big letters where they fit, else
+-- normal text broken between words. put('') leaves a gap.
+local function bigPage(t)
+ local big=require('casino.bigtext')
  local w=t.getSize(); t.setBackgroundColor(colors.black); t.clear()
  local y=2
- local function put(text,col)
-  local bw=big.width(text)
-  if bw and bw<=w then big.draw(t,math.floor((w-bw)/2)+1,y,text,col,colors.black); y=y+3
-  else ui.line(t,y,' '..text,col); y=y+2 end
+ return function(text,col,small)
+  local bw=not small and big.width(text)
+  if text=='' then y=y+1
+  elseif bw and bw<=w then big.draw(t,math.floor((w-bw)/2)+1,y,text,col,colors.black); y=y+3
+  else for _,part in ipairs(require('derby.cage').wrap(text,w-2)) do ui.line(t,y,' '..part,col); y=y+1 end end
  end
+end
+-- The deposit can't start: say in big words where the items go, and where some were seen.
+-- seen comes from till:findDeposit.
+function M.whereIron(t,c,name,amount,seen)
+ if not ui.usable(t) then return end
+ local where=require('derby.config').where
+ local put=bigPage(t)
+ put('PUT '..amount..' '..name,colors.yellow); put('IN THE BOX',colors.yellow); put(where(c.intake),colors.lime)
+ put('There now: '..seen.intake..' '..name,colors.white,true)
+ if seen.wrong then put('It holds '..currency.label(seen.wrong)..'. Only plain '..name..' counts.',colors.orange,true) end
+ for i,e in ipairs(seen.elsewhere) do
+  if i>2 then break end
+  put(e.count..' '..name..' in the box '..where(e.name)..(e.house and ': that is the house\'s own.' or ': move it over.'),colors.orange,true)
+ end
+ put('',nil); put('Any key or tap: back',colors.white,true)
+ repeat local e=os.pullEvent() until e=='key' or e=='monitor_touch' or e=='mouse_click'
+end
+-- Big words: which drawer takes iron in and which pays out. X swaps them.
+function M.sides(t,c)
+ local cfg=require('derby.config')
+ if not (c and c.intake) or not ui.usable(t) then return end
+ local put=bigPage(t)
  if c.intake==c.payout then put('IN AND OUT',colors.lime); put(cfg.where(c.intake),colors.lime)
- else put('PAY IN',colors.lime); put(cfg.where(c.intake),colors.lime); y=y+1; put('PAY OUT',colors.orange); put(cfg.where(c.payout),colors.orange) end
- ui.line(t,y,' X: swap in and out',colors.yellow); ui.line(t,y+1,' Any other key: start',colors.white)
+ else put('PAY IN',colors.lime); put(cfg.where(c.intake),colors.lime); put(''); put('PAY OUT',colors.orange); put(cfg.where(c.payout),colors.orange) end
+ if c.intake~=c.payout then put('X: swap in and out',colors.yellow,true); put('Any other key: start',colors.white,true)
+ else put('Any key: start',colors.white,true) end
  while true do
   local e,a=os.pullEvent()
   if e=='key' and a==keys.x and c.intake~=c.payout then cfg.swapCashier(c); cfg.write(c); return M.sides(t,c)
@@ -37,7 +61,7 @@ function M.run(client,t,till)
  local cage
  local policy,entries,selected=nil,{},1
  local apiVersion
- local reviewItem,reviewUnits,reviewBalance
+ local reviewItem,reviewUnits,reviewBalance,reviewFrom
  local count,signIn
  local restart -- WHO ARE YOU? used the loop's events: start its timer again
  local function refresh()
@@ -74,7 +98,7 @@ function M.run(client,t,till)
    v.options={'CONFIRM','','CANCEL'}
   else
    v.prompt=(entry and (currency.label(entry.itemId)..'  [Up/Down]  ') or '')..'Amount: '..amounts[index]..'  [Left/Right]'
-   v.hint='[S] Sign in  [O] Sign out  [H] History  [F] Count  [X] Drawers  [Q] Exit'
+   v.hint='S Sign in  O Out  H History  F Count  X Boxes'
    v.options={'DEPOSIT',tostring(amounts[index]),'WITHDRAW'}
   end
   cage:draw(v)
@@ -100,12 +124,20 @@ function M.run(client,t,till)
    if not ok then status='Choose fewer items; configured transfer limit exceeded'; return end
    -- Check the items are really there before asking the bank.
    local name=currency.label(e.itemId)
-   local okCount,have=pcall(direction=='deposit' and till.intakeCount or till.storageCount,till,e)
-   if not okCount then status=tostring(have); return end
-   if have<amounts[index] then
-    status=direction=='deposit' and ('Put '..amounts[index]..' '..name..' in the intake chest first ('..have..' there)')
-     or ('House storage has only '..have..' '..name..'. Ask the operator.')
-    return
+   reviewFrom=nil
+   if direction=='deposit' then
+    local okFind,from,seen=pcall(till.findDeposit,till,e,amounts[index])
+    if not okFind then status=tostring(from); return end
+    if not from then
+     restart=true; M.whereIron(t,c,name,amounts[index],seen)
+     status='Pay-in box: '..require('derby.config').where(c.intake)..'. Then DEPOSIT.'
+     return
+    end
+    reviewFrom=from; status=''
+   else
+    local okCount,have=pcall(till.storageCount,till,e)
+    if not okCount then status=tostring(have); return end
+    if have<amounts[index] then status='House storage has only '..have..' '..name..'. Ask the operator.'; return end
    end
    reviewItem=e.itemId; reviewUnits=units; reviewBalance=balance+(direction=='deposit' and reviewUnits or -reviewUnits)
    review={op='exchange',apiVersion=2,account=card.account,direction=direction,entryId=id,
@@ -152,7 +184,7 @@ function M.run(client,t,till)
   if not review then return end
   local current=ui.card()
   if not current or current.account~=review.account then status='Player changed. Transfer not sent.'; review=nil; return end
-  local r=till:cash(review)
+  local r=till:cash(review,reviewFrom)
   players.touch()
   status=r.ok and ('Transferred '..tostring(r.confirmedItems or r.moved or 0)..' items; balance '..tostring(r.balance)) or r.error
   if r.ok and (r.confirmedItems or r.moved or 1)>0 then anim={op=(review.op=='exchange' and review.direction=='redeem') and 'withdraw' or (review.op=='exchange' and 'deposit' or review.op),t0=os.epoch('utc')/1000,dur=.9} end

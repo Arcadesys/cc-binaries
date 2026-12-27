@@ -822,11 +822,11 @@
     },
     {
      "path": "derby/cage.lua",
-     "size": 8177
+     "size": 8720
     },
     {
      "path": "derby/cashier.lua",
-     "size": 10698
+     "size": 12256
     },
     {
      "path": "derby/client.lua",
@@ -930,7 +930,7 @@
     },
     {
      "path": "derby/till.lua",
-     "size": 6872
+     "size": 8274
     },
     {
      "path": "derby/ui.lua",
@@ -1311,11 +1311,11 @@
     },
     {
      "path": "derby/cage.lua",
-     "size": 8177
+     "size": 8720
     },
     {
      "path": "derby/cashier.lua",
-     "size": 10698
+     "size": 12256
     },
     {
      "path": "derby/client.lua",
@@ -1415,7 +1415,7 @@
     },
     {
      "path": "derby/till.lua",
-     "size": 6872
+     "size": 8274
     },
     {
      "path": "derby/ui.lua",
