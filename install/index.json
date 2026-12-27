@@ -239,9 +239,9 @@
   "arcade/get": [
    {
     "dest": "/arcade/get.lua",
-    "size": 12036,
+    "size": 12564,
     "src": "cc-arcade/get.lua",
-    "sum": 218757180
+    "sum": 1040426735
    }
   ],
   "arcade/house": [
@@ -3854,5 +3854,5 @@
    "title": "ONE WALLPAPER"
   }
  },
- "version": "92d5ed77a7bc"
+ "version": "b1d8654686f1"
 }
