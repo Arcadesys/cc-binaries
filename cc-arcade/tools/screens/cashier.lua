@@ -33,7 +33,7 @@ end
 function client:mutate(q)
  if q.op=='exchange' then deal={id='t1',kind=q.direction,items=q.requestedItems,entry=policy.entries[q.entryId]}; return {ok=true,transfer=deal} end
  if q.op=='complete' then balance=balance+q.moved; return {ok=true,confirmedItems=q.moved,balance=balance} end
- return {ok=true,bank=0}
+ return {ok=false,error='Storage holds less than the credits owed. Add items, then count again.'}
 end
 local app=coroutine.create(function() env.require('derby.cashier').run(client,monitor) end)
 local function send(...) local ok,err=coroutine.resume(app,...); assert(ok,err); assert(coroutine.status(app)~='dead','cashier stopped') end
@@ -54,4 +54,12 @@ send('key',env.keys.enter)
 assert(balance==68,'64 iron from the pay-out drawer became 64 credits')
 assert(boxes.left[1].count==64 and not boxes.right[1],'and moved to the pay-in drawer')
 save('7-done')
+-- Those 64 are the house's now: no second deposit, and none after X swaps the drawers.
+send('key',env.keys.d); save('8-house-iron'); send('key',env.keys.enter)
+send('key',env.keys.x); send('key',env.keys.x); send('key',env.keys.enter)
+send('key',env.keys.d); send('key',env.keys.enter); send('key',env.keys.enter)
+assert(balance==68,'House iron earned credits')
+boxes.right[1]={name='minecraft:iron_ingot',count=64} -- the new pay-in drawer was empty
+send('key',env.keys.d); send('key',env.keys.enter)
+assert(balance==132,'Fresh iron in the swapped drawer still pays: '..balance)
 print('PASS cashier screens')

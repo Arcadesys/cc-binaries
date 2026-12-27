@@ -23,7 +23,8 @@ function M.whereIron(t,c,name,amount,seen)
  local where=require('derby.config').where
  local put=bigPage(t)
  put('PUT '..amount..' '..name,colors.yellow); put('IN THE BOX',colors.yellow); put(where(c.intake),colors.lime)
- put('There now: '..seen.intake..' '..name,colors.white,true)
+ put('Yours in there now: '..seen.intake,colors.white,true)
+ if (seen.house or 0)>0 then put('House iron in there: '..seen.house..'. Add yours to it.',colors.orange,true) end
  if seen.wrong then put('It holds '..currency.label(seen.wrong)..'. Only plain '..name..' counts.',colors.orange,true) end
  for i,e in ipairs(seen.elsewhere) do
   if i>2 then break end
@@ -171,8 +172,9 @@ function M.run(client,t,till)
   repeat local e=os.pullEvent() until e=='key' or e=='monitor_touch' or e=='mouse_click'
  end
  -- F: count the iron in house storage and tell the bank (it backs the credits).
- function count()
-  local ok,r,stock=pcall(till.count,till,policy)
+ -- keep: at start, iron players left in a shared pay-in drawer stays theirs.
+ function count(keep)
+  local ok,r,stock=pcall(till.count,till,policy,keep)
   if not ok then status=tostring(r); return end
   if r.ok then
    local parts={}; for id,n in pairs(stock) do parts[#parts+1]=n..' '..id end
@@ -193,7 +195,7 @@ function M.run(client,t,till)
  refresh()
  -- A transfer left over from before a restart is finished first.
  if till:waiting() then local r=till:retry(); status=r.ok and 'Finished the last transfer' or r.error; refresh()
- elseif policy then count() end
+ elseif policy then count(true) end
  draw(); local timer=os.startTimer(.1); local ticks=0
  while true do
   local e,a,b,c=os.pullEvent()
@@ -207,7 +209,7 @@ function M.run(client,t,till)
     if policy and #entries>0 and a==keys.up then selected=(selected-2)%#entries+1 elseif policy and #entries>0 and a==keys.down then selected=selected%#entries+1 elseif a==keys.left then index=(index-2)%#amounts+1 elseif a==keys.right then index=index%#amounts+1
     elseif a==keys.s or a==keys.n then signIn()
     elseif a==keys.o then players.signOut(); status='Signed out'; refresh()
-    elseif a==keys.x then sides(); restart=true; refresh() elseif a==keys.h then history() elseif a==keys.d then choose('deposit') elseif a==keys.w then choose('withdraw') end
+    elseif a==keys.x then sides(); restart=true; refresh(); if policy then count(true) end elseif a==keys.h then history() elseif a==keys.d then choose('deposit') elseif a==keys.w then choose('withdraw') end
    end
   elseif e=='monitor_touch' or e=='mouse_click' then
    local w,h=t.getSize()

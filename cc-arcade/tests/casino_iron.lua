@@ -68,6 +68,8 @@ do
  local paid=0; for _,item in pairs(inventories.output.items) do if item.name=='minecraft:iron_ingot' then paid=paid+item.count end end
  eq(paid,10,'10 iron in the output chest')
  -- Side drawers with no other storage: the pay-in drawer keeps the house iron.
+ -- The till remembers 3 of the 8 ingots there as the house's; 5 are a player's.
+ store.open('/till2',{}):save({house={intake={['minecraft:iron_ingot']=3}}})
  local shared=require('derby.till').new(client,{storage='intake',intake='intake',payout='output'},function(name) return inventories[name] end,'/till2')
  r=shared:carry(exchange('deposit','iron',5,3).transfer)
  check(r.ok,'Pay-in drawer as storage: deposit works: '..tostring(r.error)); eq(r.balance,27,'5 more credits')
@@ -91,9 +93,28 @@ do
   eq(next(inventories.R.items),nil,'It left the pay-out drawer'); eq(inventories.L.items[1].count,5,'and is in the pay-in drawer')
   cash=drawers:cash({op='exchange',apiVersion=2,account='house-1',direction='redeem',entryId='iron',requestedItems=5,policyId=policy.policyId,policyRevision=policy.revision})
   check(cash.ok and cash.balance==22 and next(inventories.R.items)~=nil,'And back out again')
+  -- The free-credits hole: house iron in the pay-in drawer is not a deposit.
+  local function send(direction,items,box) return drawers:cash({op='exchange',apiVersion=2,account='house-1',direction=direction,entryId='iron',requestedItems=items,policyId=policy.policyId,policyRevision=policy.revision},box) end
+  inventories.L.items=ingots(100); inventories.R.items={}
+  check(drawers:count(policy).ok,'F: the 100 in the drawer are the house\'s')
+  from,seen=drawers:findDeposit(iron,5)
+  check(not from and seen.intake==0 and seen.house==100,'House iron cannot be deposited')
+  eq(send('deposit',5,'L').balance,22,'Even a forced deposit earns nothing')
+  inventories.L.items[1].count=110
+  drawers=require('derby.till').new(client,{storage='L',intake='L',payout='R'},wrapped,'/till3')
+  local _,stock=drawers:count(policy,true); eq(stock.iron,100,'A restart keeps 10 added ingots the player\'s')
+  eq(drawers:findDeposit(iron,10),'L','The 10 can be deposited'); eq(send('deposit',10,'L').balance,32,'10 credits')
+  check(not drawers:findDeposit(iron,1),'Only once')
+  eq(send('redeem',10).balance,22,'Cash them out'); check(not drawers:findDeposit(iron,20),'100 left are still the house\'s')
+  -- X makes the house's drawer the pay-out one: its iron is still the house's.
+  inventories.R.items={}
+  local swapped=require('derby.till').new(client,{storage='R',intake='R',payout='L'},wrapped,'/till3')
+  from,seen=swapped:findDeposit(iron,5)
+  check(not from and seen.elsewhere[1].name=='L' and seen.elsewhere[1].house,'After X the house iron is still protected')
+  drawers:count(policy)
   -- A drawer that held iron at setup is the house storage: never taken as a deposit.
   local split=require('derby.till').new(client,{storage='H',intake='R',payout='R'},wrapped,'/till4')
-  inventories.H.items=ingots(64); inventories.R.items={{name='minecraft:raw_iron',count=9}}
+  inventories.L.items={}; inventories.H.items=ingots(64); inventories.R.items={{name='minecraft:raw_iron',count=9}}
   from,seen=split:findDeposit(iron,5)
   check(not from,'House iron is not a deposit'); eq(seen.wrong,'minecraft:raw_iron','Says what the box holds instead')
   check(seen.elsewhere[1].name=='H' and seen.elsewhere[1].count==64 and seen.elsewhere[1].house,'Says where iron was seen')
