@@ -221,6 +221,19 @@ local script = {
     function() typed = { 'electrolytic separator' } end, { 'char', 'b' }, { 'char', '1' }, { 'char', '1' },
     function() shot('build-7-plan-missing', term_) end, { 'char', '1' }, { 'char', 'x' },
     'timer', function() shot('build-8-needs', term_) end,
+    -- S: every dust into ingots; delete the build orders so the screen has room.
+    function() assert(files['/process.json']:find('steel_casing', 1, true), 'Saved the build order') end,
+    { 'char', 'd' }, { 'char', '1' }, { 'char', 'x' }, { 'char', 'd' }, { 'char', '1' }, { 'char', 'x' },
+    function() store['mekanism:dust_tin'], store['mekanism:dust_steel'] = 300, 500 end,
+    { 'char', 's' }, function() shot('smelt-1-ask', term_) end, { 'char', '2' },
+    function() shot('smelt-2-on', term_) end, { 'char', 'x' },
+    'timer', 'timer', function() shot('smelt-3-running', term_); shot('smelt-monitor', mon) end,
+    -- Again: it offers OFF, and never makes a second one.
+    { 'char', 's' }, function() shot('smelt-4-ask-again', term_) end, { 'char', '4' }, { 'char', 'x' },
+    function()
+        local _, n = files['/process.json']:gsub('c:dusts', '')
+        assert(n == 1 and files['/process.json']:find('"off":true', 1, true), 'One dust smelter, now off')
+    end,
     'timer', { 'char', 'q' },
 }
 local step = 0
@@ -247,7 +260,8 @@ assert(store['minecraft:iron_ingot'] < 40, 'Iron ingots went into the Crafter: '
 assert(store['mysticalagriculture:water_essence'] < 200, 'Essence went into the Crafter')
 assert(next(grid) == nil, 'Crafter grid empty after crafting')
 assert(store['minecraft:cobblestone'] < 5000, 'Fed cobblestone')
-assert(files['/process.json']:find('steel_casing', 1, true), 'Saved the build order')
+assert(store['mekanism:dust_tin'] < 300 and store['mekanism:dust_steel'] < 500, 'S smelted both dusts')
+assert(store['minecraft:redstone'] == 900, 'S left the redstone alone')
 assert(store['minecraft:coal'] < 64, 'BUILD fed coal into the enricher')
 -- The commands: adding your own pattern by pasting JSON, then the list.
 local function command(name, ...)

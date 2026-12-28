@@ -12,6 +12,7 @@
 --   process add          paste a pattern as JSON (one line), see engine.lua
 --   process remove N     delete pattern N
 --   process off N / on N stop or restart pattern N
+--   process smelt [KEEP]     every smeltable dust into ingots;  process smelt off
 --   process factories    what it found on the network
 --   process build ITEM [N]   make N more of ITEM, crafting and enriching what's missing
 --   process plan ITEM [N]    what BUILD would do, without doing it
@@ -79,9 +80,26 @@ end
 local function addPattern(cfg, p)
     local good, why = engine.check(p)
     if not good then return nil, why end
-    cfg.patterns[#cfg.patterns + 1] = good
+    -- One dust smelter is enough: a new one replaces the old one.
+    local at = #cfg.patterns + 1
+    for i, q in ipairs(cfg.patterns) do if good.dusts and q.dusts then at = i; break end end
+    cfg.patterns[at] = good
     save(cfg)
     return good
+end
+
+-- The dust smelter: every smeltable dust into ingots, keeping some of each. keep =
+-- nil turns it off. Returns the pattern (nil if it was never on).
+local function dustSmelter(cfg) for _, p in ipairs(cfg.patterns) do if p.dusts then return p end end end
+local function setDustSmelter(cfg, keep)
+    local p = dustSmelter(cfg)
+    if not p and keep then
+        return addPattern(cfg, { name = "Dust to ingots", process = "smelting", tag = "c:dusts", keep = keep })
+    end
+    if not p then return nil end
+    if keep then p.keep, p.off, p.status = keep, nil, "WAITING" else p.off, p.status = true, "OFF" end
+    save(cfg)
+    return p
 end
 
 local function fromPreset(which)
@@ -116,8 +134,8 @@ local function statusWords(p, w)
     if s == "WORKING" then
         long = p.process == "crafting" and ("WORKING  crafted " .. amount(p.moved or 0)) or ("WORKING  fed " .. amount(p.moved or 0))
     elseif s == "NOTHING" then
-        short = "NOTHING TO DO"
-        long = short .. (p.keep > 0 and ("  keeps " .. amount(p.keep)) or "  none in storage")
+        short = p.dusts and "NO DUST TO SMELT" or "NOTHING TO DO"
+        long = short .. (p.keep > 0 and ("  keeps " .. amount(p.keep)) or p.dusts and "" or "  none in storage")
     elseif s == "FULL" then long, short = "FACTORY FULL", "FULL"
     elseif s == "AT MAX" then
         long = "AT MAX  stops at " .. amount(p.max or 0) .. (p.makes and (" " .. engine.pretty(p.makes)) or "")
@@ -241,7 +259,7 @@ local function draw(t, view)
         y = y + 2
     end
     if view.help then
-        line(t, h, w >= 46 and " 1-9 ON/OFF  B BUILD  P ADD  D DELETE  Q QUIT" or " B BUILD  P ADD  D DEL  Q QUIT", colors.black, colors.yellow)
+        line(t, h, w >= 50 and " 1-9 ON/OFF  S DUST  B BUILD  P ADD  D DEL  Q QUIT" or " S DUST  B BUILD  P ADD  D DEL  Q QUIT", colors.black, colors.yellow)
     end
     return rows
 end
@@ -446,6 +464,21 @@ local function addMenu(cfg, snap)
     if p then notice("ADDED: " .. p.name .. "  " .. engine.BY_KEY[p.process].label) end
 end
 
+-- S: smelt every dust into ingots.
+local function smeltMenu(cfg)
+    local on = dustSmelter(cfg)
+    local list = {
+        { "SMELT ALL OF IT", "Every dust a furnace can smelt" },
+        { "KEEP 64 OF EACH", "Smelt the rest" },
+        { "KEEP 256 OF EACH", "Smelt the rest" },
+    }
+    if on and not on.off then list[4] = { "TURN IT OFF", "Dusts stay in storage" } end
+    local n = choose("SMELT EVERY DUST INTO INGOTS?", list)
+    if not n then return end
+    setDustSmelter(cfg, ({ 0, 64, 256 })[n])
+    notice(n == 4 and "DUST SMELTER OFF" or "DUST SMELTER ON", n == 4 and colors.orange or colors.lime)
+end
+
 -- What a build order should hold now: the pattern keeps (storage never goes below
 -- them for a build either).
 local function reserves(cfg)
@@ -613,6 +646,12 @@ local function command(args)
         end
         save(cfg)
         say(p.name .. ": " .. (p.max and ("max " .. amount(p.max) .. (p.makes and (" " .. engine.pretty(p.makes)) or "")) or "no limit"), colors.lime)
+    elseif verb == "smelt" then
+        local word = (args[2] or "0"):lower()
+        local keep = tonumber(word)
+        if not keep and word ~= "off" then say("process smelt [KEEP]  or  process smelt off", colors.red); return end
+        setDustSmelter(cfg, keep and math.max(0, math.floor(keep)))
+        say(keep and ("Dust smelter ON" .. (keep > 0 and (", keeps " .. amount(keep) .. " of each dust") or "")) or "Dust smelter OFF", colors.lime)
     elseif verb == "factories" or verb == "machines" then
         local found = engine.discover(peripheral)
         say("RS Bridge: " .. (found.bridge or "NOT FOUND"), found.bridge and colors.lime or colors.red)
@@ -697,7 +736,7 @@ local function command(args)
         end
         say(back .. " items back into storage", back > 0 and colors.lime or colors.white)
     else
-        say("process, process list, load, add, remove N, off N, on N, max N AMOUNT, factories, empty,", colors.yellow)
+        say("process, process list, load, add, remove N, off N, on N, max N AMOUNT, smelt [KEEP], factories, empty,", colors.yellow)
         say("  build NAME [N], plan NAME [N], builds, cancel N, unclog", colors.yellow)
     end
 end
@@ -760,7 +799,8 @@ local function run()
                 local state = { patterns = cfg.patterns, factories = found.factories,
                     mover = mover, snap = snap, batch = batch,
                     crafters = found.crafters, pulse = pulse, wrap = peripheral.wrap,
-                    furnaces = found.furnaces, memory = memory, minIn = minIn, feeds = feeds }
+                    furnaces = found.furnaces, memory = memory, minIn = minIn, feeds = feeds,
+                    hold = build.holds(cfg.builds) }
                 engine.round(state)
                 fuelOK = state.fuel ~= false
                 if #cfg.builds > 0 and bk then
@@ -798,6 +838,9 @@ local function run()
                 timer = os.startTimer(0)
             elseif a == "b" or a == "B" then
                 buildMenu(cfg, (bridge and engine.snapshot(bridge)) or snap); screens()
+                timer = os.startTimer(0)
+            elseif a == "s" or a == "S" then
+                smeltMenu(cfg); screens()
                 timer = os.startTimer(0)
             elseif a == "d" or a == "D" then
                 deleteMenu(cfg); screens()

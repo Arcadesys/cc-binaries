@@ -143,6 +143,66 @@ check(not engine.wontSmelt('mekanism:dust_osmium'), 'Osmium dust smelts')
 check(not engine.wontSmelt('alltheores:tin_dust'), 'Tin dust smelts')
 check(not engine.wontSmelt('minecraft:raw_iron'), 'Raw iron smelts')
 check(not engine.wontSmelt('minecraft:beef'), 'Beef smelts')
+
+-- The dust smelter: every smeltable dust becomes ingots, whatever its mod or pile.
+do
+    local tags, store = {}, {}
+    -- Four big piles the smelter has no recipe for must not hold up the small ones.
+    for i, n in ipairs({ 'ruby', 'sapphire', 'peridot', 'cinnabar' }) do
+        store['alltheores:' .. n .. '_dust'] = 9000 + i
+        tags['alltheores:' .. n .. '_dust'] = { 'c:dusts' }
+    end
+    store['mekanism:dust_iron'] = 800; tags['mekanism:dust_iron'] = { 'c:dusts', 'c:dusts/iron' }
+    store['alltheores:tin_dust'] = 20; tags['alltheores:tin_dust'] = { 'c:dusts/tin' } -- only the narrow tag
+    store['othermod:zinc_dust'] = 10 -- no tag at all
+    store['minecraft:redstone'] = 5000; tags['minecraft:redstone'] = { 'c:dusts' }
+    local takes = { ['mekanism:dust_iron'] = true, ['alltheores:tin_dust'] = true, ['othermod:zinc_dust'] = true, ['minecraft:redstone'] = true }
+    local w = world({ store = store, tags = tags, machines = { { name = 'mekanism:smelting_factory_0', accepts = takes, room = 100000 } } })
+    local pat = engine.check({ process = 'smelting', tag = 'c:dusts' })
+    check(pat.dusts, 'A saved c:dusts smelting pattern is the dust smelter')
+    for _ = 1, 12 do go(w, { pat }) end
+    eq(store['alltheores:tin_dust'], 0, 'All the tin dust smelted')
+    eq(store['othermod:zinc_dust'], 0, 'All the zinc dust smelted')
+    check(store['mekanism:dust_iron'] < 800, 'Iron dust smelted too')
+    eq(store['minecraft:redstone'], 5000, 'Redstone never')
+
+    -- What another pattern keeps, and what a BUILD order uses, stays in storage.
+    store['mekanism:dust_iron'], store['alltheores:tin_dust'] = 100, 100
+    local other = engine.check({ item = 'mekanism:dust_iron', process = 'infusing', keep = 90 })
+    local build = require('build')
+    local hold = build.holds({ { item = 'mekanism:ingot_bronze', plan = { steps = { { item = 'mekanism:dust_bronze',
+        inputs = { { items = { { 'alltheores:tin_dust', 1 } } } } } } } } })
+    for _ = 1, 12 do
+        local found = engine.discover(w.P)
+        engine.round({ patterns = { pat, other }, factories = found.factories, hold = hold,
+            mover = engine.mover(w.bridge), snap = engine.snapshot(w.bridge), batch = 16 })
+    end
+    eq(store['mekanism:dust_iron'], 90, 'Leaves the 90 another pattern keeps')
+    eq(store['alltheores:tin_dust'], 100, 'Leaves dust a BUILD order is using')
+    eq(build.holds({}), nil, 'No orders, nothing held')
+    eq(build.holds({ { item = 'x', done = true } }), nil, 'Finished orders hold nothing')
+    eq(build.holds({ { item = 'x' } }), true, 'Waits for the first plan')
+end
+
+-- The last of a pile, in the smelter with none left in storage, is not pulled back out.
+do
+    local store = { ['mekanism:dust_iron'] = 10 }
+    local slots, took = {}, 0
+    local bridge = { getItems = function()
+        local l = {}
+        for n, c in pairs(store) do if c > 0 then l[#l + 1] = { name = n, count = c, tags = { 'c:dusts' } } end end
+        return l
+    end, exportItem = function(f) local n = math.min(f.count, store[f.name] or 0)
+        store[f.name] = store[f.name] - n; slots[1] = { name = f.name, count = n }; return n
+    end, importItem = function(f) took = took + f.count; return f.count end }
+    local pat = engine.check({ process = 'smelting', tag = 'c:dusts' })
+    for _ = 1, 3 do
+        engine.round({ patterns = { pat }, factories = { smelting = { 's' } }, mover = engine.mover(bridge),
+            snap = engine.snapshot(bridge), wrap = function() return { list = function() return slots end } end })
+    end
+    eq(slots[1].count, 10, 'The last iron dust went in')
+    eq(took, 0, 'and stays in until it is smelted')
+end
 eq(engine.guessResult('mekanism:dust_lithium', 'smelting'), nil, 'No ingot guessed for lithium dust')
 
 -- Full factories, a missing factory, patterns turned off.

@@ -108,6 +108,10 @@ Feeds the Mekanism factories from your Refined Storage network. A pattern is an 
 3. Install it: **MORE**, then **PROCESSING** (or add `processing` to the end of the install line).
 4. Press **P**, pick an item from storage, pick what the factory does, and say how many to keep. Or pick a ready-made pattern.
 
+Press **S** to smelt every dust into ingots, from any mod. It keeps as many of each dust as you say, and never takes redstone.
+
+![Dust smelter menu: 1 smelt all of it, 2 keep 64 of each, 3 keep 256 of each](docs/img/processing-dust-smelter.png)
+
 Every furnace on the network smelts too: SMELT is spread across all of them and the Smelting Factories, with fuel and results handled for you. Any pattern can stop at a maximum (for example, 1,024 copper ingots in storage).
 
 A vanilla **Crafter** on the network can craft too (**0 CRAFT** after picking an item, or an Autocrafter recipe). It needs to touch the computer or a Redstone Relay.

@@ -594,6 +594,26 @@ function B.round(state)
     return started
 end
 
+-- What the open orders are using, for the dust smelter to leave alone: { item = true },
+-- nil with no open orders, or true (everything) before their first plan is worked out.
+function B.holds(orders)
+    local hold
+    for _, order in ipairs(orders or {}) do
+        if not order.done then
+            if not order.plan then return true end
+            hold = hold or {}
+            hold[order.item] = true
+            for _, step in ipairs(order.plan.steps) do
+                hold[step.item] = true
+                for _, inp in ipairs(step.inputs) do
+                    for _, u in ipairs(inp.items) do hold[u[1]] = true end
+                end
+            end
+        end
+    end
+    return hold
+end
+
 -- Every item with a recipe whose name or ID contains text, best matches first.
 function B.find(book, snap, text, limit)
     -- "meka tool" finds the Meka-Tool: dashes and underscores count as spaces.
