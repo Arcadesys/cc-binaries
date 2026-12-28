@@ -171,6 +171,7 @@ function shot(name, t)
     local f = io.open(out .. '/' .. name .. '.json', 'w'); f:write(t.dump()); f:close()
 end
 -- Script: after the first round, add presets 1 and 4 and 6 with P, picture, quit.
+local redstoneAtS -- BUILD used some redstone before S is pressed
 local script = {
     'timer', function() shot('process-1-empty', term_) end,
     -- Add your own: an item from storage, what to do, how many to keep.
@@ -224,7 +225,7 @@ local script = {
     -- S: every dust into ingots; delete the build orders so the screen has room.
     function() assert(files['/process.json']:find('steel_casing', 1, true), 'Saved the build order') end,
     { 'char', 'd' }, { 'char', '1' }, { 'char', 'x' }, { 'char', 'd' }, { 'char', '1' }, { 'char', 'x' },
-    function() store['mekanism:dust_tin'], store['mekanism:dust_steel'] = 300, 500 end,
+    function() store['mekanism:dust_tin'], store['mekanism:dust_steel'] = 300, 500; redstoneAtS = store['minecraft:redstone'] end,
     { 'char', 's' }, function() shot('smelt-1-ask', term_) end, { 'char', '2' },
     function() shot('smelt-2-on', term_) end, { 'char', 'x' },
     'timer', 'timer', function() shot('smelt-3-running', term_); shot('smelt-monitor', mon) end,
@@ -261,7 +262,7 @@ assert(store['mysticalagriculture:water_essence'] < 200, 'Essence went into the 
 assert(next(grid) == nil, 'Crafter grid empty after crafting')
 assert(store['minecraft:cobblestone'] < 5000, 'Fed cobblestone')
 assert(store['mekanism:dust_tin'] < 300 and store['mekanism:dust_steel'] < 500, 'S smelted both dusts')
-assert(store['minecraft:redstone'] == 900, 'S left the redstone alone')
+assert(store['minecraft:redstone'] == redstoneAtS, 'S left the redstone alone')
 assert(store['minecraft:coal'] < 64, 'BUILD fed coal into the enricher')
 -- The commands: adding your own pattern by pasting JSON, then the list.
 local function command(name, ...)
