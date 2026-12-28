@@ -30,6 +30,11 @@
 -- coal or charcoal from storage, and gives back anything it won't smelt (a Smoker
 -- only cooks food, a Blast Furnace only ores).
 --
+-- The dust smelter (S on the screen) is the smelting pattern with the tag c:dusts:
+-- every dust a furnace can smelt becomes ingots, whichever mod it is from. It takes
+-- turns between the dusts, never touches redstone and friends (M.wontSmelt), and
+-- leaves alone what another pattern keeps or a BUILD order is using (state.hold).
+--
 -- Two-input machines get each input from its own pattern: iron ingots AND
 -- redstone into infusing makes infused alloy; the factory takes what it needs.
 --
@@ -302,6 +307,7 @@ function M.check(pat)
     local clean = { process = proc, item = item, tag = (not item) and pat.tag or nil,
         keep = math.max(0, math.floor(tonumber(pat.keep) or 0)), off = pat.off and true or nil }
     clean.name = type(pat.name) == "string" and pat.name or M.pretty(item or pat.tag)
+    clean.dusts = proc == "smelting" and clean.tag ~= nil and clean.tag:gsub("^#", "") == "c:dusts" or nil
     if pat.max ~= nil and not tonumber(pat.max) then return nil, "\"max\" is a number" end
     if pat.makes ~= nil and type(pat.makes) ~= "string" then return nil, "\"makes\" is an item ID like minecraft:iron_ingot" end
     local max = tonumber(pat.max)
@@ -434,6 +440,36 @@ function M.tagged(snap, tag)
         return a < b
     end)
     return list
+end
+
+-- true for an ID that names a dust: mekanism:dust_tin, alltheores:tin_dust.
+function M.isDust(item)
+    local id = tostring(item):match("^[%w_%.%-]+:(.+)$") or tostring(item)
+    return id:match("^dusts?_") ~= nil or id:match("_dusts?$") ~= nil
+end
+
+-- Every dust in storage a furnace may smelt, from any mod: tagged c:dusts or only
+-- c:dusts/tin, or named like a dust.
+function M.dusts(snap)
+    local seen, list = {}, {}
+    local function add(name)
+        if not seen[name] and not M.wontSmelt(name) then seen[name] = true; list[#list + 1] = name end
+    end
+    for t, names in pairs(snap.tags) do
+        local tag = "/" .. t:gsub("^#", "")
+        if tag:find("/c:dusts$") or tag:find("/c:dusts/") then
+            for _, n in ipairs(names) do add(n) end
+        end
+    end
+    for name in pairs(snap.counts) do if M.isDust(name) then add(name) end end
+    return list
+end
+
+-- The items in storage a pattern is about.
+local function itemsOf(snap, pat)
+    if pat.item then return { pat.item } end
+    if pat.dusts then return M.dusts(snap) end
+    return M.tagged(snap, pat.tag)
 end
 
 -- Items in storage whose ID or display name contains text, most first (for the menu).
@@ -613,6 +649,38 @@ M.room = room
 
 ---------------------------------------------------------------- one round
 
+-- What storage keeps of name when pat runs. The dust smelter also respects what the
+-- other patterns keep.
+local function keepOf(state, pat, name)
+    local keep = pat.keep or 0
+    if pat.dusts then
+        for _, other in ipairs(state.patterns) do
+            if other.item == name and not other.off then keep = math.max(keep, other.keep or 0) end
+        end
+    end
+    return keep
+end
+
+-- A tag's items, the one that has waited longest first (then the biggest pile), so
+-- a few big piles the factories refuse can't hold up the rest. An item a factory
+-- refused while it took another one waits longer each time.
+local TRIES = 3 -- items offered to one factory per round
+local function inTurn(pat, ready, snap)
+    local due = pat.due or {}
+    pat.due = due
+    table.sort(ready, function(a, b)
+        local da, db = due[a] or 0, due[b] or 0
+        if da ~= db then return da < db end
+        local ca, cb = snap.counts[a] or 0, snap.counts[b] or 0
+        if ca ~= cb then return ca > cb end
+        return a < b
+    end)
+end
+local function tried(pat, name, n)
+    pat.clock = (pat.clock or 0) + 1
+    pat.due[name] = pat.clock + math.min(5, (pat.no and pat.no[name] or 0)) * n
+end
+
 -- One round of feeding. state = { patterns, factories, mover, snap, batch }, plus
 -- furnaces = { name = kind }, wrap and memory (a table kept between rounds) when
 -- there are furnaces.
@@ -629,7 +697,6 @@ function M.round(state)
     for i, pat in ipairs(state.patterns) do
         pat.moved = 0
         local names = state.factories[pat.process] or {}
-        local keep = pat.keep or 0
         if pat.off then
             pat.status = "OFF"
         elseif pat.process == "crafting" then
@@ -638,12 +705,14 @@ function M.round(state)
         elseif #names == 0 then
             pat.status = "NO FACTORY"
         else
-            local items = pat.item and { pat.item } or M.tagged(snap, pat.tag)
+            local items = itemsOf(snap, pat)
             local ready, capped = {}, false
             for _, name in ipairs(items) do
                 if pat.process == "smelting" and M.wontSmelt(name) then
                     -- Redstone dust and the like: never taken out of storage to smelt.
-                elseif (snap.counts[name] or 0) > keep then
+                elseif pat.dusts and state.hold and (state.hold == true or state.hold[name]) then
+                    -- A BUILD order is using this dust.
+                elseif (snap.counts[name] or 0) > keepOf(state, pat, name) then
                     if room(state, pat, name) > 0 then ready[#ready + 1] = name else capped = true end
                 end
             end
@@ -655,11 +724,13 @@ function M.round(state)
                     local target = names[(start + step - 1) % #names + 1]
                     -- A furnace takes items in its top slot only.
                     local slot = furnaces[target] and 1 or nil
-                    -- For a tag, try the three biggest piles: a factory refuses
+                    -- For a tag, offer a few items in turn: a factory refuses
                     -- items it has no recipe for.
-                    for c = 1, math.min(#ready, 3) do
-                        local name = ready[c]
-                        local spare = math.min((snap.counts[name] or 0) - keep, room(state, pat, name))
+                    local tries, refused = 0, {}
+                    inTurn(pat, ready, snap)
+                    for _, name in ipairs(ready) do
+                        if tries >= TRIES then break end
+                        local spare = math.min((snap.counts[name] or 0) - keepOf(state, pat, name), room(state, pat, name))
                         -- Whole recipes only: raw ore enriches 3 at a time, so 16 would
                         -- leave 1 sitting in the factory for ever.
                         local per = state.minIn and state.minIn(pat.process, name) or 1
@@ -667,12 +738,21 @@ function M.round(state)
                         if per > 1 then send = math.max(send - send % per, math.min(spare - spare % per, per)) end
                         if send > 0 and spare >= per and not M.refuses(state, target, name) then
                             local moved = state.mover.feed(name, send, target, slot, per)
+                            tries = tries + 1
+                            pat.no = pat.no or {}
                             if moved > 0 then
+                                pat.no[name] = nil
+                                for _, r in ipairs(refused) do pat.no[r] = (pat.no[r] or 0) + 1 end
+                                tried(pat, name, #ready)
+                                pat.fed = pat.fed or {}
+                                pat.fed[name] = true
                                 snap.counts[name] = snap.counts[name] - moved
                                 pat.moved = pat.moved + moved
                                 total = total + moved
                                 break
                             end
+                            refused[#refused + 1] = name
+                            tried(pat, name, #ready)
                         end
                     end
                 end
@@ -831,10 +911,12 @@ function M.collect(state)
                     feeds = {}
                     for _, pat in ipairs(state.patterns or {}) do
                         if pat.process == key and not pat.off and (pat.item or pat.tag) then
-                            local items = pat.item and { pat.item } or M.tagged(snap, pat.tag)
-                            for _, it in ipairs(items) do
+                            for _, it in ipairs(itemsOf(snap, pat)) do
                                 if not (key == "smelting" and M.wontSmelt(it)) then feeds[it] = true end
                             end
+                            -- The last of a pile: in the factory, none left in storage.
+                            for it in pairs(pat.fed or {}) do feeds[it] = true end
+                            if pat.dusts then feeds.dusts = true end
                         end
                     end
                     -- What BUILD gave this kind of factory stays in it too.
@@ -842,7 +924,8 @@ function M.collect(state)
                 end
                 local got, seen = 0, M.inside(inv, state.mover.layouts and state.mover.layouts[name])
                 for _, it in ipairs(seen) do
-                    if not keepInFactory(it.name) and (it.output or not feeds[it.name]) then
+                    local fed = feeds[it.name] or (feeds.dusts and M.isDust(it.name) and not M.wontSmelt(it.name))
+                    if not keepInFactory(it.name) and (it.output or not fed) then
                         local moved = state.mover.take(it.name, it.count, name, it.slot)
                         snap.counts[it.name] = (snap.counts[it.name] or 0) + moved
                         got = got + moved

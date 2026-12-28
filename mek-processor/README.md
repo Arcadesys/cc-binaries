@@ -28,6 +28,27 @@ It finds the bridge and the factories by itself, and looks again every 30 second
 whenever something is connected. If a kind of factory is missing, the second line of the
 screen turns orange and names it.
 
+## Smelt every dust into ingots
+
+Press **S**, then a number:
+
+1. **SMELT ALL OF IT**
+2. **KEEP 64 OF EACH**: smelts the rest.
+3. **KEEP 256 OF EACH**: smelts the rest.
+4. **TURN IT OFF** (when it is on).
+
+Every dust a furnace can smelt, from any mod, goes through the Smelting Factories and
+furnaces and comes back as ingots. The dusts take turns, so a small pile of tin isn't
+stuck behind a big pile of something else.
+
+It never takes:
+
+- redstone, glowstone, lithium, sulfur, gems and other dusts that don't make ingots,
+- dust a **BUILD** order is using,
+- dust another pattern is told to keep.
+
+From the command line: `process smelt`, `process smelt 64`, `process smelt off`.
+
 ## Add a pattern
 
 Press **P**, then:
@@ -46,7 +67,7 @@ Or press **2** for a ready-made one:
 | Pattern | Factory | Keeps |
 | --- | --- | --- |
 | Raw ores (`c:raw_materials`) | Enriching | none |
-| Dusts (`c:dusts`, never redstone, glowstone or other dusts no furnace smelts) | Smelting | none |
+| Dust to ingots (the same as **S**; `c:dusts`, never redstone, glowstone or other dusts no furnace smelts) | Smelting | none |
 | Iron for alloy | Infusing | 256 iron |
 | Redstone for alloy | Infusing | 256 redstone |
 | Cobblestone (to gravel) | Crushing | 1,024 |
