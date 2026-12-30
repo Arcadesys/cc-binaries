@@ -10,6 +10,7 @@ on:
       - 'mek-processor/**'
       - 'cc-turtleos/**'
       - 'fission/**'
+      - 'draconic/**'
       - '.github/workflows/pine-contracts.yml'
   pull_request:
     paths:
@@ -20,6 +21,7 @@ on:
       - 'mek-processor/**'
       - 'cc-turtleos/**'
       - 'fission/**'
+      - 'draconic/**'
       - '.github/workflows/pine-contracts.yml'
   workflow_dispatch:
 
@@ -116,6 +118,12 @@ jobs:
           lua${{ matrix.lua }} tests/run.lua
           mkdir -p "$RUNNER_TEMP/reactor"
           lua${{ matrix.lua }} tests/screens.lua "$RUNNER_TEMP/reactor"
+      - name: Test Draconic Reactor
+        working-directory: draconic
+        run: |
+          lua${{ matrix.lua }} tests/run.lua
+          mkdir -p "$RUNNER_TEMP/draconic"
+          lua${{ matrix.lua }} tests/screens.lua "$RUNNER_TEMP/draconic"
       - name: Test Pine Tube (converter + 3D player)
         working-directory: pinetube
         run: |
