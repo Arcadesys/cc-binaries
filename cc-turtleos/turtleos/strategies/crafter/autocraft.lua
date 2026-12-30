@@ -82,9 +82,13 @@ local function decode(text)
     return v
 end
 
+local presetSets
 local function presets()
-    local v = decode(readFile(PRESETS))
-    return type(v) == "table" and v or {}
+    if not presetSets then
+        local v = decode(readFile(PRESETS))
+        presetSets = type(v) == "table" and v or {}
+    end
+    return presetSets
 end
 
 -- A preset pattern as it goes into /autocraft.json.
@@ -1076,7 +1080,7 @@ local function loadCmd(args)
     local set = args[2]
     if not set or not sets[set] then
         local lines = { { "autocraft load SET [words] [4x]", colors.yellow } }
-        for _, k in ipairs({ "tiers", "obsidian", "essence", "compress", "storage", "induction" }) do
+        for _, k in ipairs({ "tiers", "obsidian", "essence", "compress", "storage", "induction", "provider" }) do
             if sets[k] then lines[#lines + 1] = { k .. ": " .. sets[k].about, colors.white } end
         end
         show("AUTOCRAFT: LOAD", lines)
@@ -1343,6 +1347,7 @@ local SET_TITLES = {
     { "compress", "ALL THE COMPRESSED" },
     { "storage", "STORAGE PARTS" },
     { "induction", "ULTIMATE INDUCTION CELL" },
+    { "provider", "ULTIMATE INDUCTION PROVIDER" },
 }
 
 -- One ready-made set: tap a recipe to add it (or take it out again).
@@ -1454,9 +1459,23 @@ local function setSigs(key)
     return out
 end
 
+-- The recipe in a ready-made set that has a goal, as this turtle has it.
+local function goalOf(cfg, key)
+    local set = presets()[key]
+    for _, q in ipairs(set and set.patterns or {}) do
+        if q.goal then
+            for _, p in ipairs(cfg.patterns) do
+                if sig(p) == sig(q) then return p end
+            end
+            return q
+        end
+    end
+end
+
 -- Turn on only the recipes `keep(p)` says yes to; the rest go OFF and
 -- stay saved. A ready-made set's missing recipes are added first.
-local function focusOn(keep, addSet)
+-- `count` changes how many the set's goal recipe makes.
+local function focusOn(keep, addSet, count)
     local cfg = loadConfig()
     if addSet then
         local have = {}
@@ -1467,29 +1486,31 @@ local function focusOn(keep, addSet)
         end
     end
     for _, p in ipairs(cfg.patterns) do p.off = (not keep(p)) or nil end
+    local goal = addSet and count and goalOf(cfg, addSet)
+    if goal then goal.goal = count end
     saveConfig(cfg)
 end
 
 -- What the turtle works on now, in a few words.
 local function focusName(cfg)
-    local on, n, by, group, mixed = 0, #cfg.patterns, groupOf(), nil, false
-    local last
+    local on, n, by, last = 0, #cfg.patterns, groupOf(), nil
+    local sigs, mine = {}, true
     for _, p in ipairs(cfg.patterns) do
         if not p.off then
             on, last = on + 1, p
-            local g = by[sig(p)] or "own"
-            if group and group ~= g then mixed = true end
-            group = group or g
+            sigs[on] = sig(p)
+            if by[sigs[on]] then mine = false end
         end
     end
     if on == 0 then return "NOTHING" end
     if on == n then return "EVERYTHING" end
     if on == 1 then return patternLabel(last):upper() end
-    if not mixed then
-        for _, st in ipairs(SET_TITLES) do
-            if st[1] == group then return st[2] end
-        end
-        return "MY OWN RECIPES"
+    if mine then return "MY OWN RECIPES" end
+    -- A recipe can be in two sets, so look for one set that has them all.
+    for _, st in ipairs(SET_TITLES) do
+        local in_, all = setSigs(st[1]), true
+        for _, s in ipairs(sigs) do all = all and in_[s] end
+        if all then return st[2] end
     end
     return ("%d OF %d RECIPES"):format(on, n)
 end
@@ -1523,8 +1544,15 @@ local function focusScreen()
     if go.all then
         focusOn(function() return true end)
     elseif go.set then
-        local in_ = setSigs(go.set)
-        focusOn(function(p) return in_[sig(p)] end, go.set)
+        local in_, count = setSigs(go.set), nil
+        local goal = goalOf(cfg, go.set)
+        if goal then
+            local rows = {}
+            for i = 1, 8 do rows[i] = { label = "MAKE " .. i, back = colors.purple } end
+            count = bands("HOW MANY IN STORAGE?", rows, { sel = tonumber(goal.goal), hint = "Tap, or type a number. Q: back" })
+            if not count then return false end
+        end
+        focusOn(function(p) return in_[sig(p)] end, go.set, count)
     elseif go.own then
         focusOn(function(p) return not by[sig(p)] end)
     elseif go.one then
@@ -1713,6 +1741,7 @@ elseif cmd == "menu" then
     main("menu")
 elseif cmd == "focus" and args[2] then
     -- autocraft focus all | essence | tiers | obsidian | compress | storage | own | N
+    -- autocraft focus induction | provider [how many]
     local what, by = args[2]:lower(), groupOf()
     local n = tonumber(what)
     if what == "all" or what == "everything" then
@@ -1725,12 +1754,15 @@ elseif cmd == "focus" and args[2] then
         saveConfig(c)
     elseif presets()[what] then
         local in_ = setSigs(what)
-        focusOn(function(p) return in_[sig(p)] end, what)
+        local count = tonumber(args[3])
+        focusOn(function(p) return in_[sig(p)] end, what, count and count >= 1 and math.floor(count) or nil)
     else
-        say("autocraft focus all | essence | tiers | obsidian | compress | storage | induction | own | N", colors.yellow)
+        say("autocraft focus all | essence | tiers | obsidian | compress | storage | induction | provider | own | N", colors.yellow)
         return
     end
     say("Now making: " .. focusName(loadConfig()), colors.lime)
+    local goal = goalOf(loadConfig(), what)
+    if goal then say(("Until there are %d in storage."):format(goal.goal), colors.lime) end
 elseif cmd == "focus" then
     if focusScreen() then main() end
 elseif cmd == "on" or cmd == "off" then

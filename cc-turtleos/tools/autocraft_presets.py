@@ -97,9 +97,10 @@ def storage_set():
              "makes": rs + "64k_storage_part", "stock": 7, "for": "64k"}]
 
 
-def induction_set():
-    # Mekanism 1.21.1 recipes (energy_tablet, steel_casing, energy_cube/*,
-    # induction/cell/*), which All the Mods 10 leaves as they are.
+def induction_set(kind, goal):
+    # kind "cell" or "provider". Mekanism 1.21.1 recipes (energy_tablet,
+    # steel_casing, energy_cube/*, induction/*), which All the Mods 10 leaves as
+    # they are. The two sets share their first recipes, word for word.
     # "goal": have this many in storage. "part": made only as the goals need it.
     mek = "mekanism:"
     osmium = [mek + "ingot_osmium", "alltheores:osmium_ingot", "#c:ingots/osmium"]
@@ -119,17 +120,19 @@ def induction_set():
     tiers = [("basic", "minecraft:redstone", "minecraft:iron_ingot"), ("advanced", mek + "alloy_infused", osmium),
              ("elite", mek + "alloy_reinforced", "minecraft:gold_ingot"),
              ("ultimate", mek + "alloy_atomic", "minecraft:diamond")]
-    cube, cell = mek + "steel_casing", lithium
+    cube, last = mek + "steel_casing", lithium
     for t, alloy, metal in tiers:
         out.append(part(label(t) + " energy cube", "AEA|IPI|AEA",
                         {"A": alloy, "E": tablet, "I": metal, "P": cube}, t + "_energy_cube"))
         cube = mek + t + "_energy_cube"
-        out.append(part(label(t) + " induction cell", "LEL|ECE|LEL" if t == "basic" else "EPE|PCP|EPE",
-                        {"L" if t == "basic" else "P": cell, "E": tablet, "C": cube}, t + "_induction_cell"))
-        cell = mek + t + "_induction_cell"
-    last = out[-1]
-    del last["part"]
-    last["goal"] = 1
+        # A provider is a cell with that tier's control circuits for the tablets.
+        # The circuits come from storage (the PROCESSING computer infuses them).
+        e = tablet if kind == "cell" else mek + t + "_control_circuit"
+        out.append(part(label(t) + " induction " + kind, "LEL|ECE|LEL" if t == "basic" else "EPE|PCP|EPE",
+                        {"L" if t == "basic" else "P": last, "E": e, "C": cube}, t + "_induction_" + kind))
+        last = mek + t + "_induction_" + kind
+    del out[-1]["part"]
+    out[-1]["goal"] = goal
     return out
 
 
@@ -147,7 +150,10 @@ def main():
         "storage": {"about": "Refined Storage parts, made only until there are enough in the network: load storage",
                     "patterns": storage_set()},
         "induction": {"about": "One Mekanism Ultimate Induction Cell and every part of it, then it stops: focus induction",
-                      "patterns": induction_set()},
+                      "patterns": induction_set("cell", 1)},
+        # Two: what one Gravitational Modulating Unit (creative flight) takes in ATM10.
+        "provider": {"about": "Mekanism Ultimate Induction Providers and every part of them. 2 (one creative flight unit), or say how many: focus provider 4",
+                     "patterns": induction_set("provider", 2)},
     }
     lines = ["{"]
     keys = list(sets)

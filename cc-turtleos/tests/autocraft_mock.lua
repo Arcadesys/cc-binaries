@@ -782,5 +782,86 @@ do
     bridgeSide, network = nil, nil
 end
 
+-- 25. ULTIMATE INDUCTION PROVIDER: two of them (a creative flight unit) from
+-- exactly the shopping list, with the control circuits from the network.
+do
+    local M = "mekanism:"
+    local SETS = decode(realFile("/turtleos/autocraft_presets.json"))
+    local SET = SETS.provider.patterns
+    -- Mekanism's own recipes for the four providers, row by row.
+    local function recipe(lines, key, out)
+        local g = { cells = {}, out = out, count = 1 }
+        for i, line in ipairs(lines) do
+            for c = 1, 3 do g.cells[(i - 1) * 4 + c] = key[line:sub(c, c)] end
+        end
+        GAME[#GAME + 1] = g
+    end
+    recipe({ "LCL", "C#C", "LCL" }, { L = M .. "dust_lithium", C = M .. "basic_control_circuit", ["#"] = M .. "basic_energy_cube" }, M .. "basic_induction_provider")
+    for _, t in ipairs({ { "advanced", "basic" }, { "elite", "advanced" }, { "ultimate", "elite" } }) do
+        recipe({ "CPC", "P#P", "CPC" }, { C = M .. t[1] .. "_control_circuit", P = M .. t[2] .. "_induction_provider",
+            ["#"] = M .. t[1] .. "_energy_cube" }, M .. t[1] .. "_induction_provider")
+    end
+    local function goals()
+        local out = {}
+        for _, p in ipairs(config().patterns) do
+            if p.goal then out[#out + 1] = p.name:match("%a+$") .. p.goal .. (p.off and " off" or " on") end
+        end
+        return table.concat(out, ", ")
+    end
+    files, tslots, chests = {}, {}, {}
+    files["/autocraft.json"] = '{"patterns":[]}'
+    command(nil, "focus", "induction")
+    local said = command(nil, "focus", "provider")
+    check(#config().patterns == 14, "the cell's shared recipes are not added twice (" .. #config().patterns .. ")")
+    check(goals() == "cell1 off, provider2 on", "provider: two, and the cell is OFF: " .. goals())
+    check(said:find("ULTIMATE INDUCTION PROVIDER", 1, true) and said:find("2 in storage", 1, true), "it says so: " .. said)
+    said = command(nil, "focus", "induction")
+    check(goals() == "cell1 on, provider2 off" and said:find("INDUCTION CELL", 1, true), "and back to the cell: " .. goals())
+    command(nil, "focus", "provider", "5")
+    check(goals() == "cell1 off, provider5 on", "focus provider 5: " .. goals())
+    -- From the menu: FOCUS, the provider set, then 3.
+    local feed = { { "char", "2" }, { "char", "8" }, { "char", "3" } }
+    local savedPull = os.pullEvent
+    os.pullEvent = function()
+        local e = table.remove(feed, 1)
+        if not e then error("menu done", 0) end
+        return e[1], e[2]
+    end
+    pcall(command, nil, "menu")
+    os.pullEvent = savedPull
+    check(#feed == 0 and goals() == "cell1 off, provider3 on", "menu: FOCUS, PROVIDER, 3: " .. goals())
+
+    command(nil, "focus", "provider", "2")
+    -- Two providers: 2 ultimate, 8 elite, 32 advanced, 128 basic; so 170 steel
+    -- casings, 170 + 42 + 10 + 2 = 224 cubes, 448 tablets.
+    local exact = { ["minecraft:redstone"] = 448 * 4 + 170 * 4, ["minecraft:gold_ingot"] = 448 * 3 + 10 * 2,
+        [M .. "alloy_infused"] = 448 * 2 + 42 * 4, [M .. "alloy_reinforced"] = 40, [M .. "alloy_atomic"] = 8,
+        ["minecraft:iron_ingot"] = 340, ["minecraft:diamond"] = 4, [M .. "ingot_osmium"] = 170 + 84,
+        [M .. "ingot_steel"] = 680, ["minecraft:glass"] = 680, [M .. "dust_lithium"] = 512,
+        [M .. "basic_control_circuit"] = 512, [M .. "advanced_control_circuit"] = 128,
+        [M .. "elite_control_circuit"] = 32, [M .. "ultimate_control_circuit"] = 8 }
+    network = {}
+    for k, v in pairs(exact) do network[k] = v + 100 end
+    network[M .. "ultimate_control_circuit"] = 0
+    bridgeSide, bridgeWay = "bottom", "@up"
+    local ok1, _, logs = runJob(3)
+    local told = false
+    for _, l in ipairs(logs) do if l:find("ultimate control circuit", 1, true) then told = true end end
+    check(ok1 and told and (network[M .. "ultimate_induction_provider"] or 0) == 0, "no ultimate circuits: it says so: " .. tostring(logs[#logs]))
+    network[M .. "ultimate_control_circuit"] = 108
+    local ok2, err2 = runJob(3)
+    check(ok2 and network[M .. "ultimate_induction_provider"] == 2, "two Ultimate Induction Providers " .. tostring(err2))
+    local right = true
+    for k in pairs(exact) do if network[k] ~= 100 then right = false print("  left over: " .. k .. " " .. network[k]) end end
+    check(right, "exactly the shopping list was used")
+    for _, p in ipairs(SET) do
+        if p.part and (network[p.makes] or 0) ~= 0 then check(false, "spare " .. p.makes .. ": " .. network[p.makes]) end
+    end
+    local before = crafts
+    runJob(3)
+    check(crafts == before and turtleEmpty(), "then it stops, turtle empty")
+    bridgeSide, network = nil, nil
+end
+
 print(fails == 0 and "All passed" or (fails .. " failed"))
 os.exit(fails == 0 and 0 or 1)

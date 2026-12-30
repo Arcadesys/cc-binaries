@@ -9,7 +9,8 @@
 --   * a slot stops while its output slot holds something else
 --   * every item takes 10 seconds in one of a basic factory's three slots
 -- Then it makes a whole Ultimate Induction Cell, with a crafting turtle (that knows
--- only the Autocrafter's induction set) doing the grid recipes.
+-- only the Autocrafter's induction set) doing the grid recipes, and two Ultimate
+-- Induction Providers the same way.
 package.path = './?.lua;' .. package.path
 local engine = require('engine')
 local build = require('build')
@@ -217,21 +218,22 @@ do
     round({}); eq(m.slots[1].count, 5, 'Input left alone'); eq(m.slots[1].out, nil, 'Output emptied')
 end
 
--- The Autocrafter's induction set, as recipes a turtle can craft.
-local turtleSet = {}
-do
+-- The Autocrafter's induction sets, as recipes a turtle can craft.
+local function turtleRecipes(name)
+    local turtleSet = {}
     local f = assert(io.open('../cc-turtleos/turtleos/autocraft_presets.json')); local text = f:read('a'); f:close()
-    local set = text:match('"induction": (%b{})')
+    local set = text:match('"' .. name .. '": (%b{})')
     for line in set:gmatch('\n%s*({"name".-})%s*,?%f[\n]') do turtleSet[line:match('"makes":"([^"]+)"')] = true end
     local n = 0; for _ in pairs(turtleSet) do n = n + 1 end
     eq(n, 10, 'Ten turtle recipes')
+    return turtleSet
 end
 
-local function run(w, seconds, target, craft)
+local function run(w, seconds, target, craft, want)
     local found = engine.discover(w.api)
     local mover = engine.mover(w.bridge, nil, engine.layouts(found, w.api))
     local minIn, mem, memory, feeds = build.minIn(book), {}, { refuse = {}, seen = {} }, {}
-    local orders = { { item = target, target = 1 } }
+    local orders = { { item = target, target = want or 1 } }
     for t = 0, seconds, 5 do
         local snap = engine.snapshot(w.bridge)
         engine.round({ patterns = {}, factories = found.factories, mover = mover, snap = snap, batch = 16, wrap = w.api.wrap,
@@ -247,20 +249,12 @@ local function run(w, seconds, target, craft)
     return nil, orders[1]
 end
 
--- The whole cell, from raw materials, on four basic factories.
-local need = { ['minecraft:redstone'] = 3000, ['minecraft:gold_ingot'] = 1702, ['minecraft:copper_ingot'] = 1300,
-    ['minecraft:iron_ingot'] = 540, ['minecraft:sand'] = 360, ['mekanism:ingot_osmium'] = 127, ['mekanism:dust_lithium'] = 256,
-    ['minecraft:coal'] = 128, ['minecraft:diamond'] = 16, ['minecraft:obsidian'] = 4 }
-do
-    local w = world({})
-    for k, v in pairs(need) do w.store[k] = v end
-    w.add('infusing'); w.add('enriching'); w.add('smelting'); w.add('crushing')
-    local made = {}
+local function turtle(turtleSet, target, want, made)
     -- A turtle making only what the goal still needs (autocraft.lua does this sum
     -- itself; tests/autocraft_mock.lua checks it).
-    local function craft(world_)
+    return function(world_)
         local snap = engine.snapshot(world_.bridge)
-        local plan = build.plan({ book = book, snap = snap }, 'mekanism:ultimate_induction_cell', 1)
+        local plan = build.plan({ book = book, snap = snap }, target, want)
         for _, s in ipairs(plan.steps) do
             if turtleSet[s.item] and s.recipe.v == 'crafting' then
                 local runs = math.min(8, s.runs)
@@ -274,6 +268,18 @@ do
             end
         end
     end
+end
+
+-- The whole cell, from raw materials, on four basic factories.
+local need = { ['minecraft:redstone'] = 3000, ['minecraft:gold_ingot'] = 1702, ['minecraft:copper_ingot'] = 1300,
+    ['minecraft:iron_ingot'] = 540, ['minecraft:sand'] = 360, ['mekanism:ingot_osmium'] = 127, ['mekanism:dust_lithium'] = 256,
+    ['minecraft:coal'] = 128, ['minecraft:diamond'] = 16, ['minecraft:obsidian'] = 4 }
+do
+    local w = world({})
+    for k, v in pairs(need) do w.store[k] = v end
+    w.add('infusing'); w.add('enriching'); w.add('smelting'); w.add('crushing')
+    local made = {}
+    local craft = turtle(turtleRecipes('induction'), 'mekanism:ultimate_induction_cell', 1, made)
     local t, order = run(w, 6 * 3600, 'mekanism:ultimate_induction_cell', craft)
     if not t then
         for k, v in pairs(w.store) do if v > 0 then print(k, v) end end
@@ -287,6 +293,22 @@ do
     check(w.dumps > 0, 'Left-over chemicals were cleared for the next one')
     print(('ultimate induction cell: %d minutes on basic factories, %d dumps'):format(math.floor(t / 60), w.dumps))
     for k, v in pairs(need) do print(('  used %d of %d %s'):format(math.floor(v - w.store[k]), v, k)) end
+end
+
+-- Two Ultimate Induction Providers (one creative flight unit), circuits and all.
+do
+    local w = world({})
+    for _, n in ipairs({ 'minecraft:redstone', 'minecraft:gold_ingot', 'minecraft:copper_ingot', 'minecraft:iron_ingot', 'minecraft:sand',
+        'mekanism:ingot_osmium', 'minecraft:coal', 'minecraft:diamond', 'minecraft:obsidian' }) do w.store[n] = 10000 end
+    w.store['mekanism:dust_lithium'] = 512
+    w.add('infusing'); w.add('enriching'); w.add('smelting'); w.add('crushing')
+    local made, target = {}, 'mekanism:ultimate_induction_provider'
+    local t, order = run(w, 24 * 3600, target, turtle(turtleRecipes('provider'), target, 2, made), 2)
+    check(t, 'Two Ultimate Induction Providers get made: ' .. tostring(order.status) .. ' ' .. tostring(order.why))
+    eq(w.store[target], 2, 'Two of them'); eq(made['mekanism:basic_induction_provider'], 128, '128 basic providers')
+    eq(w.store['mekanism:dust_lithium'], 0, 'All 512 lithium used'); eq(w.wrong, 0, 'Nothing was ever put into an output slot')
+    print(('two ultimate induction providers: %d minutes on basic factories'):format(math.floor(t / 60)))
+    for k, v in pairs(w.store) do if v > 5000 then print(('  used %d %s'):format(math.floor(10000 - v), k)) end end
 end
 
 -- A private machine with the wrong chemical in it: it says what to do.
