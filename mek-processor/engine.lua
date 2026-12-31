@@ -255,6 +255,22 @@ function M.queue(inv)
     return q
 end
 
+-- What is in each input slot now: { [slot] = { name, count } } (nothing for an empty
+-- slot), for topping up to whole recipes. nil if the machine can't say.
+function M.holding(inv, layout)
+    if not layout or not has(inv, "getInput") then return nil end
+    local all = {}
+    for i, slot in ipairs(layout.input) do
+        local ok, it = pcall(inv.getInput, i - 1)
+        -- A single machine has one input and takes no number.
+        if not ok and #layout.input == 1 then ok, it = pcall(inv.getInput) end
+        if not ok then return nil end
+        local n = type(it) == "table" and tonumber(it.count) or 0
+        if n > 0 and it.name and it.name ~= "minecraft:air" then all[slot] = { name = it.name, count = n } end
+    end
+    return all
+end
+
 -- A machine's chemical: { name, amount, item, count, dump = function } or nil if it
 -- can't say. item/count: what waits in its chemical slot. An Infusing Factory and a
 -- Metallurgic Infuser use different names for the same methods.
@@ -540,7 +556,10 @@ function M.mover(bridge, log, layouts)
     end
     -- slot (optional): the target's slot, from 1 (Advanced Peripherals 0.8's toSlot).
     -- per (optional): how many one recipe takes; a slot gets whole recipes.
-    function self.send(name, n, target, slot, per)
+    -- holding (optional, from M.holding): what the slots hold already. Each slot is
+    -- then filled up to whole recipes, so a leftover joins in, and never to the brim:
+    -- 64 raw ore is 21 recipes and 1 left over, so it stops at 63.
+    function self.send(name, n, target, slot, per, holding)
         if n <= 0 then return 0 end
         local layout = not slot and self.layouts[target]
         if not layout then
@@ -555,7 +574,16 @@ function M.mover(bridge, log, layouts)
         for i = 1, #slots do
             if moved >= n then break end
             local to = slots[(self.turn + i - 1) % #slots + 1]
-            moved = moved + call(FORMS, "form", { name = name, count = math.min(share, n - moved), toSlot = to }, target)
+            local k = math.min(share, n - moved)
+            if per > 1 and holding then
+                local h = holding[to]
+                local have = h and h.count or 0
+                local short = (per - have % per) % per
+                local most = math.min(k, 64 - 64 % per - have)
+                if (h and h.name ~= name) or most < short then k = 0
+                else k = short + math.floor((most - short) / per) * per end
+            end
+            if k > 0 then moved = moved + call(FORMS, "form", { name = name, count = k, toSlot = to }, target) end
         end
         self.turn = self.turn + 1
         return moved
@@ -569,8 +597,8 @@ function M.mover(bridge, log, layouts)
     end
     -- An ingredient, or (when the machine won't take it as one) its chemical item:
     -- redstone for an infuser.
-    function self.feed(name, n, target, slot, per)
-        local moved = self.send(name, n, target, slot, per)
+    function self.feed(name, n, target, slot, per, holding)
+        local moved = self.send(name, n, target, slot, per, holding)
         if moved == 0 and self.layouts[target] then moved = self.sendChemical(name, n, target) end
         return moved
     end
@@ -733,11 +761,18 @@ function M.round(state)
                         local spare = math.min((snap.counts[name] or 0) - keepOf(state, pat, name), room(state, pat, name))
                         -- Whole recipes only: raw ore enriches 3 at a time, so 16 would
                         -- leave 1 sitting in the factory for ever.
-                        local per = state.minIn and state.minIn(pat.process, name) or 1
+                        local per = state.minIn and state.minIn(pat.process, name, snap) or 1
+                        local layout = per > 1 and state.mover.layouts and state.mover.layouts[target]
+                        local holding = layout and state.wrap and M.holding(state.wrap(target), layout) or nil
+                        -- A leftover in there can be finished with less than a whole recipe.
+                        local least = per
+                        for _, h in pairs(holding or {}) do
+                            if h.name == name and h.count % per > 0 then least = math.min(least, per - h.count % per) end
+                        end
                         local send = math.min(batch, spare)
-                        if per > 1 then send = math.max(send - send % per, math.min(spare - spare % per, per)) end
-                        if send > 0 and spare >= per and not M.refuses(state, target, name) then
-                            local moved = state.mover.feed(name, send, target, slot, per)
+                        if per > 1 then send = math.max(send - send % per, math.min(spare, per)) end
+                        if send > 0 and spare >= least and not M.refuses(state, target, name) then
+                            local moved = state.mover.feed(name, send, target, slot, per, holding)
                             tries = tries + 1
                             pat.no = pat.no or {}
                             if moved > 0 then
@@ -1118,7 +1153,7 @@ function M.unclog(state)
         for _, name in ipairs(state.factories[key]) do
             local inv = not furnaces[name] and state.wrap(name) or nil
             for _, it in ipairs(inv and M.inputs(inv, name) or {}) do
-                local per = state.minIn(key, it.name)
+                local per = state.minIn(key, it.name, state.snap)
                 if per and it.count < per then
                     local id = name .. "|" .. it.name .. "|" .. tostring(it.slot or it.process)
                     seenNow[id] = true
