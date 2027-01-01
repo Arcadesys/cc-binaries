@@ -323,4 +323,66 @@ do
     eq(s.orders[1].status, 'STUCK', 'Stuck'); eq(s.orders[1].why, 'SET THE MACHINES TO PUBLIC', 'and why')
 end
 
+-- Raw ore enriches 3 at a time: no single one may be left in an Enriching Factory.
+-- opts.item, opts.store, opts.tags (what storage says about it), opts.start (piles
+-- already in the slots), opts.sort (the factory's auto-sort works), opts.rounds.
+local function enrich(opts)
+    local item = opts.item
+    -- The pretend factory knows the recipe; the program's book doesn't list the item.
+    tagged['#c:raw_materials/osmium'] = nil
+    local tag = book.tags['c:raw_materials/osmium']
+    book.tags['c:raw_materials/osmium'] = { 'mekanism:raw_osmium', item }
+    local w = world({ [item] = opts.store })
+    local m = w.add('enriching', { private = not opts.sort })
+    eq(allows('#c:raw_materials/osmium', item), true, 'The factory takes it')
+    book.tags['c:raw_materials/osmium'] = tag
+    for i, n in pairs(opts.start or {}) do m.slots[i] = { name = item, count = n } end
+    local found = engine.discover(w.api)
+    local layouts = engine.layouts(found, w.api)
+    local pat = engine.check({ item = item, process = 'enriching' })
+    local minIn, memory, single = build.minIn(book), {}, 0
+    for round = 1, opts.rounds or 400 do
+        local snap = engine.snapshot(w.bridge)
+        if opts.tags and snap.counts[item] then for _, t in ipairs(opts.tags) do snap.tags[t] = { item } end end
+        engine.round({ patterns = { pat }, factories = found.factories, wrap = w.api.wrap, memory = memory, batch = opts.batch,
+            mover = engine.mover(w.bridge, nil, layouts), snap = snap, minIn = minIn })
+        single = 0
+        for _, s in ipairs(m.slots) do if (s.count or 0) % 3 > 0 then single = single + 1 end end
+        if opts.each then opts.each(m, single, round) end
+        for _ = 1, 5 do m.tick() end
+    end
+    local inside = 0
+    for _, s in ipairs(m.slots) do inside = inside + (s.count or 0) end
+    return w, inside, single
+end
+do
+    -- Slots fill up while storage has plenty: 63, never 64.
+    enrich({ item = 'mekanism:raw_osmium', store = 5000, rounds = 60, batch = 64, each = function(m, single, round)
+        eq(single, 0, 'Whole recipes only, round ' .. round)
+        for _, s in ipairs(m.slots) do check((s.count or 0) <= 63, 'Not to the brim') end
+    end })
+    -- Leftovers from before are finished as soon as there is more.
+    local w, inside, single = enrich({ item = 'mekanism:raw_osmium', store = 300, start = { 1, 2, 64 }, rounds = 12 })
+    eq(single, 0, 'Old leftovers topped up')
+    w, inside = enrich({ item = 'mekanism:raw_osmium', store = 2, start = { 1 } })
+    eq(inside, 0, 'A single one waiting for 2 gets them')
+    eq(w.store['mekanism:raw_osmium'], 0, 'from the last 2 in storage')
+    eq(w.store['mekanism:dust_osmium'], 4, 'and is enriched')
+    -- Another mod's raw ore: known by its tag, or only by its name.
+    for _, tags in ipairs({ { 'c:raw_materials', 'c:raw_materials/osmium' }, {} }) do
+        for _, sort in ipairs({ true, false }) do
+            w, inside = enrich({ item = 'alltheores:raw_osmium', store = 100, tags = tags, sort = sort })
+            eq(inside, 0, 'Nothing left in the factory')
+            eq(w.store['alltheores:raw_osmium'], 1, 'The odd one stays in storage')
+            eq(w.store['mekanism:dust_osmium'], 132, '33 recipes')
+        end
+    end
+    local minIn = build.minIn(book)
+    eq(minIn('enriching', 'alltheores:raw_osmium_block'), nil, 'A block of raw ore is not raw ore')
+    eq(minIn('purifying', 'alltheores:raw_osmium'), 1, 'Purifying takes them one at a time')
+    -- A tag is remembered after the last one left storage.
+    local snap = { counts = { ['x:odd'] = 1 }, tags = { ['minecraft:item/c:raw_materials/tin'] = { 'x:odd' } } }
+    eq(minIn('enriching', 'x:odd', snap), 3, 'By tag'); eq(minIn('enriching', 'x:odd', { counts = {}, tags = {} }), 3, 'Remembered')
+end
+
 print(count .. ' checks passed')
