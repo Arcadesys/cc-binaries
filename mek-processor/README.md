@@ -170,6 +170,11 @@ Induction Cell: `autocraft focus induction` on a turtle touching an RS Bridge on
 storage, and `process build ultimate induction cell` here. The turtle crafts, the
 factories make the alloys, steel and glass.
 
+Ultimate Induction Providers work the same way: `autocraft focus provider 2` on the
+turtle and `process build ultimate induction provider 2` here, which also makes the
+control circuits. Two is what one Gravitational Modulating Unit (creative flight) takes
+in All the Mods 10. Each provider needs 256 lithium dust.
+
 A factory holds one chemical at a time. When the next step needs another one, the
 computer waits until the factory is empty and dumps the little that is left.
 
@@ -190,6 +195,14 @@ asks each factory what is in its inputs; a pile that is too small and hasn't cha
 3 rounds goes back into storage, where it joins the rest. Patterns also send whole
 recipes only (15 raw iron, not 16), so this rarely happens. `process unclog` does it at
 once and says what it took out.
+
+Raw ore also never leaves a single one behind in a slot:
+
+- A slot stops at 63 raw ore, not 64 (64 is 21 recipes and 1 left over).
+- A leftover already in a slot is topped up to a whole recipe first.
+- Raw ore from other mods (AllTheOres, Allthemodium) counts in threes too.
+
+The odd 1 or 2 at the very end stay in storage until more ore comes in.
 
 ## The screen
 

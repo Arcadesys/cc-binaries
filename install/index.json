@@ -2954,15 +2954,15 @@
   "autocraft": [
    {
     "dest": "/turtleos/autocraft_presets.json",
-    "size": 58763,
+    "size": 61431,
     "src": "cc-turtleos/turtleos/autocraft_presets.json",
-    "sum": 3973734125
+    "sum": 2983130110
    },
    {
     "dest": "/turtleos/strategies/crafter/autocraft.lua",
-    "size": 70719,
+    "size": 72180,
     "src": "cc-turtleos/turtleos/strategies/crafter/autocraft.lua",
-    "sum": 2770678718
+    "sum": 3722376339
    }
   ],
   "core": [
@@ -3122,21 +3122,21 @@
   "process": [
    {
     "dest": "/mek-processor/autocraft_presets.json",
-    "size": 58763,
+    "size": 61431,
     "src": "cc-turtleos/turtleos/autocraft_presets.json",
-    "sum": 3973734125
+    "sum": 2983130110
    },
    {
     "dest": "/mek-processor/build.lua",
-    "size": 27421,
+    "size": 29400,
     "src": "mek-processor/build.lua",
-    "sum": 2515774082
+    "sum": 3302557803
    },
    {
     "dest": "/mek-processor/engine.lua",
-    "size": 53225,
+    "size": 55268,
     "src": "mek-processor/engine.lua",
-    "sum": 1683017054
+    "sum": 3189319611
    },
    {
     "dest": "/mek-processor/presets.lua",
@@ -3146,9 +3146,9 @@
    },
    {
     "dest": "/mek-processor/process.lua",
-    "size": 40235,
+    "size": 40470,
     "src": "mek-processor/process.lua",
-    "sum": 1881980532
+    "sum": 3388211375
    },
    {
     "dest": "/mek-processor/recipes.lua",
@@ -3186,9 +3186,9 @@
    },
    {
     "dest": "/turtleos/autocraft_presets.json",
-    "size": 58763,
+    "size": 61431,
     "src": "cc-turtleos/turtleos/autocraft_presets.json",
-    "sum": 3973734125
+    "sum": 2983130110
    },
    {
     "dest": "/turtleos/lib/core.lua",
@@ -3246,9 +3246,9 @@
    },
    {
     "dest": "/turtleos/strategies/crafter/autocraft.lua",
-    "size": 70719,
+    "size": 72180,
     "src": "cc-turtleos/turtleos/strategies/crafter/autocraft.lua",
-    "sum": 2770678718
+    "sum": 3722376339
    },
    {
     "dest": "/turtleos/strategies/farmer/crops.lua",
@@ -3886,5 +3886,5 @@
    "title": "ONE WALLPAPER"
   }
  },
- "version": "22d335653365"
+ "version": "5a7131db78e6"
 }

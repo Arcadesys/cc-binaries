@@ -51,24 +51,59 @@ function B.load(path)
     return nil
 end
 
--- For unclogging: function(process, item) -> the smallest pile any recipe of that
--- factory takes of item as its main input (3 for raw ore in an Enriching Factory),
--- or nil when the book has no recipe for it there.
+-- Raw ore of any mod, by its ID: mekanism:raw_tin, alltheores:raw_osmium. Not a
+-- block of it.
+local function isRawOre(item)
+    local id = tostring(item):match("^[%w_%.%-]+:(.+)$") or tostring(item)
+    return id:match("^raw_.") ~= nil and not id:match("_block$") and not id:match("^raw_block")
+end
+
+-- For whole recipes and unclogging: function(process, item, snap) -> the smallest
+-- pile any recipe of that factory takes of item as its main input (3 for raw ore in
+-- an Enriching Factory), or nil when the book has no recipe for it there.
+-- The book only lists Mekanism's and vanilla's items, so another mod's are matched
+-- by the tags storage shows for them (snap), and any other raw ore counts as an
+-- ordinary one.
 function B.minIn(book)
-    local min = {}
+    local min, tagMin, raw = {}, {}, {}
+    local function least(t, k, n) if not t[k] or n < t[k] then t[k] = n end end
     for _, r in ipairs(book.recipes or {}) do
         local first = r.i and r.i[1]
         if first and r.v ~= "crafting" then
             local per = min[r.v] or {}
             min[r.v] = per
-            local items = first[1]:sub(1, 1) == "#" and (book.tags[first[1]:sub(2)] or {}) or { first[1] }
-            for _, it in ipairs(items) do
-                if not per[it] or first[2] < per[it] then per[it] = first[2] end
+            local tag = first[1]:match("^#(.+)$")
+            if tag then
+                tagMin[r.v] = tagMin[r.v] or {}
+                least(tagMin[r.v], tag, first[2])
+                if tag:match("^c:raw_materials/") then least(raw, r.v, first[2]) end
             end
+            for _, it in ipairs(tag and (book.tags[tag] or {}) or { first[1] }) do least(per, it, first[2]) end
         end
     end
-    return function(process, item)
-        return min[process] and min[process][item] or nil
+    -- By tag: remembered, because storage forgets an item's tags once the last one
+    -- is in a factory. false = looked, nothing.
+    local known = {}
+    local function byTag(process, item, snap)
+        local tags = tagMin[process]
+        if not tags then return nil end
+        local mem = known[process] or {}
+        known[process] = mem
+        if mem[item] == nil and snap and snap.tags and snap.counts and (snap.counts[item] or 0) > 0 then
+            local best
+            for t, names in pairs(snap.tags) do
+                local n = tags[(t:gsub("^#", ""):gsub("^.*/(c:)", "%1"))]
+                if n and (not best or n < best) then
+                    for _, name in ipairs(names) do if name == item then best = n; break end end
+                end
+            end
+            mem[item] = best or false
+        end
+        return mem[item] or nil
+    end
+    return function(process, item, snap)
+        return min[process] and min[process][item] or byTag(process, item, snap)
+            or (isRawOre(item) and raw[process]) or nil
     end
 end
 
@@ -478,12 +513,14 @@ local function runMachine(state, step)
             end
             if runs > 0 then
                 local moved = 0
+                local holding = per > 1 and engine.holding(inv, state.mover.layouts and state.mover.layouts[target]) or nil
                 for k, pair in ipairs(list) do
                     local send = k == 1 and state.mover.send or state.mover.feed
-                    local n = send(pair[1], runs * pair[2], target, furnaces[target] and 1 or nil, pair[2])
+                    local n = send(pair[1], runs * pair[2], target, furnaces[target] and 1 or nil, pair[2], k == 1 and holding or nil)
                     state.snap.counts[pair[1]] = (state.snap.counts[pair[1]] or 0) - n
                     if k == 1 then
-                        moved = math.floor(n / per)
+                        -- Topping up a leftover finishes a recipe with less than per.
+                        moved = holding and math.ceil(n / per) or math.floor(n / per)
                         if moved == 0 then break end
                     end
                 end
