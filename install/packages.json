@@ -76,6 +76,12 @@
       "/fission/safety.lua": "fission/safety.lua"
     }
   },
+  "draconic": {
+    "files": {
+      "/draconic/reactor.lua": "draconic/reactor.lua",
+      "/draconic/control.lua": "draconic/control.lua"
+    }
+  },
   "pockettodo": {
     "files": {
       "/pocket-todo/todo.lua": "pocket-todo/todo.lua",

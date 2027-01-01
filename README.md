@@ -13,6 +13,7 @@ One line installs any of them. Every computer then keeps itself up to date.
 - [TURTLE: farming, mining and crafting jobs](#turtle)
 - [PROCESSING: Mekanism machines fed from storage](#processing)
 - [FISSION REACTOR: stops it before it gets hurt](#fission-reactor)
+- [DRACONIC REACTOR: runs it, stops it before it explodes](#draconic-reactor)
 - [POCKET TO-DO: what to do next](#pocket-to-do)
 - [PINE FACE: a network of Smiley tag computers](#pine-face)
 - [PINE 500: a network of racing computers](#pine-500)
@@ -50,7 +51,7 @@ A big menu asks what the computer is for. Tap a choice, or type its number.
 | **CASINO** | Every game costs credits and pays out in iron |
 | **DISCO** | 3D wallpapers on every colour monitor |
 | **THEATER** | Pine Tube: YouTube videos on a 3D cinema screen |
-| **MORE** | Single programs and older tools, **PROCESSING** (Mekanism factories), **FISSION REACTOR**, **POCKET TO-DO**, **PINE FACE** and **PINE 500** |
+| **MORE** | Single programs and older tools, **PROCESSING** (Mekanism factories), **FISSION REACTOR**, **DRACONIC REACTOR**, **POCKET TO-DO**, **PINE FACE** and **PINE 500** |
 
 To skip the menu, add the choice to the end of the line. For example, an arcade:
 
@@ -58,7 +59,7 @@ To skip the menu, add the choice to the end of the line. For example, an arcade:
 wget run https://raw.githubusercontent.com/Arcadesys/cc-binaries/release/install.lua arcade
 ```
 
-The other words are `factory`, `turtle`, `processing`, `reactor`, `pocket`, `faceball`, `pine500`, `casino`, `disco` and `theater`.
+The other words are `factory`, `turtle`, `processing`, `reactor`, `draconic`, `pocket`, `faceball`, `pine500`, `casino`, `disco` and `theater`.
 
 ---
 
@@ -137,6 +138,20 @@ Watches a Mekanism fission reactor and stops it (SCRAM) when it gets too hot, ta
 3. A monitor and a speaker on the same network are used too: big text with touch buttons, and an alarm when it stops the reactor.
 
 **S** stops it, **R** starts it, **+** and **-** change the burn rate. Closing the program stops the reactor too. More in the [Fission Reactor README](./fission/README.md).
+
+---
+
+## DRACONIC REACTOR
+
+Charges, runs and steers a Draconic Evolution reactor. It opens and closes the two flux gates by itself to keep the heat and the shield steady, and shuts the reactor down before it gets dangerous.
+
+![Draconic Reactor screen: RUNNING, Steering for 5000 C, Temperature 5000 C OK, Shield 53 % OK, Core energy 37 % OK, Fuel used 0 % OK, Backup 506 B OK, Making 3.83 M OP/t, You keep 2.00 M OP/t, with STOP, START and power buttons](docs/img/draconic.png)
+
+1. Put a wired modem on the computer, on one Reactor Stabilizer and on both flux gates. Right-click each modem so it turns red.
+2. Install it: **MORE**, then **DRACONIC REACTOR** (or add `draconic` to the end of the install line).
+3. Press **G** and pick the gate that feeds the reactor. Then **R** charges it and starts it.
+
+**One thing it can't save you from: losing the power line that feeds the shield.** Feed it from full storage, never straight from a generator. Read the [Draconic Reactor README](./draconic/README.md) before you put fuel in.
 
 ---
 

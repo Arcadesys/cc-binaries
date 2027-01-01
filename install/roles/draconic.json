@@ -1,0 +1,11 @@
+{
+  "more": true,
+  "title": "DRACONIC REACTOR",
+  "line": "Runs a Draconic Evolution reactor, stops it if unsafe",
+  "color": "red",
+  "needs": "computer",
+  "packages": ["draconic"],
+  "aliases": { "draconic": "/draconic/reactor.lua" },
+  "start": { "run": "/draconic/reactor.lua" },
+  "done": "Wired modems on this computer, one Reactor Stabilizer and both flux gates. Type draconic to open it, then G to say which gate feeds the reactor. Read the guide before you put fuel in: draconic/README.md on GitHub."
+}
