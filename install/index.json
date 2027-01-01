@@ -2954,15 +2954,15 @@
   "autocraft": [
    {
     "dest": "/turtleos/autocraft_presets.json",
-    "size": 58763,
+    "size": 61431,
     "src": "cc-turtleos/turtleos/autocraft_presets.json",
-    "sum": 3973734125
+    "sum": 2983130110
    },
    {
     "dest": "/turtleos/strategies/crafter/autocraft.lua",
-    "size": 70719,
+    "size": 72180,
     "src": "cc-turtleos/turtleos/strategies/crafter/autocraft.lua",
-    "sum": 2770678718
+    "sum": 3722376339
    }
   ],
   "core": [
@@ -3108,9 +3108,9 @@
   "process": [
    {
     "dest": "/mek-processor/autocraft_presets.json",
-    "size": 58763,
+    "size": 61431,
     "src": "cc-turtleos/turtleos/autocraft_presets.json",
-    "sum": 3973734125
+    "sum": 2983130110
    },
    {
     "dest": "/mek-processor/build.lua",
@@ -3132,9 +3132,9 @@
    },
    {
     "dest": "/mek-processor/process.lua",
-    "size": 40235,
+    "size": 40470,
     "src": "mek-processor/process.lua",
-    "sum": 1881980532
+    "sum": 3388211375
    },
    {
     "dest": "/mek-processor/recipes.lua",
@@ -3172,9 +3172,9 @@
    },
    {
     "dest": "/turtleos/autocraft_presets.json",
-    "size": 58763,
+    "size": 61431,
     "src": "cc-turtleos/turtleos/autocraft_presets.json",
-    "sum": 3973734125
+    "sum": 2983130110
    },
    {
     "dest": "/turtleos/lib/core.lua",
@@ -3232,9 +3232,9 @@
    },
    {
     "dest": "/turtleos/strategies/crafter/autocraft.lua",
-    "size": 70719,
+    "size": 72180,
     "src": "cc-turtleos/turtleos/strategies/crafter/autocraft.lua",
-    "sum": 2770678718
+    "sum": 3722376339
    },
    {
     "dest": "/turtleos/strategies/farmer/crops.lua",
@@ -3854,5 +3854,5 @@
    "title": "ONE WALLPAPER"
   }
  },
- "version": "1e5268c644cc"
+ "version": "1ec8ead7915e"
 }

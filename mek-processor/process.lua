@@ -332,10 +332,15 @@ local function autocrafterRecipes()
     local path = "/" .. dir .. "/autocraft_presets.json"
     if not fs.exists(path) then return {} end
     local f = fs.open(path, "r"); local data = textutils.unserializeJSON(f.readAll()); f.close()
-    local list = {}
+    -- The two induction sets share recipes: list each name once.
+    local list, seen = {}, {}
     for _, set in pairs(type(data) == "table" and data or {}) do
         for _, p in ipairs(type(set) == "table" and set.patterns or {}) do
-            if p.pattern and p.key and p.keep == nil and not p.stock then list[#list + 1] = p end
+            local id = tostring(p.name) .. "|" .. tostring(p.makes)
+            if p.pattern and p.key and p.keep == nil and not p.stock and not (p.makes and seen[id]) then
+                seen[id] = true
+                list[#list + 1] = p
+            end
         end
     end
     table.sort(list, function(a, b) return tostring(a.name) < tostring(b.name) end)

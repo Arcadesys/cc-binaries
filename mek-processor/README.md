@@ -170,6 +170,11 @@ Induction Cell: `autocraft focus induction` on a turtle touching an RS Bridge on
 storage, and `process build ultimate induction cell` here. The turtle crafts, the
 factories make the alloys, steel and glass.
 
+Ultimate Induction Providers work the same way: `autocraft focus provider 2` on the
+turtle and `process build ultimate induction provider 2` here, which also makes the
+control circuits. Two is what one Gravitational Modulating Unit (creative flight) takes
+in All the Mods 10. Each provider needs 256 lithium dust.
+
 A factory holds one chemical at a time. When the next step needs another one, the
 computer waits until the factory is empty and dumps the little that is left.
 
